@@ -46,8 +46,10 @@ cd app/src-tauri && cargo fmt --check && cargo clippy -- -D warnings
 
 ## Сборка установщика Windows
 
-GitHub → Actions → **Windows build** → Run workflow. Готовый `StoryCut_x.y.z_x64-setup.exe`
-появится в артефактах запуска. Push тега `vX.Y.Z` создаёт черновик релиза с установщиком.
+Установщик собирается автоматически на каждый push в `main` или рабочую ветку, если
+изменились `app/` или `engine/`. Также его можно собрать вручную: GitHub → Actions →
+**Windows build** → Run workflow. Готовый `StoryCut_x.y.z_x64-setup.exe` появится в
+артефактах запуска. Push тега `vX.Y.Z` создаёт черновик релиза с установщиком.
 
 Сборка кладёт в установщик:
 - оболочку и интерфейс;

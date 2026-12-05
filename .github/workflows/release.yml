@@ -1,11 +1,23 @@
 name: Windows build
 
-# Run manually (Actions -> Windows build -> Run workflow) to get an installer as an artifact,
-# or push a tag like v0.1.0 to publish a GitHub release with the installer attached.
+# Builds the Windows installer:
+# - on every push to main or a work branch that touches the app or the engine
+#   (download it from the run's artifacts to test before merging);
+# - manually (Actions -> Windows build -> Run workflow);
+# - on a tag like v0.1.0, also publishing a draft GitHub release with the installer.
 on:
   workflow_dispatch:
   push:
+    branches: [main, "claude/**"]
     tags: ["v*"]
+    paths:
+      - "app/**"
+      - "engine/**"
+      - ".github/workflows/release.yml"
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -17,9 +29,9 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
