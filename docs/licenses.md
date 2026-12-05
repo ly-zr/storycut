@@ -14,6 +14,7 @@
 | Groq API (бесплатный тариф) | Условия Groq | Лимиты запросов и токенов в минуту/день |
 | OpenRouter (бесплатные модели `:free`) | Условия OpenRouter + лицензия модели | Дневной лимит запросов; Llama — Llama Community License |
 | keyring (Python) | MIT | — |
+| Pillow, numpy | MIT-CMU (HPND) / BSD-3-Clause | Рендер кадров и сведение звука |
 | Piper (`piper-tts` ≥ 1.3, piper1-gpl) | GPL-3.0 (код); голоса — своя лицензия у каждого | ⚠️ GPL: движок ставится из PyPI отдельным процессом; при распространении — исходники. Лицензию голоса показывает ссылка «Лицензия голоса» (MODEL_CARD) |
 | edge-tts (Python) | LGPL-3.0 | Библиотека неофициального доступа к Edge TTS |
 | onnxruntime | MIT | Запуск моделей Piper на CPU |

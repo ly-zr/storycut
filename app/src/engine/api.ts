@@ -32,6 +32,8 @@ export interface EngineCapabilities {
   wordTimings: boolean;
   /** Visuals from archives and stocks: media.search / media.download jobs (step 7). */
   mediaSearch: boolean;
+  /** Video export: render.export jobs (FFmpeg). */
+  render: boolean;
 }
 
 /** Live engine events (job progress) with a connection status. */

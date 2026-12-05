@@ -1,6 +1,8 @@
-import { ZoomIn, ZoomOut } from "lucide-react";
+import { Clapperboard, ZoomIn, ZoomOut } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ExportPanel } from "../components/ExportPanel";
+import { Modal } from "../components/Modal";
 import { PreviewPlayer } from "../components/PreviewPlayer";
 import { Timeline } from "../components/Timeline";
 import type { Clip, MediaAsset } from "../engine/types";
@@ -15,6 +17,7 @@ export function EditorScreen() {
   const project = useProject((s) => s.project);
   const [zoom, setZoom] = useState(8); // pixels per second
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
   if (!project) return null;
   const fps = project.settings.fps;
   const selected = selectedId
@@ -32,8 +35,14 @@ export function EditorScreen() {
       <section className="panel preview">
         <div className="panel-header">
           <span>{t("editor.preview")}</span>
-          <span className="faint">
-            {project.settings.resolution.join("×")} · {fps} fps
+          <span className="row">
+            <span className="faint">
+              {project.settings.resolution.join("×")} · {fps} fps
+            </span>
+            <button className="btn small" onClick={() => setExporting(true)}>
+              <Clapperboard size={14} />
+              {t("export.title")}
+            </button>
           </span>
         </div>
         <PreviewPlayer />
@@ -66,6 +75,11 @@ export function EditorScreen() {
         </div>
         <Timeline pxPerSecond={zoom} selected={selectedId} onSelect={(c) => setSelectedId(c?.id ?? null)} />
       </section>
+      {exporting && (
+        <Modal title={t("export.title")} onClose={() => setExporting(false)}>
+          <ExportPanel />
+        </Modal>
+      )}
     </div>
   );
 }

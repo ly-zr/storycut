@@ -1,6 +1,7 @@
 import { Film, Wand2 } from "lucide-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { ExportPanel } from "../../components/ExportPanel";
 import { PreviewPlayer } from "../../components/PreviewPlayer";
 import { applyAssembly, assemble, assemblyDiffers, isAssembled } from "../../lib/assembly";
 import { narrationLayout, scenesOf } from "../../lib/storyboard";
@@ -93,10 +94,15 @@ export function AssemblyStep({
         {differs && !blocked && <p className="note">{t("assembly.outdated")}</p>}
       </div>
       {assembled && (
-        <div className="card">
-          <PreviewPlayer inline />
-          <p className="faint small">{t("assembly.exportLater")}</p>
-        </div>
+        <>
+          <div className="card">
+            <PreviewPlayer inline />
+          </div>
+          <div className="card">
+            <strong>{t("export.title")}</strong>
+            <ExportPanel />
+          </div>
+        </>
       )}
     </div>
   );

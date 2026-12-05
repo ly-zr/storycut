@@ -23,6 +23,7 @@ from ..providers.secrets import SecretStore, open_secret_store
 from ..providers.settings import ProviderSettings, SettingsStore
 from ..providers.stt import SttChain, build_stt_chain
 from ..providers.tts import TtsProvider, build_tts_providers
+from ..render.export import register_render
 from ..system import detect_gpus, vram_budget_mb
 
 
@@ -91,4 +92,5 @@ class EngineContext:
         register_align(queue, ctx.stt)
         register_storyboard(queue, ctx.llm)
         register_media(queue, ctx.media, settings.data_dir / "cache" / "media_search", ctx.http)
+        register_render(queue, settings.ffmpeg_dir)
         return ctx

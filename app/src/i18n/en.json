@@ -152,6 +152,8 @@
     "reportHint": "Logs, system details and the project structure without your text, in one zip file.",
     "reportReady": "Report saved: {{path}}",
     "showInFolder": "Show in folder",
+    "nvencDriver": "NVENC (graphics card encoder) did not start: the NVIDIA driver is too old for this FFmpeg. x264 was used — slower, same quality. Update the NVIDIA driver to speed up export.",
+    "nvencOff": "NVENC (graphics card encoder) is not available on this computer, x264 was used: slower, same quality.",
     "testJobs": "Job queue check",
     "runTestCpu": "Test job (CPU)",
     "runTestGpu": "Test job (GPU)"
@@ -450,8 +452,37 @@
     "missingVisuals_other": "{{count}} scenes have no picture: the previous one stays on screen.",
     "unvoiced_one": "{{count}} paragraph has no current voice-over: its place stays silent.",
     "unvoiced_other": "{{count}} paragraphs have no current voice-over: their place stays silent.",
-    "outdated": "The storyboard, pictures or voice-over changed after assembly. Reassemble to update the timeline.",
-    "exportLater": "MP4 export (1080p, FFmpeg) comes in the next part of stage 1."
+    "outdated": "The storyboard, pictures or voice-over changed after assembly. Reassemble to update the timeline."
+  },
+  "export": {
+    "title": "Export",
+    "preset": "Export preset",
+    "presets": {
+      "youtube_1080p": "YouTube 1080p",
+      "draft_720p": "Draft 720p"
+    },
+    "start": "Export MP4",
+    "stages": {
+      "starting": "Starting…",
+      "audio": "Mixing the sound",
+      "loudness": "Normalising loudness",
+      "part": "Rendering part {{part}}",
+      "joining": "Joining the parts"
+    },
+    "ready": "Ready:",
+    "took": "{{seconds}} s",
+    "reused": "{{done}} of {{total}} parts reused",
+    "showInFolder": "Show in folder",
+    "nvencDriver": "NVENC (graphics card encoder) did not start: the NVIDIA driver is too old for this FFmpeg. x264 was used — slower, same quality. Update the NVIDIA driver to speed up export.",
+    "nvencOff": "NVENC (graphics card encoder) is not available on this computer, x264 was used: slower, same quality.",
+    "hint": "The video is rendered from the saved project into the renders folder: H.264 with NVENC when the graphics card supports it, otherwise x264; sound at −14 LUFS. Parts that did not change since the last export are reused.",
+    "webLater": "Export in the web version (ffmpeg.wasm / WebCodecs) comes later. Use the desktop app to get an MP4.",
+    "errors": {
+      "noFfmpeg": "FFmpeg was not found. Reinstall StoryCut or put FFmpeg on PATH.",
+      "fileOpen": "The previous export is open in a player. Close it and export again.",
+      "empty": "The timeline is empty: assemble the video first.",
+      "missingFile": "A media file of the project is missing. Pick the picture again in the Visuals step."
+    }
   },
   "inspector": {
     "start": "Start",
