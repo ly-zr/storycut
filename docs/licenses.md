@@ -1,0 +1,32 @@
+# Лицензии компонентов
+
+Проект для **личного некоммерческого** использования. Компоненты с ограничениями
+помечены. Перед распространением или монетизацией нужно пересмотреть таблицу:
+лицензии моделей меняются, поэтому при подключении проверяется актуальный текст.
+
+| Компонент | Лицензия | Ограничения |
+|---|---|---|
+| Tauri, React, Vite | MIT / Apache 2.0 | — |
+| FFmpeg | LGPL / GPL (зависит от сборки) | Сборка с NVENC и x264 — GPL; при распространении приложить исходники и лицензию |
+| Python, FastAPI, PyTorch, diffusers | PSF / MIT / BSD / Apache | — |
+| Ollama | MIT | Лицензия выбранной модели (Qwen — Apache 2.0 / Qwen License) |
+| Piper | MIT (код); голоса — своя лицензия у каждого | Проверять лицензию конкретного голоса |
+| Chatterbox | MIT | — |
+| XTTS v2 | Coqui Public Model License | ⚠️ Только некоммерческое |
+| Edge TTS | Неофициальный доступ к сервису Microsoft | ⚠️ Может перестать работать; условия сервиса |
+| faster-whisper / Whisper | MIT | — |
+| Stable Diffusion 1.5 / SDXL | CreativeML OpenRAIL(-M/++) | Правила допустимого использования |
+| SDXL-Turbo | Stability AI Community / non-commercial | ⚠️ Проверить актуальные условия |
+| FLUX.1-schnell | Apache 2.0 | — |
+| MusicGen | Код MIT, веса CC-BY-NC 4.0 | ⚠️ Только некоммерческое |
+| Stable Audio Open | Stability AI Community License | Ограничения при крупной выручке |
+| ACE-Step | Apache 2.0 | — |
+| Depth Anything V2 Small | Apache 2.0 | (Base/Large — CC-BY-NC) |
+| Real-ESRGAN | BSD-3 | — |
+| DDColor | Apache 2.0 | — |
+| Natural Earth | Public Domain | — |
+| OpenStreetMap | ODbL | Атрибуция обязательна |
+| Pexels / Pixabay | Собственные лицензии | Нельзя продавать файлы как есть |
+| Freesound | Зависит от звука | Фильтр CC0 / CC-BY |
+
+Медиаассеты проекта учитываются отдельно (см. [media-sources.md](media-sources.md#лицензии-и-атрибуция)).
