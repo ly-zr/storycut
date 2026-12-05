@@ -24,6 +24,7 @@ import { BrowserJobQueue, debugCountdown } from "./jobQueue";
 import { mediaHandlers, mediaKey, SearchCache, type MediaSourceList } from "./pipeline/media";
 import { storyboardHandlers } from "./pipeline/storyboard";
 import { alignHandler, voiceHandlers } from "./pipeline/voice";
+import { exportHandler, readRender, removeRenders, RENDERS_DIR } from "./render/export";
 import { writingHandlers } from "./pipeline/writing";
 import {
   buildLlmProviders,
@@ -110,8 +111,8 @@ export class BrowserEngine implements EngineApi {
     wordTimings: true,
     // Wikimedia Commons, Pexels and Pixabay answer cross-origin requests.
     mediaSearch: true,
-    // Export in the browser (ffmpeg.wasm / WebCodecs) comes later (docs/roadmap.md).
-    render: false,
+    // WebCodecs with the preview's compositor (ADR 0009); Chromium browsers have it.
+    render: typeof VideoEncoder !== "undefined" && typeof AudioEncoder !== "undefined",
   };
   private readonly streams = new Set<LocalEvents>();
   private readonly queue: BrowserJobQueue;
@@ -157,6 +158,8 @@ export class BrowserEngine implements EngineApi {
       alignHandler(store, (...args) => env.fetch(...args), () => this.keys.get("groq") ?? null, projectIdOf),
       "gpu",
     );
+    // Heavy work: one export at a time, like the GPU pool.
+    this.queue.register("render.export", exportHandler(store, (id) => this.readProject(id), projectIdOf), "gpu");
   }
 
   static async create(store: KeyValueStore, env: BrowserEnvironment): Promise<BrowserEngine> {
@@ -324,6 +327,7 @@ export class BrowserEngine implements EngineApi {
       await this.store.delete("snapshots", key);
     }
     for (const key of await this.store.keys("media", `${id}/`)) await this.store.delete("media", key);
+    await removeRenders(id);
     return { ok: true };
   }
 
@@ -331,6 +335,8 @@ export class BrowserEngine implements EngineApi {
   async readMedia(directory: string, path: string): Promise<Blob> {
     const id = projectIdOf(directory);
     if (!path || path.split("/").some((part) => part === ".." || part === "")) throw new Error(`bad media path: ${path}`);
+    // Finished videos live in the site's private file storage (OPFS), not in IndexedDB.
+    if (path.startsWith(`${RENDERS_DIR}/`)) return readRender(id, path);
     const blob = await this.store.get<Blob>("media", mediaKey(id, path));
     if (!blob) throw new Error(`media file not found: ${path}`);
     return blob;
