@@ -331,3 +331,16 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
 .paragraph-delete { position: absolute; top: 6px; right: 6px; opacity: 0; }
 .paragraph:hover .paragraph-delete { opacity: 1; }
 .add-paragraph { align-self: flex-start; }
+
+/* Step 5: voice-over */
+.voice-paragraph { background: var(--bg-1); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 8px; display: flex; flex-direction: column; gap: 6px; }
+.voice-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.voice-text { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.4; color: var(--text-2); }
+.voice-paragraph.ready .voice-text { color: var(--text-1); }
+.voice-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--text-3); }
+.voice-dot.ready { background: var(--success); }
+.voice-dot.stale { background: var(--warning); }
+.voice-dot.error { background: var(--danger); }
+.voice-dot.working { background: var(--accent); }
+.voice-segments { display: flex; flex-direction: column; gap: 4px; padding-left: 32px; }
+.voice-segment { display: flex; flex-direction: column; gap: 4px; padding: 4px 6px; border-radius: var(--radius); background: var(--bg-2); }

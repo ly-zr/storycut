@@ -3,6 +3,14 @@ import { useTranslation } from "react-i18next";
 import type { Job } from "../../engine/types";
 import { requireClient } from "../../state/engineStore";
 
+/** A specific explanation for errors the user can act on, as an i18n key. */
+function errorHintKey(error: string): string | null {
+  if (error.includes("edge: unavailable") || error.includes("edge: bad_response")) return "voice.errors.edge";
+  if (error.includes("Windows blocked a Piper module")) return "voice.errors.piperBlocked";
+  if (error.includes("piper: unavailable")) return "voice.errors.piperDownload";
+  return null;
+}
+
 /** Progress of a running job, or the error of the last one, with a hint where to fix it. */
 export function JobLine({
   job,
@@ -14,7 +22,11 @@ export function JobLine({
   onOpenSettings?: () => void;
 }) {
   const { t } = useTranslation();
-  if (job && (job.status === "queued" || job.status === "running")) {
+  const errorHint = (e: string) => {
+    const key = errorHintKey(e);
+    return key ? t(key) : null;
+  };
+  if (job &&(job.status === "queued" || job.status === "running")) {
     return (
       <div className="job-line">
         <span className="spinner small" />
@@ -31,7 +43,7 @@ export function JobLine({
   const noProvider = error.includes("no text provider") || error.includes("no_key");
   return (
     <div className="job-line error">
-      <span className="grow">{noProvider ? t("wizard.noProvider") : t("wizard.failed")}</span>
+      <span className="grow">{noProvider ? t("wizard.noProvider") : (errorHint(error) ?? t("wizard.failed"))}</span>
       {noProvider && onOpenSettings && (
         <button className="btn" onClick={onOpenSettings}>
           {t("wizard.openSettings")}
