@@ -1,0 +1,263 @@
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from storycut_engine.ffmpeg import find_tool
+from storycut_engine.project.schema import Asset, AssetOrigin, Clip, Marker, Project
+from storycut_engine.project.store import PROJECT_FILE
+from storycut_engine.render import export as export_module
+from storycut_engine.render.compositor import MainTrackRenderer, frame_count, frame_time
+from storycut_engine.render.export import (
+    ExportParams,
+    chapters_metadata,
+    export,
+    plan_parts,
+    safe_name,
+)
+from storycut_engine.render.geometry import (
+    KenBurns,
+    Viewpoint,
+    clips_at,
+    fade_at,
+    ken_burns_of,
+    motion_rect,
+    view_rect,
+)
+from storycut_engine.render.transitions import from_clip_type, mix_weights, slide_offsets
+
+PARITY = Path(__file__).parent / "fixtures" / "render_parity.json"
+FFMPEG = find_tool("ffmpeg", None)
+FFPROBE = find_tool("ffprobe", None)
+needs_ffmpeg = pytest.mark.skipif(FFMPEG is None or FFPROBE is None, reason="no FFmpeg")
+
+
+# -- parity with the TypeScript preview -------------------------------------------------------
+
+
+def _parity() -> dict[str, Any]:
+    data: dict[str, Any] = json.loads(PARITY.read_text("utf-8"))
+    return data
+
+
+def test_view_rects_match_the_preview() -> None:
+    for case in _parity()["viewRect"]:
+        v = case["view"]
+        rect = view_rect(Viewpoint(v["zoom"], v["cx"], v["cy"]), *case["args"])
+        assert [rect.x, rect.y, rect.w, rect.h] == pytest.approx(case["rect"], abs=1e-6)
+
+
+def test_motion_rects_match_the_preview() -> None:
+    for case in _parity()["motionRect"]:
+        motion = ken_burns_of(case["motion"])
+        assert motion is not None
+        rect = motion_rect(motion, case["t"], *case["args"])
+        assert [rect.x, rect.y, rect.w, rect.h] == pytest.approx(case["rect"], abs=1e-6)
+
+
+def test_transition_weights_match_the_preview() -> None:
+    for case in _parity()["mixAt"]:
+        a, b, c = mix_weights(case["type"], case["t"], case["x"], case["y"], *case["size"])
+        assert [float(a), float(b), float(c)] == pytest.approx(case["mix"], abs=1e-9), case
+
+
+def test_slide_offsets_match_the_preview() -> None:
+    for case in _parity()["slideOffsets"]:
+        assert list(slide_offsets(case["type"], case["t"])) == pytest.approx(case["offsets"])
+
+
+def test_clip_timing() -> None:
+    clips = [
+        Clip(asset_id="a", start_us=0, out_us=6_000_000),
+        Clip(asset_id="b", start_us=5_800_000, out_us=6_000_000),
+        Clip(asset_id="c", start_us=11_800_000, out_us=5_000_000),
+    ]
+    assert [c.asset_id for c in clips_at(clips, 5_900_000)] == ["a", "b"]
+    assert clips_at(clips, 16_800_000) == []
+    faded = Clip(
+        asset_id="f", start_us=1_000_000, out_us=4_000_000, fade_in_us=1_000_000,
+        fade_out_us=2_000_000,
+    )  # fmt: skip
+    assert fade_at(faded, 1_500_000) == pytest.approx(0.5)
+    assert fade_at(faded, 4_000_000) == pytest.approx(0.5)
+    assert from_clip_type("xfade:fade") == "fade"
+    assert from_clip_type("xfade:nonsense") is None
+    assert frame_time(30, 30) == 1_000_000
+    assert frame_count(1_000_001, 30) == 31
+
+
+def test_safe_names() -> None:
+    assert safe_name('Падение: "Константинополя"?') == "Падение Константинополя"
+    assert safe_name("CON") == "_CON"
+    assert safe_name("...") == "video"
+
+
+# -- rendering ----------------------------------------------------------------------------
+
+
+def _picture(path: Path, size: tuple[int, int], colour: tuple[int, int, int]) -> None:
+    image = Image.new("RGB", size, colour)
+    # A white square in the middle, to see motion.
+    w, h = size
+    image.paste((255, 255, 255), (w // 2 - w // 10, h // 2 - h // 10, w // 2 + w // 10, h // 2))
+    image.save(path, quality=92)
+
+
+def _origin() -> AssetOrigin:
+    return AssetOrigin(type="user")
+
+
+def _project(folder: Path) -> Project:
+    assert FFMPEG is not None
+    (folder / "media").mkdir(parents=True)
+    _picture(folder / "media" / "red.jpg", (1600, 1200), (200, 30, 30))
+    _picture(folder / "media" / "blue.png", (2400, 1000), (30, 30, 200))
+    subprocess.run(
+        [
+            str(FFMPEG),
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=3",
+            str(folder / "media" / "voice.wav"),
+        ],
+        check=True,
+    )
+    project = Project(title="Render: test")
+    project.assets = {
+        "red": Asset(id="red", kind="image", path="media/red.jpg", origin=_origin()),
+        "blue": Asset(id="blue", kind="image", path="media/blue.png", origin=_origin()),
+        "voice": Asset(id="voice", kind="audio", path="media/voice.wav", origin=_origin()),
+    }
+    motion = {
+        "type": "ken_burns",
+        "pattern": "zoom_in",
+        "from": {"zoom": 1, "cx": 0.5, "cy": 0.5},
+        "to": {"zoom": 1.2, "cx": 0.4, "cy": 0.45},
+        "easing": "linear",
+    }
+    tracks = {t.kind: t for t in project.timeline.tracks}
+    tracks["main_video"].clips = [
+        Clip(id="c1", asset_id="red", start_us=0, out_us=2_200_000, motion=motion,
+             fade_in_us=500_000),
+        Clip(id="c2", asset_id="blue", start_us=1_800_000, out_us=2_200_000,
+             transition_in={"type": "xfade:circleopen", "duration_us": 400_000},
+             fade_out_us=500_000),
+    ]  # fmt: skip
+    tracks["voice"].clips = [
+        Clip(id="v1", asset_id="voice", start_us=500_000, out_us=3_000_000, audio={}),
+    ]
+    project.timeline.duration_us = 4_000_000
+    project.timeline.markers = [
+        Marker(at_us=0, label="Intro", kind="chapter"),
+        Marker(at_us=2_000_000, label="Part; two", kind="chapter"),
+    ]
+    (folder / PROJECT_FILE).write_text(project.model_dump_json(), encoding="utf-8")
+    return project
+
+
+def _probe(path: Path) -> dict[str, Any]:
+    assert FFPROBE is not None
+    out = subprocess.run(
+        [
+            str(FFPROBE),
+            "-v",
+            "error",
+            "-show_streams",
+            "-show_format",
+            "-show_chapters",
+            "-of",
+            "json",
+            str(path),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    data: dict[str, Any] = json.loads(out)
+    return data
+
+
+@needs_ffmpeg
+def test_frames_follow_motion_and_transitions(tmp_path: Path) -> None:
+    project = _project(tmp_path)
+    assert FFMPEG is not None
+    clips = project.timeline.tracks[2].clips
+    renderer = MainTrackRenderer(tmp_path, clips, project.assets, (320, 180), 10, FFMPEG)
+    frames = [np.frombuffer(f, np.uint8).reshape(180, 320, 3) for f in renderer.frames(0, 40)]
+    assert len(frames) == 40
+    assert frames[0].max() == 0  # fades in from black
+    red, blue = frames[10], frames[30]
+    assert red[5, 5, 0] > 150 > red[5, 5, 2]
+    assert blue[5, 5, 2] > 150 > blue[5, 5, 0]
+    # Mid-transition (circleopen): the centre already shows B, the corners still show A.
+    middle = frames[20]
+    assert middle[90, 160, 2] > middle[90, 160, 0] or middle[90, 160].min() > 200
+    assert middle[2, 2, 0] > middle[2, 2, 2]
+    # Zooming in: the white square grows.
+    assert (frames[12] > 240).all(axis=2).sum() > (frames[6] > 240).all(axis=2).sum()
+
+
+@needs_ffmpeg
+def test_export_renders_parts_and_reuses_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _project(tmp_path)
+    monkeypatch.setattr(export_module, "PART_SECONDS", 2)
+    seen: list[float] = []
+    params = ExportParams(directory=str(tmp_path), preset="draft_720p", encoder="libx264")
+    result = export(tmp_path, params, None, lambda v, _m: seen.append(v), lambda: False)
+
+    out = tmp_path / result["path"]
+    assert result["path"] == "renders/Render test/Render test_draft.mp4"
+    assert result["parts"] == 2 and result["reused_parts"] == 0
+    assert seen == sorted(seen) and seen[-1] >= 0.97
+    info = _probe(out)
+    kinds = {s["codec_type"]: s for s in info["streams"]}
+    assert kinds["video"]["width"] == 1280 and kinds["video"]["height"] == 720
+    assert kinds["video"]["codec_name"] == "h264"
+    assert kinds["audio"]["codec_name"] == "aac" and kinds["audio"]["sample_rate"] == "48000"
+    assert float(info["format"]["duration"]) == pytest.approx(4.0, abs=0.1)
+    assert [c["tags"]["title"] for c in info["chapters"]] == ["Intro", "Part; two"]
+
+    again = export(tmp_path, params, None, lambda *_: None, lambda: False)
+    assert again["reused_parts"] == 2
+    assert len(list((tmp_path / "cache" / "render").glob("part_*.mp4"))) == 2
+
+
+def test_parts_change_only_where_the_timeline_changed(tmp_path: Path) -> None:
+    if FFMPEG is None:
+        pytest.skip("no FFmpeg")
+    project = _project(tmp_path)
+    preset = export_module.PRESETS["draft_720p"]
+    clips = export_module.main_clips(project)
+    cache = tmp_path / "cache"
+    before = plan_parts(tmp_path, project, clips, preset, "libx264", 4_000_000, cache)
+    clips[1].transition_in = None
+    after = plan_parts(tmp_path, project, clips, preset, "libx264", 4_000_000, cache)
+    assert len(before) == 1 and before[0].path != after[0].path
+
+
+def test_chapter_metadata_escapes_titles() -> None:
+    project = Project(title="A=B")
+    project.timeline.markers = [
+        Marker(at_us=500_000, label="One", kind="chapter"),
+        Marker(at_us=60_000_000, label="Two; #2", kind="chapter"),
+    ]
+    text = chapters_metadata(project, 90_000_000)
+    assert "title=A\\=B" in text
+    assert "START=0\nEND=60000\ntitle=One" in text
+    assert "START=60000\nEND=90000\ntitle=Two\\; \\#2" in text
+
+
+def test_kenburns_max_zoom() -> None:
+    motion = KenBurns(Viewpoint(1.2, 0.5, 0.5), Viewpoint(1, 0.5, 0.5))
+    assert motion.max_zoom == 1.2

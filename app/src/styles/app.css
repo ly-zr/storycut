@@ -400,3 +400,5 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
 .candidate:hover:not(:disabled) { border-color: var(--text-3); }
 .candidate.selected { border-color: var(--accent); }
 .candidate:disabled { cursor: default; opacity: 0.6; }
+
+.export-panel { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }

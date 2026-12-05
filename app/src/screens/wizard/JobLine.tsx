@@ -12,6 +12,10 @@ function errorHintKey(error: string): string | null {
   if (error === "nothing found") return "visuals.errors.nothing";
   if (error.includes("wikimedia: auth")) return "visuals.errors.wikimediaBlocked";
   if (/(pexels|pixabay): (quota|auth)/.test(error)) return "visuals.errors.stockLimit";
+  if (error.includes("FFmpeg was not found")) return "export.errors.noFfmpeg";
+  if (error.includes("is open in another program")) return "export.errors.fileOpen";
+  if (error.includes("the timeline is empty")) return "export.errors.empty";
+  if (error.includes("missing file:")) return "export.errors.missingFile";
   return null;
 }
 

@@ -1,0 +1,123 @@
+import { Clapperboard, FolderOpen, X } from "lucide-react";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { isAssembled } from "../lib/assembly";
+import { EXPORT_PRESETS, exportStage, formatSize, renderOf, withRender, type ExportPreset } from "../lib/exportVideo";
+import { submitProjectJob, useJob } from "../lib/jobs";
+import { isTauri, revealPath } from "../lib/platform";
+import { formatDuration } from "../lib/time";
+import { JobLine } from "../screens/wizard/JobLine";
+import { requireClient, useEngine } from "../state/engineStore";
+import { useProject } from "../state/projectStore";
+
+/** Export of the assembled video to MP4: preset, progress, and the finished file. */
+export function ExportPanel() {
+  const { t } = useTranslation();
+  const project = useProject((s) => s.project)!;
+  const update = useProject((s) => s.update);
+  const canRender = useEngine((s) => s.client?.capabilities.render ?? false);
+  const state = renderOf(project);
+  const job = useJob(state.job_id);
+  const [preset, setPreset] = useState<ExportPreset>(state.preset ?? "youtube_1080p");
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  if (!canRender) return <p className="faint small">{t("export.webLater")}</p>;
+
+  const running = !!state.job_id;
+  const start = async () => {
+    const { directory, save } = useProject.getState();
+    if (!directory) return;
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      await save(); // the engine renders the project as saved on disk
+      const submitted = await submitProjectJob("render.export", { directory, preset });
+      update((p) => withRender(p, (r) => ({ ...r, job_id: submitted.id, preset, error: null })));
+    } catch (e) {
+      setSubmitError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const stage = job ? exportStage(job.message) : null;
+  const last = state.last;
+
+  return (
+    <div className="export-panel">
+      <div className="row">
+        <select
+          className="select small"
+          value={preset}
+          disabled={running}
+          onChange={(e) => setPreset(e.target.value as ExportPreset)}
+          aria-label={t("export.preset")}
+        >
+          {EXPORT_PRESETS.map((id) => (
+            <option key={id} value={id}>
+              {t(`export.presets.${id}`)}
+            </option>
+          ))}
+        </select>
+        <button className="btn primary" disabled={running || submitting || !isAssembled(project)} onClick={() => void start()}>
+          <Clapperboard size={15} />
+          {t("export.start")}
+        </button>
+      </div>
+      {running && (
+        <div className="job-line">
+          <span className="spinner small" />
+          <div className="grow">
+            <div className="small">
+              {job?.status === "queued" || !stage
+                ? t("jobs.status.queued")
+                : t(`export.stages.${stage.key}`, { part: stage.part })}{" "}
+              · {Math.round((job?.progress ?? 0) * 100)}%
+            </div>
+            <div className="progress">
+              <div style={{ width: `${Math.round((job?.progress ?? 0) * 100)}%` }} />
+            </div>
+          </div>
+          {job && (
+            <button className="btn ghost icon" title={t("jobs.cancel")} onClick={() => void requireClient().cancelJob(job.id)}>
+              <X size={14} />
+            </button>
+          )}
+        </div>
+      )}
+      <JobLine error={submitError ?? (running ? null : state.error)} />
+      {last && !running && (
+        <div className="row note">
+          <div className="grow">
+            <div className="small">
+              <strong>{t("export.ready")}</strong> {last.path}
+            </div>
+            <div className="faint small">
+              {[
+                t(`export.presets.${last.preset}`),
+                formatDuration(last.duration_us),
+                formatSize(last.size_bytes),
+                last.encoder === "h264_nvenc" ? "NVENC" : "x264",
+                t("export.took", { seconds: Math.round(last.seconds) }),
+              ].join(" · ")}
+              {last.reused_parts > 0 && ` · ${t("export.reused", { done: last.reused_parts, total: last.parts })}`}
+            </div>
+            {last.encoder_note && (
+              <div className="faint small" title={last.encoder_note}>
+                {t(/driver|nvenc API/i.test(last.encoder_note) ? "export.nvencDriver" : "export.nvencOff")}
+              </div>
+            )}
+          </div>
+          {isTauri() && (
+            <button className="btn small" onClick={() => void revealPath(last.absolute_path)}>
+              <FolderOpen size={14} />
+              {t("export.showInFolder")}
+            </button>
+          )}
+        </div>
+      )}
+      <p className="faint small">{t("export.hint")}</p>
+    </div>
+  );
+}

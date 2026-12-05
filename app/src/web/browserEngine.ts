@@ -100,6 +100,8 @@ export class BrowserEngine implements EngineApi {
     wordTimings: false,
     // Searching archives and stocks from the browser comes later (docs/roadmap.md).
     mediaSearch: false,
+    // Export in the browser (ffmpeg.wasm / WebCodecs) comes later (docs/roadmap.md).
+    render: false,
   };
   private readonly streams = new Set<LocalEvents>();
   private readonly queue: BrowserJobQueue;

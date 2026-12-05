@@ -54,6 +54,16 @@ cd app/src-tauri && cargo fmt --check && cargo clippy -- -D warnings
 cd engine && uv run python -m tests.prompt_cases && cd ../app && npx vitest run src/web/pipeline
 ```
 
+Формулы Кена Бёрнса и переходов тоже общие (превью и рендер, [ADR 0008](decisions/0008-export.md)).
+После правки `kenBurns.ts` или `transitions.ts` обновите эталон и прогоните тесты движка:
+
+```bash
+cd app && UPDATE_RENDER_PARITY=1 npx vitest run src/lib/renderParity.test.ts
+cd ../engine && uv run pytest tests/test_render.py
+```
+
+Тесты рендера запускают настоящий FFmpeg (если его нет в PATH, они пропускаются).
+
 Те же проверки выполняет CI (`.github/workflows/ci.yml`) на каждый push.
 
 ## Сборка установщика Windows
@@ -67,7 +77,8 @@ cd engine && uv run python -m tests.prompt_cases && cd ../app && npx vitest run 
 - оболочку и интерфейс;
 - `uv.exe` (запускает движок, ставит Python и зависимости при первом старте);
 - исходники движка, `pyproject.toml`, `uv.lock`;
-- `ffmpeg.exe`, `ffprobe.exe` (сборка BtbN, GPL, с NVENC).
+- `ffmpeg.exe`, `ffprobe.exe` (сборка BtbN ветки n8.1, GPL, с NVENC SDK 13.0 — работает с
+  драйвером NVIDIA 570+; сборки master/9.x требуют 610+, см. [ADR 0008](decisions/0008-export.md)).
 
 ## Веб-версия
 
