@@ -121,7 +121,7 @@ MediaCandidate { "id", "provider", "kind": "image|video", "title", "page_url", "
 ```jsonc
 Asset {
   "id", "kind": "image|video|audio",
-  "path": "media/…", "proxy_path": "proxies/…",
+  "path": "media/…", "proxy_path": "proxies/…",   // прокси для превью (ADR 0010) или null
   "width", "height", "duration_us",
   "origin": {
     "type": "archive|stock|generated|user|manual_ai",
@@ -171,6 +171,12 @@ MotionKenBurns {
 Автосборка (шаг 10) заполняет дорожки «Основное видео» и «Озвучка» и маркеры глав: озвучка
 начинается через 0,5 с, после неё картинка держится 2 с; переход центрирован на стыке сцен
 (клипы перекрываются на `duration_us`). Подробности → [ADR 0007](decisions/0007-ken-burns-transitions-assembly.md).
+
+## Служебные папки проекта
+
+- `proxies/` — лёгкие копии для превью (картинки 1280 px, видео 540p all-intra);
+- `cache/thumbs/`, `cache/waves/` — миниатюры и волны таймлайна, `cache/render/` — части
+  экспорта. Всё это можно удалить: оно создаётся заново ([ADR 0010](decisions/0010-timeline-proxies-cache.md)).
 
 ## Сохранение
 

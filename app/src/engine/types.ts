@@ -436,7 +436,8 @@ export interface MediaAsset {
   id: string;
   kind: "image" | "video";
   path: string;
-  proxy_path: null;
+  /** A light copy for the preview (proxies/…): 1280 px picture or 540p all-intra video. */
+  proxy_path: string | null;
   width: number;
   height: number;
   duration_us: number | null;
@@ -451,4 +452,10 @@ export interface MediaAsset {
     seed: null;
     model: null;
   };
+}
+
+/** Peaks of an audio file for the timeline: one byte (0..255) per 1/rate second. */
+export interface Waveform {
+  rate: number;
+  peaks: Uint8Array;
 }

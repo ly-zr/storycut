@@ -43,7 +43,7 @@ class MediaCache {
 
   frame(asset: MediaAsset | undefined): FrameSource | null {
     if (!asset) return null;
-    const entry = this.ensure(asset.kind, asset.path);
+    const entry = this.ensure(asset.kind, previewPath(asset));
     if (entry.kind === "image" && entry.bitmap) return { image: entry.bitmap, width: entry.bitmap.width, height: entry.bitmap.height };
     if (entry.kind === "video" && entry.video.readyState >= 2) {
       return { image: entry.video, width: entry.video.videoWidth, height: entry.video.videoHeight };
@@ -129,6 +129,9 @@ class MediaCache {
   }
 }
 
+/** The preview reads light proxies when there are; the export always reads the originals. */
+const previewPath = (asset: MediaAsset): string => asset.proxy_path ?? asset.path;
+
 const trackOf = (project: Project, kind: string) => project.timeline.tracks.find((t) => t.kind === kind);
 
 /** Canvas preview of the assembled timeline: main video track and voice-over. */
@@ -166,7 +169,7 @@ export function PreviewPlayer({ inline = false }: { inline?: boolean }) {
     // Load what is about to be needed.
     for (const clip of clipsAt(clips, at + LOOKAHEAD_US / 2).concat(clipsAt(clips, at + LOOKAHEAD_US))) {
       const asset = p.assets[clip.asset_id ?? ""] as MediaAsset | undefined;
-      if (asset) media.ensure(asset.kind, asset.path);
+      if (asset) media.ensure(asset.kind, previewPath(asset));
     }
     ctx.draw(clips, at, (clip) => media.frame(p.assets[clip.asset_id ?? ""] as MediaAsset | undefined));
   }, []);
@@ -195,7 +198,7 @@ export function PreviewPlayer({ inline = false }: { inline?: boolean }) {
     const track = trackOf(p, "main_video");
     for (const clip of clipsAt(track?.clips ?? [], at)) {
       const asset = p.assets[clip.asset_id ?? ""] as MediaAsset | undefined;
-      const video = asset?.kind === "video" ? media.video(asset.path) : null;
+      const video = asset?.kind === "video" ? media.video(previewPath(asset)) : null;
       if (!video || video.readyState < 1) continue;
       // Past the end of the source the last frame holds.
       const want = Math.min(sourceTime(clip, at) / 1e6, Math.max(0, video.duration - 0.05));

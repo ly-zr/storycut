@@ -13,7 +13,9 @@ import type {
   SystemInfo,
   VoiceCatalog,
   VoiceSettings,
+  Waveform,
 } from "./types";
+import { decodePeaks } from "../lib/peaks";
 
 export class ApiError extends Error {
   constructor(
@@ -30,7 +32,7 @@ type FetchFn = typeof fetch;
 /** Typed client for the local (Python) engine HTTP API. */
 export class EngineClient implements EngineApi {
   readonly kind = "local";
-  readonly capabilities: EngineCapabilities = { projectFolders: true, localModels: true, voice: true, wordTimings: true, mediaSearch: true, render: true };
+  readonly capabilities: EngineCapabilities = { projectFolders: true, localModels: true, voice: true, wordTimings: true, mediaSearch: true, render: true, proxies: true };
 
   constructor(
     readonly baseUrl: string,
@@ -172,6 +174,15 @@ export class EngineClient implements EngineApi {
   readMedia(directory: string, path: string) {
     const query = new URLSearchParams({ directory, path });
     return this.requestBlob("GET", `/api/projects/media?${query.toString()}`);
+  }
+  thumbnail(directory: string, path: string, kind: "image" | "video", atUs: number, height: number) {
+    const query = new URLSearchParams({ directory, path, kind, at_us: String(Math.round(atUs)), height: String(height) });
+    return this.requestBlob("GET", `/api/projects/thumbnail?${query.toString()}`);
+  }
+  async waveform(directory: string, path: string): Promise<Waveform> {
+    const query = new URLSearchParams({ directory, path });
+    const body = await this.request<{ rate: number; peaks: string }>("GET", `/api/projects/waveform?${query.toString()}`);
+    return { rate: body.rate, peaks: decodePeaks(body.peaks) };
   }
 
   // diagnostics

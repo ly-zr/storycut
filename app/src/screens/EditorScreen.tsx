@@ -9,6 +9,8 @@ import type { Clip, MediaAsset } from "../engine/types";
 import { clipLength } from "../lib/compositor";
 import { isKenBurns } from "../lib/kenBurns";
 import { formatTimecode } from "../lib/time";
+import { clampZoom } from "../lib/timelineView";
+import { useProxies } from "../lib/proxies";
 import { fromClipType } from "../lib/transitions";
 import { useProject } from "../state/projectStore";
 
@@ -18,6 +20,7 @@ export function EditorScreen() {
   const [zoom, setZoom] = useState(8); // pixels per second
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  useProxies();
   if (!project) return null;
   const fps = project.settings.fps;
   const selected = selectedId
@@ -60,20 +63,20 @@ export function EditorScreen() {
             <button
               className="btn ghost icon"
               title={t("editor.zoomOut")}
-              onClick={() => setZoom((z) => Math.max(1, z / 2))}
+              onClick={() => setZoom((z) => clampZoom(z / 2))}
             >
               <ZoomOut size={14} />
             </button>
             <button
               className="btn ghost icon"
               title={t("editor.zoomIn")}
-              onClick={() => setZoom((z) => Math.min(256, z * 2))}
+              onClick={() => setZoom((z) => clampZoom(z * 2))}
             >
               <ZoomIn size={14} />
             </button>
           </div>
         </div>
-        <Timeline pxPerSecond={zoom} selected={selectedId} onSelect={(c) => setSelectedId(c?.id ?? null)} />
+        <Timeline pxPerSecond={zoom} onZoom={setZoom} selected={selectedId} onSelect={(c) => setSelectedId(c?.id ?? null)} />
       </section>
       {exporting && (
         <Modal title={t("export.title")} onClose={() => setExporting(false)}>
