@@ -1,7 +1,6 @@
 import { create } from "zustand";
-import { EngineClient } from "../engine/client";
-import { engineBaseUrl, getEngineStatus } from "../engine/connection";
-import { EventStream } from "../engine/events";
+import type { EngineApi, EngineEvents } from "../engine/api";
+import { getEngineStatus } from "../engine/connection";
 import type { Job } from "../engine/types";
 
 type Phase = "starting" | "ready" | "error";
@@ -9,7 +8,7 @@ type Phase = "starting" | "ready" | "error";
 interface EngineState {
   phase: Phase;
   detail: string | null;
-  client: EngineClient | null;
+  client: EngineApi | null;
   /** null until the event stream has had its first chance to connect. */
   connected: boolean | null;
   version: string | null;
@@ -18,7 +17,7 @@ interface EngineState {
   upsertJob: (job: Job) => void;
 }
 
-let stream: EventStream | null = null;
+let stream: EngineEvents | null = null;
 let connecting: Promise<void> | null = null;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -64,7 +63,7 @@ async function doConnect(): Promise<void> {
     return;
   }
 
-  const client = new EngineClient(engineBaseUrl(status.port), status.token);
+  const client = status.engine;
   try {
     const health = await client.health();
     const jobs = await client.jobs(100);
@@ -80,7 +79,7 @@ async function doConnect(): Promise<void> {
   }
 
   stream?.stop();
-  stream = new EventStream(client.wsUrl);
+  stream = client.events();
   stream.onStatus((connected) => set({ connected }));
   stream.on((event) => {
     if (event.type === "job.updated") useEngine.getState().upsertJob(event.data);
@@ -88,7 +87,7 @@ async function doConnect(): Promise<void> {
   stream.start();
 }
 
-export function requireClient(): EngineClient {
+export function requireClient(): EngineApi {
   const client = useEngine.getState().client;
   if (!client) throw new Error("engine is not connected");
   return client;

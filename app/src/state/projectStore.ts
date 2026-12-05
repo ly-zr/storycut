@@ -14,6 +14,8 @@ interface ProjectState {
 
   createProject: (directory: string, title: string, language: Language) => Promise<void>;
   openProject: (path: string) => Promise<void>;
+  /** Web version: opens a project from the text of a project.storycut.json file. */
+  importProject: (text: string) => Promise<void>;
   setLoaded: (directory: string, project: Project) => void;
   update: (change: (project: Project) => Project) => void;
   save: (snapshot?: boolean) => Promise<void>;
@@ -34,6 +36,13 @@ export const useProject = create<ProjectState>((set, get) => ({
 
   openProject: async (path) => {
     const result = await requireClient().openProject(path);
+    get().setLoaded(result.directory, result.project);
+  },
+
+  importProject: async (text) => {
+    const client = requireClient();
+    if (!client.importProject) throw new Error("this engine cannot import project files");
+    const result = await client.importProject(text);
     get().setLoaded(result.directory, result.project);
   },
 

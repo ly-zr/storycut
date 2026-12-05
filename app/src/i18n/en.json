@@ -152,5 +152,24 @@
     "testJobs": "Job queue check",
     "runTestCpu": "Test job (CPU)",
     "runTestGpu": "Test job (GPU)"
+  },
+  "web": {
+    "starting": "Starting…",
+    "storedInBrowser": "The project will be stored in this browser. Export it to a file from time to time so you don't lose it.",
+    "storageNote": "The web version keeps projects in this browser. Clearing site data deletes them — back them up with “Export”. The file also opens in the desktop version.",
+    "projects": "Projects in this browser",
+    "import": "Import project",
+    "export": "Export project to a file",
+    "delete": "Delete project",
+    "deleteConfirm": "Delete “{{title}}” and its version history from this browser? This cannot be undone.",
+    "settingsNote": "This is the web version. Local AI models, FFmpeg and the NVIDIA GPU are only available in the desktop version; the web version uses online services.",
+    "browser": "Browser",
+    "cpuThreads": "CPU threads",
+    "atLeast": "at least {{value}}",
+    "storage": "Browser storage",
+    "persisted": "protected from automatic cleanup",
+    "notPersisted": "the browser may clear it when space runs low",
+    "anotherTab": "StoryCut is already open in another tab of this browser. Close it and press “Retry”.",
+    "reportHint": "Browser details, the job list and the project structure without your text, in one JSON file (downloaded automatically)."
   }
 }

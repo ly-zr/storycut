@@ -39,6 +39,7 @@ export function SettingsScreen() {
   };
 
   const gpu = info?.gpus[0];
+  const browser = info?.browser;
   const gb = (mb: number) => t("common.gb", { value: (mb / 1024).toFixed(1) });
 
   return (
@@ -75,7 +76,34 @@ export function SettingsScreen() {
           {!info && !error && <p className="muted">{t("common.loading")}</p>}
           {info && (
             <>
-              {!gpu && <p className="note warn">{t("settings.noGpu")}</p>}
+              {browser && <p className="note">{t("web.settingsNote")}</p>}
+              {!gpu && !browser && <p className="note warn">{t("settings.noGpu")}</p>}
+              {browser ? (
+                <dl className="kv">
+                  <dt>{t("settings.engineVersion")}</dt>
+                  <dd>{info.engine_version}</dd>
+                  <dt>{t("web.browser")}</dt>
+                  <dd className="mono">{browser.user_agent}</dd>
+                  <dt>{t("web.cpuThreads")}</dt>
+                  <dd>{info.cpu_threads ?? "?"}</dd>
+                  {info.ram_total_mb > 0 && (
+                    <>
+                      <dt>{t("settings.ram")}</dt>
+                      <dd>{t("web.atLeast", { value: gb(info.ram_total_mb) })}</dd>
+                    </>
+                  )}
+                  <dt>WebGPU</dt>
+                  <dd>{browser.webgpu ?? t("common.no")}</dd>
+                  <dt>{t("web.storage")}</dt>
+                  <dd>
+                    {browser.storage_usage_mb !== null && browser.storage_quota_mb !== null
+                      ? `${t("common.mb", { value: browser.storage_usage_mb })} / ${gb(browser.storage_quota_mb)}`
+                      : "?"}
+                    {" · "}
+                    {browser.storage_persisted ? t("web.persisted") : t("web.notPersisted")}
+                  </dd>
+                </dl>
+              ) : (
               <dl className="kv">
                 <dt>{t("settings.engineVersion")}</dt>
                 <dd>{info.engine_version} (Python {info.python})</dd>
@@ -114,13 +142,14 @@ export function SettingsScreen() {
                 <dt>{t("settings.dataDir")}</dt>
                 <dd className="mono">{info.data_dir}</dd>
               </dl>
+              )}
             </>
           )}
         </section>
 
         <section className="card">
           <h3>{t("settings.diagnostics")}</h3>
-          <p className="muted">{t("settings.reportHint")}</p>
+          <p className="muted">{t(info?.browser ? "web.reportHint" : "settings.reportHint")}</p>
           <div className="row">
             <button className="btn primary" disabled={busy} onClick={() => void makeReport()}>
               {t("settings.report")}

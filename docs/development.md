@@ -29,6 +29,7 @@ cp "$(which uv)" "app/src-tauri/binaries/uv-$(rustc -vV | sed -n 's/host: //p')"
 | Приложение целиком (окно + движок) | `npm run tauri dev` | `app/` |
 | Только движок | `uv run python -m storycut_engine --port 8765` | `engine/` |
 | Только интерфейс в браузере | `npm run dev` + `.env.local` по образцу `.env.example` | `app/` |
+| Веб-версия (браузерный движок) | `npm run dev:web` → http://localhost:1430 | `app/` |
 
 В режиме разработки оболочка запускает движок из `engine/` репозитория (путь можно
 переопределить переменной `STORYCUT_ENGINE_DIR`). Если движок запущен без `STORYCUT_TOKEN`,
@@ -41,6 +42,8 @@ cd engine && uv run ruff check . && uv run ruff format --check . && uv run pytes
 cd app && npm run typecheck && npm test && npm run build
 cd app/src-tauri && cargo fmt --check && cargo clippy -- -D warnings
 ```
+
+Перед коммитом собирается и веб-версия: `cd app && npm run build:web`.
 
 Те же проверки выполняет CI (`.github/workflows/ci.yml`) на каждый push.
 
@@ -56,6 +59,36 @@ cd app/src-tauri && cargo fmt --check && cargo clippy -- -D warnings
 - `uv.exe` (запускает движок, ставит Python и зависимости при первом старте);
 - исходники движка, `pyproject.toml`, `uv.lock`;
 - `ffmpeg.exe`, `ffprobe.exe` (сборка BtbN, GPL, с NVENC).
+
+## Веб-версия
+
+Тот же код `app/`, собранный с `--mode web` (файл `app/.env.web` задаёт `VITE_TARGET=web`).
+Python не нужен: движок на TypeScript работает в браузере, данные — в IndexedDB.
+Устройство → [ADR 0002](decisions/0002-web-version.md), [architecture.md](architecture.md#веб-версия).
+
+| Что | Команда (в `app/`) |
+|---|---|
+| Разработка | `npm run dev:web` (порт 1430) |
+| Сборка | `npm run build:web` → `dist-web/` (статический сайт, относительные пути) |
+| Проверить сборку | `npm run preview:web` |
+
+Публикация: workflow **Web version** (`.github/workflows/web.yml`) собирает сайт при push в
+`main` и выкладывает на GitHub Pages. Один раз включите: Settings → Pages → Source:
+**GitHub Actions**. Подойдёт и любой другой статический хостинг: достаточно скопировать
+`dist-web/`.
+
+Код браузерного движка — `app/src/web/`:
+
+| Файл | Назначение |
+|---|---|
+| `browserEngine.ts` | реализация `EngineApi`: проекты, снимки, импорт/экспорт, задачи, отчёт |
+| `jobQueue.ts` | очередь задач (пулы gpu/cpu, чекпоинты, отмена, продолжение после перезагрузки) |
+| `project.ts` | создание, миграции и проверка проекта (зеркало `engine/.../project/`) |
+| `storage.ts` | хранилище ключ-значение: IndexedDB в браузере, память в тестах |
+| `start.ts` | запуск: блокировка вкладки, `storage.persist()`, сведения о браузере |
+
+В вебе «отчёт для разработчика» скачивается JSON-файлом. Данные сайта можно посмотреть в
+DevTools → Application → IndexedDB → `storycut`.
 
 ## Где что лежит у пользователя (Windows)
 

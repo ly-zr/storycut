@@ -1,0 +1,301 @@
+// The engine of the web version: runs inside the page, written in TypeScript.
+// Projects, version snapshots and the job queue live in IndexedDB. Local AI models are not
+// available here; the web version uses online providers (see docs/decisions/0002-web-version.md).
+
+import type { EngineApi, EngineCapabilities, EngineEvents } from "../engine/api";
+import type {
+  BrowserInfo,
+  EngineEvent,
+  Job,
+  Language,
+  Project,
+  ProjectResponse,
+  RecentProject,
+  Snapshot,
+  SystemInfo,
+} from "../engine/types";
+import { BrowserJobQueue, debugCountdown } from "./jobQueue";
+import { newProject, nowSeconds, parseProject, redactProject } from "./project";
+import type { KeyValueStore } from "./storage";
+
+export const BROWSER_ENGINE_VERSION = "0.1.0-web";
+/** Project "paths" in the web version: there are no folders, only ids in browser storage. */
+export const BROWSER_PATH_PREFIX = "browser:";
+const MAX_SNAPSHOTS = 50;
+const MAX_RECENT = 20;
+
+export const browserPath = (projectId: string): string => BROWSER_PATH_PREFIX + projectId;
+
+function projectIdOf(path: string): string {
+  const id = path.startsWith(BROWSER_PATH_PREFIX) ? path.slice(BROWSER_PATH_PREFIX.length) : path;
+  if (!/^[A-Za-z0-9_-]+$/.test(id)) throw new Error(`not a project in browser storage: ${path}`);
+  return id;
+}
+
+interface RecentEntry {
+  path: string;
+  title: string;
+  opened_at: number;
+}
+
+interface StoredSnapshot {
+  saved_at: number;
+  project: Project;
+}
+
+/** Hooks into the page environment; replaced in tests. */
+export interface BrowserEnvironment {
+  /** Offers a file to the user for download. */
+  download(fileName: string, content: string, mime: string): void;
+  browserInfo(): Promise<BrowserInfo>;
+}
+
+class LocalEvents implements EngineEvents {
+  private listeners = new Set<(event: EngineEvent) => void>();
+  private statusListeners = new Set<(connected: boolean) => void>();
+  private active = false;
+
+  emit(event: EngineEvent): void {
+    if (this.active) this.listeners.forEach((l) => l(event));
+  }
+  start(): void {
+    this.active = true;
+    this.statusListeners.forEach((l) => l(true));
+    this.emit({ type: "hello", data: { version: BROWSER_ENGINE_VERSION } });
+  }
+  stop(): void {
+    this.active = false;
+  }
+  on(listener: (event: EngineEvent) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+  onStatus(listener: (connected: boolean) => void): () => void {
+    this.statusListeners.add(listener);
+    return () => this.statusListeners.delete(listener);
+  }
+}
+
+export class BrowserEngine implements EngineApi {
+  readonly kind = "browser";
+  readonly capabilities: EngineCapabilities = { projectFolders: false, localModels: false };
+  private readonly streams = new Set<LocalEvents>();
+  private readonly queue: BrowserJobQueue;
+
+  private constructor(
+    private readonly store: KeyValueStore,
+    private readonly env: BrowserEnvironment,
+  ) {
+    this.queue = new BrowserJobQueue(store, (job) => this.broadcast({ type: "job.updated", data: job }));
+    this.queue.register("debug.countdown", debugCountdown, "cpu");
+    this.queue.register("debug.gpu_countdown", debugCountdown, "gpu");
+  }
+
+  static async create(store: KeyValueStore, env: BrowserEnvironment): Promise<BrowserEngine> {
+    const engine = new BrowserEngine(store, env);
+    await engine.queue.init();
+    return engine;
+  }
+
+  private broadcast(event: EngineEvent): void {
+    this.streams.forEach((s) => s.emit(event));
+  }
+
+  events(): EngineEvents {
+    const stream = new LocalEvents();
+    this.streams.add(stream);
+    return stream;
+  }
+
+  async health() {
+    return { status: "ok", version: BROWSER_ENGINE_VERSION };
+  }
+
+  async system(): Promise<SystemInfo> {
+    const browser = await this.env.browserInfo();
+    const nav = typeof navigator === "undefined" ? undefined : navigator;
+    const memoryGb = (nav as { deviceMemory?: number } | undefined)?.deviceMemory;
+    return {
+      engine_version: BROWSER_ENGINE_VERSION,
+      os: nav?.platform || "unknown",
+      machine: "",
+      python: "",
+      cpu: "",
+      cpu_cores: null,
+      cpu_threads: nav?.hardwareConcurrency ?? null,
+      // deviceMemory is a rough lower bound (Chromium only); free memory is not exposed.
+      ram_total_mb: memoryGb ? memoryGb * 1024 : 0,
+      ram_available_mb: 0,
+      gpus: [],
+      vram_budget_mb: 0,
+      ffmpeg: { found: false },
+      models: { vram_budget_mb: 0, vram_used_mb: 0, loaded: [] },
+      data_dir: "IndexedDB",
+      browser,
+    };
+  }
+
+  // -- projects ---------------------------------------------------------------------------
+  private async writeProject(project: Project): Promise<void> {
+    await this.store.put("projects", project.id, project);
+  }
+
+  private async readProject(id: string): Promise<Project> {
+    const raw = await this.store.get<unknown>("projects", id);
+    if (raw === undefined) throw new Error("project not found in browser storage");
+    return parseProject(raw);
+  }
+
+  private async touchRecent(project: Project): Promise<void> {
+    await this.store.put<RecentEntry>("recent", project.id, {
+      path: browserPath(project.id),
+      title: project.title,
+      opened_at: nowSeconds(),
+    });
+    const all = (await this.store.entries<RecentEntry>("recent")).sort(
+      ([, a], [, b]) => b.opened_at - a.opened_at,
+    );
+    for (const [key] of all.slice(MAX_RECENT)) await this.store.delete("recent", key);
+  }
+
+  async createProject(_directory: string, title: string, language: Language): Promise<ProjectResponse> {
+    const project = newProject(title, language);
+    await this.writeProject(project);
+    await this.touchRecent(project);
+    return { directory: browserPath(project.id), project };
+  }
+
+  async openProject(path: string): Promise<ProjectResponse> {
+    const project = await this.readProject(projectIdOf(path));
+    await this.touchRecent(project);
+    return { directory: browserPath(project.id), project };
+  }
+
+  /**
+   * Imports a project file (project.storycut.json exported from the web or desktop version).
+   * A project with the same id that already exists is kept as a snapshot before overwriting.
+   */
+  async importProject(text: string): Promise<ProjectResponse> {
+    let raw: unknown;
+    try {
+      raw = JSON.parse(text);
+    } catch {
+      throw new Error("the file is not valid JSON");
+    }
+    const project = parseProject(raw);
+    if ((await this.store.get("projects", project.id)) !== undefined) {
+      await this.snapshot(project.id);
+    }
+    await this.writeProject(project);
+    await this.touchRecent(project);
+    return { directory: browserPath(project.id), project };
+  }
+
+  /** Downloads the project as project.storycut.json, readable by both versions. */
+  async exportProject(path: string): Promise<void> {
+    const project = await this.readProject(projectIdOf(path));
+    this.env.download("project.storycut.json", JSON.stringify(project, null, 2), "application/json");
+  }
+
+  async saveProject(directory: string, project: Project, snapshot = false) {
+    const id = projectIdOf(directory);
+    if (project.id !== id) throw new Error("project id does not match its location");
+    const saved = { ...project, updated_at: nowSeconds() };
+    await this.writeProject(parseProject(saved));
+    if (snapshot) await this.snapshot(id);
+    return { updated_at: saved.updated_at };
+  }
+
+  async recentProjects(): Promise<RecentProject[]> {
+    const entries = await this.store.entries<RecentEntry>("recent");
+    const result: RecentProject[] = [];
+    for (const [key, entry] of entries) {
+      const exists = (await this.store.get("projects", key)) !== undefined;
+      result.push({ ...entry, exists });
+    }
+    return result.sort((a, b) => b.opened_at - a.opened_at);
+  }
+
+  /** In the web version "forget" deletes the project: browser storage is its only copy. */
+  async forgetRecent(path: string) {
+    const id = projectIdOf(path);
+    await this.store.delete("recent", id);
+    await this.store.delete("projects", id);
+    for (const [key] of await this.store.entries("snapshots", `${id}/`)) {
+      await this.store.delete("snapshots", key);
+    }
+    return { ok: true };
+  }
+
+  // -- snapshots --------------------------------------------------------------------------
+  private async snapshot(id: string): Promise<string> {
+    const project = await this.readProject(id);
+    // Names are zero-padded milliseconds, strictly increasing, so key order = time order
+    // even for two snapshots within one millisecond.
+    const existing = await this.store.entries("snapshots", `${id}/`);
+    const lastKey = existing[existing.length - 1]?.[0];
+    const lastMs = lastKey ? Number.parseInt(lastKey.slice(id.length + 1), 10) || 0 : 0;
+    const ms = Math.max(Date.now(), lastMs + 1);
+    const name = `${String(ms).padStart(15, "0")}.json`;
+    await this.store.put<StoredSnapshot>("snapshots", `${id}/${name}`, { saved_at: ms / 1000, project });
+    const all = await this.store.entries("snapshots", `${id}/`);
+    for (const [key] of all.slice(0, -MAX_SNAPSHOTS)) await this.store.delete("snapshots", key);
+    return name;
+  }
+
+  async snapshots(directory: string): Promise<Snapshot[]> {
+    const id = projectIdOf(directory);
+    const entries = await this.store.entries<StoredSnapshot>("snapshots", `${id}/`);
+    return entries
+      .map(([key, value]) => ({
+        name: key.slice(id.length + 1),
+        saved_at: value.saved_at,
+        size: JSON.stringify(value.project).length,
+      }))
+      .reverse();
+  }
+
+  async restoreSnapshot(directory: string, name: string): Promise<ProjectResponse> {
+    const id = projectIdOf(directory);
+    const stored = await this.store.get<StoredSnapshot>("snapshots", `${id}/${name}`);
+    if (!stored) throw new Error(`no such snapshot: ${name}`);
+    const project = parseProject(stored.project);
+    await this.snapshot(id); // keep the current state, so the restore can be undone
+    const restored = { ...project, updated_at: nowSeconds() };
+    await this.writeProject(restored);
+    return { directory: browserPath(id), project: restored };
+  }
+
+  // -- jobs -------------------------------------------------------------------------------
+  async jobs(limit = 200): Promise<Job[]> {
+    return this.queue.list(limit);
+  }
+
+  submitJob(kind: string, params: Record<string, unknown> = {}, projectId?: string): Promise<Job> {
+    return this.queue.submit(kind, params, projectId ?? null);
+  }
+
+  cancelJob(id: string): Promise<Job> {
+    return this.queue.cancel(id);
+  }
+
+  // -- diagnostics ------------------------------------------------------------------------
+  async diagnosticsReport(projectPath?: string): Promise<{ path: string }> {
+    const report: Record<string, unknown> = {
+      created_at: new Date().toISOString(),
+      system: await this.system(),
+      jobs: this.queue.list(100).map((j) => ({ ...j, params: Object.keys(j.params) })),
+    };
+    if (projectPath) {
+      try {
+        report.project = redactProject(await this.readProject(projectIdOf(projectPath)));
+      } catch (error) {
+        report.project_error = String(error);
+      }
+    }
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-");
+    const fileName = `storycut-report-${stamp}.json`;
+    this.env.download(fileName, JSON.stringify(report, null, 2), "application/json");
+    return { path: fileName };
+  }
+}

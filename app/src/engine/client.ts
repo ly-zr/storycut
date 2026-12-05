@@ -1,3 +1,5 @@
+import type { EngineApi, EngineCapabilities, EngineEvents } from "./api";
+import { EventStream } from "./events";
 import type {
   Job,
   Language,
@@ -20,13 +22,20 @@ export class ApiError extends Error {
 
 type FetchFn = typeof fetch;
 
-/** Typed client for the local engine HTTP API. */
-export class EngineClient {
+/** Typed client for the local (Python) engine HTTP API. */
+export class EngineClient implements EngineApi {
+  readonly kind = "local";
+  readonly capabilities: EngineCapabilities = { projectFolders: true, localModels: true };
+
   constructor(
     readonly baseUrl: string,
     private readonly token: string,
     private readonly fetchFn: FetchFn = (...args) => fetch(...args),
   ) {}
+
+  events(): EngineEvents {
+    return new EventStream(this.wsUrl);
+  }
 
   get wsUrl(): string {
     const url = new URL("/api/ws", this.baseUrl);

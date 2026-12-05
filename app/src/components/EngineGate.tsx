@@ -1,9 +1,11 @@
 import { useTranslation } from "react-i18next";
+import { engineMode } from "../engine/connection";
 import { useEngine } from "../state/engineStore";
 
 export function EngineGate() {
   const { t } = useTranslation();
   const { phase, detail, connect } = useEngine();
+  const web = engineMode() === "browser";
 
   if (phase === "error") {
     return (
@@ -22,9 +24,9 @@ export function EngineGate() {
     <div className="gate">
       <div className="gate-box">
         <div className="spinner" />
-        <h2>{t("engine.starting")}</h2>
+        <h2>{t(web ? "web.starting" : "engine.starting")}</h2>
         {detail && <p className="muted">{detail}</p>}
-        <p className="faint">{t("engine.firstRunHint")}</p>
+        {!web && <p className="faint">{t("engine.firstRunHint")}</p>}
       </div>
     </div>
   );

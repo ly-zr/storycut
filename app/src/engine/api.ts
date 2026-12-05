@@ -1,0 +1,66 @@
+import type {
+  EngineEvent,
+  Job,
+  Language,
+  Project,
+  ProjectResponse,
+  RecentProject,
+  Snapshot,
+  SystemInfo,
+} from "./types";
+
+/**
+ * Where the engine runs:
+ * - "local": the Python engine (sidecar of the desktop app, or started by hand for development);
+ * - "browser": the TypeScript engine of the web version, running inside the page.
+ */
+export type EngineKind = "local" | "browser";
+
+export interface EngineCapabilities {
+  /** Projects live in folders on disk (desktop) rather than in browser storage (web). */
+  projectFolders: boolean;
+  /** Local AI models can run (needs the Python engine). */
+  localModels: boolean;
+}
+
+/** Live engine events (job progress) with a connection status. */
+export interface EngineEvents {
+  start(): void;
+  stop(): void;
+  on(listener: (event: EngineEvent) => void): () => void;
+  onStatus(listener: (connected: boolean) => void): () => void;
+}
+
+/**
+ * Everything the interface needs from an engine. Screens depend on this, never on a
+ * concrete engine, so the desktop and web versions share the whole UI.
+ */
+export interface EngineApi {
+  readonly kind: EngineKind;
+  readonly capabilities: EngineCapabilities;
+  events(): EngineEvents;
+
+  health(): Promise<{ status: string; version: string }>;
+  system(): Promise<SystemInfo>;
+
+  /** `directory` is ignored by engines without project folders. */
+  createProject(directory: string, title: string, language: Language): Promise<ProjectResponse>;
+  openProject(path: string): Promise<ProjectResponse>;
+  saveProject(directory: string, project: Project, snapshot?: boolean): Promise<{ updated_at: number }>;
+  recentProjects(): Promise<RecentProject[]>;
+  forgetRecent(path: string): Promise<{ ok: boolean }>;
+  snapshots(directory: string): Promise<Snapshot[]>;
+  restoreSnapshot(directory: string, name: string): Promise<ProjectResponse>;
+
+  jobs(limit?: number): Promise<Job[]>;
+  submitJob(kind: string, params?: Record<string, unknown>, projectId?: string): Promise<Job>;
+  cancelJob(id: string): Promise<Job>;
+
+  /** Web version: import a project.storycut.json file into browser storage. */
+  importProject?(text: string): Promise<ProjectResponse>;
+  /** Web version: download the project as project.storycut.json. */
+  exportProject?(path: string): Promise<void>;
+
+  /** Returns where the report went: a file path (desktop) or a downloaded file name (web). */
+  diagnosticsReport(projectPath?: string, appLogDir?: string): Promise<{ path: string }>;
+}

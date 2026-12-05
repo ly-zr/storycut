@@ -1,6 +1,15 @@
-import { Clapperboard, Film, History, ListChecks, Settings, Sparkles, FolderOpen } from "lucide-react";
+import {
+  Clapperboard,
+  Download,
+  Film,
+  FolderOpen,
+  History,
+  ListChecks,
+  Settings,
+  Sparkles,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useEngine } from "../state/engineStore";
+import { requireClient, useEngine } from "../state/engineStore";
 import { useProject } from "../state/projectStore";
 
 export type Screen = "home" | "wizard" | "editor" | "settings";
@@ -17,9 +26,17 @@ export function TopBar({ screen, onNavigate, onToggleJobs, onOpenHistory }: Prop
   const project = useProject((s) => s.project);
   const saveState = useProject((s) => s.saveState);
   const saveError = useProject((s) => s.saveError);
+  const canExport = useEngine((s) => s.client?.exportProject !== undefined);
   const activeJobs = useEngine(
     (s) => Object.values(s.jobs).filter((j) => j.status === "queued" || j.status === "running").length,
   );
+
+  const exportProject = async () => {
+    const { directory, save } = useProject.getState();
+    if (!directory) return;
+    await save();
+    await requireClient().exportProject?.(directory);
+  };
 
   const tab = (id: Screen, label: string, icon: React.ReactNode, disabled = false) => (
     <button
@@ -61,6 +78,11 @@ export function TopBar({ screen, onNavigate, onToggleJobs, onOpenHistory }: Prop
           </>
         )}
       </div>
+      {project && canExport && (
+        <button className="btn ghost icon" title={t("web.export")} onClick={() => void exportProject()}>
+          <Download size={16} />
+        </button>
+      )}
       {project && (
         <button className="btn ghost icon" title={t("nav.history")} onClick={onOpenHistory}>
           <History size={16} />

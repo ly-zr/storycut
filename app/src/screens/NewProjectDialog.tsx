@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Modal } from "../components/Modal";
 import { LANGUAGES, type Language } from "../engine/types";
 import { isTauri, joinPath, pickFolder, safeFolderName } from "../lib/platform";
+import { useEngine } from "../state/engineStore";
 import { useProject } from "../state/projectStore";
 
 const PARENT_KEY = "storycut.projectsFolder";
@@ -14,8 +15,10 @@ export function NewProjectDialog({ onClose, onCreated }: { onClose: () => void; 
   const [parent, setParent] = useState(() => localStorage.getItem(PARENT_KEY) ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The web version keeps projects in browser storage: there is no folder to choose.
+  const needsFolder = useEngine((s) => s.client?.capabilities.projectFolders ?? true);
 
-  const target = parent.trim() ? joinPath(parent.trim(), safeFolderName(title)) : "";
+  const target = needsFolder && parent.trim() ? joinPath(parent.trim(), safeFolderName(title)) : "";
 
   const browse = async () => {
     const folder = await pickFolder(t("newProject.folder"));
@@ -25,7 +28,7 @@ export function NewProjectDialog({ onClose, onCreated }: { onClose: () => void; 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!title.trim()) return;
-    if (!parent.trim()) {
+    if (needsFolder && !parent.trim()) {
       setError(t("newProject.folderRequired"));
       return;
     }
@@ -33,7 +36,7 @@ export function NewProjectDialog({ onClose, onCreated }: { onClose: () => void; 
     setError(null);
     try {
       await useProject.getState().createProject(target, title.trim(), language);
-      localStorage.setItem(PARENT_KEY, parent.trim());
+      if (needsFolder) localStorage.setItem(PARENT_KEY, parent.trim());
       onCreated();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -70,6 +73,7 @@ export function NewProjectDialog({ onClose, onCreated }: { onClose: () => void; 
             ))}
           </select>
         </label>
+        {needsFolder && (
         <label className="field">
           <span>{t("newProject.folder")}</span>
           <div className="row">
@@ -86,6 +90,8 @@ export function NewProjectDialog({ onClose, onCreated }: { onClose: () => void; 
             )}
           </div>
         </label>
+        )}
+        {!needsFolder && <p className="faint">{t("web.storedInBrowser")}</p>}
         {target && title.trim() && (
           <p className="faint">{t("newProject.willCreate", { path: target })}</p>
         )}

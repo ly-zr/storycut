@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { EngineClient } from "../engine/client";
+import type { EngineApi } from "../engine/api";
 import type { Project } from "../engine/types";
 import { useEngine } from "./engineStore";
 import { useProject } from "./projectStore";
@@ -14,7 +14,7 @@ describe("project store", () => {
 
   beforeEach(() => {
     saveProject.mockClear();
-    useEngine.setState({ client: { saveProject } as unknown as EngineClient });
+    useEngine.setState({ client: { saveProject } as unknown as EngineApi });
     useProject.getState().setLoaded("/tmp/p", project);
   });
 

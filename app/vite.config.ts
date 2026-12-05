@@ -1,12 +1,17 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-// Tauri expects a fixed dev-server port.
-export default defineConfig({
+// Two builds from one codebase:
+// - default: the desktop UI for Tauri (dist/), talks to the Python engine;
+// - `--mode web`: the web version (dist-web/), a static site with the in-browser TS engine.
+// Relative asset paths let the web build be hosted under any sub-path (e.g. GitHub Pages).
+export default defineConfig(({ mode }) => ({
   plugins: [react()],
+  base: mode === "web" ? "./" : "/",
   clearScreen: false,
+  // Tauri expects a fixed dev-server port.
   server: {
-    port: 1420,
+    port: mode === "web" ? 1430 : 1420,
     strictPort: true,
     watch: { ignored: ["**/src-tauri/**"] },
   },
@@ -14,5 +19,6 @@ export default defineConfig({
   build: {
     target: "es2022",
     sourcemap: true,
+    outDir: mode === "web" ? "dist-web" : "dist",
   },
-});
+}));

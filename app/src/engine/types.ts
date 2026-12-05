@@ -143,6 +143,18 @@ export interface SystemInfo {
   ffmpeg: { found: boolean; path?: string; version?: string; nvenc_encoders?: string[] };
   models: { vram_budget_mb: number; vram_used_mb: number; loaded: { id: string }[] };
   data_dir: string;
+  /** Only from the browser engine (web version). */
+  browser?: BrowserInfo;
+}
+
+export interface BrowserInfo {
+  user_agent: string;
+  /** WebGPU adapter description, or null when WebGPU is unavailable. */
+  webgpu: string | null;
+  storage_usage_mb: number | null;
+  storage_quota_mb: number | null;
+  /** Whether the browser promised not to evict the project storage. */
+  storage_persisted: boolean | null;
 }
 
 export type EngineEvent =
