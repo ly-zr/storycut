@@ -12,6 +12,7 @@ import type {
   ScriptChapter,
   VoiceSegment,
   VoiceSettings,
+  WordTiming,
 } from "../engine/types";
 import { newId, scriptOf, withScript } from "./wizard";
 
@@ -211,6 +212,7 @@ export function voiceJobIds(project: Project): string[] {
   for (const chapter of scriptOf(project).chapters) {
     for (const p of chapter.paragraphs) {
       if (p.audio?.job_id) ids.push(p.audio.job_id);
+      if (p.audio?.align_job_id) ids.push(p.audio.align_job_id);
       for (const s of p.audio?.segments ?? []) if (s.job_id) ids.push(s.job_id);
     }
   }
@@ -260,6 +262,7 @@ function findParagraph(project: Project, test: (p: Paragraph) => boolean): [Scri
 
 /** Applies a finished voice.synthesize job; null when the job is not referenced by the project. */
 export function applyVoiceJob(project: Project, job: Job): Project | null {
+  if (job.kind === "voice.align") return applyAlignJob(project, job);
   const ok = job.status === "done" && job.result !== null;
   const items = new Map(((job.result?.items as ResultItem[] | undefined) ?? []).map((i) => [i.id, i]));
   const assets: Record<string, unknown> = { ...project.assets };
@@ -302,11 +305,80 @@ export function applyVoiceJob(project: Project, job: Job): Project | null {
           if (!ok || !item) return { ...s, job_id: null, error: ok ? "no audio" : failure(job) };
           const asset = makeAsset(item, s.text, job);
           assets[asset.id] = asset;
-          return { ...s, asset_id: asset.id, duration_us: item.duration_us, job_id: null, error: null };
+          // New audio: the old word timings no longer apply.
+          return { ...s, asset_id: asset.id, duration_us: item.duration_us, job_id: null, error: null, words: null, words_match: null };
         }),
       },
     }));
     return { ...next, assets };
   }
   return null;
+}
+
+// -- Word timings (voice.align, ADR 0005) ----------------------------------------------------
+
+/** Voiced fragments of a ready paragraph that have no word timings yet. */
+export function segmentsWithoutTimings(paragraph: Paragraph): VoiceSegment[] {
+  return (paragraph.audio?.segments ?? []).filter((s) => s.asset_id && !s.words && !s.job_id);
+}
+
+export const needsTimings = (paragraph: Paragraph, status: VoiceStatus): boolean =>
+  status === "ready" && !paragraph.audio?.align_job_id && segmentsWithoutTimings(paragraph).length > 0;
+
+/** A voice.align request for the fragments of a paragraph that have no timings; null if none. */
+export function alignJob(project: Project, paragraph: Paragraph, directory: string): Record<string, unknown> | null {
+  const items = segmentsWithoutTimings(paragraph).flatMap((s) => {
+    const asset = project.assets[s.asset_id!] as { path?: string } | undefined;
+    return asset?.path ? [{ id: s.id, path: asset.path, text: s.text, asset_id: s.asset_id }] : [];
+  });
+  if (!items.length) return null;
+  return { directory, language: project.language, paragraph_id: paragraph.id, items };
+}
+
+export function markAlignJob(project: Project, paragraphId: string, jobId: string): Project {
+  return patchParagraph(project, paragraphId, (p) =>
+    p.audio ? { ...p, audio: { ...p.audio, align_job_id: jobId, align_error: null } } : p,
+  );
+}
+
+interface AlignItem {
+  id: string;
+  words: WordTiming[];
+  match: number;
+}
+
+/** Applies a finished voice.align job; timings of re-voiced fragments are dropped. */
+export function applyAlignJob(project: Project, job: Job): Project | null {
+  const found = findParagraph(project, (p) => p.audio?.align_job_id === job.id);
+  if (!found) return null;
+  const [, paragraph] = found;
+  if (job.status !== "done" || !job.result) {
+    return patchParagraph(project, paragraph.id, (p) => ({ ...p, audio: { ...p.audio!, align_job_id: null, align_error: failure(job) } }));
+  }
+  const sent = new Map(((job.params.items as { id: string; asset_id: string }[] | undefined) ?? []).map((i) => [i.id, i.asset_id]));
+  const items = new Map(((job.result.items as AlignItem[] | undefined) ?? []).map((i) => [i.id, i]));
+  return patchParagraph(project, paragraph.id, (p) => ({
+    ...p,
+    audio: {
+      ...p.audio!,
+      align_job_id: null,
+      align_error: null,
+      segments: p.audio!.segments.map((s) => {
+        const item = items.get(s.id);
+        if (!item || sent.get(s.id) !== s.asset_id) return s;
+        return { ...s, words: item.words, words_match: item.match };
+      }),
+    },
+  }));
+}
+
+export interface TimingProgress {
+  /** Voiced fragments in total and how many have word timings. */
+  total: number;
+  done: number;
+}
+
+export function timingProgress(paragraphs: Paragraph[]): TimingProgress {
+  const voiced = paragraphs.flatMap((p) => (p.audio?.segments ?? []).filter((s) => s.asset_id));
+  return { total: voiced.length, done: voiced.filter((s) => s.words).length };
 }

@@ -96,6 +96,7 @@ export class BrowserEngine implements EngineApi {
     localModels: false,
     // Voice-over in the browser comes in a later part of stage 1 (docs/roadmap.md).
     voice: false,
+    wordTimings: false,
   };
   private readonly streams = new Set<LocalEvents>();
   private readonly queue: BrowserJobQueue;
