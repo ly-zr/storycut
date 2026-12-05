@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest";
+import { displayName, rateOf, secMsGec, splitBytes, ssml, wavDurationUs } from "../providers/tts";
+import { SequenceMatcher } from "./difflib";
+import { alignWords, normalize } from "./voice";
+
+describe("difflib port", () => {
+  it("gives Python's opcodes", () => {
+    // difflib.SequenceMatcher(None, "a b c d e".split(), "a x c e f".split(), autojunk=False).get_opcodes()
+    expect(new SequenceMatcher("a b c d e".split(" "), "a x c e f".split(" ")).opcodes()).toEqual([
+      ["equal", 0, 1, 0, 1],
+      ["replace", 1, 2, 1, 2],
+      ["equal", 2, 3, 2, 3],
+      ["delete", 3, 4, 3, 3],
+      ["equal", 4, 5, 3, 4],
+      ["insert", 5, 5, 4, 5],
+    ]);
+  });
+});
+
+describe("word alignment", () => {
+  it("normalizes words like the Python engine", () => {
+    expect(normalize("Ёлка,")).toBe("елка");
+    expect(normalize("don't_")).toBe("dont");
+  });
+
+  it("keeps the script's words and interpolates unheard ones", () => {
+    const heard = [
+      { text: "In", start_us: 0, end_us: 200_000 },
+      { text: "fourteen", start_us: 200_000, end_us: 600_000 },
+      { text: "fifty-three", start_us: 600_000, end_us: 1_000_000 },
+      { text: "the", start_us: 1_000_000, end_us: 1_100_000 },
+      { text: "city", start_us: 1_100_000, end_us: 1_500_000 },
+    ];
+    const [words, match] = alignWords("In 1453 the city fell.", heard);
+    expect(words.map((w) => w.text)).toEqual(["In", "1453", "the", "city", "fell."]);
+    expect(words[1]).toEqual({ text: "1453", start_us: 200_000, end_us: 1_000_000 });
+    expect(words[4]).toEqual({ text: "fell.", start_us: 1_500_000, end_us: 1_500_000 });
+    expect(match).toBeCloseTo(0.6);
+  });
+});
+
+describe("Edge TTS", () => {
+  it("computes the Sec-MS-GEC token like edge-tts", async () => {
+    const token = await secMsGec(Date.UTC(2026, 11, 5, 12, 2, 0));
+    expect(token).toMatch(/^[0-9A-F]{64}$/);
+    // Rounded down to five minutes: the same token for the whole window.
+    expect(await secMsGec(Date.UTC(2026, 11, 5, 12, 4, 59))).toBe(token);
+  });
+
+  it("builds SSML with the long voice name, rate and escaped text", () => {
+    const text = ssml("Tom & <Jerry>", "ru-RU-DmitryNeural", 1.15);
+    expect(text).toContain("Microsoft Server Speech Text to Speech Voice (ru-RU, DmitryNeural)");
+    expect(text).toContain("rate='+15%'");
+    expect(text).toContain("Tom &amp; &lt;Jerry&gt;");
+    expect(rateOf(0.9)).toBe("-10%");
+    expect(displayName("en-US-AvaMultilingualNeural", "en-US")).toBe("Ava · multilingual (en-US)");
+  });
+
+  it("splits long text at spaces under the byte limit", () => {
+    const parts = splitBytes("ааа ббб ввв", 8);
+    expect(parts).toEqual(["ааа", "ббб", "ввв"]);
+  });
+});
+
+describe("Piper audio", () => {
+  it("reads the duration of a WAV file", () => {
+    const rate = 22050;
+    const samples = rate / 2;
+    const buffer = new ArrayBuffer(44 + samples * 2);
+    const view = new DataView(buffer);
+    const ascii = (offset: number, s: string) => [...s].forEach((c, i) => view.setUint8(offset + i, c.charCodeAt(0)));
+    ascii(0, "RIFF");
+    view.setUint32(4, 36 + samples * 2, true);
+    ascii(8, "WAVE");
+    ascii(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, rate, true);
+    view.setUint32(28, rate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    ascii(36, "data");
+    view.setUint32(40, samples * 2, true);
+    expect(wavDurationUs(buffer)).toBe(500_000);
+  });
+});
