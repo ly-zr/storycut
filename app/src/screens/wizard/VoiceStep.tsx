@@ -75,6 +75,16 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
     [directory, project.language, project.pronunciation, key, voice?.license_url],
   );
 
+  // A project without a chosen voice gets the engine's preferred provider (Piper in the web
+  // version outside Microsoft Edge, which Edge TTS refuses), saved so every step agrees.
+  const preferred = client?.capabilities.preferredVoiceProvider;
+  const chosen = Boolean((project.voices.narrator as Partial<VoiceSettings> | undefined)?.provider);
+  useEffect(() => {
+    if (!catalog || !preferred || chosen || preferred === settings.provider) return;
+    const fallback = catalog.voices.find((v) => v.provider === preferred && v.language === project.language);
+    if (fallback) update((p) => withVoiceSettings(p, { ...voiceSettingsOf(p), provider: preferred, voice: fallback.id }));
+  }, [catalog, preferred, chosen, settings.provider, project.language, update]);
+
   if (!client?.capabilities.voice) return <p className="note">{t("voice.webLater")}</p>;
   if (!paragraphs.length) {
     return (

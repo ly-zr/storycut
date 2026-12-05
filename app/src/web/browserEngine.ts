@@ -34,7 +34,7 @@ import {
   ProviderError,
 } from "./providers/llm";
 import { buildMediaProviders, type MediaProvider } from "./providers/media";
-import { buildTtsProviders, TTS_LANGUAGES, type SocketFactory, type TtsProvider } from "./providers/tts";
+import { buildTtsProviders, isEdgeBrowser, TTS_LANGUAGES, type SocketFactory, type TtsProvider } from "./providers/tts";
 import { newProject, nowSeconds, parseProject, redactProject } from "./project";
 import type { KeyValueStore } from "./storage";
 
@@ -113,6 +113,7 @@ export class BrowserEngine implements EngineApi {
     mediaSearch: true,
     // WebCodecs with the preview's compositor (ADR 0009); Chromium browsers have it.
     render: typeof VideoEncoder !== "undefined" && typeof AudioEncoder !== "undefined",
+    preferredVoiceProvider: isEdgeBrowser() ? "edge" : "piper",
   };
   private readonly streams = new Set<LocalEvents>();
   private readonly queue: BrowserJobQueue;

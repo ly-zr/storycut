@@ -351,7 +351,8 @@ export function exportHandler(
     const fps = project.settings.fps;
     const duration = timelineDuration(project);
     const clips = mainClips(project);
-    if (duration <= 0 || !clips.length) throw new Error("the timeline is empty: assemble the video first");
+    // `!(x > 0)` also catches NaN from a malformed clip.
+    if (!(duration > 0) || !clips.length) throw new Error("the timeline is empty: assemble the video first");
 
     // 1. Loudness of the whole mix (the first pass, like loudnorm's).
     const items = audioItems(project);

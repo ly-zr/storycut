@@ -7,6 +7,10 @@
 //   @mintplex-labs/piper-tts-web). Models are downloaded once into the site's storage (OPFS).
 
 import type { HealthStatus, Language, ProviderInfo, TtsVoice, VoiceProviderId } from "../../engine/types";
+// The ONNX Runtime binary of the installed version, served with the site: the library points at
+// a CDN copy of 1.18.0, which does not match the runtime it imports (1.31) and fails to start.
+import ortWasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.wasm?url";
+import { secMsGecV2 } from "./edgeToken";
 import { ProviderError } from "./llm";
 
 export const TTS_LANGUAGES: Language[] = ["en", "ru", "es", "de"];
@@ -77,8 +81,8 @@ class Slots {
 // Constants of the edge-tts library (https://github.com/rany2/edge-tts, constants.py).
 const TRUSTED_CLIENT_TOKEN = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
 const EDGE_BASE = "speech.platform.bing.com/consumer/speech/synthesize/readaloud";
-const SEC_MS_GEC_VERSION = "1-130.0.2849.68";
-const WIN_EPOCH_S = 11_644_473_600;
+// Version 1 tokens ("1-…", plain SHA-256) are refused with HTTP 403.
+const SEC_MS_GEC_VERSION = "2-143.0.3650.75";
 /** "audio-24khz-48kbitrate-mono-mp3": a constant bitrate, so the duration follows from the size. */
 export const MP3_BYTES_PER_SECOND = 48_000 / 8;
 const CATALOG_TTL_MS = 24 * 3600 * 1000;
@@ -112,14 +116,17 @@ export const EDGE_FALLBACK_VOICES: [string, "male" | "female"][] = [
   ["fr-FR-VivienneMultilingualNeural", "female"],
 ];
 
-/** The Sec-MS-GEC token: SHA-256 of Windows file time (rounded to 5 minutes) and the client token. */
+/**
+ * The service accepts only Microsoft Edge's User-Agent (HTTP 403 otherwise, checked 2026-12-06),
+ * and a page cannot change it: Edge TTS works in the web version only in Microsoft Edge.
+ */
+export function isEdgeBrowser(userAgent = typeof navigator === "undefined" ? "" : navigator.userAgent): boolean {
+  return /\bEdg\//.test(userAgent);
+}
+
+/** The Sec-MS-GEC token of the current 5-minute window (version 2, see edgeToken.ts). */
 export async function secMsGec(nowMs = Date.now()): Promise<string> {
-  let seconds = Math.floor(nowMs / 1000) + WIN_EPOCH_S;
-  seconds -= seconds % 300;
-  // Windows file time in 100 ns units; exact as a BigInt.
-  const ticks = (BigInt(seconds) * 10_000_000n).toString();
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${ticks}${TRUSTED_CLIENT_TOKEN}`));
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+  return secMsGecV2(nowMs);
 }
 
 /** 1.0 → "+0%", 1.15 → "+15%", 0.9 → "-10%". */
@@ -308,7 +315,9 @@ export function edge(fetchFn: typeof fetch, socket: SocketFactory): TtsProvider 
       for (const piece of splitBytes(text)) parts.push(...(await stream(piece, voice, speed, signal)));
     } catch (error) {
       if (signal?.aborted) throw error;
-      throw new ProviderError("edge", "unavailable", error instanceof Error ? error.message : String(error));
+      const reason = error instanceof Error ? error.message : String(error);
+      const hint = isEdgeBrowser() ? "" : " (the service accepts only the Microsoft Edge browser: open the site in Edge or use Piper)";
+      throw new ProviderError("edge", "unavailable", reason + hint);
     }
     const size = parts.reduce((sum, p) => sum + p.length, 0);
     if (!size) throw new ProviderError("edge", "bad_response", "no audio received");
@@ -359,6 +368,15 @@ export function edge(fetchFn: typeof fetch, socket: SocketFactory): TtsProvider 
 
 // -- Piper (WebAssembly) --------------------------------------------------------------------
 const PIPER_CARD_BASE = "https://huggingface.co/rhasspy/piper-voices/blob/main";
+/** espeak-ng phonemizer of the library (its default location, pinned to a version). */
+const PIPER_PHONEMIZE_BASE = "https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize";
+const PIPER_WASM_PATHS = {
+  // ONNX Runtime takes { wasm } and keeps the loader bundled into "onnxruntime-web/wasm";
+  // the library types this field as a string prefix.
+  onnxWasm: { wasm: ortWasmUrl } as unknown as string,
+  piperData: `${PIPER_PHONEMIZE_BASE}.data`,
+  piperWasm: `${PIPER_PHONEMIZE_BASE}.wasm`,
+};
 
 /** The duration of a PCM WAV file, from its header. */
 export function wavDurationUs(buffer: ArrayBuffer): number {
@@ -457,7 +475,7 @@ export function piper(load: () => Promise<PiperModule> = () => import("@mintplex
           const lib = await load();
           // The library keeps one session; it has to be dropped to switch voices.
           if (loaded !== voice) lib.TtsSession._instance = null;
-          const session = await lib.TtsSession.create({ voiceId: voice });
+          const session = await lib.TtsSession.create({ voiceId: voice, wasmPaths: PIPER_WASM_PATHS });
           loaded = voice;
           const wav = await session.predict(text);
           const duration = wavDurationUs(await wav.arrayBuffer());

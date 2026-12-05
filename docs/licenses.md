@@ -16,9 +16,9 @@
 | keyring (Python) | MIT | — |
 | Pillow, numpy | MIT-CMU (HPND) / BSD-3-Clause | Рендер кадров и сведение звука |
 | Piper (`piper-tts` ≥ 1.3, piper1-gpl) | GPL-3.0 (код); голоса — своя лицензия у каждого | ⚠️ GPL: движок ставится из PyPI отдельным процессом; при распространении — исходники. Лицензию голоса показывает ссылка «Лицензия голоса» (MODEL_CARD) |
-| edge-tts (Python) | LGPL-3.0 | Библиотека неофициального доступа к Edge TTS |
+| edge-tts (Python) | LGPL-3.0 | Библиотека неофициального доступа к Edge TTS. Вычисление токена Sec-MS-GEC v2 перенесено в веб-версию (`app/src/web/providers/edgeToken.ts`, LGPL-3.0, исходник открыт) |
 | onnxruntime | MIT | Запуск моделей Piper на CPU |
-| piper-tts-web (`@mintplex-labs/piper-tts-web`), onnxruntime-web | MIT | Piper в веб-версии (WebAssembly). Фонемизатор espeak-ng (GPL-3.0) и среда onnxruntime загружаются браузером с CDN (jsDelivr, cdnjs), голоса — с Hugging Face (зеркало `diffusionstudio/piper-voices`) |
+| piper-tts-web (`@mintplex-labs/piper-tts-web`), onnxruntime-web | MIT | Piper в веб-версии (WebAssembly). Фонемизатор espeak-ng (GPL-3.0) загружается браузером с jsDelivr, голоса — с Hugging Face (зеркало `diffusionstudio/piper-voices`). Двоичный файл onnxruntime-web (1.31.1, точная версия) отдаётся вместе с сайтом |
 | mp4-muxer | MIT | Сборка MP4 при экспорте в веб-версии |
 | Chatterbox | MIT | — |
 | XTTS v2 | Coqui Public Model License | ⚠️ Только некоммерческое |

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { displayName, rateOf, secMsGec, splitBytes, ssml, wavDurationUs } from "../providers/tts";
+import { displayName, isEdgeBrowser, rateOf, secMsGec, splitBytes, ssml, wavDurationUs } from "../providers/tts";
 import { SequenceMatcher } from "./difflib";
 import { alignWords, normalize } from "./voice";
 
@@ -40,11 +40,28 @@ describe("word alignment", () => {
 });
 
 describe("Edge TTS", () => {
-  it("computes the Sec-MS-GEC token like edge-tts", async () => {
-    const token = await secMsGec(Date.UTC(2026, 11, 5, 12, 2, 0));
-    expect(token).toMatch(/^[0-9A-F]{64}$/);
+  it("computes the Sec-MS-GEC v2 token like edge-tts 7.4.2", async () => {
+    // Values of edge_tts.drm.generate_sec_ms_gec_v2 for the same Unix times.
+    expect(await secMsGec(0)).toBe(
+      "52BC7A17B50DFEC9-28C4394775C8751CD2F6859C030C06DB1489ACAB3B3A7651831FC26895177ED6",
+    );
+    expect(await secMsGec(1_800_000_000_500)).toBe(
+      "99E54519B490BE5C-E162DB0977FBDCB9B86DD8148BF1BCDC3C0303176CE39852A42B415935C20654",
+    );
+    expect(await secMsGec(2_000_000_000_000)).toBe(
+      "2D62557F1142BC5D-FD9C30C68FF194A5EE6B45FEFC5E2BA1D1239F88A90569AB55CFFFAA7799F40E",
+    );
     // Rounded down to five minutes: the same token for the whole window.
-    expect(await secMsGec(Date.UTC(2026, 11, 5, 12, 4, 59))).toBe(token);
+    const token = "DF50052DC716B05A-369E82618095A6A9405C2157F9F5D262C1E5E2EEA4E0D0451A1CC03FE1B9999B";
+    expect(await secMsGec(1_796_515_200_000)).toBe(token);
+    expect(await secMsGec(1_796_515_499_900)).toBe(token);
+  });
+
+  it("tells Microsoft Edge from other browsers by the User-Agent", () => {
+    const chrome = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
+    expect(isEdgeBrowser(`${chrome} Edg/143.0.0.0`)).toBe(true);
+    expect(isEdgeBrowser(chrome)).toBe(false);
+    expect(isEdgeBrowser("")).toBe(false);
   });
 
   it("builds SSML with the long voice name, rate and escaped text", () => {
