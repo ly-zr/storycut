@@ -1,0 +1,490 @@
+// Export in the web version (render.export): the twin of engine/storycut_engine/render.
+// Frames are drawn by the same compositor.ts as the preview, encoded by WebCodecs (H.264)
+// and muxed into MP4 by mp4-muxer. Sound is mixed block by block like the Python engine,
+// measured (BS.1770 integrated loudness) and brought to -14 LUFS, then encoded (AAC, or Opus
+// where the browser has no AAC encoder). The file goes into the site's private storage (OPFS)
+// and the interface offers it for download (ADR 0009).
+
+import { FileSystemWritableFileStreamTarget, Muxer } from "mp4-muxer";
+import type { Clip, Project } from "../../engine/types";
+import { clipEnd, clipLength, clipsAt, Compositor, sourceTime, type FrameSource } from "../../lib/compositor";
+import { CancelledError, type JobHandler } from "../jobQueue";
+import { mediaKey } from "../pipeline/media";
+import type { KeyValueStore } from "../storage";
+import { integratedLoudness, LoudnessMeter } from "./loudness";
+
+export const RENDERS_DIR = "renders";
+const RATE = 48_000;
+const CHANNELS = 2;
+const BLOCK_S = 10;
+const HEADROOM = 0.5;
+const TARGET_LUFS = -14;
+const TARGET_PEAK_DB = -1;
+/** Parts shown in the progress ("3/20"), as in the desktop export; nothing is cached by part. */
+const PART_SECONDS = 180;
+const KEYFRAME_S = 2;
+const AUDIO_TRACKS = new Set(["voice", "music", "sfx"]);
+
+interface Preset {
+  id: "youtube_1080p" | "draft_720p";
+  width: number;
+  height: number;
+  videoKbps: number;
+  audioKbps: number;
+}
+
+export const PRESETS: Record<string, Preset> = {
+  youtube_1080p: { id: "youtube_1080p", width: 1920, height: 1080, videoKbps: 12_000, audioKbps: 320 },
+  draft_720p: { id: "draft_720p", width: 1280, height: 720, videoKbps: 4_000, audioKbps: 192 },
+};
+
+const RESERVED = new Set(["CON", "PRN", "AUX", "NUL", ...[1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((n) => [`COM${n}`, `LPT${n}`])]);
+
+/** A file name Windows accepts, made from the project title (as in the Python engine). */
+export function safeName(title: string): string {
+  let name = title.replace(/[<>:"/\\|?*\x00-\x1f]/g, " ").replace(/\s+/g, " ").trim();
+  name = name.replace(/^\.+|\.+$/g, "").trim().slice(0, 80).trim();
+  if (!name) name = "video";
+  if (RESERVED.has(name.toUpperCase().split(".")[0]!)) name = `_${name}`;
+  return name;
+}
+
+export const frameTime = (index: number, fps: number) => Math.round((index * 1_000_000) / fps);
+export const frameCount = (durationUs: number, fps: number) => Math.max(1, Math.ceil((durationUs * fps) / 1_000_000));
+
+export function mainClips(project: Project): Clip[] {
+  return project.timeline.tracks
+    .filter((t) => t.kind === "main_video" && !t.hidden)
+    .flatMap((t) => t.clips.filter((c) => c.asset_id !== null))
+    .sort((a, b) => a.start_us - b.start_us);
+}
+
+export function timelineDuration(project: Project): number {
+  return Math.max(project.timeline.duration_us, ...project.timeline.tracks.flatMap((t) => t.clips.map(clipEnd)));
+}
+
+interface AssetRef {
+  kind: string;
+  path: string;
+}
+const assetOf = (project: Project, id: string | null) =>
+  id ? ((project.assets as Record<string, AssetRef | undefined>)[id] ?? null) : null;
+
+// -- OPFS -----------------------------------------------------------------------------------
+async function opfsDir(parts: string[], create: boolean): Promise<FileSystemDirectoryHandle> {
+  let dir = await navigator.storage.getDirectory();
+  for (const part of parts) dir = await dir.getDirectoryHandle(part, { create });
+  return dir;
+}
+
+/** A finished render of the project, from the site's private storage. */
+export async function readRender(projectId: string, path: string): Promise<Blob> {
+  const parts = path.split("/");
+  const name = parts.pop()!;
+  const dir = await opfsDir(["storycut", projectId, ...parts], false);
+  return (await dir.getFileHandle(name)).getFile();
+}
+
+/** Removes the renders of a deleted project. */
+export async function removeRenders(projectId: string): Promise<void> {
+  if (typeof navigator === "undefined" || !navigator.storage?.getDirectory) return;
+  try {
+    const root = await opfsDir(["storycut"], false);
+    await root.removeEntry(projectId, { recursive: true });
+  } catch {
+    // nothing stored
+  }
+}
+
+// -- sound ----------------------------------------------------------------------------------
+interface AudioItem {
+  path: string;
+  start: number; // samples
+  inUs: number;
+  length: number; // samples
+  speed: number;
+  gain: number;
+  fadeIn: number; // samples
+  fadeOut: number;
+}
+
+export function audioItems(project: Project): AudioItem[] {
+  const items: AudioItem[] = [];
+  for (const track of project.timeline.tracks) {
+    if (track.muted) continue;
+    for (const clip of track.clips) {
+      const asset = assetOf(project, clip.asset_id);
+      if (!asset || asset.kind === "image") continue;
+      // Video clips are silent unless the clip says otherwise.
+      if (!AUDIO_TRACKS.has(track.kind) && !clip.audio) continue;
+      const volume = (clip.audio?.volume_db ?? 0) + track.volume_db;
+      items.push({
+        path: asset.path,
+        start: Math.round((clip.start_us * RATE) / 1e6),
+        inUs: clip.in_us,
+        length: Math.max(1, Math.round((clipLength(clip) * RATE) / 1e6)),
+        speed: clip.speed,
+        gain: 10 ** (volume / 20),
+        fadeIn: Math.round(((clip.audio?.fade_in_us ?? 0) * RATE) / 1e6),
+        fadeOut: Math.round(((clip.audio?.fade_out_us ?? 0) * RATE) / 1e6),
+      });
+    }
+  }
+  return items.sort((a, b) => a.start - b.start);
+}
+
+/** The clip's samples on the timeline (stereo, 48 kHz) with gain and fades. */
+async function decodeItem(store: KeyValueStore, projectId: string, item: AudioItem): Promise<[Float32Array, Float32Array]> {
+  const blob = await store.get<Blob>("media", mediaKey(projectId, item.path));
+  if (!blob) throw new Error(`audio file not found: ${item.path}`);
+  // decodeAudioData resamples to the context's rate.
+  const context = new OfflineAudioContext(CHANNELS, 1, RATE);
+  const buffer = await context.decodeAudioData(await blob.arrayBuffer());
+  const left = buffer.getChannelData(0);
+  const right = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : left;
+  const outL = new Float32Array(item.length);
+  const outR = new Float32Array(item.length);
+  const first = (item.inUs * RATE) / 1e6;
+  for (let i = 0; i < item.length; i++) {
+    // Speed by resampling (the desktop keeps the pitch with atempo; voice clips run at 1×).
+    const at = Math.floor(first + i * item.speed);
+    if (at >= left.length) break;
+    let gain = item.gain;
+    if (i < item.fadeIn) gain *= i / item.fadeIn;
+    const fromEnd = item.length - i;
+    if (fromEnd <= item.fadeOut) gain *= (fromEnd - 1) / item.fadeOut;
+    outL[i] = left[at]! * gain;
+    outR[i] = right[at]! * gain;
+  }
+  return [outL, outR];
+}
+
+/** Mixes the timeline block by block; decoded clips are kept only while they sound. */
+class Mixer {
+  private next = 0;
+  private active: { start: number; samples: [Float32Array, Float32Array] }[] = [];
+
+  constructor(
+    private readonly store: KeyValueStore,
+    private readonly projectId: string,
+    private readonly items: AudioItem[],
+  ) {}
+
+  async block(b0: number, b1: number): Promise<[Float32Array, Float32Array]> {
+    while (this.next < this.items.length && this.items[this.next]!.start < b1) {
+      const item = this.items[this.next++]!;
+      this.active.push({ start: item.start, samples: await decodeItem(this.store, this.projectId, item) });
+    }
+    const left = new Float32Array(b1 - b0);
+    const right = new Float32Array(b1 - b0);
+    for (const { start, samples } of this.active) {
+      const lo = Math.max(b0, start);
+      const hi = Math.min(b1, start + samples[0].length);
+      for (let i = lo; i < hi; i++) {
+        left[i - b0]! += samples[0][i - start]!;
+        right[i - b0]! += samples[1][i - start]!;
+      }
+    }
+    this.active = this.active.filter((a) => a.start + a.samples[0].length > b1);
+    for (let i = 0; i < left.length; i++) {
+      left[i]! *= HEADROOM;
+      right[i]! *= HEADROOM;
+    }
+    return [left, right];
+  }
+}
+
+// -- encoders -------------------------------------------------------------------------------
+const AVC_CODECS: Record<Preset["id"], string[]> = {
+  // High, Main, Baseline at level 4.0 (1080p30) / 3.1 (720p30).
+  youtube_1080p: ["avc1.640028", "avc1.4d0028", "avc1.420028"],
+  draft_720p: ["avc1.64001f", "avc1.4d001f", "avc1.42001f"],
+};
+
+async function videoConfig(preset: Preset, fps: number): Promise<VideoEncoderConfig> {
+  for (const codec of AVC_CODECS[preset.id]) {
+    const config: VideoEncoderConfig = {
+      codec,
+      width: preset.width,
+      height: preset.height,
+      bitrate: preset.videoKbps * 1000,
+      framerate: fps,
+      avc: { format: "avc" },
+    };
+    if ((await VideoEncoder.isConfigSupported(config)).supported) return config;
+  }
+  throw new Error("this browser cannot encode H.264 video (WebCodecs)");
+}
+
+async function audioConfig(preset: Preset): Promise<[AudioEncoderConfig, "aac" | "opus"]> {
+  const base = { sampleRate: RATE, numberOfChannels: CHANNELS };
+  const aac: AudioEncoderConfig = { ...base, codec: "mp4a.40.2", bitrate: preset.audioKbps * 1000 };
+  if ((await AudioEncoder.isConfigSupported(aac)).supported) return [aac, "aac"];
+  const opus: AudioEncoderConfig = { ...base, codec: "opus", bitrate: Math.min(256, preset.audioKbps) * 1000 };
+  if ((await AudioEncoder.isConfigSupported(opus)).supported) return [opus, "opus"];
+  throw new Error("this browser cannot encode audio (WebCodecs)");
+}
+
+/** Waits until the encoder's queue is short, so frames do not pile up in memory. */
+async function drain(encoder: VideoEncoder | AudioEncoder, max: number): Promise<void> {
+  while (encoder.encodeQueueSize > max) {
+    await new Promise<void>((resolve) => encoder.addEventListener("dequeue", () => resolve(), { once: true }));
+  }
+}
+
+// -- pictures -------------------------------------------------------------------------------
+/** Decoded sources of the clips on screen; dropped when their clips end. */
+class Sources {
+  private readonly images = new Map<string, ImageBitmap>();
+  private readonly videos = new Map<string, { video: HTMLVideoElement; url: string }>();
+
+  constructor(
+    private readonly store: KeyValueStore,
+    private readonly projectId: string,
+    private readonly project: Project,
+    private readonly maxW: number,
+    private readonly maxH: number,
+  ) {}
+
+  private async blob(path: string): Promise<Blob> {
+    const blob = await this.store.get<Blob>("media", mediaKey(this.projectId, path));
+    if (!blob) throw new Error(`media file not found: ${path}`);
+    return blob;
+  }
+
+  /** The clip's picture at timeline time `t`, decoded and (for videos) seeked. */
+  async frame(clip: Clip, t: number): Promise<FrameSource | null> {
+    const asset = assetOf(this.project, clip.asset_id);
+    if (!asset) return null;
+    if (asset.kind === "image") {
+      let bitmap = this.images.get(asset.path);
+      if (!bitmap) {
+        const blob = await this.blob(asset.path);
+        const full = await createImageBitmap(blob);
+        // Pictures larger than twice the frame are scaled down once (the zoom never needs more).
+        const scale = Math.min(1, (2 * this.maxW) / full.width, (2 * this.maxH) / full.height);
+        if (scale < 1) {
+          bitmap = await createImageBitmap(blob, {
+            resizeWidth: Math.round(full.width * scale),
+            resizeHeight: Math.round(full.height * scale),
+            resizeQuality: "high",
+          });
+          full.close();
+        } else bitmap = full;
+        this.images.set(asset.path, bitmap);
+      }
+      return { image: bitmap, width: bitmap.width, height: bitmap.height };
+    }
+    if (asset.kind === "video") {
+      let entry = this.videos.get(asset.path);
+      if (!entry) {
+        const video = document.createElement("video");
+        video.muted = true;
+        video.preload = "auto";
+        const url = URL.createObjectURL(await this.blob(asset.path));
+        video.src = url;
+        await new Promise<void>((resolve, reject) => {
+          video.onloadeddata = () => resolve();
+          video.onerror = () => reject(new Error(`cannot decode video: ${asset.path}`));
+        });
+        entry = { video, url };
+        this.videos.set(asset.path, entry);
+      }
+      const { video } = entry;
+      const target = Math.min(Math.max(0, video.duration - 0.001), sourceTime(clip, t) / 1e6);
+      if (Math.abs(video.currentTime - target) > 0.001) {
+        await new Promise<void>((resolve) => {
+          video.addEventListener("seeked", () => resolve(), { once: true });
+          video.currentTime = target;
+        });
+      }
+      return { image: video, width: video.videoWidth, height: video.videoHeight };
+    }
+    return null;
+  }
+
+  /** Drops sources that no clip from `t` on needs. */
+  release(clips: Clip[], fromIndex: number): void {
+    const needed = new Set<string>();
+    for (let i = Math.max(0, fromIndex - 3); i < Math.min(clips.length, fromIndex + 3); i++) {
+      const asset = assetOf(this.project, clips[i]!.asset_id);
+      if (asset) needed.add(asset.path);
+    }
+    for (const [path, bitmap] of this.images) {
+      if (!needed.has(path)) {
+        bitmap.close();
+        this.images.delete(path);
+      }
+    }
+    for (const [path, { video, url }] of this.videos) {
+      if (!needed.has(path)) {
+        video.removeAttribute("src");
+        URL.revokeObjectURL(url);
+        this.videos.delete(path);
+      }
+    }
+  }
+
+  dispose(): void {
+    this.release([], 0);
+  }
+}
+
+// -- the job --------------------------------------------------------------------------------
+export function exportHandler(
+  store: KeyValueStore,
+  loadProject: (projectId: string) => Promise<Project>,
+  projectIdOf: (directory: string) => string,
+): JobHandler {
+  return async (ctx) => {
+    const started = performance.now();
+    const check = () => {
+      if (ctx.signal.aborted) throw new CancelledError();
+    };
+    if (typeof VideoEncoder === "undefined" || typeof AudioEncoder === "undefined") {
+      throw new Error("this browser has no WebCodecs: export works in Chrome or Edge");
+    }
+    const projectId = projectIdOf(String(ctx.params.directory ?? ""));
+    const preset = PRESETS[String(ctx.params.preset ?? "youtube_1080p")];
+    if (!preset) throw new Error(`unknown preset: ${String(ctx.params.preset)}`);
+    const project = await loadProject(projectId);
+    const fps = project.settings.fps;
+    const duration = timelineDuration(project);
+    const clips = mainClips(project);
+    // `!(x > 0)` also catches NaN from a malformed clip.
+    if (!(duration > 0) || !clips.length) throw new Error("the timeline is empty: assemble the video first");
+
+    // 1. Loudness of the whole mix (the first pass, like loudnorm's).
+    const items = audioItems(project);
+    const totalSamples = Math.ceil((duration * RATE) / 1e6);
+    const blockSamples = RATE * BLOCK_S;
+    const meter = new LoudnessMeter(RATE);
+    let peak = 0;
+    {
+      const mixer = new Mixer(store, projectId, items);
+      for (let b0 = 0; b0 < totalSamples; b0 += blockSamples) {
+        check();
+        const b1 = Math.min(totalSamples, b0 + blockSamples);
+        const [left, right] = await mixer.block(b0, b1);
+        meter.add(left, right);
+        for (let i = 0; i < left.length; i++) peak = Math.max(peak, Math.abs(left[i]!), Math.abs(right[i]!));
+        ctx.progress((0.06 * b1) / totalSamples, "audio");
+      }
+    }
+    ctx.progress(0.06, "loudness");
+    const lufs = integratedLoudness(meter.energies());
+    // Gain to -14 LUFS, limited so the sample peak stays under -1 dBFS; a silent mix stays silent.
+    let gain = 1 / HEADROOM;
+    if (Number.isFinite(lufs) && lufs > -70) {
+      gain = 10 ** ((TARGET_LUFS - lufs) / 20);
+      if (peak > 0) gain = Math.min(gain, 10 ** (TARGET_PEAK_DB / 20) / peak);
+    }
+
+    // 2. Encoders and the file.
+    const [vConfig, aSetup] = await Promise.all([videoConfig(preset, fps), audioConfig(preset)]);
+    const [aConfig, audioCodec] = aSetup;
+    const name = safeName(String(ctx.params.name ?? "") || project.title);
+    const suffix = preset.id === "youtube_1080p" ? "" : `_${preset.id.split("_")[0]}`;
+    const relative = `${RENDERS_DIR}/${name}/${name}${suffix}.mp4`;
+    const dir = await opfsDir(["storycut", projectId, RENDERS_DIR, name], true);
+    const handle = await dir.getFileHandle(`${name}${suffix}.mp4`, { create: true });
+    const writable = await handle.createWritable();
+    const muxer = new Muxer({
+      target: new FileSystemWritableFileStreamTarget(writable),
+      video: { codec: "avc", width: preset.width, height: preset.height, frameRate: fps },
+      audio: { codec: audioCodec, numberOfChannels: CHANNELS, sampleRate: RATE },
+      fastStart: false,
+      firstTimestampBehavior: "offset",
+    });
+    let failure: unknown = null;
+    const videoEncoder = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: (e) => (failure = e) });
+    const audioEncoder = new AudioEncoder({ output: (chunk, meta) => muxer.addAudioChunk(chunk, meta), error: (e) => (failure = e) });
+    videoEncoder.configure(vConfig);
+    audioEncoder.configure(aConfig);
+
+    const canvas = document.createElement("canvas");
+    canvas.width = preset.width;
+    canvas.height = preset.height;
+    const compositor = new Compositor(canvas.getContext("2d", { alpha: false })!);
+    const sources = new Sources(store, projectId, project, preset.width, preset.height);
+    const frames = frameCount(duration, fps);
+    const parts = Math.max(1, Math.ceil(frames / (PART_SECONDS * fps)));
+    const mixer = new Mixer(store, projectId, items);
+    let frame = 0;
+    let finished = false;
+    try {
+      // 3. Sound and picture block by block, so the file interleaves them.
+      for (let b0 = 0; b0 < totalSamples || frame < frames; b0 += blockSamples) {
+        if (b0 < totalSamples) {
+          const b1 = Math.min(totalSamples, b0 + blockSamples);
+          const [left, right] = await mixer.block(b0, b1);
+          const planar = new Float32Array(left.length * 2);
+          for (let i = 0; i < left.length; i++) {
+            planar[i] = Math.max(-1, Math.min(1, left[i]! * gain));
+            planar[left.length + i] = Math.max(-1, Math.min(1, right[i]! * gain));
+          }
+          const data = new AudioData({
+            format: "f32-planar",
+            sampleRate: RATE,
+            numberOfFrames: left.length,
+            numberOfChannels: CHANNELS,
+            timestamp: Math.round((b0 * 1e6) / RATE),
+            data: planar,
+          });
+          audioEncoder.encode(data);
+          data.close();
+        }
+        const untilUs = Math.round(((b0 + blockSamples) * 1e6) / RATE);
+        while (frame < frames && frameTime(frame, fps) < untilUs) {
+          check();
+          if (failure) throw failure;
+          const t = frameTime(frame, fps);
+          const active = clipsAt(clips, t);
+          const decoded = new Map<Clip, FrameSource | null>();
+          for (const clip of active) decoded.set(clip, await sources.frame(clip, t));
+          compositor.draw(clips, t, (clip) => decoded.get(clip) ?? null);
+          const video = new VideoFrame(canvas, { timestamp: t, duration: frameTime(frame + 1, fps) - t });
+          videoEncoder.encode(video, { keyFrame: frame % (KEYFRAME_S * fps) === 0 });
+          video.close();
+          await drain(videoEncoder, 4);
+          if (frame % fps === 0) {
+            const index = clips.findIndex((c) => clipEnd(c) > t);
+            sources.release(clips, index < 0 ? clips.length : index);
+            const part = Math.min(parts, Math.floor(frame / (PART_SECONDS * fps)) + 1);
+            ctx.progress(0.08 + (0.89 * frame) / frames, `${part}/${parts}`);
+          }
+          frame++;
+        }
+        await drain(audioEncoder, 2);
+      }
+      ctx.progress(0.97, "joining");
+      await Promise.all([videoEncoder.flush(), audioEncoder.flush()]);
+      if (failure) throw failure;
+      muxer.finalize();
+      await writable.close();
+      finished = true;
+    } finally {
+      sources.dispose();
+      if (videoEncoder.state !== "closed") videoEncoder.close();
+      if (audioEncoder.state !== "closed") audioEncoder.close();
+      if (!finished) {
+        await writable.abort().catch(() => undefined);
+        await dir.removeEntry(handle.name).catch(() => undefined);
+      }
+    }
+    const size = (await handle.getFile()).size;
+    return {
+      path: relative,
+      absolute_path: "",
+      preset: preset.id,
+      encoder: `webcodecs:${vConfig.codec}`,
+      encoder_note: null,
+      duration_us: duration,
+      size_bytes: size,
+      parts,
+      reused_parts: 0,
+      seconds: Math.round((performance.now() - started) / 100) / 10,
+      audio_codec: audioCodec,
+    };
+  };
+}

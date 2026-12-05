@@ -476,13 +476,15 @@
     "nvencDriver": "NVENC (graphics card encoder) did not start: the NVIDIA driver is too old for this FFmpeg. x264 was used — slower, same quality. Update the NVIDIA driver to speed up export.",
     "nvencOff": "NVENC (graphics card encoder) is not available on this computer, x264 was used: slower, same quality.",
     "hint": "The video is rendered from the saved project into the renders folder: H.264 with NVENC when the graphics card supports it, otherwise x264; sound at −14 LUFS. Parts that did not change since the last export are reused.",
-    "webLater": "Export in the web version (ffmpeg.wasm / WebCodecs) comes later. Use the desktop app to get an MP4.",
+    "webLater": "Export in the web version needs WebCodecs: open StoryCut in Chrome or Edge, or use the desktop app.",
     "errors": {
       "noFfmpeg": "FFmpeg was not found. Reinstall StoryCut or put FFmpeg on PATH.",
       "fileOpen": "The previous export is open in a player. Close it and export again.",
       "empty": "The timeline is empty: assemble the video first.",
       "missingFile": "A media file of the project is missing. Pick the picture again in the Visuals step."
-    }
+    },
+    "download": "Download",
+    "hintWeb": "The video is rendered in the browser (WebCodecs, H.264) from the saved project and kept in the site's storage until you download it; sound at −14 LUFS. Keep this tab open while it renders."
   },
   "inspector": {
     "start": "Start",

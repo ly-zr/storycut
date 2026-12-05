@@ -44,7 +44,7 @@ export interface LlmProvider {
 
 type FetchFn = typeof fetch;
 
-function classify(status: number): ErrorKind {
+export function classify(status: number): ErrorKind {
   if (status === 401 || status === 403) return "auth";
   if (status === 429) return "quota";
   if (status >= 500 || status === 404 || status === 408) return "unavailable";
@@ -296,22 +296,40 @@ export function buildLlmProviders(fetchFn: FetchFn): Map<string, LlmProvider> {
 
 // -- settings and chain ---------------------------------------------------------------------
 export const DEFAULT_LLM_CHAIN = ["gemini", "groq", "openrouter", "ollama"];
+/** Search order of media sources: archives first (docs/pipeline.md, step 7). */
+export const DEFAULT_MEDIA_CHAIN = ["wikimedia", "pexels", "pixabay"];
 
 export function defaultProviderSettings(): ProviderSettings {
   return {
     llm: DEFAULT_LLM_CHAIN.map((id) => ({ id, enabled: id !== "ollama", model: "", base_url: "" })),
+    media: DEFAULT_MEDIA_CHAIN.map((id) => ({ id, enabled: true, model: "", base_url: "" })),
   };
 }
 
-/** Drops unknown providers and appends newly added ones (disabled), like the Python engine. */
-export function normalizeSettings(settings: ProviderSettings, known: string[]): ProviderSettings {
-  const entries: ChainEntry[] = settings.llm
+function normalizeChain(chain: ChainEntry[] | undefined, known: string[], newEnabled: boolean): ChainEntry[] {
+  const entries: ChainEntry[] = (chain ?? [])
     .filter((e) => known.includes(e.id))
     .map((e) => ({ id: e.id, enabled: e.enabled ?? true, model: e.model ?? "", base_url: e.base_url ?? "" }));
   for (const id of known) {
-    if (!entries.some((e) => e.id === id)) entries.push({ id, enabled: false, model: "", base_url: "" });
+    if (!entries.some((e) => e.id === id)) entries.push({ id, enabled: newEnabled, model: "", base_url: "" });
   }
-  return { llm: entries };
+  return entries;
+}
+
+/**
+ * Drops unknown providers and appends newly added ones, like the Python engine: a new text
+ * provider starts disabled, a new media source enabled (sources without a key are skipped).
+ */
+export function normalizeSettings(
+  settings: ProviderSettings,
+  knownLlm: string[],
+  knownMedia: string[] = DEFAULT_MEDIA_CHAIN,
+): ProviderSettings {
+  const media = settings.media ?? DEFAULT_MEDIA_CHAIN.map((id) => ({ id, enabled: true, model: "", base_url: "" }));
+  return {
+    llm: normalizeChain(settings.llm, knownLlm, false),
+    media: normalizeChain(media, knownMedia, true),
+  };
 }
 
 export class NoProviderError extends Error {

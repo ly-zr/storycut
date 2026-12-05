@@ -1,4 +1,4 @@
-import { Clapperboard, FolderOpen, X } from "lucide-react";
+import { Clapperboard, Download, FolderOpen, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isAssembled } from "../lib/assembly";
@@ -16,6 +16,7 @@ export function ExportPanel() {
   const project = useProject((s) => s.project)!;
   const update = useProject((s) => s.update);
   const canRender = useEngine((s) => s.client?.capabilities.render ?? false);
+  const web = useEngine((s) => s.client?.kind === "browser");
   const state = renderOf(project);
   const job = useJob(state.job_id);
   const [preset, setPreset] = useState<ExportPreset>(state.preset ?? "youtube_1080p");
@@ -38,6 +39,24 @@ export function ExportPanel() {
       setSubmitError(e instanceof Error ? e.message : String(e));
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  /** Web version: the file is in the site's storage; hand it to the browser's downloads. */
+  const download = async (path: string) => {
+    const { directory } = useProject.getState();
+    const client = requireClient();
+    if (!directory || !client.readMedia) return;
+    setSubmitError(null);
+    try {
+      const url = URL.createObjectURL(await client.readMedia(directory, path));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = path.split("/").pop() ?? "video.mp4";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (e) {
+      setSubmitError(e instanceof Error ? e.message : String(e));
     }
   };
 
@@ -98,7 +117,7 @@ export function ExportPanel() {
                 t(`export.presets.${last.preset}`),
                 formatDuration(last.duration_us),
                 formatSize(last.size_bytes),
-                last.encoder === "h264_nvenc" ? "NVENC" : "x264",
+                last.encoder === "h264_nvenc" ? "NVENC" : last.encoder.startsWith("webcodecs") ? "WebCodecs" : "x264",
                 t("export.took", { seconds: Math.round(last.seconds) }),
               ].join(" · ")}
               {last.reused_parts > 0 && ` · ${t("export.reused", { done: last.reused_parts, total: last.parts })}`}
@@ -109,6 +128,12 @@ export function ExportPanel() {
               </div>
             )}
           </div>
+          {web && (
+            <button className="btn small" onClick={() => void download(last.path)}>
+              <Download size={14} />
+              {t("export.download")}
+            </button>
+          )}
           {isTauri() && (
             <button className="btn small" onClick={() => void revealPath(last.absolute_path)}>
               <FolderOpen size={14} />
@@ -117,7 +142,7 @@ export function ExportPanel() {
           )}
         </div>
       )}
-      <p className="faint small">{t("export.hint")}</p>
+      <p className="faint small">{t(web ? "export.hintWeb" : "export.hint")}</p>
     </div>
   );
 }

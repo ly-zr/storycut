@@ -11,6 +11,7 @@ import type {
   Snapshot,
   SystemInfo,
   VoiceCatalog,
+  VoiceProviderId,
   VoiceSettings,
 } from "./types";
 
@@ -34,6 +35,11 @@ export interface EngineCapabilities {
   mediaSearch: boolean;
   /** Video export: render.export jobs (FFmpeg). */
   render: boolean;
+  /**
+   * Voice provider for projects that have not chosen one (default: "edge"). The web version
+   * outside Microsoft Edge prefers Piper: Edge TTS refuses other browsers (ADR 0009).
+   */
+  preferredVoiceProvider?: VoiceProviderId;
 }
 
 /** Live engine events (job progress) with a connection status. */
