@@ -312,5 +312,57 @@
     "rewriteChapterHint": "Generate this chapter's text again",
     "addParagraph": "Paragraph",
     "deleteParagraph": "Delete paragraph"
+  },
+  "voice": {
+    "webLater": "Voice-over in the web version arrives in the next part of stage 1. For now it is available in the desktop app.",
+    "needScript": "Write the script in the “Script” step first.",
+    "provider": "Voice engine",
+    "providers": {
+      "edge": "Edge TTS — online, free",
+      "piper": "Piper — on this computer, offline"
+    },
+    "providerHints": {
+      "edge": "Microsoft neural voices through unofficial access: high quality, but the service may stop working.",
+      "piper": "Runs on the processor without the internet. A voice is downloaded once (20–110 MB)."
+    },
+    "voice": "Voice ({{language}})",
+    "chooseVoice": "Choose a voice",
+    "gender": {
+      "male": "male",
+      "female": "female"
+    },
+    "notDownloaded": "not downloaded, {{mb}} MB",
+    "speed": "Speed",
+    "normal": "Normal",
+    "split": "Fragments",
+    "splits": {
+      "paragraph": "By paragraphs (long ones split)",
+      "sentence": "By sentences"
+    },
+    "listen": "Listen to a sample",
+    "download": "Download the voice ({{mb}} MB)",
+    "license": "Voice license",
+    "progress": "Voiced {{ready}} of {{total}} paragraphs",
+    "total": "Voice-over length: {{duration}}",
+    "working": "in progress: {{count}}",
+    "voiceAll": "Voice the whole script",
+    "voiceMissing": "Voice the rest ({{count}})",
+    "stop": "Stop",
+    "play": "Listen",
+    "regenerate": "Voice again",
+    "regenerateFragment": "Voice this fragment again",
+    "pause": "pause {{ms}} ms",
+    "errors": {
+      "edge": "Edge TTS did not return audio for this text. Try again later or pick another voice: multilingual voices are often more reliable. Piper works offline.",
+      "piperBlocked": "Windows blocked a Piper component (Smart App Control or an antivirus). Use Edge TTS for now; details below.",
+      "piperDownload": "Could not download or start the Piper voice. Check the internet connection and try again."
+    },
+    "status": {
+      "none": "not voiced",
+      "working": "voicing…",
+      "error": "error",
+      "stale": "text or voice changed",
+      "ready": "ready"
+    }
   }
 }

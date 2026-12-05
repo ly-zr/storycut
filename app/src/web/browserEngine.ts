@@ -91,7 +91,12 @@ class LocalEvents implements EngineEvents {
 
 export class BrowserEngine implements EngineApi {
   readonly kind = "browser";
-  readonly capabilities: EngineCapabilities = { projectFolders: false, localModels: false };
+  readonly capabilities: EngineCapabilities = {
+    projectFolders: false,
+    localModels: false,
+    // Voice-over in the browser comes in a later part of stage 1 (docs/roadmap.md).
+    voice: false,
+  };
   private readonly streams = new Set<LocalEvents>();
   private readonly queue: BrowserJobQueue;
   private readonly llm: LlmChain;

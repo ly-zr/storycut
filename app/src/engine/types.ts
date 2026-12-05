@@ -263,6 +263,88 @@ export interface Paragraph {
   /** A running script.rewrite job that will replace `original` (a part of `text`). */
   pending?: { job_id: string; original: string } | null;
   error?: string | null;
+  /** Voice-over of the paragraph (step 5). */
+  audio?: ParagraphAudio | null;
+}
+
+// -- Step 5: voice-over (docs/audio.md, ADR 0004) ------------------------------------------
+
+export type VoiceProviderId = "edge" | "piper";
+export type VoiceSplit = "paragraph" | "sentence";
+
+/** project.voices.narrator */
+export interface VoiceSettings {
+  provider: VoiceProviderId;
+  voice: string;
+  speed: number;
+  split: VoiceSplit;
+}
+
+export interface TtsVoice {
+  id: string;
+  provider: VoiceProviderId;
+  name: string;
+  language: Language;
+  locale: string;
+  gender: "male" | "female" | null;
+  quality: string | null;
+  /** False for local voices whose model is not downloaded yet. */
+  installed: boolean;
+  size_mb: number | null;
+  license_url: string | null;
+}
+
+export interface VoiceCatalog {
+  providers: ProviderInfo[];
+  voices: TtsVoice[];
+  /** Providers whose voice list could not be loaded, with the reason. */
+  errors: Record<string, string>;
+}
+
+/** One audio fragment of a paragraph (a sentence or a group of sentences). */
+export interface VoiceSegment {
+  id: string;
+  /** The text as written in the script (markup removed). */
+  text: string;
+  asset_id: string | null;
+  duration_us: number;
+  /** Silence after the fragment, from [[pause:ms]] markup. */
+  pause_after_us: number;
+  /** A voice.synthesize job regenerating only this fragment. */
+  job_id?: string | null;
+  error?: string | null;
+}
+
+export interface ParagraphAudio {
+  /** The paragraph text the audio was made from: a different text means the audio is stale. */
+  source_text: string;
+  /** provider|voice|speed|split of the audio: a different voice means the audio is stale. */
+  voice_key: string;
+  segments: VoiceSegment[];
+  /** A voice.synthesize job voicing the whole paragraph. */
+  job_id?: string | null;
+  error?: string | null;
+}
+
+export interface AudioAsset {
+  id: string;
+  kind: "audio";
+  path: string;
+  proxy_path: null;
+  width: null;
+  height: null;
+  duration_us: number;
+  origin: {
+    type: "generated";
+    provider: string;
+    url: string | null;
+    author: null;
+    license: string | null;
+    attribution: null;
+    prompt: string;
+    seed: null;
+    model: string;
+  };
 }
 
 export interface ScriptChapter {

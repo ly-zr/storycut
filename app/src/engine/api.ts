@@ -10,6 +10,8 @@ import type {
   RecentProject,
   Snapshot,
   SystemInfo,
+  VoiceCatalog,
+  VoiceSettings,
 } from "./types";
 
 /**
@@ -24,6 +26,8 @@ export interface EngineCapabilities {
   projectFolders: boolean;
   /** Local AI models can run (needs the Python engine). */
   localModels: boolean;
+  /** Voice-over (step 5): voice catalog, previews and voice.synthesize jobs. */
+  voice: boolean;
 }
 
 /** Live engine events (job progress) with a connection status. */
@@ -65,6 +69,13 @@ export interface EngineApi {
   /** Saves an API key in the engine's secret storage; null or "" removes it. */
   setProviderKey(providerId: string, key: string | null): Promise<ProvidersState>;
   testProvider(providerId: string): Promise<HealthStatus>;
+
+  /** Voices of a language from every voice provider (when capabilities.voice). */
+  ttsVoices?(language: Language): Promise<VoiceCatalog>;
+  /** A short sample of a voice, as audio. */
+  ttsPreview?(settings: Omit<VoiceSettings, "split">, text: string): Promise<Blob>;
+  /** A media file of the project (path relative to the project folder). */
+  readMedia?(directory: string, path: string): Promise<Blob>;
 
   /** Web version: import a project.storycut.json file into browser storage. */
   importProject?(text: string): Promise<ProjectResponse>;

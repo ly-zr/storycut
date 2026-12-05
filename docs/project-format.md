@@ -60,9 +60,27 @@ Concept { "title", "logline", "angle", "chapters": [ { "title", "beats": ["…"]
 ```jsonc
 Chapter   { "id", "title", "beats": ["…"], "paragraphs": [Paragraph],
             "job_id": "задача script.chapter, пишущая главу" | null, "error": null }
-Paragraph { "id", "text", "markup": [...], "audio_segments": ["seg_id"], "stale": false,
-            "pending": { "job_id", "original": "переписываемый фрагмент" } | null, "error": null }
+Paragraph { "id", "text", "stale": false,
+            "pending": { "job_id", "original": "переписываемый фрагмент" } | null, "error": null,
+            "audio": ParagraphAudio | null }
 ```
+
+## Озвучка (шаг 5)
+
+```jsonc
+voices.narrator { "provider": "edge|piper", "voice": "ru-RU-DmitryNeural", "speed": 1.0,
+                  "split": "paragraph|sentence" }
+ParagraphAudio {
+  "source_text": "текст абзаца на момент озвучки",
+  "voice_key": "edge|ru-RU-DmitryNeural|1|paragraph",   // другой текст или голос → «устарело»
+  "segments": [ { "id", "text", "asset_id", "duration_us", "pause_after_us",
+                  "job_id": null, "error": null } ],
+  "job_id": "задача voice.synthesize для всего абзаца" | null, "error": null
+}
+```
+
+Каждый фрагмент — ассет `kind: "audio"` с `origin.type: "generated"`, `provider`, `model`
+(голос) и `prompt` (текст). Файлы лежат в `generated/voice/`. Подробности → [ADR 0004](decisions/0004-voice-over.md).
 
 ## Сцена
 

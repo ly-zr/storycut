@@ -56,6 +56,14 @@ class Provider(Protocol):
 
 Подробнее о голосе → [audio.md](audio.md).
 
+- Реализованы Edge TTS и Piper: `engine/storycut_engine/providers/tts/`, задачи
+  `voice.synthesize` и `voice.download` (`pipeline/voice.py`), каталог голосов
+  `GET /api/tts/voices`, образец `POST /api/tts/preview` ([ADR 0004](decisions/0004-voice-over.md)).
+- Голоса Piper берутся из каталога `rhasspy/piper-voices` и скачиваются в
+  `%LOCALAPPDATA%\StoryCut\models\piper`.
+- Голос выбирается для проекта, а не цепочкой: при сбое провайдер не подменяется молча,
+  чтобы голос ролика не менялся посередине.
+
 ## Распознавание речи
 
 faster-whisper (large-v3 int8 на GPU или medium на CPU) — тайминги слов, выравнивание

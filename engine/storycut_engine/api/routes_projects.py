@@ -5,10 +5,12 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from ..project import Project, ProjectStoreError, ProjectTooNewError
 from ..project.schema import Language
+from ..project.store import PROJECT_FILE, project_dir
 from .app_deps import Ctx
 
 router = APIRouter(prefix="/projects", tags=["projects"])
@@ -87,6 +89,18 @@ async def recent_projects(ctx: Ctx) -> list[dict[str, Any]]:
 async def forget_recent(body: ForgetRecent, ctx: Ctx) -> dict[str, bool]:
     await asyncio.to_thread(ctx.projects.forget_recent, body.path)
     return {"ok": True}
+
+
+@router.get("/media")
+async def project_media(directory: str, path: str, ctx: Ctx) -> FileResponse:
+    """A media file of the project (voice fragments, images...) for playback in the interface."""
+    folder = project_dir(Path(directory).expanduser().resolve())
+    target = (folder / path).resolve()
+    if not target.is_relative_to(folder) or not (folder / PROJECT_FILE).is_file():
+        raise HTTPException(403, "path is outside the project")
+    if not target.is_file():
+        raise HTTPException(404, "no such file")
+    return FileResponse(target)
 
 
 @router.get("/snapshots")

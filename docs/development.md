@@ -106,6 +106,7 @@ DevTools → Application → IndexedDB → `storycut`.
 | `%LOCALAPPDATA%\StoryCut\logs\engine.log` | Лог движка |
 | `%LOCALAPPDATA%\com.storycut.app\logs\app.log` | Лог оболочки |
 | `%LOCALAPPDATA%\StoryCut\jobs.db` | Очередь задач |
+| `%LOCALAPPDATA%\StoryCut\models\piper` | Скачанные голоса Piper и их каталог |
 | `%LOCALAPPDATA%\StoryCut\recent.json` | Недавние проекты |
 | `%LOCALAPPDATA%\StoryCut\reports\` | Отчёты для разработчика |
 
@@ -122,5 +123,7 @@ DevTools → Application → IndexedDB → `storycut`.
 | `GET /api/projects/recent`, `/snapshots`; `POST /snapshots/restore` | Недавние, версии |
 | `GET /api/providers`, `PUT /api/providers/settings` | Провайдеры ИИ: цепочка, модели, есть ли ключ |
 | `PUT /api/providers/{id}/key`, `POST /api/providers/{id}/test` | Записать/удалить ключ, проверить связь |
+| `GET /api/projects/media?directory=&path=` | Файл проекта (например, фрагмент озвучки) |
+| `GET /api/tts/voices?language=`, `POST /api/tts/preview` | Голоса языка, образец голоса (аудио) |
 | `POST /api/diagnostics/report` | Отчёт для разработчика |
 | `WS /api/ws?token=…` | События (`job.updated`) |
