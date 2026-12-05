@@ -1,0 +1,71 @@
+"""AI provider settings: chain order, models, API keys (write-only) and connection tests."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
+from ..providers.base import HealthStatus, ProviderError, ProviderInfo
+from ..providers.settings import ProviderSettings
+from .app_deps import Ctx
+from .context import EngineContext
+
+router = APIRouter(tags=["providers"])
+
+
+class ProviderStatus(ProviderInfo):
+    has_key: bool
+
+
+class ProvidersState(BaseModel):
+    settings: ProviderSettings
+    providers: list[ProviderStatus]
+    keys_persistent: bool
+
+
+class SetKey(BaseModel):
+    key: str | None = None
+
+
+def _state(ctx: EngineContext) -> ProvidersState:
+    return ProvidersState(
+        settings=ctx.provider_settings(),
+        providers=[
+            ProviderStatus(**p.info.model_dump(), has_key=bool(ctx.llm.key_for(pid)))
+            for pid, p in ctx.llm.providers.items()
+        ],
+        keys_persistent=ctx.secrets.persistent,
+    )
+
+
+@router.get("/providers")
+async def get_providers(ctx: Ctx) -> ProvidersState:
+    return _state(ctx)
+
+
+@router.put("/providers/settings")
+async def save_settings(body: ProviderSettings, ctx: Ctx) -> ProvidersState:
+    ctx.save_provider_settings(body)
+    return _state(ctx)
+
+
+@router.put("/providers/{provider_id}/key")
+async def set_key(provider_id: str, body: SetKey, ctx: Ctx) -> ProvidersState:
+    if provider_id not in ctx.llm.providers:
+        raise HTTPException(404, "no such provider")
+    key = (body.key or "").strip() or None
+    ctx.secrets.set(f"{provider_id}.api_key", key)
+    return _state(ctx)
+
+
+@router.post("/providers/{provider_id}/test")
+async def test_provider(provider_id: str, ctx: Ctx) -> HealthStatus:
+    provider = ctx.llm.providers.get(provider_id)
+    if provider is None:
+        raise HTTPException(404, "no such provider")
+    entry = next((e for e in ctx.provider_settings().llm if e.id == provider_id), None)
+    options = {"model": entry.model, "base_url": entry.base_url} if entry else {}
+    try:
+        return await provider.health(key=ctx.llm.key_for(provider_id), options=options)  # type: ignore[arg-type]
+    except ProviderError as exc:
+        return HealthStatus(ok=False, message=f"{exc.kind}: {exc.message}")

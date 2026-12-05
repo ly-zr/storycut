@@ -62,7 +62,7 @@
   },
   "wizard": {
     "title": "Create a video",
-    "comingSoon": "This step arrives in stage 1.",
+    "comingSoon": "This step arrives in the next parts of stage 1.",
     "steps": {
       "direction": "Direction",
       "narration": "Narration",
@@ -86,7 +86,11 @@
       "motion": "Dates, maps, charts, diagrams and text overlays.",
       "sound": "Background music, sound effects and volume.",
       "edit": "Automatic assembly, manual edits and export."
-    }
+    },
+    "noProvider": "No text model is available. Add a free key (Gemini, Groq or OpenRouter) or enable Ollama in Settings.",
+    "failed": "Something went wrong. Please try again.",
+    "openSettings": "Open settings",
+    "details": "Details"
   },
   "editor": {
     "media": "Media",
@@ -171,5 +175,142 @@
     "notPersisted": "the browser may clear it when space runs low",
     "anotherTab": "StoryCut is already open in another tab of this browser. Close it and press “Retry”.",
     "reportHint": "Browser details, the job list and the project structure without your text, in one JSON file (downloaded automatically)."
+  },
+  "providers": {
+    "title": "Text AI models",
+    "llmHint": "They are used in order: if the first one is unavailable or out of free quota, the next one is used. All keys are free.",
+    "keysSystem": "Keys are kept in the system key storage (Windows Credential Manager) and sent only to the service itself.",
+    "keysMemory": "System key storage is unavailable: keys are kept only until the app closes.",
+    "keysWeb": "Keys are kept in this browser and sent only to the service itself. On a shared computer, remove them after use.",
+    "up": "Up",
+    "down": "Down",
+    "mode": {
+      "local": "on this computer",
+      "free_api": "free API",
+      "user_key": "own key",
+      "manual": "manual"
+    },
+    "keySet": "key saved",
+    "noKey": "no key",
+    "noKeyNeeded": "no key needed",
+    "test": "Test",
+    "testing": "Testing…",
+    "more": "Configure",
+    "less": "Collapse",
+    "works": "Works: {{model}}",
+    "pasteKey": "Paste the API key",
+    "replaceKey": "New key (replaces the saved one)",
+    "saveKey": "Save key",
+    "removeKey": "Remove key",
+    "getKey": "Get a free key",
+    "install": "Download and install",
+    "model": "Model (empty: default)",
+    "serverUrl": "Server address",
+    "ollamaHint": "Install Ollama and pull a model: “ollama pull qwen3:8b”. Works offline.",
+    "ollamaWeb": "For the web version to reach Ollama on your computer, start Ollama with OLLAMA_ORIGINS including this site's address.",
+    "vram": "Needs about {{gb}} GB of video memory"
+  },
+  "direction": {
+    "placeholder": "For example: something about the Middle Ages",
+    "suggest": "Suggest topics",
+    "chosen": "Chosen topic",
+    "richness": "How much visual material exists",
+    "similar": "Similar",
+    "more": "More ideas",
+    "own": "Your own topic",
+    "ownTitle": "Video topic",
+    "ownSummary": "What the video is about (optional)",
+    "useOwn": "Use this topic"
+  },
+  "narration": {
+    "genre": "Genre template",
+    "style": "Style",
+    "mood": "Mood",
+    "pace": "Pace",
+    "audience": "Audience",
+    "language": "Video language",
+    "duration": "Duration",
+    "minutes_one": "{{count}} minute",
+    "minutes_other": "{{count}} minutes",
+    "summary": "Target: about {{words}} words of script ({{wpm}} words per minute).",
+    "options": {
+      "genre": {
+        "documentary": "Documentary",
+        "story": "Story",
+        "explainer": "Explainer",
+        "biography": "Biography",
+        "top_n": "Top N",
+        "investigation": "Investigation"
+      },
+      "style": {
+        "academic": "Academic",
+        "dramatic": "Dramatic",
+        "conversational": "Conversational",
+        "dark": "Dark",
+        "ironic": "Ironic"
+      },
+      "mood": {
+        "epic": "Epic",
+        "tense": "Tense",
+        "nostalgic": "Nostalgic",
+        "inspiring": "Inspiring"
+      },
+      "pace": {
+        "slow": "Slow (~120 words/min)",
+        "medium": "Medium (~145 words/min)",
+        "fast": "Fast (~165 words/min)"
+      },
+      "audience": {
+        "general": "General",
+        "teens": "Teens",
+        "enthusiasts": "Topic enthusiasts"
+      }
+    }
+  },
+  "plot": {
+    "needTopic": "Choose a topic in the “Direction” step first.",
+    "topic": "Topic",
+    "generate": "Suggest 5 concepts",
+    "regenerate": "Suggest others",
+    "merge": "Merge the two marked",
+    "mergeHint": "Mark two concepts to merge them.",
+    "markForMerge": "Mark for merging",
+    "choose": "Choose",
+    "chosen": "Chosen",
+    "editor": "Chosen concept",
+    "refinePlaceholder": "How to improve it? E.g. “more intrigue, start from the ending”",
+    "refine": "Refine with AI",
+    "title": "Title",
+    "logline": "Logline",
+    "angle": "Angle",
+    "chapters": "Chapters and key beats (one per line)",
+    "beatsPlaceholder": "Key beats of the chapter, one per line",
+    "removeChapter": "Remove chapter",
+    "newChapter": "New chapter",
+    "addChapter": "Add chapter"
+  },
+  "script": {
+    "needConcept": "Choose a concept in the “Plot” step first.",
+    "replaceConfirm": "Write the script again? The current text will be replaced but kept in Version history.",
+    "stats": "{{words}} of ~{{target}} words · voice-over ≈ {{duration}}",
+    "write": "Write the script",
+    "rewriteAll": "Write again",
+    "selection": "Selected words: {{count}}",
+    "modes": {
+      "rewrite": "Rewrite",
+      "shorten": "Shorten",
+      "strengthen": "Strengthen",
+      "simplify": "Simpler",
+      "dramatize": "More dramatic"
+    },
+    "customPlaceholder": "Your own request and Enter",
+    "selectHint": "Select a fragment (or click into a paragraph) to rewrite it with AI.",
+    "words_one": "{{count}} word",
+    "words_other": "{{count}} words",
+    "rewriteChapter": "Rewrite chapter",
+    "writeChapter": "Write chapter",
+    "rewriteChapterHint": "Generate this chapter's text again",
+    "addParagraph": "Paragraph",
+    "deleteParagraph": "Delete paragraph"
   }
 }

@@ -14,6 +14,8 @@ export default defineConfig(({ mode }) => ({
     port: mode === "web" ? 1430 : 1420,
     strictPort: true,
     watch: { ignored: ["**/src-tauri/**"] },
+    // The web engine bundles the LLM prompt templates from engine/storycut_engine/prompts.
+    fs: { allow: [".."] },
   },
   envPrefix: ["VITE_", "TAURI_ENV_"],
   build: {

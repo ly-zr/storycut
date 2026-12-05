@@ -34,6 +34,13 @@ class Provider(Protocol):
 | OpenAI / Anthropic / xAI | user_key | Только если пользователь сам ввёл ключ |
 
 - Все промпты лежат в `engine/storycut_engine/prompts/` как шаблоны и версионируются.
+  Веб-движок использует те же файлы ([ADR 0003](decisions/0003-text-ai-providers.md)).
+- Реализация: `engine/storycut_engine/providers/llm/` и `app/src/web/providers/llm.ts`;
+  цепочка и модели настраиваются в «Настройки → Нейросети для текста». Ключи хранятся в
+  системном хранилище (десктоп) или в браузере (веб).
+- Задачи шагов 1–4: `script.topics`, `script.concepts`, `script.refine_concept`,
+  `script.merge_concepts`, `script.chapter`, `script.rewrite`
+  (`pipeline/writing.py` ⇄ `app/src/web/pipeline/writing.ts`).
 - Ответы запрашиваются в **JSON по схеме** и проходят валидацию (pydantic). При ошибке —
   повторный запрос с текстом ошибки, максимум 2 раза.
 - Длинный сценарий генерируется по главам (см. [pipeline.md](pipeline.md#4-сценарий)).

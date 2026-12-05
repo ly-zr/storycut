@@ -11,7 +11,9 @@ from pathlib import Path
 _PATTERNS = [
     re.compile(r"(?i)(bearer\s+)[A-Za-z0-9._~+/=-]+"),
     re.compile(r"(?i)((?:token|api[_-]?key|key|secret|password)=)[^&\s\"']+"),
-    re.compile(r"(?i)(\"(?:token|api_key|apikey|secret|password)\"\s*:\s*\")[^\"]+"),
+    re.compile(r"(?i)(\"(?:token|api_key|apikey|key|secret|password)\"\s*:\s*\")[^\"]+"),
+    # Well-known API key formats (Google, Groq, OpenRouter/OpenAI), wherever they appear.
+    re.compile(r"()\b(?:AIza[0-9A-Za-z_-]{30,}|gsk_[0-9A-Za-z]{20,}|sk-[0-9A-Za-z_-]{20,})"),
 ]
 
 
@@ -64,3 +66,5 @@ def setup_logging(log_dir: Path, secrets: Iterable[str] = (), level: int = loggi
         logger.propagate = True
     # Access logs would contain WebSocket URLs with the token; keep them off.
     logging.getLogger("uvicorn.access").disabled = True
+    # httpx logs every request URL at INFO; provider calls are logged by the engine itself.
+    logging.getLogger("httpx").setLevel(logging.WARNING)

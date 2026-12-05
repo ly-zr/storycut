@@ -3,10 +3,11 @@ import type { EngineEvent } from "../engine/types";
 import { BrowserEngine, type BrowserEnvironment } from "./browserEngine";
 import { MemoryStore } from "./storage";
 
-function makeEngine() {
+export function makeEngine(fetchFn: typeof fetch = () => Promise.reject(new Error("offline"))) {
   const download = vi.fn<BrowserEnvironment["download"]>();
   const env: BrowserEnvironment = {
     download,
+    fetch: fetchFn,
     browserInfo: async () => ({
       user_agent: "test",
       webgpu: null,

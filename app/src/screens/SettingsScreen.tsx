@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ProvidersCard } from "../components/providers/ProvidersCard";
 import type { SystemInfo } from "../engine/types";
 import { setUiLanguage, UI_LANGUAGES, type UiLanguage } from "../i18n";
 import { appLogDir, isTauri, revealPath } from "../lib/platform";
@@ -64,6 +65,8 @@ export function SettingsScreen() {
             </select>
           </label>
         </section>
+
+        <ProvidersCard />
 
         <section className="card">
           <div className="row">

@@ -72,7 +72,7 @@ export function startBrowserEngine(): Promise<BrowserEngine> {
     // Ask the browser not to evict projects under storage pressure (it may refuse).
     void navigator.storage?.persist?.().catch(() => false);
     const store = await IndexedDbStore.open();
-    const env: BrowserEnvironment = { download, browserInfo };
+    const env: BrowserEnvironment = { download, browserInfo, fetch: (...args) => fetch(...args) };
     return BrowserEngine.create(store, env);
   })().catch((error: unknown) => {
     started = null;

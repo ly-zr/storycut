@@ -34,11 +34,34 @@
 }
 ```
 
+## Бриф (шаги 1–3)
+
+```jsonc
+brief {
+  "query": "что-то про средневековье",
+  "topics": [Topic],                       // предложенные темы
+  "topic": Topic | null,                   // выбранная (или своя) тема
+  "narration": { "genre": "documentary", "style": "dramatic", "mood": "epic",
+                 "pace": "slow|medium|fast", "audience": "general", "duration_min": 20 },
+  "concepts": [Concept],                   // предложенные концепции
+  "concept": Concept | null,               // выбранная и отредактированная концепция
+  "jobs":   { "topics"?: "job_id", "concepts"?: "job_id", "concept"?: "job_id" },
+  "errors": { "topics"?: "текст ошибки", … }
+}
+Topic   { "title", "summary", "hook", "visual_richness": 1..5 }
+Concept { "title", "logline", "angle", "chapters": [ { "title", "beats": ["…"] } ] }
+```
+
+`jobs` — задачи, результат которых ещё не записан в проект. Задачи сами проект не меняют:
+результат применяет интерфейс ([ADR 0003](decisions/0003-text-ai-providers.md)).
+
 ## Сценарий
 
 ```jsonc
-Chapter   { "id", "title", "paragraphs": [Paragraph] }
-Paragraph { "id", "text", "markup": [...], "audio_segments": ["seg_id"], "stale": false }
+Chapter   { "id", "title", "beats": ["…"], "paragraphs": [Paragraph],
+            "job_id": "задача script.chapter, пишущая главу" | null, "error": null }
+Paragraph { "id", "text", "markup": [...], "audio_segments": ["seg_id"], "stale": false,
+            "pending": { "job_id", "original": "переписываемый фрагмент" } | null, "error": null }
 ```
 
 ## Сцена

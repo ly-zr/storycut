@@ -1,7 +1,10 @@
 import type { EngineApi, EngineCapabilities, EngineEvents } from "./api";
 import { EventStream } from "./events";
 import type {
+  HealthStatus,
   Job,
+  ProviderSettings,
+  ProvidersState,
   Language,
   Project,
   ProjectResponse,
@@ -120,6 +123,27 @@ export class EngineClient implements EngineApi {
   }
   cancelJob(id: string) {
     return this.request<Job>("POST", `/api/jobs/${encodeURIComponent(id)}/cancel`);
+  }
+
+  // providers
+  providers() {
+    return this.request<ProvidersState>("GET", "/api/providers");
+  }
+  saveProviderSettings(settings: ProviderSettings) {
+    return this.request<ProvidersState>("PUT", "/api/providers/settings", settings);
+  }
+  setProviderKey(providerId: string, key: string | null) {
+    return this.request<ProvidersState>(
+      "PUT",
+      `/api/providers/${encodeURIComponent(providerId)}/key`,
+      { key },
+    );
+  }
+  testProvider(providerId: string) {
+    return this.request<HealthStatus>(
+      "POST",
+      `/api/providers/${encodeURIComponent(providerId)}/test`,
+    );
   }
 
   // diagnostics

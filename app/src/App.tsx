@@ -4,6 +4,7 @@ import { EngineGate } from "./components/EngineGate";
 import { HistoryDialog } from "./components/HistoryDialog";
 import { JobsDrawer } from "./components/JobsDrawer";
 import { TopBar, type Screen } from "./components/TopBar";
+import { useApplyJobResults } from "./lib/jobs";
 import { useAutosave } from "./lib/useAutosave";
 import { EditorScreen } from "./screens/EditorScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
@@ -34,6 +35,7 @@ export function App() {
 
   const onSnapshot = useCallback(() => setToast(t("save.snapshot")), [t]);
   useAutosave(onSnapshot);
+  useApplyJobResults();
 
   if (phase !== "ready") return <EngineGate />;
 
@@ -50,7 +52,7 @@ export function App() {
       {connected === false && <div className="banner">{t("engine.disconnected")}</div>}
       <main className="main">
         {current === "home" && <StartScreen onOpened={() => setScreen("wizard")} />}
-        {current === "wizard" && <WizardScreen />}
+        {current === "wizard" && <WizardScreen onOpenSettings={() => setScreen("settings")} />}
         {current === "editor" && <EditorScreen />}
         {current === "settings" && <SettingsScreen />}
         {jobsOpen && <JobsDrawer onClose={() => setJobsOpen(false)} />}

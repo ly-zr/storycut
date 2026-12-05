@@ -1,0 +1,59 @@
+"""Common provider types: description, health and errors."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel
+
+Category = Literal["llm", "tts", "stt", "image", "video", "music", "media", "sfx"]
+Mode = Literal["local", "free_api", "user_key", "manual"]
+
+
+class ProviderInfo(BaseModel):
+    """What the settings screen shows about a provider."""
+
+    id: str
+    category: Category
+    mode: Mode
+    name: str
+    license: str  # entry in docs/licenses.md
+    needs_key: bool
+    key_url: str | None = None  # where to get a free key
+    vram_mb: int | None = None
+    languages: list[str] | None = None
+    default_model: str | None = None
+
+
+class HealthStatus(BaseModel):
+    ok: bool
+    message: str = ""
+    models: list[str] = []
+
+
+class ProviderError(Exception):
+    """A provider could not serve the request; the chain may try the next one.
+
+    `kind` lets the user see why: no key, bad key, quota exhausted, service down, bad answer.
+    """
+
+    def __init__(
+        self,
+        provider: str,
+        kind: Literal["no_key", "auth", "quota", "unavailable", "bad_request", "bad_response"],
+        message: str,
+    ) -> None:
+        super().__init__(f"{provider}: {kind}: {message}")
+        self.provider = provider
+        self.kind = kind
+        self.message = message
+
+
+def classify_status(status: int) -> Literal["auth", "quota", "unavailable", "bad_request"]:
+    if status in (401, 403):
+        return "auth"
+    if status == 429:
+        return "quota"
+    if status >= 500 or status in (404, 408):
+        return "unavailable"
+    return "bad_request"

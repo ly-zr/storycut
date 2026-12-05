@@ -39,3 +39,13 @@ export function safeFolderName(title: string): string {
     .replace(/[. ]+$/, "");
   return cleaned.slice(0, 80) || "StoryCut project";
 }
+
+/** Opens a web page in the system browser (desktop) or a new tab (web). */
+export async function openUrl(url: string): Promise<void> {
+  if (!isTauri()) {
+    window.open(url, "_blank", "noopener,noreferrer");
+    return;
+  }
+  const opener = await import("@tauri-apps/plugin-opener");
+  await opener.openUrl(url);
+}

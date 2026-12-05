@@ -160,3 +160,121 @@ export interface BrowserInfo {
 export type EngineEvent =
   | { type: "hello"; data: { version: string } }
   | { type: "job.updated"; data: Job };
+
+// -- AI providers (engine/storycut_engine/providers, api/routes_providers.py) --------------
+
+export type ProviderCategory = "llm" | "tts" | "stt" | "image" | "video" | "music" | "media" | "sfx";
+
+export interface ProviderInfo {
+  id: string;
+  category: ProviderCategory;
+  mode: "local" | "free_api" | "user_key" | "manual";
+  name: string;
+  license: string;
+  needs_key: boolean;
+  key_url: string | null;
+  vram_mb: number | null;
+  languages: string[] | null;
+  default_model: string | null;
+}
+
+export interface ProviderStatus extends ProviderInfo {
+  has_key: boolean;
+}
+
+export interface ChainEntry {
+  id: string;
+  enabled: boolean;
+  /** Empty: the provider's default model. */
+  model: string;
+  /** For local servers (Ollama); empty: the default address. */
+  base_url: string;
+}
+
+export interface ProviderSettings {
+  llm: ChainEntry[];
+}
+
+export interface ProvidersState {
+  settings: ProviderSettings;
+  providers: ProviderStatus[];
+  /** Whether saved keys survive a restart (system key storage / browser storage). */
+  keys_persistent: boolean;
+}
+
+export interface HealthStatus {
+  ok: boolean;
+  message: string;
+  models: string[];
+}
+
+// -- Wizard steps 1–4: project.brief and project.script (docs/project-format.md) -----------
+
+export interface Topic {
+  title: string;
+  summary: string;
+  hook: string;
+  /** 1–5: how much real visual material exists. */
+  visual_richness: number;
+}
+
+export type Pace = "slow" | "medium" | "fast";
+
+export interface Narration {
+  genre: string;
+  style: string;
+  mood: string;
+  pace: Pace;
+  audience: string;
+  duration_min: number;
+}
+
+export interface ConceptChapter {
+  title: string;
+  beats: string[];
+}
+
+export interface Concept {
+  title: string;
+  logline: string;
+  angle: string;
+  chapters: ConceptChapter[];
+}
+
+export interface Brief {
+  query?: string;
+  topics?: Topic[];
+  topic?: Topic | null;
+  narration?: Narration;
+  concepts?: Concept[];
+  concept?: Concept | null;
+  /** Jobs whose results have not been applied to the project yet, by purpose. */
+  jobs?: Partial<Record<BriefJob, string>>;
+  /** The last failure of a job, by purpose. */
+  errors?: Partial<Record<BriefJob, string>>;
+}
+
+export type BriefJob = "topics" | "concepts" | "concept";
+
+export interface Paragraph {
+  id: string;
+  text: string;
+  stale: boolean;
+  /** A running script.rewrite job that will replace `original` (a part of `text`). */
+  pending?: { job_id: string; original: string } | null;
+  error?: string | null;
+}
+
+export interface ScriptChapter {
+  id: string;
+  title: string;
+  beats: string[];
+  paragraphs: Paragraph[];
+  /** A running script.chapter job writing this chapter. */
+  job_id?: string | null;
+  error?: string | null;
+}
+
+export interface Script {
+  chapters: ScriptChapter[];
+}

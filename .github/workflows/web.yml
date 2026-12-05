@@ -5,7 +5,8 @@ name: Web version
 on:
   push:
     branches: [main]
-    paths: ["app/**", ".github/workflows/web.yml"]
+    # The web build bundles the shared prompts; its tests read the prompt fixture.
+    paths: ["app/**", "engine/storycut_engine/prompts/**", "engine/tests/fixtures/**", ".github/workflows/web.yml"]
   workflow_dispatch:
 
 permissions:

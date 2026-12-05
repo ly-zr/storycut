@@ -6,15 +6,26 @@ import type { EngineApi, EngineCapabilities, EngineEvents } from "../engine/api"
 import type {
   BrowserInfo,
   EngineEvent,
+  HealthStatus,
   Job,
   Language,
   Project,
   ProjectResponse,
+  ProviderSettings,
+  ProvidersState,
   RecentProject,
   Snapshot,
   SystemInfo,
 } from "../engine/types";
 import { BrowserJobQueue, debugCountdown } from "./jobQueue";
+import { writingHandlers } from "./pipeline/writing";
+import {
+  buildLlmProviders,
+  defaultProviderSettings,
+  LlmChain,
+  normalizeSettings,
+  ProviderError,
+} from "./providers/llm";
 import { newProject, nowSeconds, parseProject, redactProject } from "./project";
 import type { KeyValueStore } from "./storage";
 
@@ -45,6 +56,8 @@ interface StoredSnapshot {
 
 /** Hooks into the page environment; replaced in tests. */
 export interface BrowserEnvironment {
+  /** Network access for online providers. */
+  fetch: typeof fetch;
   /** Offers a file to the user for download. */
   download(fileName: string, content: string, mime: string): void;
   browserInfo(): Promise<BrowserInfo>;
@@ -81,6 +94,10 @@ export class BrowserEngine implements EngineApi {
   readonly capabilities: EngineCapabilities = { projectFolders: false, localModels: false };
   private readonly streams = new Set<LocalEvents>();
   private readonly queue: BrowserJobQueue;
+  private readonly llm: LlmChain;
+  private providerSettings: ProviderSettings = defaultProviderSettings();
+  /** API keys, loaded from the "settings" collection at start (see ADR 0003). */
+  private readonly keys = new Map<string, string>();
 
   private constructor(
     private readonly store: KeyValueStore,
@@ -89,12 +106,29 @@ export class BrowserEngine implements EngineApi {
     this.queue = new BrowserJobQueue(store, (job) => this.broadcast({ type: "job.updated", data: job }));
     this.queue.register("debug.countdown", debugCountdown, "cpu");
     this.queue.register("debug.gpu_countdown", debugCountdown, "gpu");
+    this.llm = new LlmChain(
+      buildLlmProviders((...args) => env.fetch(...args)),
+      () => this.providerSettings,
+      (id) => this.keys.get(id) ?? null,
+    );
+    for (const [kind, handler] of Object.entries(writingHandlers(this.llm))) {
+      this.queue.register(kind, handler, "cpu");
+    }
   }
 
   static async create(store: KeyValueStore, env: BrowserEnvironment): Promise<BrowserEngine> {
     const engine = new BrowserEngine(store, env);
+    await engine.loadSettings();
     await engine.queue.init();
     return engine;
+  }
+
+  private async loadSettings(): Promise<void> {
+    const saved = await this.store.get<ProviderSettings>("settings", "providers");
+    this.providerSettings = normalizeSettings(saved ?? defaultProviderSettings(), [...this.llm.providers.keys()]);
+    for (const [key, value] of await this.store.entries<string>("settings", "key:")) {
+      this.keys.set(key.slice(4), value);
+    }
   }
 
   private broadcast(event: EngineEvent): void {
@@ -277,6 +311,49 @@ export class BrowserEngine implements EngineApi {
 
   cancelJob(id: string): Promise<Job> {
     return this.queue.cancel(id);
+  }
+
+  // -- providers --------------------------------------------------------------------------
+  async providers(): Promise<ProvidersState> {
+    return {
+      settings: structuredClone(this.providerSettings),
+      providers: [...this.llm.providers.values()].map((p) => ({ ...p.info, has_key: this.keys.has(p.info.id) })),
+      keys_persistent: true,
+    };
+  }
+
+  async saveProviderSettings(settings: ProviderSettings): Promise<ProvidersState> {
+    this.providerSettings = normalizeSettings(settings, [...this.llm.providers.keys()]);
+    await this.store.put("settings", "providers", this.providerSettings);
+    return this.providers();
+  }
+
+  async setProviderKey(providerId: string, key: string | null): Promise<ProvidersState> {
+    if (!this.llm.providers.has(providerId)) throw new Error("no such provider");
+    const value = (key ?? "").trim();
+    if (value) {
+      this.keys.set(providerId, value);
+      await this.store.put("settings", `key:${providerId}`, value);
+    } else {
+      this.keys.delete(providerId);
+      await this.store.delete("settings", `key:${providerId}`);
+    }
+    return this.providers();
+  }
+
+  async testProvider(providerId: string): Promise<HealthStatus> {
+    const provider = this.llm.providers.get(providerId);
+    if (!provider) throw new Error("no such provider");
+    const entry = this.providerSettings.llm.find((e) => e.id === providerId);
+    try {
+      return await provider.health(this.keys.get(providerId) ?? null, {
+        model: entry?.model,
+        base_url: entry?.base_url,
+      });
+    } catch (error) {
+      if (error instanceof ProviderError) return { ok: false, message: `${error.kind}: ${error.detail}`, models: [] };
+      throw error;
+    }
   }
 
   // -- diagnostics ------------------------------------------------------------------------

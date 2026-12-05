@@ -10,6 +10,10 @@
 | FFmpeg | LGPL / GPL (зависит от сборки) | Сборка с NVENC и x264 — GPL; при распространении приложить исходники и лицензию |
 | Python, FastAPI, PyTorch, diffusers | PSF / MIT / BSD / Apache | — |
 | Ollama | MIT | Лицензия выбранной модели (Qwen — Apache 2.0 / Qwen License) |
+| Google Gemini API (бесплатный тариф) | Условия Gemini API | Бесплатный тариф: Google может использовать запросы для улучшения моделей; лимиты меняются |
+| Groq API (бесплатный тариф) | Условия Groq | Лимиты запросов и токенов в минуту/день |
+| OpenRouter (бесплатные модели `:free`) | Условия OpenRouter + лицензия модели | Дневной лимит запросов; Llama — Llama Community License |
+| keyring (Python) | MIT | — |
 | Piper | MIT (код); голоса — своя лицензия у каждого | Проверять лицензию конкретного голоса |
 | Chatterbox | MIT | — |
 | XTTS v2 | Coqui Public Model License | ⚠️ Только некоммерческое |

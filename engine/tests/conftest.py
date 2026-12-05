@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from storycut_engine.api import EngineContext, create_app
 from storycut_engine.config import Settings
+from storycut_engine.providers.secrets import MemorySecretStore
 
 TOKEN = "test-token-123456"
 
@@ -19,7 +20,7 @@ def settings(tmp_path: Path) -> Settings:
 
 @pytest.fixture
 def client(settings: Settings) -> Iterator[TestClient]:
-    app = create_app(EngineContext.build(settings))
+    app = create_app(EngineContext.build(settings, secrets=MemorySecretStore()))
     with TestClient(app) as test_client:
         test_client.headers["Authorization"] = f"Bearer {TOKEN}"
         yield test_client

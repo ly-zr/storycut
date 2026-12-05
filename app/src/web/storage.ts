@@ -10,7 +10,8 @@ export interface KeyValueStore {
   entries<T>(collection: string, prefix?: string): Promise<[string, T][]>;
 }
 
-export const COLLECTIONS = ["projects", "snapshots", "recent", "jobs"] as const;
+/** "settings": provider settings and API keys of the web version (see ADR 0003). */
+export const COLLECTIONS = ["projects", "snapshots", "recent", "jobs", "settings"] as const;
 
 export class MemoryStore implements KeyValueStore {
   private readonly data = new Map<string, Map<string, unknown>>();
@@ -55,7 +56,7 @@ function promisify<T>(request: IDBRequest<T>): Promise<T> {
 export class IndexedDbStore implements KeyValueStore {
   private constructor(private readonly db: IDBDatabase) {}
 
-  static async open(name = "storycut", version = 1): Promise<IndexedDbStore> {
+  static async open(name = "storycut", version = 2): Promise<IndexedDbStore> {
     if (typeof indexedDB === "undefined") throw new Error("this browser has no IndexedDB");
     const request = indexedDB.open(name, version);
     request.onupgradeneeded = () => {

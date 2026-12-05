@@ -7,8 +7,11 @@ function keys(value: unknown, prefix = ""): string[] {
   return Object.entries(value).flatMap(([k, v]) => keys(v, prefix ? `${prefix}.${k}` : k));
 }
 
+// Plural forms differ by language (ru: one/few/many, en: one/other): compare base keys.
+const base = (value: unknown) => [...new Set(keys(value).map((k) => k.replace(/_(zero|one|two|few|many|other)$/, "")))].sort();
+
 describe("translations", () => {
   it("ru and en have the same keys", () => {
-    expect(keys(ru).sort()).toEqual(keys(en).sort());
+    expect(base(ru)).toEqual(base(en));
   });
 });

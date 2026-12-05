@@ -45,6 +45,13 @@ cd app/src-tauri && cargo fmt --check && cargo clippy -- -D warnings
 
 Перед коммитом собирается и веб-версия: `cd app && npm run build:web`.
 
+Промпты общие для двух движков. После правки промпта или `pipeline/writing.py` обновите
+эталон и убедитесь, что веб-движок с ним совпадает:
+
+```bash
+cd engine && uv run python -m tests.prompt_cases && cd ../app && npx vitest run src/web/pipeline
+```
+
 Те же проверки выполняет CI (`.github/workflows/ci.yml`) на каждый push.
 
 ## Сборка установщика Windows
@@ -113,5 +120,7 @@ DevTools → Application → IndexedDB → `storycut`.
 | `GET/POST /api/jobs`, `POST /api/jobs/{id}/cancel` | Очередь задач |
 | `POST /api/projects/create`, `/open`, `PUT /save` | Проекты |
 | `GET /api/projects/recent`, `/snapshots`; `POST /snapshots/restore` | Недавние, версии |
+| `GET /api/providers`, `PUT /api/providers/settings` | Провайдеры ИИ: цепочка, модели, есть ли ключ |
+| `PUT /api/providers/{id}/key`, `POST /api/providers/{id}/test` | Записать/удалить ключ, проверить связь |
 | `POST /api/diagnostics/report` | Отчёт для разработчика |
 | `WS /api/ws?token=…` | События (`job.updated`) |

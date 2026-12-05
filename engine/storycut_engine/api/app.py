@@ -12,7 +12,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSock
 from fastapi.middleware.cors import CORSMiddleware
 
 from .. import __version__
-from . import routes_jobs, routes_projects, routes_system
+from . import routes_jobs, routes_projects, routes_providers, routes_system
 from .context import EngineContext
 
 log = logging.getLogger(__name__)
@@ -35,6 +35,7 @@ def create_app(ctx: EngineContext) -> FastAPI:
         finally:
             await ctx.jobs.stop()
             await ctx.models.unload_all()
+            await ctx.http.aclose()
 
     app = FastAPI(title="StoryCut Engine", version=__version__, lifespan=lifespan)
     app.state.ctx = ctx
@@ -53,6 +54,7 @@ def create_app(ctx: EngineContext) -> FastAPI:
     app.include_router(routes_system.router, prefix="/api", dependencies=protected)
     app.include_router(routes_jobs.router, prefix="/api", dependencies=protected)
     app.include_router(routes_projects.router, prefix="/api", dependencies=protected)
+    app.include_router(routes_providers.router, prefix="/api", dependencies=protected)
 
     @app.websocket("/api/ws")
     async def events(websocket: WebSocket) -> None:

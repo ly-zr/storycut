@@ -1,5 +1,8 @@
 import type {
   EngineEvent,
+  HealthStatus,
+  ProviderSettings,
+  ProvidersState,
   Job,
   Language,
   Project,
@@ -55,6 +58,13 @@ export interface EngineApi {
   jobs(limit?: number): Promise<Job[]>;
   submitJob(kind: string, params?: Record<string, unknown>, projectId?: string): Promise<Job>;
   cancelJob(id: string): Promise<Job>;
+
+  /** AI providers: chain order, models and whether keys are set (key values never come back). */
+  providers(): Promise<ProvidersState>;
+  saveProviderSettings(settings: ProviderSettings): Promise<ProvidersState>;
+  /** Saves an API key in the engine's secret storage; null or "" removes it. */
+  setProviderKey(providerId: string, key: string | null): Promise<ProvidersState>;
+  testProvider(providerId: string): Promise<HealthStatus>;
 
   /** Web version: import a project.storycut.json file into browser storage. */
   importProject?(text: string): Promise<ProjectResponse>;

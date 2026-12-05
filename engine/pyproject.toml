@@ -8,6 +8,8 @@ dependencies = [
     "uvicorn[standard]>=0.30",
     "pydantic>=2.7",
     "psutil>=5.9",
+    "httpx>=0.29.0",
+    "keyring>=25.7.0",
 ]
 
 [dependency-groups]
