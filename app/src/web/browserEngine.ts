@@ -18,6 +18,7 @@ import type {
   SystemInfo,
 } from "../engine/types";
 import { BrowserJobQueue, debugCountdown } from "./jobQueue";
+import { mediaHandlers, mediaKey, SearchCache, type MediaSourceList } from "./pipeline/media";
 import { storyboardHandlers } from "./pipeline/storyboard";
 import { writingHandlers } from "./pipeline/writing";
 import {
@@ -27,6 +28,7 @@ import {
   normalizeSettings,
   ProviderError,
 } from "./providers/llm";
+import { buildMediaProviders, type MediaProvider } from "./providers/media";
 import { newProject, nowSeconds, parseProject, redactProject } from "./project";
 import type { KeyValueStore } from "./storage";
 
@@ -98,17 +100,19 @@ export class BrowserEngine implements EngineApi {
     // Voice-over in the browser comes in a later part of stage 1 (docs/roadmap.md).
     voice: false,
     wordTimings: false,
-    // Searching archives and stocks from the browser comes later (docs/roadmap.md).
-    mediaSearch: false,
+    // Wikimedia Commons, Pexels and Pixabay answer cross-origin requests.
+    mediaSearch: true,
     // Export in the browser (ffmpeg.wasm / WebCodecs) comes later (docs/roadmap.md).
     render: false,
   };
   private readonly streams = new Set<LocalEvents>();
   private readonly queue: BrowserJobQueue;
   private readonly llm: LlmChain;
+  private readonly media: Map<string, MediaProvider>;
   private providerSettings: ProviderSettings = defaultProviderSettings();
   /** API keys, loaded from the "settings" collection at start (see ADR 0003). */
   private readonly keys = new Map<string, string>();
+  private readonly cache: SearchCache;
 
   private constructor(
     private readonly store: KeyValueStore,
@@ -122,7 +126,15 @@ export class BrowserEngine implements EngineApi {
       () => this.providerSettings,
       (id) => this.keys.get(id) ?? null,
     );
-    for (const [kind, handler] of Object.entries({ ...writingHandlers(this.llm), ...storyboardHandlers(this.llm) })) {
+    this.media = buildMediaProviders((...args) => env.fetch(...args));
+    const sources: MediaSourceList = { usable: () => this.usableMedia() };
+    this.cache = new SearchCache(store);
+    const handlers = {
+      ...writingHandlers(this.llm),
+      ...storyboardHandlers(this.llm),
+      ...mediaHandlers(sources, this.cache, store, (...args) => env.fetch(...args), projectIdOf),
+    };
+    for (const [kind, handler] of Object.entries(handlers)) {
       this.queue.register(kind, handler, "cpu");
     }
   }
@@ -131,15 +143,37 @@ export class BrowserEngine implements EngineApi {
     const engine = new BrowserEngine(store, env);
     await engine.loadSettings();
     await engine.queue.init();
+    void engine.cache.prune().catch(() => undefined);
     return engine;
   }
 
   private async loadSettings(): Promise<void> {
     const saved = await this.store.get<ProviderSettings>("settings", "providers");
-    this.providerSettings = normalizeSettings(saved ?? defaultProviderSettings(), [...this.llm.providers.keys()]);
+    this.providerSettings = this.normalize(saved ?? defaultProviderSettings());
     for (const [key, value] of await this.store.entries<string>("settings", "key:")) {
       this.keys.set(key.slice(4), value);
     }
+  }
+
+  private normalize(settings: ProviderSettings): ProviderSettings {
+    return normalizeSettings(settings, [...this.llm.providers.keys()], [...this.media.keys()]);
+  }
+
+  /** Enabled media sources that can work, in the user's order; and why the others are skipped. */
+  private usableMedia(): ReturnType<MediaSourceList["usable"]> {
+    const sources: [MediaProvider, string | null][] = [];
+    const skipped: Record<string, string> = {};
+    for (const entry of this.providerSettings.media ?? []) {
+      const provider = this.media.get(entry.id);
+      if (!provider || !entry.enabled) continue;
+      const key = this.keys.get(entry.id) ?? null;
+      if (provider.info.needs_key && !key) {
+        skipped[entry.id] = "no_key";
+        continue;
+      }
+      sources.push([provider, key]);
+    }
+    return { sources, skipped };
   }
 
   private broadcast(event: EngineEvent): void {
@@ -269,7 +303,17 @@ export class BrowserEngine implements EngineApi {
     for (const [key] of await this.store.entries("snapshots", `${id}/`)) {
       await this.store.delete("snapshots", key);
     }
+    for (const key of await this.store.keys("media", `${id}/`)) await this.store.delete("media", key);
     return { ok: true };
+  }
+
+  /** A media file of the project, from browser storage. */
+  async readMedia(directory: string, path: string): Promise<Blob> {
+    const id = projectIdOf(directory);
+    if (!path || path.split("/").some((part) => part === ".." || part === "")) throw new Error(`bad media path: ${path}`);
+    const blob = await this.store.get<Blob>("media", mediaKey(id, path));
+    if (!blob) throw new Error(`media file not found: ${path}`);
+    return blob;
   }
 
   // -- snapshots --------------------------------------------------------------------------
@@ -328,19 +372,22 @@ export class BrowserEngine implements EngineApi {
   async providers(): Promise<ProvidersState> {
     return {
       settings: structuredClone(this.providerSettings),
-      providers: [...this.llm.providers.values()].map((p) => ({ ...p.info, has_key: this.keys.has(p.info.id) })),
+      providers: [...this.llm.providers.values(), ...this.media.values()].map((p) => ({
+        ...p.info,
+        has_key: this.keys.has(p.info.id),
+      })),
       keys_persistent: true,
     };
   }
 
   async saveProviderSettings(settings: ProviderSettings): Promise<ProvidersState> {
-    this.providerSettings = normalizeSettings(settings, [...this.llm.providers.keys()]);
+    this.providerSettings = this.normalize(settings);
     await this.store.put("settings", "providers", this.providerSettings);
     return this.providers();
   }
 
   async setProviderKey(providerId: string, key: string | null): Promise<ProvidersState> {
-    if (!this.llm.providers.has(providerId)) throw new Error("no such provider");
+    if (!this.llm.providers.has(providerId) && !this.media.has(providerId)) throw new Error("no such provider");
     const value = (key ?? "").trim();
     if (value) {
       this.keys.set(providerId, value);
@@ -353,6 +400,15 @@ export class BrowserEngine implements EngineApi {
   }
 
   async testProvider(providerId: string): Promise<HealthStatus> {
+    const source = this.media.get(providerId);
+    if (source) {
+      try {
+        return await source.health(this.keys.get(providerId) ?? null);
+      } catch (error) {
+        if (error instanceof ProviderError) return { ok: false, message: `${error.kind}: ${error.detail}`, models: [] };
+        throw error;
+      }
+    }
     const provider = this.llm.providers.get(providerId);
     if (!provider) throw new Error("no such provider");
     const entry = this.providerSettings.llm.find((e) => e.id === providerId);
