@@ -1,0 +1,214 @@
+import { ArrowDown, ArrowUp, CheckCircle2, ExternalLink, KeyRound, XCircle } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { ChainEntry, HealthStatus, ProvidersState, ProviderStatus } from "../../engine/types";
+import { openUrl } from "../../lib/platform";
+import { requireClient } from "../../state/engineStore";
+
+/** Settings → AI providers: the text-model chain, API keys and connection tests. */
+export function ProvidersCard() {
+  const { t } = useTranslation();
+  const [state, setState] = useState<ProvidersState | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const web = requireClient().kind === "browser";
+
+  const run = useCallback(async (action: () => Promise<ProvidersState>) => {
+    setError(null);
+    try {
+      setState(await action());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+
+  useEffect(() => {
+    void run(() => requireClient().providers());
+  }, [run]);
+
+  if (!state) {
+    return (
+      <section className="card">
+        <h3>{t("providers.title")}</h3>
+        {error ? <p className="error-text">{error}</p> : <p className="muted">{t("common.loading")}</p>}
+      </section>
+    );
+  }
+
+  const chain = state.settings.llm;
+  const saveChain = (llm: ChainEntry[]) =>
+    run(() => requireClient().saveProviderSettings({ ...state.settings, llm }));
+  const move = (index: number, delta: number) => {
+    const next = [...chain];
+    const [entry] = next.splice(index, 1);
+    next.splice(index + delta, 0, entry!);
+    void saveChain(next);
+  };
+  const patch = (id: string, change: Partial<ChainEntry>) =>
+    void saveChain(chain.map((e) => (e.id === id ? { ...e, ...change } : e)));
+
+  return (
+    <section className="card">
+      <h3>{t("providers.title")}</h3>
+      <p className="muted">{t("providers.llmHint")}</p>
+      <p className="note">
+        {web ? t("providers.keysWeb") : state.keys_persistent ? t("providers.keysSystem") : t("providers.keysMemory")}
+      </p>
+      {error && <p className="error-text">{error}</p>}
+      <div className="provider-list">
+        {chain.map((entry, index) => {
+          const info = state.providers.find((p) => p.id === entry.id);
+          if (!info) return null;
+          return (
+            <ProviderRow
+              key={entry.id}
+              entry={entry}
+              info={info}
+              web={web}
+              first={index === 0}
+              last={index === chain.length - 1}
+              onMove={(delta) => move(index, delta)}
+              onPatch={(change) => patch(entry.id, change)}
+              onKey={(key) => run(() => requireClient().setProviderKey(entry.id, key))}
+            />
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+interface RowProps {
+  entry: ChainEntry;
+  info: ProviderStatus;
+  web: boolean;
+  first: boolean;
+  last: boolean;
+  onMove: (delta: number) => void;
+  onPatch: (change: Partial<ChainEntry>) => void;
+  onKey: (key: string | null) => Promise<void>;
+}
+
+function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: RowProps) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [key, setKey] = useState("");
+  const [model, setModel] = useState(entry.model);
+  const [baseUrl, setBaseUrl] = useState(entry.base_url);
+  const [health, setHealth] = useState<HealthStatus | null>(null);
+  const [testing, setTesting] = useState(false);
+
+  useEffect(() => setModel(entry.model), [entry.model]);
+  useEffect(() => setBaseUrl(entry.base_url), [entry.base_url]);
+
+  const test = async () => {
+    setTesting(true);
+    setHealth(null);
+    try {
+      setHealth(await requireClient().testProvider(info.id));
+    } catch (e) {
+      setHealth({ ok: false, message: e instanceof Error ? e.message : String(e), models: [] });
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const ready = info.needs_key ? info.has_key : true;
+  return (
+    <div className={`provider ${entry.enabled ? "" : "disabled"}`}>
+      <div className="provider-top">
+        <div className="provider-order">
+          <button className="btn ghost icon small" disabled={first} onClick={() => onMove(-1)} title={t("providers.up")}>
+            <ArrowUp size={13} />
+          </button>
+          <button className="btn ghost icon small" disabled={last} onClick={() => onMove(1)} title={t("providers.down")}>
+            <ArrowDown size={13} />
+          </button>
+        </div>
+        <label className="check">
+          <input type="checkbox" checked={entry.enabled} onChange={(e) => onPatch({ enabled: e.target.checked })} />
+          <strong>{info.name}</strong>
+        </label>
+        <span className="tag">{t(`providers.mode.${info.mode}`)}</span>
+        <span className={`provider-key ${ready ? "ok" : ""}`}>
+          {info.needs_key ? (info.has_key ? t("providers.keySet") : t("providers.noKey")) : t("providers.noKeyNeeded")}
+        </span>
+        <span className="grow" />
+        <button className="btn" disabled={testing} onClick={() => void test()}>
+          {testing ? t("providers.testing") : t("providers.test")}
+        </button>
+        <button className="btn ghost" onClick={() => setOpen((o) => !o)}>
+          {open ? t("providers.less") : t("providers.more")}
+        </button>
+      </div>
+      {health && (
+        <div className={`provider-health ${health.ok ? "ok" : "bad"}`}>
+          {health.ok ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
+          <span>{health.ok ? t("providers.works", { model: health.message }) : health.message}</span>
+        </div>
+      )}
+      {open && (
+        <div className="provider-details">
+          {info.needs_key && (
+            <div className="row">
+              <KeyRound size={14} className="faint" />
+              <input
+                className="input grow"
+                type="password"
+                autoComplete="off"
+                placeholder={info.has_key ? t("providers.replaceKey") : t("providers.pasteKey")}
+                value={key}
+                onChange={(e) => setKey(e.target.value)}
+              />
+              <button
+                className="btn primary"
+                disabled={!key.trim()}
+                onClick={() => void onKey(key).then(() => setKey(""))}
+              >
+                {t("providers.saveKey")}
+              </button>
+              {info.has_key && (
+                <button className="btn" onClick={() => void onKey(null)}>
+                  {t("providers.removeKey")}
+                </button>
+              )}
+            </div>
+          )}
+          {info.key_url && (
+            <button className="btn ghost link" onClick={() => void openUrl(info.key_url!)}>
+              <ExternalLink size={13} />
+              {info.needs_key ? t("providers.getKey") : t("providers.install")}
+            </button>
+          )}
+          <label className="field">
+            <span>{t("providers.model")}</span>
+            <input
+              className="input"
+              list={`models-${info.id}`}
+              placeholder={info.default_model ?? ""}
+              value={model}
+              onChange={(e) => setModel(e.target.value)}
+              onBlur={() => model !== entry.model && onPatch({ model: model.trim() })}
+            />
+            <datalist id={`models-${info.id}`}>
+              {health?.models.map((m) => <option key={m} value={m} />)}
+            </datalist>
+          </label>
+          {info.mode === "local" && (
+            <label className="field">
+              <span>{t("providers.serverUrl")}</span>
+              <input
+                className="input"
+                placeholder="http://127.0.0.1:11434"
+                value={baseUrl}
+                onChange={(e) => setBaseUrl(e.target.value)}
+                onBlur={() => baseUrl !== entry.base_url && onPatch({ base_url: baseUrl.trim() })}
+              />
+            </label>
+          )}
+          {info.id === "ollama" && <p className="muted small">{web ? t("providers.ollamaWeb") : t("providers.ollamaHint")}</p>}
+          {info.vram_mb && <p className="faint small">{t("providers.vram", { gb: (info.vram_mb / 1024).toFixed(1) })}</p>}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,64 @@
+import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { EngineGate } from "./components/EngineGate";
+import { HistoryDialog } from "./components/HistoryDialog";
+import { JobsDrawer } from "./components/JobsDrawer";
+import { TopBar, type Screen } from "./components/TopBar";
+import { useApplyJobResults } from "./lib/jobs";
+import { useAutosave } from "./lib/useAutosave";
+import { EditorScreen } from "./screens/EditorScreen";
+import { SettingsScreen } from "./screens/SettingsScreen";
+import { StartScreen } from "./screens/StartScreen";
+import { WizardScreen } from "./screens/WizardScreen";
+import { useEngine } from "./state/engineStore";
+import { useProject } from "./state/projectStore";
+
+export function App() {
+  const { t } = useTranslation();
+  const phase = useEngine((s) => s.phase);
+  const connected = useEngine((s) => s.connected);
+  const hasProject = useProject((s) => s.project !== null);
+  const [screen, setScreen] = useState<Screen>("home");
+  const [jobsOpen, setJobsOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    void useEngine.getState().connect();
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 2500);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const onSnapshot = useCallback(() => setToast(t("save.snapshot")), [t]);
+  useAutosave(onSnapshot);
+  useApplyJobResults();
+
+  if (phase !== "ready") return <EngineGate />;
+
+  const current = !hasProject && (screen === "wizard" || screen === "editor") ? "home" : screen;
+
+  return (
+    <div className="app">
+      <TopBar
+        screen={current}
+        onNavigate={setScreen}
+        onToggleJobs={() => setJobsOpen((o) => !o)}
+        onOpenHistory={() => setHistoryOpen(true)}
+      />
+      {connected === false && <div className="banner">{t("engine.disconnected")}</div>}
+      <main className="main">
+        {current === "home" && <StartScreen onOpened={() => setScreen("wizard")} />}
+        {current === "wizard" && <WizardScreen onOpenSettings={() => setScreen("settings")} />}
+        {current === "editor" && <EditorScreen />}
+        {current === "settings" && <SettingsScreen />}
+        {jobsOpen && <JobsDrawer onClose={() => setJobsOpen(false)} />}
+      </main>
+      {historyOpen && <HistoryDialog onClose={() => setHistoryOpen(false)} />}
+      {toast && <div className="toast">{toast}</div>}
+    </div>
+  );
+}

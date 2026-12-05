@@ -1,0 +1,316 @@
+{
+  "app": {
+    "tagline": "Documentary and educational videos made with AI"
+  },
+  "common": {
+    "mb": "{{value}} MB",
+    "gb": "{{value}} GB",
+    "loading": "Loading…",
+    "close": "Close",
+    "cancel": "Cancel",
+    "refresh": "Refresh",
+    "yes": "yes",
+    "no": "no"
+  },
+  "engine": {
+    "starting": "Starting the engine…",
+    "firstRunHint": "The first start can take a few minutes while Python and the required components are installed. An internet connection is needed.",
+    "error": "The engine did not start",
+    "retry": "Retry",
+    "disconnected": "Lost connection to the engine — reconnecting…"
+  },
+  "nav": {
+    "home": "Projects",
+    "wizard": "Create",
+    "editor": "Editor",
+    "settings": "Settings",
+    "jobs": "Jobs",
+    "history": "Version history"
+  },
+  "save": {
+    "saved": "Saved",
+    "saving": "Saving…",
+    "unsaved": "Unsaved",
+    "error": "Save failed: {{error}}",
+    "snapshot": "Version snapshot saved"
+  },
+  "start": {
+    "new": "New project",
+    "open": "Open project",
+    "openPathPrompt": "Path to the project folder",
+    "recent": "Recent projects",
+    "empty": "No projects yet. Create your first one!",
+    "missing": "folder not found",
+    "forget": "Remove from list"
+  },
+  "newProject": {
+    "title": "New project",
+    "name": "Title",
+    "namePlaceholder": "For example: The Fall of Constantinople",
+    "language": "Video language",
+    "folder": "Save to",
+    "browse": "Browse…",
+    "willCreate": "A folder will be created: {{path}}",
+    "create": "Create",
+    "folderRequired": "Choose a folder"
+  },
+  "languages": {
+    "en": "English",
+    "ru": "Russian",
+    "es": "Spanish",
+    "de": "German"
+  },
+  "wizard": {
+    "title": "Create a video",
+    "comingSoon": "This step arrives in the next parts of stage 1.",
+    "steps": {
+      "direction": "Direction",
+      "narration": "Narration",
+      "plot": "Plot",
+      "script": "Script",
+      "voice": "Voice-over",
+      "storyboard": "Storyboard",
+      "visuals": "Visuals",
+      "motion": "Motion design",
+      "sound": "Music and sound",
+      "edit": "Final edit"
+    },
+    "hints": {
+      "direction": "Set a topic or let the AI suggest 10–15 specific ideas.",
+      "narration": "Style, mood, pace, audience and length of the video.",
+      "plot": "Five plot concepts — pick one and refine it.",
+      "script": "The full script by chapters, with editing and fact checking.",
+      "voice": "Language, voice, speed and intonation; regenerate single phrases.",
+      "storyboard": "Scenes of 5–8 seconds with a description of the shot.",
+      "visuals": "Archives, stock, generation and your own files for every scene.",
+      "motion": "Dates, maps, charts, diagrams and text overlays.",
+      "sound": "Background music, sound effects and volume.",
+      "edit": "Automatic assembly, manual edits and export."
+    },
+    "noProvider": "No text model is available. Add a free key (Gemini, Groq or OpenRouter) or enable Ollama in Settings.",
+    "failed": "Something went wrong. Please try again.",
+    "openSettings": "Open settings",
+    "details": "Details"
+  },
+  "editor": {
+    "media": "Media",
+    "mediaEmpty": "Images, videos and sounds of the project will appear here.",
+    "preview": "Preview",
+    "inspector": "Inspector",
+    "inspectorEmpty": "Select a clip on the timeline.",
+    "play": "Play",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "tracks": {
+      "graphics": "Text and graphics",
+      "overlay_video": "Overlay video",
+      "main_video": "Main video",
+      "voice": "Voice-over",
+      "music": "Music",
+      "sfx": "Sound effects",
+      "subtitles": "Subtitles"
+    },
+    "mute": "Mute",
+    "hide": "Hide",
+    "lock": "Lock"
+  },
+  "jobs": {
+    "title": "Job queue",
+    "empty": "No jobs",
+    "cancel": "Cancel",
+    "status": {
+      "queued": "queued",
+      "running": "running",
+      "done": "done",
+      "failed": "failed",
+      "cancelled": "cancelled"
+    }
+  },
+  "history": {
+    "title": "Version history",
+    "empty": "No snapshots yet. Press Ctrl+S to save a version.",
+    "restore": "Restore",
+    "confirm": "Restore this version? The current state is kept as a snapshot too."
+  },
+  "settings": {
+    "title": "Settings",
+    "interface": "Interface",
+    "uiLanguage": "Interface language",
+    "system": "System",
+    "engineVersion": "Engine version",
+    "os": "OS",
+    "cpu": "CPU",
+    "ram": "Memory",
+    "gpu": "Graphics card",
+    "noGpu": "No NVIDIA graphics card found — AI models will run on the CPU or through online services.",
+    "vramBudget": "Video memory for AI models",
+    "ffmpeg": "FFmpeg",
+    "ffmpegMissing": "not found",
+    "nvenc": "Hardware encoding (NVENC)",
+    "dataDir": "Data folder",
+    "diagnostics": "Diagnostics",
+    "report": "Build a report for the developer",
+    "reportHint": "Logs, system details and the project structure without your text, in one zip file.",
+    "reportReady": "Report saved: {{path}}",
+    "showInFolder": "Show in folder",
+    "testJobs": "Job queue check",
+    "runTestCpu": "Test job (CPU)",
+    "runTestGpu": "Test job (GPU)"
+  },
+  "web": {
+    "starting": "Starting…",
+    "storedInBrowser": "The project will be stored in this browser. Export it to a file from time to time so you don't lose it.",
+    "storageNote": "The web version keeps projects in this browser. Clearing site data deletes them — back them up with “Export”. The file also opens in the desktop version.",
+    "projects": "Projects in this browser",
+    "import": "Import project",
+    "export": "Export project to a file",
+    "delete": "Delete project",
+    "deleteConfirm": "Delete “{{title}}” and its version history from this browser? This cannot be undone.",
+    "settingsNote": "This is the web version. Local AI models, FFmpeg and the NVIDIA GPU are only available in the desktop version; the web version uses online services.",
+    "browser": "Browser",
+    "cpuThreads": "CPU threads",
+    "atLeast": "at least {{value}}",
+    "storage": "Browser storage",
+    "persisted": "protected from automatic cleanup",
+    "notPersisted": "the browser may clear it when space runs low",
+    "anotherTab": "StoryCut is already open in another tab of this browser. Close it and press “Retry”.",
+    "reportHint": "Browser details, the job list and the project structure without your text, in one JSON file (downloaded automatically)."
+  },
+  "providers": {
+    "title": "Text AI models",
+    "llmHint": "They are used in order: if the first one is unavailable or out of free quota, the next one is used. All keys are free.",
+    "keysSystem": "Keys are kept in the system key storage (Windows Credential Manager) and sent only to the service itself.",
+    "keysMemory": "System key storage is unavailable: keys are kept only until the app closes.",
+    "keysWeb": "Keys are kept in this browser and sent only to the service itself. On a shared computer, remove them after use.",
+    "up": "Up",
+    "down": "Down",
+    "mode": {
+      "local": "on this computer",
+      "free_api": "free API",
+      "user_key": "own key",
+      "manual": "manual"
+    },
+    "keySet": "key saved",
+    "noKey": "no key",
+    "noKeyNeeded": "no key needed",
+    "test": "Test",
+    "testing": "Testing…",
+    "more": "Configure",
+    "less": "Collapse",
+    "works": "Works: {{model}}",
+    "pasteKey": "Paste the API key",
+    "replaceKey": "New key (replaces the saved one)",
+    "saveKey": "Save key",
+    "removeKey": "Remove key",
+    "getKey": "Get a free key",
+    "install": "Download and install",
+    "model": "Model (empty: default)",
+    "serverUrl": "Server address",
+    "ollamaHint": "Install Ollama and pull a model: “ollama pull qwen3:8b”. Works offline.",
+    "ollamaWeb": "For the web version to reach Ollama on your computer, start Ollama with OLLAMA_ORIGINS including this site's address.",
+    "vram": "Needs about {{gb}} GB of video memory"
+  },
+  "direction": {
+    "placeholder": "For example: something about the Middle Ages",
+    "suggest": "Suggest topics",
+    "chosen": "Chosen topic",
+    "richness": "How much visual material exists",
+    "similar": "Similar",
+    "more": "More ideas",
+    "own": "Your own topic",
+    "ownTitle": "Video topic",
+    "ownSummary": "What the video is about (optional)",
+    "useOwn": "Use this topic"
+  },
+  "narration": {
+    "genre": "Genre template",
+    "style": "Style",
+    "mood": "Mood",
+    "pace": "Pace",
+    "audience": "Audience",
+    "language": "Video language",
+    "duration": "Duration",
+    "minutes_one": "{{count}} minute",
+    "minutes_other": "{{count}} minutes",
+    "summary": "Target: about {{words}} words of script ({{wpm}} words per minute).",
+    "options": {
+      "genre": {
+        "documentary": "Documentary",
+        "story": "Story",
+        "explainer": "Explainer",
+        "biography": "Biography",
+        "top_n": "Top N",
+        "investigation": "Investigation"
+      },
+      "style": {
+        "academic": "Academic",
+        "dramatic": "Dramatic",
+        "conversational": "Conversational",
+        "dark": "Dark",
+        "ironic": "Ironic"
+      },
+      "mood": {
+        "epic": "Epic",
+        "tense": "Tense",
+        "nostalgic": "Nostalgic",
+        "inspiring": "Inspiring"
+      },
+      "pace": {
+        "slow": "Slow (~120 words/min)",
+        "medium": "Medium (~145 words/min)",
+        "fast": "Fast (~165 words/min)"
+      },
+      "audience": {
+        "general": "General",
+        "teens": "Teens",
+        "enthusiasts": "Topic enthusiasts"
+      }
+    }
+  },
+  "plot": {
+    "needTopic": "Choose a topic in the “Direction” step first.",
+    "topic": "Topic",
+    "generate": "Suggest 5 concepts",
+    "regenerate": "Suggest others",
+    "merge": "Merge the two marked",
+    "mergeHint": "Mark two concepts to merge them.",
+    "markForMerge": "Mark for merging",
+    "choose": "Choose",
+    "chosen": "Chosen",
+    "editor": "Chosen concept",
+    "refinePlaceholder": "How to improve it? E.g. “more intrigue, start from the ending”",
+    "refine": "Refine with AI",
+    "title": "Title",
+    "logline": "Logline",
+    "angle": "Angle",
+    "chapters": "Chapters and key beats (one per line)",
+    "beatsPlaceholder": "Key beats of the chapter, one per line",
+    "removeChapter": "Remove chapter",
+    "newChapter": "New chapter",
+    "addChapter": "Add chapter"
+  },
+  "script": {
+    "needConcept": "Choose a concept in the “Plot” step first.",
+    "replaceConfirm": "Write the script again? The current text will be replaced but kept in Version history.",
+    "stats": "{{words}} of ~{{target}} words · voice-over ≈ {{duration}}",
+    "write": "Write the script",
+    "rewriteAll": "Write again",
+    "selection": "Selected words: {{count}}",
+    "modes": {
+      "rewrite": "Rewrite",
+      "shorten": "Shorten",
+      "strengthen": "Strengthen",
+      "simplify": "Simpler",
+      "dramatize": "More dramatic"
+    },
+    "customPlaceholder": "Your own request and Enter",
+    "selectHint": "Select a fragment (or click into a paragraph) to rewrite it with AI.",
+    "words_one": "{{count}} word",
+    "words_other": "{{count}} words",
+    "rewriteChapter": "Rewrite chapter",
+    "writeChapter": "Write chapter",
+    "rewriteChapterHint": "Generate this chapter's text again",
+    "addParagraph": "Paragraph",
+    "deleteParagraph": "Delete paragraph"
+  }
+}

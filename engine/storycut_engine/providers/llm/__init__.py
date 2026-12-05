@@ -1,0 +1,29 @@
+from __future__ import annotations
+
+import httpx
+
+from .base import LlmOptions, LlmProvider, Message
+from .chain import LlmChain, NoProviderError
+from .gemini import GeminiProvider
+from .ollama import OllamaProvider
+from .openai_compat import groq, openrouter
+
+
+def build_llm_providers(http: httpx.AsyncClient) -> dict[str, LlmProvider]:
+    providers: list[LlmProvider] = [
+        GeminiProvider(http),
+        groq(http),
+        openrouter(http),
+        OllamaProvider(http),
+    ]
+    return {p.info.id: p for p in providers}
+
+
+__all__ = [
+    "LlmChain",
+    "LlmOptions",
+    "LlmProvider",
+    "Message",
+    "NoProviderError",
+    "build_llm_providers",
+]

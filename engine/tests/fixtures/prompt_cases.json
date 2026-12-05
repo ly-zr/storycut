@@ -1,0 +1,257 @@
+[
+ {
+  "kind": "topics",
+  "language": "ru",
+  "params": {
+   "query": "средневековье",
+   "count": 12
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in Russian, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "The user wants a video about: \"средневековье\".\n\nSuggest 12 specific video topics within this direction. A good topic is concrete\n(a particular event, person, place, mystery or turning point — not a broad survey), has a\nstrong hook, and has enough visual material: archive photos, paintings, maps, footage.\n\n\nAnswer in JSON:\n{\"topics\": [{\"title\": \"short catchy title\",\n             \"summary\": \"one line: what the video is about\",\n             \"hook\": \"one line: why viewers will want to watch\",\n             \"visual_richness\": 1-5 (how much real visual material exists)}]}"
+  ]
+ },
+ {
+  "kind": "topics",
+  "language": "en",
+  "params": {
+   "query": "space",
+   "avoid": [
+    "Apollo 13"
+   ],
+   "similar_to": {
+    "title": "Падение Константинополя",
+    "summary": "1453",
+    "hook": "Конец империи"
+   }
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in English, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "The user wants a video about: \"space\".\n\nSuggest 12 specific video topics within this direction. A good topic is concrete\n(a particular event, person, place, mystery or turning point — not a broad survey), has a\nstrong hook, and has enough visual material: archive photos, paintings, maps, footage.\nMake the topics close to this one in subject and spirit: Падение Константинополя — 1453 — Hook: Конец империи\n\nDo not repeat these already suggested topics: Apollo 13\n\nAnswer in JSON:\n{\"topics\": [{\"title\": \"short catchy title\",\n             \"summary\": \"one line: what the video is about\",\n             \"hook\": \"one line: why viewers will want to watch\",\n             \"visual_richness\": 1-5 (how much real visual material exists)}]}"
+  ]
+ },
+ {
+  "kind": "concepts",
+  "language": "de",
+  "params": {
+   "topic": {
+    "title": "Падение Константинополя",
+    "summary": "1453",
+    "hook": "Конец империи"
+   },
+   "narration": {
+    "genre": "top_n",
+    "pace": "fast",
+    "duration_min": 33
+   }
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in German, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\n\nNarration parameters:\n- genre: top n\n- style: dramatic\n- mood: epic\n- pace: fast (~165 words per minute)\n- audience: general\n- duration: 33 minutes (~5445 words)\n\nSuggest 5 different story concepts for this video. They must differ in the angle\n(e.g. chronological, through one person's eyes, as an investigation, from the ending\nbackwards, myth vs reality). Each concept has between 6 and 8\nchapters; each chapter has 2–5 key beats (concrete events, facts, reveals).\nThe first chapter starts with a hook; chapters end with a mini-climax or an open question.\n\nAnswer in JSON:\n{\"concepts\": [{\"title\": \"working title of the video\",\n               \"logline\": \"one or two sentences: the story\",\n               \"angle\": \"how the story is told and why it works\",\n               \"chapters\": [{\"title\": \"chapter title\", \"beats\": [\"key beat\", \"...\"]}]}]}"
+  ]
+ },
+ {
+  "kind": "refine",
+  "language": "ru",
+  "params": {
+   "topic": {
+    "title": "Падение Константинополя",
+    "summary": "1453",
+    "hook": "Конец империи"
+   },
+   "concept": {
+    "title": "Последний день Византии",
+    "logline": "Город держится 53 дня.",
+    "angle": "Глазами защитников",
+    "chapters": [
+     {
+      "title": "Цепь",
+      "beats": [
+       "Цепь через Золотой Рог",
+       "Флот Мехмеда"
+      ]
+     },
+     {
+      "title": "Корабли по суше",
+      "beats": [
+       "Волок"
+      ]
+     },
+     {
+      "title": "Штурм",
+      "beats": []
+     }
+    ]
+   },
+   "instruction": "больше интриги"
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in Russian, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\n\nNarration parameters:\n- genre: documentary\n- style: dramatic\n- mood: epic\n- pace: medium (~145 words per minute)\n- audience: general\n- duration: 20 minutes (~2900 words)\n\nCurrent concept:\n{\n \"title\": \"Последний день Византии\",\n \"logline\": \"Город держится 53 дня.\",\n \"angle\": \"Глазами защитников\",\n \"chapters\": [\n  {\n   \"title\": \"Цепь\",\n   \"beats\": [\n    \"Цепь через Золотой Рог\",\n    \"Флот Мехмеда\"\n   ]\n  },\n  {\n   \"title\": \"Корабли по суше\",\n   \"beats\": [\n    \"Волок\"\n   ]\n  },\n  {\n   \"title\": \"Штурм\",\n   \"beats\": []\n  }\n ]\n}\n\nChange the concept as the user asks: \"больше интриги\"\nKeep everything the request does not touch. Keep between 3 and\n5 chapters with 2–5 beats each.\n\nAnswer in JSON with the full updated concept:\n{\"concept\": {\"title\": \"...\", \"logline\": \"...\", \"angle\": \"...\",\n             \"chapters\": [{\"title\": \"...\", \"beats\": [\"...\"]}]}}"
+  ]
+ },
+ {
+  "kind": "merge",
+  "language": "es",
+  "params": {
+   "topic": {
+    "title": "Падение Константинополя",
+    "summary": "1453",
+    "hook": "Конец империи"
+   },
+   "concepts": [
+    {
+     "title": "Последний день Византии",
+     "logline": "Город держится 53 дня.",
+     "angle": "Глазами защитников",
+     "chapters": [
+      {
+       "title": "Цепь",
+       "beats": [
+        "Цепь через Золотой Рог",
+        "Флот Мехмеда"
+       ]
+      },
+      {
+       "title": "Корабли по суше",
+       "beats": [
+        "Волок"
+       ]
+      },
+      {
+       "title": "Штурм",
+       "beats": []
+      }
+     ]
+    },
+    {
+     "title": "Последний день Византии",
+     "logline": "Город держится 53 дня.",
+     "angle": "Глазами защитников",
+     "chapters": [
+      {
+       "title": "Цепь",
+       "beats": [
+        "Цепь через Золотой Рог",
+        "Флот Мехмеда"
+       ]
+      },
+      {
+       "title": "Корабли по суше",
+       "beats": [
+        "Волок"
+       ]
+      },
+      {
+       "title": "Штурм",
+       "beats": []
+      }
+     ]
+    }
+   ]
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in Spanish, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\n\nNarration parameters:\n- genre: documentary\n- style: dramatic\n- mood: epic\n- pace: medium (~145 words per minute)\n- audience: general\n- duration: 20 minutes (~2900 words)\n\nConcept A:\n{\n \"title\": \"Последний день Византии\",\n \"logline\": \"Город держится 53 дня.\",\n \"angle\": \"Глазами защитников\",\n \"chapters\": [\n  {\n   \"title\": \"Цепь\",\n   \"beats\": [\n    \"Цепь через Золотой Рог\",\n    \"Флот Мехмеда\"\n   ]\n  },\n  {\n   \"title\": \"Корабли по суше\",\n   \"beats\": [\n    \"Волок\"\n   ]\n  },\n  {\n   \"title\": \"Штурм\",\n   \"beats\": []\n  }\n ]\n}\n\nConcept B:\n{\n \"title\": \"Последний день Византии\",\n \"logline\": \"Город держится 53 дня.\",\n \"angle\": \"Глазами защитников\",\n \"chapters\": [\n  {\n   \"title\": \"Цепь\",\n   \"beats\": [\n    \"Цепь через Золотой Рог\",\n    \"Флот Мехмеда\"\n   ]\n  },\n  {\n   \"title\": \"Корабли по суше\",\n   \"beats\": [\n    \"Волок\"\n   ]\n  },\n  {\n   \"title\": \"Штурм\",\n   \"beats\": []\n  }\n ]\n}\n\nCombine the two concepts into one stronger concept: take the angle and structure that work\nbest and the most interesting beats from both. Keep between 3 and\n5 chapters with 2–5 beats each.\n\nAnswer in JSON:\n{\"concept\": {\"title\": \"...\", \"logline\": \"...\", \"angle\": \"...\",\n             \"chapters\": [{\"title\": \"...\", \"beats\": [\"...\"]}]}}"
+  ]
+ },
+ {
+  "kind": "chapter",
+  "language": "ru",
+  "params": {
+   "topic": {
+    "title": "Падение Константинополя",
+    "summary": "1453",
+    "hook": "Конец империи"
+   },
+   "narration": {
+    "genre": "top_n",
+    "pace": "fast",
+    "duration_min": 33
+   },
+   "concept": {
+    "title": "Последний день Византии",
+    "logline": "Город держится 53 дня.",
+    "angle": "Глазами защитников",
+    "chapters": [
+     {
+      "title": "Цепь",
+      "beats": [
+       "Цепь через Золотой Рог",
+       "Флот Мехмеда"
+      ]
+     },
+     {
+      "title": "Корабли по суше",
+      "beats": [
+       "Волок"
+      ]
+     },
+     {
+      "title": "Штурм",
+      "beats": []
+     }
+    ]
+   },
+   "chapter_index": 0
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in Russian, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\n\nNarration parameters:\n- genre: top n\n- style: dramatic\n- mood: epic\n- pace: fast (~165 words per minute)\n- audience: general\n- duration: 33 minutes (~5445 words)\n\nThe video: \"Последний день Византии\" — Город держится 53 дня.\nAngle: Глазами защитников\n\nOutline of all chapters:\n1. Цепь: Цепь через Золотой Рог; Флот Мехмеда\n2. Корабли по суше: Волок\n3. Штурм: \n\nWrite the narration of chapter 1 of 3: \"Цепь\".\nKey beats of this chapter:\n- Цепь через Золотой Рог\n- Флот Мехмеда\n\nRequirements:\n- About 1815 words (it is read aloud: 165 words per minute).\n- This is the opening: hook the viewer in the first 2-3 sentences (within 30 seconds) with the most intriguing question or moment, then promise what the video will reveal.\n- Spoken language for a voice-over: clear sentences, no headings, lists, stage\n  directions or emojis. Write numbers and dates the way they are read.\n- Do not repeat what earlier chapters already told; continue the story smoothly.\n- Split the text into paragraphs of 2–5 sentences; one paragraph is one thought.\n\nAnswer in JSON:\n{\"paragraphs\": [\"first paragraph\", \"second paragraph\", \"...\"]}"
+  ]
+ },
+ {
+  "kind": "chapter",
+  "language": "ru",
+  "params": {
+   "topic": {
+    "title": "Падение Константинополя",
+    "summary": "1453",
+    "hook": "Конец империи"
+   },
+   "concept": {
+    "title": "Последний день Византии",
+    "logline": "Город держится 53 дня.",
+    "angle": "Глазами защитников",
+    "chapters": [
+     {
+      "title": "Цепь",
+      "beats": [
+       "Цепь через Золотой Рог",
+       "Флот Мехмеда"
+      ]
+     },
+     {
+      "title": "Корабли по суше",
+      "beats": [
+       "Волок"
+      ]
+     },
+     {
+      "title": "Штурм",
+      "beats": []
+     }
+    ]
+   },
+   "chapter_index": 2,
+   "previous_ending": "И тогда…"
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in Russian, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\n\nNarration parameters:\n- genre: documentary\n- style: dramatic\n- mood: epic\n- pace: medium (~145 words per minute)\n- audience: general\n- duration: 20 minutes (~2900 words)\n\nThe video: \"Последний день Византии\" — Город держится 53 дня.\nAngle: Глазами защитников\n\nOutline of all chapters:\n1. Цепь: Цепь через Золотой Рог; Флот Мехмеда\n2. Корабли по суше: Волок\n3. Штурм: \n\nWrite the narration of chapter 3 of 3: \"Штурм\".\nKey beats of this chapter:\n- (free)\n\nRequirements:\n- About 966 words (it is read aloud: 145 words per minute).\n- This is the final chapter: resolve the open questions, give the payoff and a short memorable ending.\n- Spoken language for a voice-over: clear sentences, no headings, lists, stage\n  directions or emojis. Write numbers and dates the way they are read.\n- Do not repeat what earlier chapters already told; continue the story smoothly.\n- Split the text into paragraphs of 2–5 sentences; one paragraph is one thought.\nThe previous chapter ends with:\n\"\"\"\nИ тогда…\n\"\"\"\n\nAnswer in JSON:\n{\"paragraphs\": [\"first paragraph\", \"second paragraph\", \"...\"]}"
+  ]
+ },
+ {
+  "kind": "rewrite",
+  "language": "ru",
+  "params": {
+   "mode": "shorten",
+   "text": "Текст.",
+   "context": "Фильм"
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in Russian, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "This is a fragment of the voice-over script of a documentary video.\nVideo: Фильм\n\nFragment:\n\"\"\"\nТекст.\n\"\"\"\n\nTask: Make the fragment about a third shorter without losing key facts.\nKeep the facts, the language (Russian) and the spoken style for a voice-over.\nDo not add headings, lists or comments.\n\nAnswer in JSON:\n{\"text\": \"the rewritten fragment\"}"
+  ]
+ }
+]

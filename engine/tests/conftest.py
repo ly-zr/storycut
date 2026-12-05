@@ -1,0 +1,26 @@
+from __future__ import annotations
+
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from storycut_engine.api import EngineContext, create_app
+from storycut_engine.config import Settings
+from storycut_engine.providers.secrets import MemorySecretStore
+
+TOKEN = "test-token-123456"
+
+
+@pytest.fixture
+def settings(tmp_path: Path) -> Settings:
+    return Settings(token=TOKEN, data_dir=tmp_path / "data", log_dir=tmp_path / "logs")
+
+
+@pytest.fixture
+def client(settings: Settings) -> Iterator[TestClient]:
+    app = create_app(EngineContext.build(settings, secrets=MemorySecretStore()))
+    with TestClient(app) as test_client:
+        test_client.headers["Authorization"] = f"Bearer {TOKEN}"
+        yield test_client

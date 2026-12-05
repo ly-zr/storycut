@@ -1,0 +1,231 @@
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from storycut_engine.api import EngineContext, create_app
+from storycut_engine.config import Settings
+from storycut_engine.pipeline import writing
+from storycut_engine.prompts import render
+from storycut_engine.providers.llm import LlmChain, NoProviderError, build_llm_providers
+from storycut_engine.providers.llm.structured import extract_json, generate_structured
+from storycut_engine.providers.secrets import MemorySecretStore
+from storycut_engine.providers.settings import ChainEntry, ProviderSettings
+
+from .conftest import TOKEN
+
+Route = Callable[[httpx.Request], httpx.Response]
+
+
+def gemini_answer(text: str) -> httpx.Response:
+    return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": text}]}}]})
+
+
+def openai_answer(text: str) -> httpx.Response:
+    return httpx.Response(200, json={"choices": [{"message": {"content": text}}]})
+
+
+def make_chain(
+    handler: Route, settings: ProviderSettings | None = None, keys: dict[str, str] | None = None
+) -> LlmChain:
+    secrets = MemorySecretStore()
+    for pid, key in (keys or {"gemini": "AIza-test", "groq": "gsk-test"}).items():
+        secrets.set(f"{pid}.api_key", key)
+    http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    current = settings or ProviderSettings()
+    return LlmChain(build_llm_providers(http), lambda: current, secrets)
+
+
+async def test_gemini_request_shape() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return gemini_answer('{"ok": true}')
+
+    chain = make_chain(handler)
+    text, provider = await chain.generate(
+        [{"role": "system", "content": "sys"}, {"role": "user", "content": "hi"}], json_mode=True
+    )
+    assert (text, provider) == ('{"ok": true}', "gemini")
+    request = seen[0]
+    assert request.url.path.endswith("/models/gemini-2.5-flash:generateContent")
+    assert request.headers["x-goog-api-key"] == "AIza-test"
+    body = json.loads(request.content)
+    assert body["systemInstruction"]["parts"][0]["text"] == "sys"
+    assert body["contents"] == [{"role": "user", "parts": [{"text": "hi"}]}]
+    assert body["generationConfig"]["responseMimeType"] == "application/json"
+
+
+async def test_chain_falls_back_on_quota_and_skips_missing_keys() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "generativelanguage.googleapis.com":
+            return httpx.Response(429, json={"error": {"message": "quota"}})
+        assert request.url.host == "api.groq.com"
+        assert request.headers["authorization"] == "Bearer gsk-test"
+        assert json.loads(request.content)["response_format"] == {"type": "json_object"}
+        return openai_answer("hello")
+
+    chain = make_chain(handler)
+    assert await chain.generate([{"role": "user", "content": "x"}], json_mode=True) == (
+        "hello",
+        "groq",
+    )
+
+
+async def test_chain_reports_every_failure() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(401, text="bad key")
+
+    chain = make_chain(handler, keys={"gemini": "k"})
+    with pytest.raises(NoProviderError) as info:
+        await chain.generate([{"role": "user", "content": "x"}])
+    kinds = {(e.provider, e.kind) for e in info.value.errors}
+    assert ("gemini", "auth") in kinds
+    assert ("groq", "no_key") in kinds
+    assert "ollama" not in {e.provider for e in info.value.errors}  # disabled by default
+
+
+async def test_chain_respects_order_and_ollama() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.host == "localhost"
+        body = json.loads(request.content)
+        assert body["model"] == "qwen3:4b" and body["format"] == "json"
+        return httpx.Response(200, json={"message": {"content": "{}"}})
+
+    settings = ProviderSettings(
+        llm=[ChainEntry(id="ollama", model="qwen3:4b", base_url="http://localhost:11434")]
+    )
+    chain = make_chain(handler, settings)
+    assert await chain.generate([{"role": "user", "content": "x"}], json_mode=True) == (
+        "{}",
+        "ollama",
+    )
+
+
+def test_extract_json_tolerates_wrapping() -> None:
+    assert extract_json('```json\n{"a": 1}\n```') == {"a": 1}
+    assert extract_json('<think>hmm {"no"}</think>Sure! {"a": [1]} done') == {"a": [1]}
+
+
+async def test_structured_retries_with_error() -> None:
+    answers = iter(['{"topics": []}', '{"topics": [{"title": "T", "visual_richness": "9"}]}'])
+    prompts: list[list[dict[str, Any]]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        prompts.append(json.loads(request.content)["contents"])
+        return gemini_answer(next(answers))
+
+    chain = make_chain(handler)
+    answer, _ = await generate_structured(
+        chain, [{"role": "user", "content": "go"}], writing.TopicsAnswer
+    )
+    assert answer.topics[0].title == "T"
+    assert answer.topics[0].visual_richness == 5
+    assert "not valid" in prompts[1][-1]["parts"][0]["text"]
+
+
+def test_render_requires_all_values() -> None:
+    with pytest.raises(KeyError):
+        render("topics", query="x")
+
+
+def test_chapter_prompt_numbers() -> None:
+    concept = {
+        "title": "Fall",
+        "chapters": [{"title": f"C{i}", "beats": ["b"]} for i in range(4)],
+    }
+    params = {
+        "topic": {"title": "Constantinople"},
+        "narration": {"duration_min": 20, "pace": "medium"},
+        "concept": concept,
+        "chapter_index": 0,
+    }
+    prompt, words = writing.chapter_prompt(params)
+    assert words == 20 * 145 // 4
+    assert "chapter 1 of 4" in prompt and "hook" in prompt
+    assert writing.chapter_range(writing.Narration(duration_min=60)) == (11, 12)
+    assert writing.chapter_range(writing.Narration(duration_min=10)) == (3, 4)
+
+
+@pytest.fixture
+def mocked_client(tmp_path: Path) -> TestClient:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/models"):
+            return httpx.Response(200, json={"data": [{"id": "llama-3.3-70b-versatile"}]})
+        prompt = json.loads(request.content)["messages"][-1]["content"]
+        if "video topics" in prompt:
+            return openai_answer(json.dumps({"topics": [{"title": "Siege", "hook": "h"}]}))
+        return openai_answer(json.dumps({"paragraphs": ["One two three.", " ", "Four."]}))
+
+    settings = Settings(token=TOKEN, data_dir=tmp_path / "d", log_dir=tmp_path / "l")
+    ctx = EngineContext.build(
+        settings, secrets=MemorySecretStore(), transport=httpx.MockTransport(handler)
+    )
+    client = TestClient(create_app(ctx))
+    client.headers["Authorization"] = f"Bearer {TOKEN}"
+    return client
+
+
+def wait_job(client: TestClient, job_id: str) -> dict[str, Any]:
+    import time
+
+    for _ in range(200):
+        job = client.get(f"/api/jobs/{job_id}").json()
+        if job["status"] in ("done", "failed", "cancelled"):
+            return job
+        time.sleep(0.02)
+    raise AssertionError("job did not finish")
+
+
+def test_provider_routes_and_jobs(mocked_client: TestClient) -> None:
+    with mocked_client as client:
+        state = client.get("/api/providers").json()
+        assert [e["id"] for e in state["settings"]["llm"]] == [
+            "gemini",
+            "groq",
+            "openrouter",
+            "ollama",
+        ]
+        assert not any(p["has_key"] for p in state["providers"])
+        # Keys are write-only: the state says whether one is set, never its value.
+        state = client.put("/api/providers/groq/key", json={"key": " gsk-secret "}).json()
+        assert "gsk-secret" not in json.dumps(state)
+        assert {p["id"]: p["has_key"] for p in state["providers"]}["groq"]
+        assert client.post("/api/providers/groq/test").json()["ok"]
+
+        order = [{"id": "groq"}, {"id": "gemini", "enabled": False}, {"id": "nope"}]
+        state = client.put("/api/providers/settings", json={"llm": order}).json()
+        assert [e["id"] for e in state["settings"]["llm"]] == [
+            "groq",
+            "gemini",
+            "openrouter",
+            "ollama",
+        ]
+
+        job = client.post(
+            "/api/jobs",
+            json={"kind": "script.topics", "params": {"query": "medieval", "language": "ru"}},
+        ).json()
+        done = wait_job(client, job["id"])
+        assert done["status"] == "done", done
+        assert done["result"]["topics"][0]["title"] == "Siege"
+        assert done["result"]["provider"] == "groq"
+
+        params = {
+            "language": "ru",
+            "topic": {"title": "Siege"},
+            "narration": {"duration_min": 10},
+            "concept": {"title": "X", "chapters": [{"title": "A", "beats": []}]},
+            "chapter_index": 0,
+        }
+        job = client.post("/api/jobs", json={"kind": "script.chapter", "params": params}).json()
+        done = wait_job(client, job["id"])
+        assert done["result"]["paragraphs"] == ["One two three.", "Four."]
+        assert done["result"]["words"] == 4

@@ -1,0 +1,98 @@
+import {
+  Clapperboard,
+  Download,
+  Film,
+  FolderOpen,
+  History,
+  ListChecks,
+  Settings,
+  Sparkles,
+} from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { requireClient, useEngine } from "../state/engineStore";
+import { useProject } from "../state/projectStore";
+
+export type Screen = "home" | "wizard" | "editor" | "settings";
+
+interface Props {
+  screen: Screen;
+  onNavigate: (screen: Screen) => void;
+  onToggleJobs: () => void;
+  onOpenHistory: () => void;
+}
+
+export function TopBar({ screen, onNavigate, onToggleJobs, onOpenHistory }: Props) {
+  const { t } = useTranslation();
+  const project = useProject((s) => s.project);
+  const saveState = useProject((s) => s.saveState);
+  const saveError = useProject((s) => s.saveError);
+  const canExport = useEngine((s) => s.client?.exportProject !== undefined);
+  const activeJobs = useEngine(
+    (s) => Object.values(s.jobs).filter((j) => j.status === "queued" || j.status === "running").length,
+  );
+
+  const exportProject = async () => {
+    const { directory, save } = useProject.getState();
+    if (!directory) return;
+    await save();
+    await requireClient().exportProject?.(directory);
+  };
+
+  const tab = (id: Screen, label: string, icon: React.ReactNode, disabled = false) => (
+    <button
+      className={`tab ${screen === id ? "active" : ""}`}
+      onClick={() => onNavigate(id)}
+      disabled={disabled}
+    >
+      {icon}
+      {label}
+    </button>
+  );
+
+  const saveLabel =
+    saveState === "error"
+      ? t("save.error", { error: saveError ?? "" })
+      : t(`save.${saveState === "dirty" ? "unsaved" : saveState}`);
+
+  return (
+    <header className="topbar">
+      <div className="logo">
+        <div className="logo-mark">
+          <Clapperboard size={13} />
+        </div>
+        StoryCut
+      </div>
+      <nav className="tabs">
+        {tab("home", t("nav.home"), <FolderOpen size={14} />)}
+        {tab("wizard", t("nav.wizard"), <Sparkles size={14} />, !project)}
+        {tab("editor", t("nav.editor"), <Film size={14} />, !project)}
+        {tab("settings", t("nav.settings"), <Settings size={14} />)}
+      </nav>
+      <div className="project-title">
+        {project && (
+          <>
+            <strong>{project.title}</strong>
+            <span className={`save-state ${saveState}`} title={saveError ?? undefined}>
+              {saveLabel}
+            </span>
+          </>
+        )}
+      </div>
+      {project && canExport && (
+        <button className="btn ghost icon" title={t("web.export")} onClick={() => void exportProject()}>
+          <Download size={16} />
+        </button>
+      )}
+      {project && (
+        <button className="btn ghost icon" title={t("nav.history")} onClick={onOpenHistory}>
+          <History size={16} />
+        </button>
+      )}
+      <button className="btn ghost" onClick={onToggleJobs} title={t("jobs.title")}>
+        <ListChecks size={16} />
+        {t("nav.jobs")}
+        {activeJobs > 0 && <span className="badge">{activeJobs}</span>}
+      </button>
+    </header>
+  );
+}

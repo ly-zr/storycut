@@ -1,0 +1,201 @@
+// Wizard steps 1–4 on top of the project: typed access to project.brief / project.script
+// and applying finished jobs to the project. Jobs only return results; the interface is the
+// single writer of the project (docs/project-format.md).
+
+import type {
+  Brief,
+  Concept,
+  Job,
+  Narration,
+  Paragraph,
+  Project,
+  Script,
+  ScriptChapter,
+  Topic,
+} from "../engine/types";
+
+export const DEFAULT_NARRATION: Narration = {
+  genre: "documentary",
+  style: "dramatic",
+  mood: "epic",
+  pace: "medium",
+  audience: "general",
+  duration_min: 20,
+};
+
+export const NARRATION_OPTIONS = {
+  genre: ["documentary", "story", "explainer", "biography", "top_n", "investigation"],
+  style: ["academic", "dramatic", "conversational", "dark", "ironic"],
+  mood: ["epic", "tense", "nostalgic", "inspiring"],
+  pace: ["slow", "medium", "fast"],
+  audience: ["general", "teens", "enthusiasts"],
+} as const;
+
+export const WORDS_PER_MINUTE = { slow: 120, medium: 145, fast: 165 } as const;
+
+export const newId = (): string => crypto.randomUUID().replace(/-/g, "");
+
+export const briefOf = (project: Project): Brief => project.brief as Brief;
+export const scriptOf = (project: Project): Script => {
+  const script = project.script as Partial<Script>;
+  return { chapters: Array.isArray(script.chapters) ? script.chapters : [] };
+};
+export const narrationOf = (project: Project): Narration => ({
+  ...DEFAULT_NARRATION,
+  ...(briefOf(project).narration ?? {}),
+});
+
+export const withBrief = (project: Project, change: (brief: Brief) => Brief): Project => ({
+  ...project,
+  brief: change(briefOf(project)) as Record<string, unknown>,
+});
+
+export const withScript = (project: Project, change: (script: Script) => Script): Project => ({
+  ...project,
+  script: change(scriptOf(project)) as unknown as Record<string, unknown>,
+});
+
+export const countWords = (text: string): number => text.split(/\s+/).filter(Boolean).length;
+
+export function scriptWords(script: Script): number {
+  return script.chapters.reduce(
+    (sum, c) => sum + c.paragraphs.reduce((s, p) => s + countWords(p.text), 0),
+    0,
+  );
+}
+
+/** Spoken duration of `words` at the narration pace, in seconds. */
+export const spokenSeconds = (words: number, narration: Narration): number =>
+  Math.round((words / WORDS_PER_MINUTE[narration.pace]) * 60);
+
+export const paragraphsFrom = (texts: string[]): Paragraph[] =>
+  texts.map((text) => ({ id: newId(), text, stale: false }));
+
+export function chaptersFromConcept(concept: Concept): ScriptChapter[] {
+  return concept.chapters.map((c) => ({
+    id: newId(),
+    title: c.title,
+    beats: [...c.beats],
+    paragraphs: [],
+    job_id: null,
+    error: null,
+  }));
+}
+
+/** The concept the script is written from: the chosen one with the script's chapter list. */
+export function conceptForScript(concept: Concept, script: Script): Concept {
+  if (!script.chapters.length) return concept;
+  return {
+    ...concept,
+    chapters: script.chapters.map((c) => ({ title: c.title, beats: c.beats })),
+  };
+}
+
+/** True when any job writing into the project is still pending. */
+export function pendingJobIds(project: Project): string[] {
+  const brief = briefOf(project);
+  const ids = Object.values(brief.jobs ?? {}).filter((id): id is string => !!id);
+  for (const chapter of scriptOf(project).chapters) {
+    if (chapter.job_id) ids.push(chapter.job_id);
+    for (const p of chapter.paragraphs) if (p.pending) ids.push(p.pending.job_id);
+  }
+  return ids;
+}
+
+const FINISHED = new Set<Job["status"]>(["done", "failed", "cancelled"]);
+
+function failure(job: Job): string {
+  return job.status === "cancelled" ? "cancelled" : (job.error ?? "failed");
+}
+
+/**
+ * Applies a finished job to the project. Returns the updated project, or null when the job
+ * is not finished or not referenced by this project (already applied, or foreign).
+ */
+export function applyJob(project: Project, job: Job): Project | null {
+  if (!FINISHED.has(job.status)) return null;
+  const ok = job.status === "done" && job.result !== null;
+  const result = job.result ?? {};
+  const brief = briefOf(project);
+
+  for (const purpose of ["topics", "concepts", "concept"] as const) {
+    if (brief.jobs?.[purpose] !== job.id) continue;
+    return withBrief(project, (b) => {
+      const jobs = { ...b.jobs };
+      delete jobs[purpose];
+      const errors = { ...b.errors };
+      if (ok) delete errors[purpose];
+      else errors[purpose] = failure(job);
+      const next: Brief = { ...b, jobs, errors };
+      if (!ok) return next;
+      if (purpose === "topics") {
+        const topics = (result.topics as Topic[]) ?? [];
+        next.topics = job.params.append ? [...(b.topics ?? []), ...topics] : topics;
+      } else if (purpose === "concepts") {
+        next.concepts = (result.concepts as Concept[]) ?? [];
+      } else {
+        const concept = result.concept as Concept;
+        next.concept = concept;
+        if (job.kind === "script.merge_concepts") next.concepts = [...(b.concepts ?? []), concept];
+      }
+      return next;
+    });
+  }
+
+  const script = scriptOf(project);
+  for (const chapter of script.chapters) {
+    if (chapter.job_id === job.id) {
+      return withScript(project, (s) => ({
+        chapters: s.chapters.map((c) =>
+          c.id !== chapter.id
+            ? c
+            : ok
+              ? { ...c, job_id: null, error: null, paragraphs: paragraphsFrom(result.paragraphs as string[]) }
+              : { ...c, job_id: null, error: failure(job) },
+        ),
+      }));
+    }
+    const paragraph = chapter.paragraphs.find((p) => p.pending?.job_id === job.id);
+    if (paragraph?.pending) {
+      const { original } = paragraph.pending;
+      return withScript(project, (s) => ({
+        chapters: s.chapters.map((c) =>
+          c.id !== chapter.id
+            ? c
+            : {
+                ...c,
+                paragraphs: c.paragraphs.map((p) => {
+                  if (p.id !== paragraph.id) return p;
+                  if (!ok) return { ...p, pending: null, error: failure(job) };
+                  const replacement = String(result.text ?? "");
+                  // The user may have edited the paragraph meanwhile: replace the fragment if
+                  // it is still there, otherwise keep their text and report it.
+                  if (!p.text.includes(original)) {
+                    return { ...p, pending: null, error: "text changed while rewriting" };
+                  }
+                  return { ...p, text: p.text.replace(original, replacement), pending: null, error: null };
+                }),
+              },
+        ),
+      }));
+    }
+  }
+  return null;
+}
+
+/** Applies every finished job; ids the engine no longer knows are reported as lost. */
+export function applyJobs(project: Project, jobs: Record<string, Job>): Project | null {
+  let current = project;
+  let changed = false;
+  for (const id of pendingJobIds(project)) {
+    const job: Job | undefined =
+      jobs[id] ??
+      ({ id, status: "failed", error: "the job was lost (engine restarted or cleaned up)", result: null, params: {}, kind: "" } as unknown as Job);
+    const next = applyJob(current, job);
+    if (next) {
+      current = next;
+      changed = true;
+    }
+  }
+  return changed ? current : null;
+}

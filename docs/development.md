@@ -1,0 +1,126 @@
+# Разработка
+
+## Требования
+
+- Node.js 22+, Rust (stable), [uv](https://docs.astral.sh/uv/)
+- Windows: WebView2 (есть в Windows 11), Visual Studio Build Tools (C++)
+- Linux: `libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev`
+
+## Первый запуск
+
+```bash
+cd engine && uv sync           # Python 3.12 и зависимости движка
+cd ../app && npm install
+```
+
+Tauri требует бинарник `uv` как sidecar (`app/src-tauri/binaries/uv-<target-triple>`).
+Для разработки достаточно скопировать свой:
+
+```bash
+cp "$(which uv)" "app/src-tauri/binaries/uv-$(rustc -vV | sed -n 's/host: //p')"
+```
+
+(в PowerShell: `Copy-Item (Get-Command uv).Source app\src-tauri\binaries\uv-x86_64-pc-windows-msvc.exe`)
+
+## Запуск
+
+| Что | Команда | Где |
+|---|---|---|
+| Приложение целиком (окно + движок) | `npm run tauri dev` | `app/` |
+| Только движок | `uv run python -m storycut_engine --port 8765` | `engine/` |
+| Только интерфейс в браузере | `npm run dev` + `.env.local` по образцу `.env.example` | `app/` |
+| Веб-версия (браузерный движок) | `npm run dev:web` → http://localhost:1430 | `app/` |
+
+В режиме разработки оболочка запускает движок из `engine/` репозитория (путь можно
+переопределить переменной `STORYCUT_ENGINE_DIR`). Если движок запущен без `STORYCUT_TOKEN`,
+он печатает временный токен в лог.
+
+## Проверки
+
+```bash
+cd engine && uv run ruff check . && uv run ruff format --check . && uv run pytest
+cd app && npm run typecheck && npm test && npm run build
+cd app/src-tauri && cargo fmt --check && cargo clippy -- -D warnings
+```
+
+Перед коммитом собирается и веб-версия: `cd app && npm run build:web`.
+
+Промпты общие для двух движков. После правки промпта или `pipeline/writing.py` обновите
+эталон и убедитесь, что веб-движок с ним совпадает:
+
+```bash
+cd engine && uv run python -m tests.prompt_cases && cd ../app && npx vitest run src/web/pipeline
+```
+
+Те же проверки выполняет CI (`.github/workflows/ci.yml`) на каждый push.
+
+## Сборка установщика Windows
+
+Установщик собирается автоматически на каждый push в `main` или рабочую ветку, если
+изменились `app/` или `engine/`. Также его можно собрать вручную: GitHub → Actions →
+**Windows build** → Run workflow. Готовый `StoryCut_x.y.z_x64-setup.exe` появится в
+артефактах запуска. Push тега `vX.Y.Z` создаёт черновик релиза с установщиком.
+
+Сборка кладёт в установщик:
+- оболочку и интерфейс;
+- `uv.exe` (запускает движок, ставит Python и зависимости при первом старте);
+- исходники движка, `pyproject.toml`, `uv.lock`;
+- `ffmpeg.exe`, `ffprobe.exe` (сборка BtbN, GPL, с NVENC).
+
+## Веб-версия
+
+Тот же код `app/`, собранный с `--mode web` (файл `app/.env.web` задаёт `VITE_TARGET=web`).
+Python не нужен: движок на TypeScript работает в браузере, данные — в IndexedDB.
+Устройство → [ADR 0002](decisions/0002-web-version.md), [architecture.md](architecture.md#веб-версия).
+
+| Что | Команда (в `app/`) |
+|---|---|
+| Разработка | `npm run dev:web` (порт 1430) |
+| Сборка | `npm run build:web` → `dist-web/` (статический сайт, относительные пути) |
+| Проверить сборку | `npm run preview:web` |
+
+Публикация: workflow **Web version** (`.github/workflows/web.yml`) собирает сайт при push в
+`main` и выкладывает на GitHub Pages. Один раз включите: Settings → Pages → Source:
+**GitHub Actions**. Подойдёт и любой другой статический хостинг: достаточно скопировать
+`dist-web/`.
+
+Код браузерного движка — `app/src/web/`:
+
+| Файл | Назначение |
+|---|---|
+| `browserEngine.ts` | реализация `EngineApi`: проекты, снимки, импорт/экспорт, задачи, отчёт |
+| `jobQueue.ts` | очередь задач (пулы gpu/cpu, чекпоинты, отмена, продолжение после перезагрузки) |
+| `project.ts` | создание, миграции и проверка проекта (зеркало `engine/.../project/`) |
+| `storage.ts` | хранилище ключ-значение: IndexedDB в браузере, память в тестах |
+| `start.ts` | запуск: блокировка вкладки, `storage.persist()`, сведения о браузере |
+
+В вебе «отчёт для разработчика» скачивается JSON-файлом. Данные сайта можно посмотреть в
+DevTools → Application → IndexedDB → `storycut`.
+
+## Где что лежит у пользователя (Windows)
+
+| Путь | Содержимое |
+|---|---|
+| `%LOCALAPPDATA%\StoryCut\python` | Python, скачанный uv |
+| `%LOCALAPPDATA%\StoryCut\venv` | Окружение движка |
+| `%LOCALAPPDATA%\StoryCut\logs\engine.log` | Лог движка |
+| `%LOCALAPPDATA%\com.storycut.app\logs\app.log` | Лог оболочки |
+| `%LOCALAPPDATA%\StoryCut\jobs.db` | Очередь задач |
+| `%LOCALAPPDATA%\StoryCut\recent.json` | Недавние проекты |
+| `%LOCALAPPDATA%\StoryCut\reports\` | Отчёты для разработчика |
+
+## API движка
+
+Все маршруты, кроме `GET /api/health`, требуют `Authorization: Bearer <token>`.
+Документация OpenAPI доступна у запущенного движка по адресу `/docs`.
+
+| Маршрут | Назначение |
+|---|---|
+| `GET /api/system` | ОС, CPU, RAM, GPU, FFmpeg, бюджет VRAM |
+| `GET/POST /api/jobs`, `POST /api/jobs/{id}/cancel` | Очередь задач |
+| `POST /api/projects/create`, `/open`, `PUT /save` | Проекты |
+| `GET /api/projects/recent`, `/snapshots`; `POST /snapshots/restore` | Недавние, версии |
+| `GET /api/providers`, `PUT /api/providers/settings` | Провайдеры ИИ: цепочка, модели, есть ли ключ |
+| `PUT /api/providers/{id}/key`, `POST /api/providers/{id}/test` | Записать/удалить ключ, проверить связь |
+| `POST /api/diagnostics/report` | Отчёт для разработчика |
+| `WS /api/ws?token=…` | События (`job.updated`) |
