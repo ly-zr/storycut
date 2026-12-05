@@ -13,6 +13,7 @@ import type {
   ScriptChapter,
   Topic,
 } from "../engine/types";
+import { applySceneJob, sceneJobIds } from "./storyboard";
 import { applyVoiceJob, voiceJobIds } from "./voice";
 
 export const DEFAULT_NARRATION: Narration = {
@@ -100,7 +101,7 @@ export function pendingJobIds(project: Project): string[] {
     if (chapter.job_id) ids.push(chapter.job_id);
     for (const p of chapter.paragraphs) if (p.pending) ids.push(p.pending.job_id);
   }
-  return [...ids, ...voiceJobIds(project)];
+  return [...ids, ...voiceJobIds(project), ...sceneJobIds(project)];
 }
 
 const FINISHED = new Set<Job["status"]>(["done", "failed", "cancelled"]);
@@ -181,7 +182,7 @@ export function applyJob(project: Project, job: Job): Project | null {
       }));
     }
   }
-  return applyVoiceJob(project, job);
+  return applyVoiceJob(project, job) ?? applySceneJob(project, job);
 }
 
 /** Applies every finished job; ids the engine no longer knows are reported as lost. */

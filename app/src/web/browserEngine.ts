@@ -18,6 +18,7 @@ import type {
   SystemInfo,
 } from "../engine/types";
 import { BrowserJobQueue, debugCountdown } from "./jobQueue";
+import { storyboardHandlers } from "./pipeline/storyboard";
 import { writingHandlers } from "./pipeline/writing";
 import {
   buildLlmProviders,
@@ -97,6 +98,8 @@ export class BrowserEngine implements EngineApi {
     // Voice-over in the browser comes in a later part of stage 1 (docs/roadmap.md).
     voice: false,
     wordTimings: false,
+    // Searching archives and stocks from the browser comes later (docs/roadmap.md).
+    mediaSearch: false,
   };
   private readonly streams = new Set<LocalEvents>();
   private readonly queue: BrowserJobQueue;
@@ -117,7 +120,7 @@ export class BrowserEngine implements EngineApi {
       () => this.providerSettings,
       (id) => this.keys.get(id) ?? null,
     );
-    for (const [kind, handler] of Object.entries(writingHandlers(this.llm))) {
+    for (const [kind, handler] of Object.entries({ ...writingHandlers(this.llm), ...storyboardHandlers(this.llm) })) {
       this.queue.register(kind, handler, "cpu");
     }
   }

@@ -34,7 +34,8 @@
 | DDColor | Apache 2.0 | — |
 | Natural Earth | Public Domain | — |
 | OpenStreetMap | ODbL | Атрибуция обязательна |
-| Pexels / Pixabay | Собственные лицензии | Нельзя продавать файлы как есть |
+| Wikimedia Commons API | Условия Wikimedia, лицензия каждого файла | Политика User-Agent; берутся только PD, CC0, CC BY, CC BY-SA |
+| Pexels / Pixabay | Собственные лицензии; API — бесплатный ключ | Нельзя продавать файлы как есть; Pexels — 200 запросов в час, Pixabay — кэш на 24 ч |
 | Freesound | Зависит от звука | Фильтр CC0 / CC-BY |
 
 Медиаассеты проекта учитываются отдельно (см. [media-sources.md](media-sources.md#лицензии-и-атрибуция)).

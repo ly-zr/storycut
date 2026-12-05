@@ -253,5 +253,59 @@
    "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in Russian, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
    "This is a fragment of the voice-over script of a documentary video.\nVideo: Фильм\n\nFragment:\n\"\"\"\nТекст.\n\"\"\"\n\nTask: Make the fragment about a third shorter without losing key facts.\nKeep the facts, the language (Russian) and the spoken style for a voice-over.\nDo not add headings, lists or comments.\n\nAnswer in JSON:\n{\"text\": \"the rewritten fragment\"}"
   ]
+ },
+ {
+  "kind": "storyboard",
+  "language": "de",
+  "params": {
+   "topic": {
+    "title": "Падение Константинополя",
+    "summary": "1453",
+    "hook": "Конец империи"
+   },
+   "title": "Der letzte Tag",
+   "genre": "top_n",
+   "style": "dark",
+   "chapter_title": "Die Kette",
+   "previous": "  Karte des\nBosporus ",
+   "scenes": [
+    {
+     "id": "a",
+     "text": "Im Frühjahr  1453\nwartete die Stadt.",
+     "duration_us": 6449999
+    },
+    {
+     "id": "b",
+     "text": "Die Flotte kam.",
+     "duration_us": 7050000
+    }
+   ]
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in German, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\nThe video: \"Der letzte Tag\" — top n, dark style.\nChapter: \"Die Kette\"\n\nYou plan the visuals of this chapter. The voice-over below is split into 2 scenes;\neach scene is on screen for the given number of seconds. For every scene plan one shot that\nshows what the narrator is talking about at that moment.\n\nScenes:\n1. [6.4 s] Im Frühjahr 1453 wartete die Stadt.\n2. [7.1 s] Die Flotte kam.\nThe shot right before scene 1: Karte des Bosporus\n\nFor every scene give:\n- \"visual_description\": what is in the frame, 1–2 concrete sentences (people, objects,\n  place, era, action), in German.\n- \"search_queries\": 2–4 short queries IN ENGLISH (2–5 words each) for photo archives and\n  stock sites (Wikimedia Commons, Pexels, Pixabay). Start with the most specific one (names\n  of people, places, artworks, events), end with a generic one that will surely find a\n  fitting picture.\n- \"image_prompt\": a prompt IN ENGLISH for an image generator: subject, setting, era,\n  lighting, composition, wide 16:9 shot, no text or letters in the image.\n- \"shot_type\": one of archive_photo, painting, footage, map, generated, graphic. Before\n  photography existed prefer painting (paintings, engravings, manuscripts); use footage for\n  modern events, nature and cities; use map when the narration is about places, routes,\n  borders or battles.\n- \"motion\": \"ken_burns\" for photos and paintings, \"static\" for maps and graphics.\n\nVary the shots: alternate wide views, people, objects and documents, and do not repeat the\nsame picture in neighbouring scenes. Show things of the right era, without anachronisms.\n\nAnswer in JSON with exactly 2 scenes, in the same order:\n{\"scenes\": [{\"n\": 1, \"visual_description\": \"...\", \"search_queries\": [\"...\", \"...\"],\n             \"image_prompt\": \"...\", \"shot_type\": \"painting\", \"motion\": \"ken_burns\"}]}"
+  ]
+ },
+ {
+  "kind": "storyboard",
+  "language": "en",
+  "params": {
+   "topic": {
+    "title": "Падение Константинополя",
+    "summary": "1453",
+    "hook": "Конец империи"
+   },
+   "scenes": [
+    {
+     "id": "a",
+     "text": "One.",
+     "duration_us": 0
+    }
+   ]
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in English, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\nThe video: \"(untitled)\" — documentary, dramatic style.\nChapter: \"\"\n\nYou plan the visuals of this chapter. The voice-over below is split into 1 scenes;\neach scene is on screen for the given number of seconds. For every scene plan one shot that\nshows what the narrator is talking about at that moment.\n\nScenes:\n1. [0.0 s] One.\n\nFor every scene give:\n- \"visual_description\": what is in the frame, 1–2 concrete sentences (people, objects,\n  place, era, action), in English.\n- \"search_queries\": 2–4 short queries IN ENGLISH (2–5 words each) for photo archives and\n  stock sites (Wikimedia Commons, Pexels, Pixabay). Start with the most specific one (names\n  of people, places, artworks, events), end with a generic one that will surely find a\n  fitting picture.\n- \"image_prompt\": a prompt IN ENGLISH for an image generator: subject, setting, era,\n  lighting, composition, wide 16:9 shot, no text or letters in the image.\n- \"shot_type\": one of archive_photo, painting, footage, map, generated, graphic. Before\n  photography existed prefer painting (paintings, engravings, manuscripts); use footage for\n  modern events, nature and cities; use map when the narration is about places, routes,\n  borders or battles.\n- \"motion\": \"ken_burns\" for photos and paintings, \"static\" for maps and graphics.\n\nVary the shots: alternate wide views, people, objects and documents, and do not repeat the\nsame picture in neighbouring scenes. Show things of the right era, without anachronisms.\n\nAnswer in JSON with exactly 1 scenes, in the same order:\n{\"scenes\": [{\"n\": 1, \"visual_description\": \"...\", \"search_queries\": [\"...\", \"...\"],\n             \"image_prompt\": \"...\", \"shot_type\": \"painting\", \"motion\": \"ken_burns\"}]}"
+  ]
  }
 ]

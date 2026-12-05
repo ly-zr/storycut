@@ -208,7 +208,9 @@
     "serverUrl": "Server address",
     "ollamaHint": "Install Ollama and pull a model: “ollama pull qwen3:8b”. Works offline.",
     "ollamaWeb": "For the web version to reach Ollama on your computer, start Ollama with OLLAMA_ORIGINS including this site's address.",
-    "vram": "Needs about {{gb}} GB of video memory"
+    "vram": "Needs about {{gb}} GB of video memory",
+    "mediaTitle": "Archives and stock",
+    "mediaHint": "Where to look for pictures and clips for scenes, in order. Wikimedia Commons needs no key; Pexels and Pixabay need free keys. A source without a key is skipped."
   },
   "direction": {
     "placeholder": "For example: something about the Middle Ages",
@@ -369,6 +371,63 @@
       "hint": "When each word is spoken: scenes, subtitles and graphics are built on them. Locally with faster-whisper, otherwise Groq Whisper (needs a Groq key).",
       "run": "Compute timings ({{count}})",
       "match": "Heard as written: {{percent}}% of words. If low, listen to the fragment: the voice may have misread the text."
+    }
+  },
+  "storyboard": {
+    "needScript": "Write the script first: the storyboard splits its text into scenes.",
+    "summary": "Scenes: {{count}} · {{duration}}",
+    "empty": "No scenes yet · voice-over {{duration}}",
+    "described": "Scenes described: {{done}} of {{total}}",
+    "splitHint": "The text is split into 5–8 second scenes at phrase boundaries.",
+    "split": "Split into scenes",
+    "rebuild": "Rebuild scenes",
+    "rebuildConfirm": "Split the text into scenes again? Scenes with the same text keep their descriptions and pictures, the others are created anew. The current storyboard is kept in the version history.",
+    "describeAll": "Describe shots",
+    "describeMissing": "Describe the rest ({{count}})",
+    "estimated": "Paragraphs without a current voice-over: {{count}}. Their scene times are estimated from the pace; scenes adjust once they are voiced.",
+    "untimed": "Paragraphs without word timings: {{count}}. Scene boundaries there are approximate — add timings in the Voice-over step.",
+    "stale": "Scenes whose text changed: {{count}}. Rebuild the scenes — scenes with unchanged text keep their descriptions.",
+    "chapterScenes": "scenes: {{count}}",
+    "seconds": "{{s}} s",
+    "shotType": "Shot type",
+    "shots": {
+      "archive_photo": "Archive photo",
+      "painting": "Painting, engraving",
+      "footage": "Footage",
+      "map": "Map",
+      "generated": "Generated",
+      "graphic": "Graphic"
+    },
+    "redescribe": "Describe the shot again",
+    "descriptionPlaceholder": "What is in the frame",
+    "queries": "Queries:",
+    "queriesPlaceholder": "English search queries separated by “;”",
+    "imagePrompt": "Image generation prompt"
+  },
+  "visuals": {
+    "webLater": "Archive and stock search works only in the Windows app for now. It comes to the web version later.",
+    "needStoryboard": "Make the storyboard first: pictures are chosen for its scenes.",
+    "progress": "With visuals: {{done}} of {{total}} scenes",
+    "sources": "Sources: {{list}}",
+    "noSources": "No sources enabled",
+    "sourcesSettings": "Source settings",
+    "findMissing": "Find visuals ({{count}})",
+    "hint": "Up to 6 candidates are found for each scene: archives first, then stock. The first one is downloaded into the project folder; click another to replace it. Only free licenses are used (PD, CC0, CC BY, CC BY-SA, Pexels, Pixabay), attribution is kept.",
+    "noQueries": "Scenes without search queries: {{count}}. Describe them in the Storyboard step.",
+    "chapterProgress": "{{done}} of {{total}}",
+    "providers": {
+      "wikimedia": "Wikimedia Commons",
+      "pexels": "Pexels",
+      "pixabay": "Pixabay"
+    },
+    "openPage": "Open the file page",
+    "ownQuery": "Your own query",
+    "search": "Search",
+    "errors": {
+      "noSources": "No media source is enabled — turn them on in Settings.",
+      "nothing": "Nothing found — try another query (in English).",
+      "stockLimit": "The stock site refused the request: check the key or wait — the free hourly limit is used up.",
+      "wikimediaBlocked": "Wikimedia Commons refused the request: it wants a contact in the User-Agent (STORYCUT_CONTACT variable). Meanwhile search Pexels and Pixabay."
     }
   }
 }

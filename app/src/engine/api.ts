@@ -30,6 +30,8 @@ export interface EngineCapabilities {
   voice: boolean;
   /** Word timings of the voice-over: voice.align jobs (speech recognition). */
   wordTimings: boolean;
+  /** Visuals from archives and stocks: media.search / media.download jobs (step 7). */
+  mediaSearch: boolean;
 }
 
 /** Live engine events (job progress) with a connection status. */

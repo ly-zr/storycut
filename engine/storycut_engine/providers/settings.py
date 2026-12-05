@@ -15,6 +15,8 @@ from pydantic import BaseModel, Field, ValidationError
 log = logging.getLogger(__name__)
 
 DEFAULT_LLM_CHAIN = ("gemini", "groq", "openrouter", "ollama")
+# Search order of media sources: archives first (docs/pipeline.md, step 7).
+DEFAULT_MEDIA_CHAIN = ("wikimedia", "pexels", "pixabay")
 
 
 class ChainEntry(BaseModel):
@@ -29,15 +31,36 @@ def _default_llm() -> list[ChainEntry]:
     return [ChainEntry(id=pid, enabled=pid != "ollama") for pid in DEFAULT_LLM_CHAIN]
 
 
+def _default_media() -> list[ChainEntry]:
+    return [ChainEntry(id=pid) for pid in DEFAULT_MEDIA_CHAIN]
+
+
+def _normalize_chain(
+    chain: list[ChainEntry], known: list[str], new_enabled: bool
+) -> list[ChainEntry]:
+    seen = [e for e in chain if e.id in known]
+    ids = {e.id for e in seen}
+    return seen + [ChainEntry(id=pid, enabled=new_enabled) for pid in known if pid not in ids]
+
+
 class ProviderSettings(BaseModel):
     llm: list[ChainEntry] = Field(default_factory=_default_llm)
+    media: list[ChainEntry] = Field(default_factory=_default_media)
 
-    def normalized(self, known_llm: list[str]) -> ProviderSettings:
-        """Drops unknown providers and appends newly added ones (disabled) at the end."""
-        seen = [e for e in self.llm if e.id in known_llm]
-        ids = {e.id for e in seen}
-        seen += [ChainEntry(id=pid, enabled=False) for pid in known_llm if pid not in ids]
-        return ProviderSettings(llm=seen)
+    def normalized(
+        self, known_llm: list[str], known_media: list[str] | None = None
+    ) -> ProviderSettings:
+        """Drops unknown providers and appends newly added ones at the end.
+
+        A new text provider starts disabled (it may need a key or an install); a new media
+        source starts enabled, since sources without a key are skipped anyway.
+        """
+        media = (
+            _normalize_chain(self.media, known_media, True)
+            if known_media is not None
+            else list(self.media)
+        )
+        return ProviderSettings(llm=_normalize_chain(self.llm, known_llm, False), media=media)
 
 
 class SettingsStore:

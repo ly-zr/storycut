@@ -27,12 +27,23 @@ class SetKey(BaseModel):
     key: str | None = None
 
 
+def _infos(ctx: EngineContext) -> dict[str, ProviderInfo]:
+    """Providers with settings in the AI providers screen: text models and media sources."""
+    infos = {pid: p.info for pid, p in ctx.llm.providers.items()}
+    infos.update({pid: p.info for pid, p in ctx.media.providers.items()})
+    return infos
+
+
+def _key_for(ctx: EngineContext, provider_id: str) -> str | None:
+    return ctx.secrets.get(f"{provider_id}.api_key")
+
+
 def _state(ctx: EngineContext) -> ProvidersState:
     return ProvidersState(
         settings=ctx.provider_settings(),
         providers=[
-            ProviderStatus(**p.info.model_dump(), has_key=bool(ctx.llm.key_for(pid)))
-            for pid, p in ctx.llm.providers.items()
+            ProviderStatus(**info.model_dump(), has_key=bool(_key_for(ctx, pid)))
+            for pid, info in _infos(ctx).items()
         ],
         keys_persistent=ctx.secrets.persistent,
     )
@@ -51,7 +62,7 @@ async def save_settings(body: ProviderSettings, ctx: Ctx) -> ProvidersState:
 
 @router.put("/providers/{provider_id}/key")
 async def set_key(provider_id: str, body: SetKey, ctx: Ctx) -> ProvidersState:
-    if provider_id not in ctx.llm.providers:
+    if provider_id not in _infos(ctx):
         raise HTTPException(404, "no such provider")
     key = (body.key or "").strip() or None
     ctx.secrets.set(f"{provider_id}.api_key", key)
@@ -60,6 +71,12 @@ async def set_key(provider_id: str, body: SetKey, ctx: Ctx) -> ProvidersState:
 
 @router.post("/providers/{provider_id}/test")
 async def test_provider(provider_id: str, ctx: Ctx) -> HealthStatus:
+    source = ctx.media.providers.get(provider_id)
+    if source is not None:
+        try:
+            return await source.health(key=_key_for(ctx, provider_id))
+        except ProviderError as exc:
+            return HealthStatus(ok=False, message=f"{exc.kind}: {exc.message}")
     provider = ctx.llm.providers.get(provider_id)
     if provider is None:
         raise HTTPException(404, "no such provider")
