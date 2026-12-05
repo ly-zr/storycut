@@ -1,0 +1,247 @@
+// Step 10: automatic assembly. The storyboard becomes a timeline: the scenes' pictures go to
+// the main video track with Ken Burns motion and transitions, the voice-over fragments to
+// the voice track, chapters become markers. The assembly is deterministic: assembling the
+// same project again gives the same timeline (ADR 0007).
+
+import type { Clip, Marker, MediaAsset, Project, Scene, Timeline, Track, TrackKind } from "../engine/types";
+import { chooseMotion, isKenBurns, seededRandom, type KenBurnsMotion, type MotionContext } from "./kenBurns";
+import { hasVisual, narrationLayout, retimeScenes, type NarrationLayout } from "./storyboard";
+import { pickTransitions, toClipType } from "./transitions";
+import { scriptOf } from "./wizard";
+
+/** Silence before the voice starts, and the picture held after it ends. */
+export const LEAD_IN_US = 500_000;
+export const TAIL_US = 2_000_000;
+/** The video comes out of black and goes back into it. */
+export const FADE_IN_US = 500_000;
+export const FADE_OUT_US = 1_500_000;
+
+const TRACK_KINDS: TrackKind[] = ["graphics", "overlay_video", "main_video", "voice", "music", "sfx", "subtitles"];
+
+export interface AssemblyReport {
+  scenes: number;
+  /** Scenes without a picture: the previous picture stays on screen longer. */
+  missingVisuals: number;
+  /** Paragraphs without current voice-over: their place stays silent. */
+  unvoiced: number;
+  /** Scenes whose text is no longer in the script: rebuild the storyboard first. */
+  staleScenes: number;
+  clips: number;
+  transitions: number;
+  duration_us: number;
+}
+
+interface Slot {
+  sceneIds: string[];
+  assetId: string;
+  chapterId: string;
+  start: number;
+  end: number;
+}
+
+/** Consecutive scenes sharing a picture, or without one, become one clip. */
+function slotsOf(project: Project, scenes: Scene[], endUs: number): Slot[] {
+  const slots: Slot[] = [];
+  let leading: string[] = []; // scenes before the first picture
+  for (const scene of scenes) {
+    const start = LEAD_IN_US + scene.start_us;
+    const last = slots[slots.length - 1];
+    if (!hasVisual(project, scene)) {
+      if (last) last.sceneIds.push(scene.id);
+      else leading.push(scene.id);
+      continue;
+    }
+    if (last && last.assetId === scene.chosen) {
+      last.sceneIds.push(scene.id);
+      continue;
+    }
+    slots.push({ sceneIds: [...leading, scene.id], assetId: scene.chosen!, chapterId: scene.chapter_id, start, end: 0 });
+    leading = [];
+  }
+  slots.forEach((slot, i) => {
+    if (i === 0) slot.start = 0;
+    slot.end = i < slots.length - 1 ? slots[i + 1]!.start : endUs;
+  });
+  return slots;
+}
+
+const baseClip = (id: string, assetId: string, start: number, length: number): Clip => ({
+  id,
+  asset_id: assetId,
+  template_id: null,
+  start_us: start,
+  in_us: 0,
+  out_us: Math.max(1, length),
+  speed: 1,
+  transform: { scale: 1, x: 0, y: 0, rotation: 0, crop: [0, 0, 0, 0] },
+  motion: null,
+  opacity: 1,
+  fade_in_us: 0,
+  fade_out_us: 0,
+  filters: [],
+  transition_in: null,
+  audio: null,
+  params: {},
+});
+
+/** A motion the user set on the scene (from/to) wins over the automatic one. */
+function sceneMotion(scene: Scene | undefined): KenBurnsMotion | null {
+  const params = scene?.motion.params as Record<string, unknown> | undefined;
+  const own = params && { type: "ken_burns", pattern: "drift", easing: "linear", ...params };
+  return isKenBurns(own) ? own : null;
+}
+
+function mainClips(project: Project, scenes: Scene[], slots: Slot[]): Clip[] {
+  const byId = new Map(scenes.map((s) => [s.id, s]));
+  const [outW, outH] = project.settings.resolution;
+  const aspect = outW / outH;
+  const picks = pickTransitions(
+    slots.slice(1).map((slot, i) => ({
+      beforeUs: slots[i]!.end - slots[i]!.start,
+      afterUs: slot.end - slot.start,
+      chapterBreak: slot.chapterId !== slots[i]!.chapterId,
+    })),
+    (index) => seededRandom(`transition:${slots[index + 1]!.sceneIds[0]}`),
+  );
+  const ctx: MotionContext = { previous: null, lastZoom: null };
+  return slots.map((slot, i) => {
+    const inPick = i > 0 ? picks[i - 1] : null;
+    const outPick = i < slots.length - 1 ? picks[i] : null;
+    // The transition is centred on the joint, so the voice stays in sync (docs/timeline.md).
+    const start = slot.start - Math.floor((inPick?.duration_us ?? 0) / 2);
+    const end = slot.end + Math.ceil((outPick?.duration_us ?? 0) / 2);
+    const clip = baseClip(`main_${slot.sceneIds[0]}`, slot.assetId, start, end - start);
+    const asset = project.assets[slot.assetId] as MediaAsset | undefined;
+    const scene = byId.get(slot.sceneIds.find((id) => byId.get(id)?.chosen === slot.assetId) ?? slot.sceneIds[0]!);
+    if (asset?.kind === "image") {
+      const motion =
+        sceneMotion(scene) ??
+        chooseMotion(
+          `motion:${scene?.id ?? clip.id}`,
+          end - start,
+          asset.width || outW,
+          asset.height || outH,
+          aspect,
+          ctx,
+          scene?.motion.type === "static" ? "static" : "ken_burns",
+        );
+      ctx.previous = motion.pattern;
+      if (motion.pattern === "zoom_in" || motion.pattern === "zoom_out") ctx.lastZoom = motion.pattern;
+      clip.motion = motion as unknown as Record<string, unknown>;
+    }
+    if (inPick) clip.transition_in = { type: toClipType(inPick.type), duration_us: inPick.duration_us };
+    if (i === 0) clip.fade_in_us = FADE_IN_US;
+    if (i === slots.length - 1) clip.fade_out_us = FADE_OUT_US;
+    clip.params = { scene_ids: slot.sceneIds };
+    return clip;
+  });
+}
+
+function voiceClips(project: Project, layout: NarrationLayout): Clip[] {
+  const paragraphs = new Map(scriptOf(project).chapters.flatMap((c) => c.paragraphs.map((p) => [p.id, p] as const)));
+  const clips: Clip[] = [];
+  for (const placed of layout.paragraphs) {
+    const audio = paragraphs.get(placed.id)?.audio;
+    if (!placed.voiced || !audio) continue;
+    let at = LEAD_IN_US + placed.start_us;
+    for (const segment of audio.segments) {
+      if (segment.asset_id && segment.duration_us > 0) {
+        const clip = baseClip(`voice_${segment.id}`, segment.asset_id, at, segment.duration_us);
+        clip.audio = { volume_db: 0, fade_in_us: 0, fade_out_us: 0, ducking: false };
+        clip.params = { paragraph_id: placed.id };
+        clips.push(clip);
+      }
+      at += segment.duration_us + segment.pause_after_us;
+    }
+  }
+  return clips;
+}
+
+function chapterMarkers(project: Project, layout: NarrationLayout): Marker[] {
+  const titles = new Map(scriptOf(project).chapters.map((c) => [c.id, c.title]));
+  const seen = new Set<string>();
+  const markers: Marker[] = [];
+  for (const p of layout.paragraphs) {
+    if (seen.has(p.chapter_id)) continue;
+    seen.add(p.chapter_id);
+    markers.push({ id: `chapter_${p.chapter_id}`, at_us: LEAD_IN_US + p.start_us, label: titles.get(p.chapter_id) ?? "", kind: "chapter" });
+  }
+  return markers;
+}
+
+export interface Assembly {
+  timeline: Timeline;
+  report: AssemblyReport;
+}
+
+/** Builds the timeline from the storyboard; tracks other than main video and voice are kept. */
+export function assemble(project: Project, layout = narrationLayout(project)): Assembly {
+  const retimed = retimeScenes(project, layout);
+  const scenes = retimed.scenes;
+  const narrationEnd = LEAD_IN_US + layout.duration_us;
+  const duration = layout.duration_us > 0 ? narrationEnd + TAIL_US : 0;
+  const slots = slotsOf(project, scenes, duration);
+  const main = mainClips(project, scenes, slots);
+  const voice = voiceClips(project, layout);
+
+  const existing = new Map(project.timeline.tracks.map((t) => [t.kind, t]));
+  const tracks: Track[] = TRACK_KINDS.map((kind) => {
+    const track: Track = existing.get(kind) ?? {
+      id: `track_${kind}`,
+      kind,
+      name: "",
+      muted: false,
+      locked: false,
+      hidden: false,
+      volume_db: 0,
+      clips: [],
+    };
+    if (kind === "main_video") return { ...track, clips: main };
+    if (kind === "voice") return { ...track, clips: voice };
+    return track;
+  });
+  // Tracks of kinds this version does not know stay where they were, after the known ones.
+  for (const track of project.timeline.tracks) if (!TRACK_KINDS.includes(track.kind)) tracks.push(track);
+
+  const markers = [
+    ...project.timeline.markers.filter((m) => m.kind !== "chapter"),
+    ...chapterMarkers(project, layout),
+  ].sort((a, b) => a.at_us - b.at_us);
+
+  const longest = Math.max(0, ...tracks.flatMap((t) => t.clips.map((c) => c.start_us + Math.round((c.out_us - c.in_us) / c.speed))));
+  return {
+    timeline: { duration_us: Math.max(duration, longest), tracks, markers },
+    report: {
+      scenes: scenes.length,
+      missingVisuals: scenes.filter((s) => !hasVisual(project, s)).length,
+      unvoiced: layout.paragraphs.filter((p) => !p.voiced).length,
+      staleScenes: retimed.stale.size,
+      clips: main.length,
+      transitions: main.filter((c) => c.transition_in).length,
+      duration_us: duration,
+    },
+  };
+}
+
+/** The project with its storyboard assembled on the timeline. */
+export const applyAssembly = (project: Project, assembly = assemble(project)): Project => ({
+  ...project,
+  timeline: assembly.timeline,
+});
+
+const trackClips = (timeline: Timeline, kind: TrackKind) => timeline.tracks.find((t) => t.kind === kind)?.clips ?? [];
+
+/** True when the timeline is not what assembling the project now would give. */
+export function assemblyDiffers(project: Project, assembly = assemble(project)): boolean {
+  const pick = (timeline: Timeline) =>
+    JSON.stringify([
+      trackClips(timeline, "main_video"),
+      trackClips(timeline, "voice"),
+      timeline.markers.filter((m) => m.kind === "chapter"),
+    ]);
+  return pick(project.timeline) !== pick(assembly.timeline);
+}
+
+/** True when the main video or voice track has clips. */
+export const isAssembled = (project: Project): boolean =>
+  trackClips(project.timeline, "main_video").length > 0 || trackClips(project.timeline, "voice").length > 0;
