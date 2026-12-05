@@ -66,8 +66,11 @@ class Provider(Protocol):
 
 ## Распознавание речи
 
-faster-whisper (large-v3 int8 на GPU или medium на CPU) — тайминги слов, выравнивание
-озвучки и субтитры.
+faster-whisper (large-v3-turbo int8_float16 на GPU ≈ 1,8 ГБ VRAM или small int8 на CPU) —
+тайминги слов, выравнивание озвучки и субтитры. Если локально он не запускается (нет CUDA-
+библиотек → переход на CPU; модуль заблокирован Smart App Control → следующий провайдер),
+используется **Groq Whisper** (бесплатно, ключ Groq). Цепочка: `providers/stt/`, задача
+`voice.align` (пул GPU) → [ADR 0005](decisions/0005-word-timings.md).
 
 ## Изображения
 

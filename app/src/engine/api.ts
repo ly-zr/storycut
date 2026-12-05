@@ -28,6 +28,8 @@ export interface EngineCapabilities {
   localModels: boolean;
   /** Voice-over (step 5): voice catalog, previews and voice.synthesize jobs. */
   voice: boolean;
+  /** Word timings of the voice-over: voice.align jobs (speech recognition). */
+  wordTimings: boolean;
 }
 
 /** Live engine events (job progress) with a connection status. */

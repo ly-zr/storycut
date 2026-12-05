@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Download, Mic, Play, RefreshCw, Square, X } from "lucide-react";
+import { AudioLines, ChevronDown, ChevronRight, Download, Mic, Play, RefreshCw, Square, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Paragraph, Project, TtsVoice, VoiceCatalog, VoiceSegment, VoiceSettings } from "../../engine/types";
@@ -6,11 +6,15 @@ import { cachedUrl, play, stopPlayback, usePlayer } from "../../lib/audioPlayer"
 import { submitProjectJob, useJob } from "../../lib/jobs";
 import { formatDuration } from "../../lib/time";
 import {
+  alignJob,
   audioDurationUs,
+  markAlignJob,
   markVoiceJob,
+  needsTimings,
   paragraphJob,
   SAMPLE_TEXT,
   segmentJob,
+  timingProgress,
   voiceKey,
   voiceSettingsOf,
   voiceStatus,
@@ -23,6 +27,8 @@ import { useProject } from "../../state/projectStore";
 import { JobLine } from "./JobLine";
 
 const SPEEDS = [0.8, 0.85, 0.9, 0.95, 1, 1.05, 1.1, 1.15, 1.2, 1.3];
+/** Below this share of exactly heard words the voice may have misread the text. */
+const LOW_MATCH = 0.6;
 const NEEDS_VOICE: VoiceStatus[] = ["none", "stale", "error"];
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -118,8 +124,30 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
     }
   };
 
+  const timings = client.capabilities.wordTimings ? timingProgress(paragraphs) : null;
+  const unaligned = paragraphs.filter((p, i) => needsTimings(p, statuses[i]!));
+  const aligning = paragraphs.filter((p) => p.audio?.align_job_id).length;
+
+  const alignAll = async () => {
+    setError(null);
+    try {
+      for (const paragraph of unaligned) {
+        const params = alignJob(project, paragraph, directory);
+        if (!params) continue;
+        const job = await submitProjectJob("voice.align", params);
+        update((p) => markAlignJob(p, paragraph.id, job.id));
+      }
+    } catch (e) {
+      setError(message(e));
+    }
+  };
+
   const cancelAll = async () => {
-    const ids = paragraphs.flatMap((p) => [p.audio?.job_id, ...(p.audio?.segments.map((s) => s.job_id) ?? [])]);
+    const ids = paragraphs.flatMap((p) => [
+      p.audio?.job_id,
+      p.audio?.align_job_id,
+      ...(p.audio?.segments.map((s) => s.job_id) ?? []),
+    ]);
     for (const id of ids) if (id) await requireClient().cancelJob(id).catch(() => undefined);
   };
 
@@ -142,7 +170,7 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
             {working > 0 && ` · ${t("voice.working", { count: working })}`}
           </div>
         </div>
-        {working > 0 && (
+        {(working > 0 || aligning > 0) && (
           <button className="btn" onClick={() => void cancelAll()}>
             <X size={15} />
             {t("voice.stop")}
@@ -153,6 +181,21 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
           {ready || working ? t("voice.voiceMissing", { count: missing.length }) : t("voice.voiceAll")}
         </button>
       </div>
+      {timings && timings.total > 0 && (
+        <div className="script-head">
+          <div className="grow">
+            <strong>{t("voice.timings.title", { done: timings.done, total: timings.total })}</strong>
+            <div className="muted small">
+              {t("voice.timings.hint")}
+              {aligning > 0 && ` · ${t("voice.working", { count: aligning })}`}
+            </div>
+          </div>
+          <button className="btn" disabled={!unaligned.length} onClick={() => void alignAll()}>
+            <AudioLines size={15} />
+            {t("voice.timings.run", { count: unaligned.length })}
+          </button>
+        </div>
+      )}
       {error && <JobLine error={error} />}
 
       {script.chapters.map((chapter, index) => (
@@ -327,6 +370,7 @@ function ParagraphVoice({
   const playing = usePlayer((s) => s.playing);
   const project = useProject((s) => s.project)!;
   const job = useJob(paragraph.audio?.job_id);
+  const alignJobState = useJob(paragraph.audio?.align_job_id);
   const segments = paragraph.audio?.segments ?? [];
   const playable = segments.filter((s) => s.asset_id);
 
@@ -362,6 +406,8 @@ function ParagraphVoice({
       </div>
       {job && <JobLine job={job} />}
       {paragraph.audio?.error && status === "error" && <JobLine error={paragraph.audio.error} />}
+      {alignJobState && <JobLine job={alignJobState} />}
+      {paragraph.audio?.align_error && !paragraph.audio.align_job_id && <JobLine error={paragraph.audio.align_error} />}
       {open && (
         <div className="voice-segments">
           {segments.map((segment) => (
@@ -398,7 +444,24 @@ function SegmentRow({
   return (
     <div className="voice-segment">
       <div className="voice-row">
-        <span className="voice-text grow small">{segment.text}</span>
+        <span className="voice-text grow small">
+          {segment.words?.length
+            ? segment.words.map((w, i) => (
+                <span key={i} title={`${(w.start_us / 1e6).toFixed(2)}–${(w.end_us / 1e6).toFixed(2)} s`}>
+                  {i ? " " : ""}
+                  {w.text}
+                </span>
+              ))
+            : segment.text}
+        </span>
+        {segment.words && (
+          <span
+            className={`faint small ${(segment.words_match ?? 1) < LOW_MATCH ? "warn" : ""}`}
+            title={t("voice.timings.match", { percent: Math.round((segment.words_match ?? 0) * 100) })}
+          >
+            <AudioLines size={12} />
+          </span>
+        )}
         {segment.pause_after_us > 0 && <span className="faint small">{t("voice.pause", { ms: segment.pause_after_us / 1000 })}</span>}
         <span className="faint small">{segment.asset_id ? formatDuration(segment.duration_us) : "—"}</span>
         <button className="btn ghost icon small" disabled={!segment.asset_id} title={t("voice.play")} onClick={onPlay}>

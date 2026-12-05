@@ -11,12 +11,14 @@ from ..events import EventBus
 from ..jobs import JobQueue, JobStore
 from ..jobs.builtin import register_builtin
 from ..models import ModelManager
+from ..pipeline.align import register_align
 from ..pipeline.voice import register_voice
 from ..pipeline.writing import register_writing
 from ..project import ProjectStore
 from ..providers.llm import LlmChain, build_llm_providers
 from ..providers.secrets import SecretStore, open_secret_store
 from ..providers.settings import ProviderSettings, SettingsStore
+from ..providers.stt import SttChain, build_stt_chain
 from ..providers.tts import TtsProvider, build_tts_providers
 from ..system import detect_gpus, vram_budget_mb
 
@@ -33,11 +35,15 @@ class EngineContext:
     settings_store: SettingsStore
     llm: LlmChain = field(init=False)
     tts: dict[str, TtsProvider] = field(init=False)
+    stt: SttChain = field(init=False)
     _provider_settings: ProviderSettings | None = None
 
     def __post_init__(self) -> None:
         self.llm = LlmChain(build_llm_providers(self.http), self.provider_settings, self.secrets)
         self.tts = build_tts_providers(self.http, self.settings.data_dir / "models")
+        self.stt = build_stt_chain(
+            self.models, self.settings.data_dir / "models", self.http, self.secrets
+        )
 
     def provider_settings(self) -> ProviderSettings:
         if self._provider_settings is None:
@@ -73,4 +79,5 @@ class EngineContext:
         )
         register_writing(queue, ctx.llm)
         register_voice(queue, ctx.tts)
+        register_align(queue, ctx.stt)
         return ctx

@@ -313,6 +313,16 @@ export interface VoiceSegment {
   /** A voice.synthesize job regenerating only this fragment. */
   job_id?: string | null;
   error?: string | null;
+  /** When each word of `text` is spoken, from the start of the fragment's audio (voice.align). */
+  words?: WordTiming[] | null;
+  /** Share of words the recognizer heard exactly as written (0..1). */
+  words_match?: number | null;
+}
+
+export interface WordTiming {
+  text: string;
+  start_us: number;
+  end_us: number;
 }
 
 export interface ParagraphAudio {
@@ -324,6 +334,9 @@ export interface ParagraphAudio {
   /** A voice.synthesize job voicing the whole paragraph. */
   job_id?: string | null;
   error?: string | null;
+  /** A voice.align job computing word timings of the paragraph's fragments. */
+  align_job_id?: string | null;
+  align_error?: string | null;
 }
 
 export interface AudioAsset {

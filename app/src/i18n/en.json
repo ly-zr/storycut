@@ -363,6 +363,12 @@
       "error": "error",
       "stale": "text or voice changed",
       "ready": "ready"
+    },
+    "timings": {
+      "title": "Word timings: {{done}} of {{total}} fragments",
+      "hint": "When each word is spoken: scenes, subtitles and graphics are built on them. Locally with faster-whisper, otherwise Groq Whisper (needs a Groq key).",
+      "run": "Compute timings ({{count}})",
+      "match": "Heard as written: {{percent}}% of words. If low, listen to the fragment: the voice may have misread the text."
     }
   }
 }

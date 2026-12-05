@@ -74,13 +74,20 @@ ParagraphAudio {
   "source_text": "текст абзаца на момент озвучки",
   "voice_key": "edge|ru-RU-DmitryNeural|1|paragraph",   // другой текст или голос → «устарело»
   "segments": [ { "id", "text", "asset_id", "duration_us", "pause_after_us",
-                  "job_id": null, "error": null } ],
-  "job_id": "задача voice.synthesize для всего абзаца" | null, "error": null
+                  "job_id": null, "error": null,
+                  "words": [ { "text": "Город", "start_us": 0, "end_us": 400000 } ] | null,
+                  "words_match": 0.95 } ],   // доля слов, распознанных как в тексте
+  "job_id": "задача voice.synthesize для всего абзаца" | null, "error": null,
+  "align_job_id": "задача voice.align" | null, "align_error": null
 }
 ```
 
 Каждый фрагмент — ассет `kind: "audio"` с `origin.type: "generated"`, `provider`, `model`
 (голос) и `prompt` (текст). Файлы лежат в `generated/voice/`. Подробности → [ADR 0004](decisions/0004-voice-over.md).
+
+`words` — тайминги каждого слова текста фрагмента от начала его аудио. Слова берутся из
+сценария, время — из распознавания речи; при новой озвучке фрагмента тайминги сбрасываются
+→ [ADR 0005](decisions/0005-word-timings.md).
 
 ## Сцена
 
