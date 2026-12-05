@@ -1,0 +1,165 @@
+import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { SystemInfo } from "../engine/types";
+import { setUiLanguage, UI_LANGUAGES, type UiLanguage } from "../i18n";
+import { appLogDir, isTauri, revealPath } from "../lib/platform";
+import { requireClient } from "../state/engineStore";
+import { useProject } from "../state/projectStore";
+
+export function SettingsScreen() {
+  const { t, i18n } = useTranslation();
+  const [info, setInfo] = useState<SystemInfo | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [report, setReport] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const directory = useProject((s) => s.directory);
+
+  const load = useCallback(() => {
+    setError(null);
+    requireClient()
+      .system()
+      .then(setInfo)
+      .catch((e: unknown) => setError(String(e)));
+  }, []);
+  useEffect(load, [load]);
+
+  const makeReport = async () => {
+    setBusy(true);
+    try {
+      const result = await requireClient().diagnosticsReport(
+        directory ?? undefined,
+        await appLogDir(),
+      );
+      setReport(result.path);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const gpu = info?.gpus[0];
+  const gb = (mb: number) => t("common.gb", { value: (mb / 1024).toFixed(1) });
+
+  return (
+    <div className="settings">
+      <div className="settings-inner">
+        <h1>{t("settings.title")}</h1>
+
+        <section className="card">
+          <h3>{t("settings.interface")}</h3>
+          <label className="field" style={{ maxWidth: 260 }}>
+            <span>{t("settings.uiLanguage")}</span>
+            <select
+              className="select"
+              value={i18n.language}
+              onChange={(e) => setUiLanguage(e.target.value as UiLanguage)}
+            >
+              {UI_LANGUAGES.map((code) => (
+                <option key={code} value={code}>
+                  {code === "ru" ? "Русский" : "English"}
+                </option>
+              ))}
+            </select>
+          </label>
+        </section>
+
+        <section className="card">
+          <div className="row">
+            <h3 className="grow">{t("settings.system")}</h3>
+            <button className="btn" onClick={load}>
+              {t("common.refresh")}
+            </button>
+          </div>
+          {error && <p className="error-text">{error}</p>}
+          {!info && !error && <p className="muted">{t("common.loading")}</p>}
+          {info && (
+            <>
+              {!gpu && <p className="note warn">{t("settings.noGpu")}</p>}
+              <dl className="kv">
+                <dt>{t("settings.engineVersion")}</dt>
+                <dd>{info.engine_version} (Python {info.python})</dd>
+                <dt>{t("settings.os")}</dt>
+                <dd>{info.os}</dd>
+                <dt>{t("settings.cpu")}</dt>
+                <dd>
+                  {info.cpu} · {info.cpu_cores ?? "?"}/{info.cpu_threads ?? "?"}
+                </dd>
+                <dt>{t("settings.ram")}</dt>
+                <dd>
+                  {gb(info.ram_available_mb)} / {gb(info.ram_total_mb)}
+                </dd>
+                {gpu && (
+                  <>
+                    <dt>{t("settings.gpu")}</dt>
+                    <dd>
+                      {gpu.name} · {gb(gpu.vram_total_mb)} · driver {gpu.driver}
+                    </dd>
+                    <dt>{t("settings.vramBudget")}</dt>
+                    <dd>{gb(info.vram_budget_mb)}</dd>
+                  </>
+                )}
+                <dt>{t("settings.ffmpeg")}</dt>
+                <dd>
+                  {info.ffmpeg.found
+                    ? (info.ffmpeg.version ?? info.ffmpeg.path)
+                    : t("settings.ffmpegMissing")}
+                </dd>
+                <dt>{t("settings.nvenc")}</dt>
+                <dd>
+                  {info.ffmpeg.nvenc_encoders?.length
+                    ? info.ffmpeg.nvenc_encoders.join(", ")
+                    : t("common.no")}
+                </dd>
+                <dt>{t("settings.dataDir")}</dt>
+                <dd className="mono">{info.data_dir}</dd>
+              </dl>
+            </>
+          )}
+        </section>
+
+        <section className="card">
+          <h3>{t("settings.diagnostics")}</h3>
+          <p className="muted">{t("settings.reportHint")}</p>
+          <div className="row">
+            <button className="btn primary" disabled={busy} onClick={() => void makeReport()}>
+              {t("settings.report")}
+            </button>
+          </div>
+          {report && (
+            <div className="row">
+              <span className="grow mono">{t("settings.reportReady", { path: report })}</span>
+              {isTauri() && (
+                <button className="btn" onClick={() => void revealPath(report)}>
+                  {t("settings.showInFolder")}
+                </button>
+              )}
+            </div>
+          )}
+        </section>
+
+        <section className="card">
+          <h3>{t("settings.testJobs")}</h3>
+          <div className="row">
+            <button
+              className="btn"
+              onClick={() =>
+                void requireClient().submitJob("debug.countdown", { steps: 20, step_s: 0.25 })
+              }
+            >
+              {t("settings.runTestCpu")}
+            </button>
+            <button
+              className="btn"
+              onClick={() =>
+                void requireClient().submitJob("debug.gpu_countdown", { steps: 20, step_s: 0.25 })
+              }
+            >
+              {t("settings.runTestGpu")}
+            </button>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

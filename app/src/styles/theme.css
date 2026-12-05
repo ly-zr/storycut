@@ -1,0 +1,32 @@
+/* Design tokens — see docs/ui-design.md */
+:root {
+  --bg-0: #0b0d12;
+  --bg-1: #12151c;
+  --bg-2: #1a1e27;
+  --bg-3: #232835;
+  --border: #2a3040;
+  --text-1: #e6e9f0;
+  --text-2: #9aa3b5;
+  --text-3: #5e6678;
+  --accent: #2f6feb;
+  --accent-hover: #3d7eff;
+  --accent-deep: #1b2a4a;
+  --success: #2fa36b;
+  --warning: #d9a13b;
+  --danger: #d9534f;
+
+  --track-graphics: #7a5bd6;
+  --track-overlay_video: #2a9d9d;
+  --track-main_video: #2f6feb;
+  --track-voice: #2fa36b;
+  --track-music: #d9822b;
+  --track-sfx: #c9b03a;
+  --track-subtitles: #6b7385;
+
+  --radius: 6px;
+  --font-ui: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  --font-size: 13px;
+
+  color-scheme: dark;
+}

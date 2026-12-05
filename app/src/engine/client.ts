@@ -1,0 +1,123 @@
+import type {
+  Job,
+  Language,
+  Project,
+  ProjectResponse,
+  RecentProject,
+  Snapshot,
+  SystemInfo,
+} from "./types";
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+type FetchFn = typeof fetch;
+
+/** Typed client for the local engine HTTP API. */
+export class EngineClient {
+  constructor(
+    readonly baseUrl: string,
+    private readonly token: string,
+    private readonly fetchFn: FetchFn = (...args) => fetch(...args),
+  ) {}
+
+  get wsUrl(): string {
+    const url = new URL("/api/ws", this.baseUrl);
+    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+    url.searchParams.set("token", this.token);
+    return url.toString();
+  }
+
+  async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const response = await this.fetchFn(new URL(path, this.baseUrl).toString(), {
+      method,
+      headers: {
+        Authorization: `Bearer ${this.token}`,
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (!response.ok) {
+      let detail = response.statusText;
+      try {
+        const data = (await response.json()) as { detail?: unknown };
+        if (typeof data.detail === "string") detail = data.detail;
+        else if (data.detail !== undefined) detail = JSON.stringify(data.detail);
+      } catch {
+        // keep statusText
+      }
+      throw new ApiError(response.status, detail);
+    }
+    return (await response.json()) as T;
+  }
+
+  health() {
+    return this.request<{ status: string; version: string }>("GET", "/api/health");
+  }
+  system() {
+    return this.request<SystemInfo>("GET", "/api/system");
+  }
+
+  // projects
+  createProject(directory: string, title: string, language: Language) {
+    return this.request<ProjectResponse>("POST", "/api/projects/create", {
+      directory,
+      title,
+      language,
+    });
+  }
+  openProject(path: string) {
+    return this.request<ProjectResponse>("POST", "/api/projects/open", { path });
+  }
+  saveProject(directory: string, project: Project, snapshot = false) {
+    return this.request<{ updated_at: number }>("PUT", "/api/projects/save", {
+      directory,
+      project,
+      snapshot,
+    });
+  }
+  recentProjects() {
+    return this.request<RecentProject[]>("GET", "/api/projects/recent");
+  }
+  forgetRecent(path: string) {
+    return this.request<{ ok: boolean }>("POST", "/api/projects/recent/forget", { path });
+  }
+  snapshots(directory: string) {
+    return this.request<Snapshot[]>(
+      "GET",
+      `/api/projects/snapshots?directory=${encodeURIComponent(directory)}`,
+    );
+  }
+  restoreSnapshot(directory: string, name: string) {
+    return this.request<ProjectResponse>("POST", "/api/projects/snapshots/restore", {
+      directory,
+      name,
+    });
+  }
+
+  // jobs
+  jobs(limit = 200) {
+    return this.request<Job[]>("GET", `/api/jobs?limit=${limit}`);
+  }
+  submitJob(kind: string, params: Record<string, unknown> = {}, projectId?: string) {
+    return this.request<Job>("POST", "/api/jobs", { kind, params, project_id: projectId });
+  }
+  cancelJob(id: string) {
+    return this.request<Job>("POST", `/api/jobs/${encodeURIComponent(id)}/cancel`);
+  }
+
+  // diagnostics
+  diagnosticsReport(projectPath?: string, appLogDir?: string) {
+    return this.request<{ path: string }>("POST", "/api/diagnostics/report", {
+      project_path: projectPath ?? null,
+      app_log_dir: appLogDir ?? null,
+    });
+  }
+}

@@ -1,0 +1,126 @@
+from __future__ import annotations
+
+import time
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from .conftest import TOKEN
+
+
+def test_health_is_public(client: TestClient) -> None:
+    client.headers.pop("Authorization")
+    assert client.get("/api/health").json()["status"] == "ok"
+
+
+def test_token_required(client: TestClient) -> None:
+    assert client.get("/api/system", headers={"Authorization": "Bearer wrong"}).status_code == 401
+    client.headers.pop("Authorization")
+    assert client.get("/api/jobs").status_code == 401
+
+
+def test_system_info(client: TestClient) -> None:
+    info = client.get("/api/system").json()
+    assert info["engine_version"]
+    assert "gpus" in info and "ffmpeg" in info and "models" in info
+
+
+def test_project_lifecycle(client: TestClient, tmp_path: Path) -> None:
+    directory = tmp_path / "My Video"
+    created = client.post(
+        "/api/projects/create",
+        json={"directory": str(directory), "title": "Средневековье", "language": "ru"},
+    ).json()
+    assert (directory / "project.storycut.json").is_file()
+    assert (directory / "media").is_dir()
+    project = created["project"]
+    assert [t["kind"] for t in project["timeline"]["tracks"]] == [
+        "graphics",
+        "overlay_video",
+        "main_video",
+        "voice",
+        "music",
+        "sfx",
+        "subtitles",
+    ]
+
+    # second create into a non-empty folder fails
+    again = client.post("/api/projects/create", json={"directory": str(directory), "title": "x"})
+    assert again.status_code == 400
+
+    project["title"] = "Падение Константинополя"
+    saved = client.put(
+        "/api/projects/save",
+        json={"directory": created["directory"], "project": project, "snapshot": True},
+    )
+    assert saved.status_code == 200, saved.text
+
+    opened = client.post("/api/projects/open", json={"path": str(directory)}).json()
+    assert opened["project"]["title"] == "Падение Константинополя"
+
+    recent = client.get("/api/projects/recent").json()
+    assert recent[0]["path"] == str(directory.resolve())
+    assert recent[0]["exists"] is True
+
+    snapshots = client.get("/api/projects/snapshots", params={"directory": str(directory)}).json()
+    assert len(snapshots) == 1
+
+
+def test_invalid_project_is_rejected(client: TestClient, tmp_path: Path) -> None:
+    created = client.post(
+        "/api/projects/create", json={"directory": str(tmp_path / "p"), "title": "t"}
+    ).json()
+    project = created["project"]
+    project["timeline"]["tracks"][2]["clips"] = [{"start_us": 0, "out_us": 10}]  # no asset
+    response = client.put(
+        "/api/projects/save", json={"directory": created["directory"], "project": project}
+    )
+    assert response.status_code == 422
+
+
+def test_jobs_run_and_report_progress(client: TestClient) -> None:
+    job = client.post(
+        "/api/jobs", json={"kind": "debug.countdown", "params": {"steps": 3, "step_s": 0.01}}
+    ).json()
+    assert job["status"] == "queued"
+    for _ in range(200):
+        current = client.get(f"/api/jobs/{job['id']}").json()
+        if current["status"] == "done":
+            break
+        time.sleep(0.01)
+    assert current["status"] == "done"
+    assert current["progress"] == 1.0
+    assert current["result"]["steps"] == 3
+
+
+def test_unknown_job_kind(client: TestClient) -> None:
+    assert client.post("/api/jobs", json={"kind": "nope"}).status_code == 400
+
+
+def test_websocket_requires_token(client: TestClient) -> None:
+    with client.websocket_connect(f"/api/ws?token={TOKEN}") as ws:
+        assert ws.receive_json()["type"] == "hello"
+        client.post(
+            "/api/jobs", json={"kind": "debug.countdown", "params": {"steps": 1, "step_s": 0}}
+        )
+        event = ws.receive_json()
+        assert event["type"] == "job.updated"
+
+
+def test_diagnostics_report(client: TestClient, tmp_path: Path) -> None:
+    created = client.post(
+        "/api/projects/create",
+        json={"directory": str(tmp_path / "secret"), "title": "Тайный проект"},
+    ).json()
+    path = client.post(
+        "/api/diagnostics/report", json={"project_path": created["directory"]}
+    ).json()["path"]
+    import zipfile
+
+    with zipfile.ZipFile(path) as zf:
+        names = zf.namelist()
+        assert "system.json" in names
+        project_text = zf.read("project.redacted.json").decode()
+        assert "Тайный" not in project_text
+        for name in names:
+            assert TOKEN not in zf.read(name).decode(errors="replace")

@@ -1,0 +1,156 @@
+{
+  "app": {
+    "tagline": "Documentary and educational videos made with AI"
+  },
+  "common": {
+    "mb": "{{value}} MB",
+    "gb": "{{value}} GB",
+    "loading": "Loading…",
+    "close": "Close",
+    "cancel": "Cancel",
+    "refresh": "Refresh",
+    "yes": "yes",
+    "no": "no"
+  },
+  "engine": {
+    "starting": "Starting the engine…",
+    "firstRunHint": "The first start can take a few minutes while Python and the required components are installed. An internet connection is needed.",
+    "error": "The engine did not start",
+    "retry": "Retry",
+    "disconnected": "Lost connection to the engine — reconnecting…"
+  },
+  "nav": {
+    "home": "Projects",
+    "wizard": "Create",
+    "editor": "Editor",
+    "settings": "Settings",
+    "jobs": "Jobs",
+    "history": "Version history"
+  },
+  "save": {
+    "saved": "Saved",
+    "saving": "Saving…",
+    "unsaved": "Unsaved",
+    "error": "Save failed: {{error}}",
+    "snapshot": "Version snapshot saved"
+  },
+  "start": {
+    "new": "New project",
+    "open": "Open project",
+    "openPathPrompt": "Path to the project folder",
+    "recent": "Recent projects",
+    "empty": "No projects yet. Create your first one!",
+    "missing": "folder not found",
+    "forget": "Remove from list"
+  },
+  "newProject": {
+    "title": "New project",
+    "name": "Title",
+    "namePlaceholder": "For example: The Fall of Constantinople",
+    "language": "Video language",
+    "folder": "Save to",
+    "browse": "Browse…",
+    "willCreate": "A folder will be created: {{path}}",
+    "create": "Create",
+    "folderRequired": "Choose a folder"
+  },
+  "languages": {
+    "en": "English",
+    "ru": "Russian",
+    "es": "Spanish",
+    "de": "German"
+  },
+  "wizard": {
+    "title": "Create a video",
+    "comingSoon": "This step arrives in stage 1.",
+    "steps": {
+      "direction": "Direction",
+      "narration": "Narration",
+      "plot": "Plot",
+      "script": "Script",
+      "voice": "Voice-over",
+      "storyboard": "Storyboard",
+      "visuals": "Visuals",
+      "motion": "Motion design",
+      "sound": "Music and sound",
+      "edit": "Final edit"
+    },
+    "hints": {
+      "direction": "Set a topic or let the AI suggest 10–15 specific ideas.",
+      "narration": "Style, mood, pace, audience and length of the video.",
+      "plot": "Five plot concepts — pick one and refine it.",
+      "script": "The full script by chapters, with editing and fact checking.",
+      "voice": "Language, voice, speed and intonation; regenerate single phrases.",
+      "storyboard": "Scenes of 5–8 seconds with a description of the shot.",
+      "visuals": "Archives, stock, generation and your own files for every scene.",
+      "motion": "Dates, maps, charts, diagrams and text overlays.",
+      "sound": "Background music, sound effects and volume.",
+      "edit": "Automatic assembly, manual edits and export."
+    }
+  },
+  "editor": {
+    "media": "Media",
+    "mediaEmpty": "Images, videos and sounds of the project will appear here.",
+    "preview": "Preview",
+    "inspector": "Inspector",
+    "inspectorEmpty": "Select a clip on the timeline.",
+    "play": "Play",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "tracks": {
+      "graphics": "Text and graphics",
+      "overlay_video": "Overlay video",
+      "main_video": "Main video",
+      "voice": "Voice-over",
+      "music": "Music",
+      "sfx": "Sound effects",
+      "subtitles": "Subtitles"
+    },
+    "mute": "Mute",
+    "hide": "Hide",
+    "lock": "Lock"
+  },
+  "jobs": {
+    "title": "Job queue",
+    "empty": "No jobs",
+    "cancel": "Cancel",
+    "status": {
+      "queued": "queued",
+      "running": "running",
+      "done": "done",
+      "failed": "failed",
+      "cancelled": "cancelled"
+    }
+  },
+  "history": {
+    "title": "Version history",
+    "empty": "No snapshots yet. Press Ctrl+S to save a version.",
+    "restore": "Restore",
+    "confirm": "Restore this version? The current state is kept as a snapshot too."
+  },
+  "settings": {
+    "title": "Settings",
+    "interface": "Interface",
+    "uiLanguage": "Interface language",
+    "system": "System",
+    "engineVersion": "Engine version",
+    "os": "OS",
+    "cpu": "CPU",
+    "ram": "Memory",
+    "gpu": "Graphics card",
+    "noGpu": "No NVIDIA graphics card found — AI models will run on the CPU or through online services.",
+    "vramBudget": "Video memory for AI models",
+    "ffmpeg": "FFmpeg",
+    "ffmpegMissing": "not found",
+    "nvenc": "Hardware encoding (NVENC)",
+    "dataDir": "Data folder",
+    "diagnostics": "Diagnostics",
+    "report": "Build a report for the developer",
+    "reportHint": "Logs, system details and the project structure without your text, in one zip file.",
+    "reportReady": "Report saved: {{path}}",
+    "showInFolder": "Show in folder",
+    "testJobs": "Job queue check",
+    "runTestCpu": "Test job (CPU)",
+    "runTestGpu": "Test job (GPU)"
+  }
+}
