@@ -57,6 +57,8 @@ export interface NarrationLayout {
   estimated: number;
   /** Voiced paragraphs whose fragments have no word timings (times spread by word length). */
   untimed: number;
+  /** Where every paragraph with words sits on the timeline; `voiced` when its audio is current. */
+  paragraphs: { id: string; chapter_id: string; start_us: number; duration_us: number; voiced: boolean }[];
 }
 
 /** The words of a paragraph as the voice-over and the storyboard see them. */
@@ -132,6 +134,7 @@ export function narrationLayout(project: Project): NarrationLayout {
   let at = 0;
   let estimated = 0;
   let untimed = 0;
+  const placed: NarrationLayout["paragraphs"] = [];
   const chapters = scriptOf(project).chapters.filter((c) => c.paragraphs.some((p) => paragraphWords(p.text).length));
   chapters.forEach((chapter, ci) => {
     const paragraphs = chapter.paragraphs.filter((p) => paragraphWords(p.text).length);
@@ -139,6 +142,7 @@ export function narrationLayout(project: Project): NarrationLayout {
       const timed = paragraphTimes(paragraph, key, wpm);
       if (timed.kind === "estimated") estimated += 1;
       if (timed.kind === "untimed") untimed += 1;
+      placed.push({ id: paragraph.id, chapter_id: chapter.id, start_us: at, duration_us: timed.duration, voiced: timed.kind !== "estimated" });
       timed.words.forEach((w, index) => {
         const last = index === timed.words.length - 1;
         const boundary: Boundary = last
@@ -161,7 +165,7 @@ export function narrationLayout(project: Project): NarrationLayout {
     });
     if (ci < chapters.length - 1) at += CHAPTER_GAP_US;
   });
-  return { words, duration_us: at, estimated, untimed };
+  return { words, duration_us: at, estimated, untimed, paragraphs: placed };
 }
 
 // -- splitting into scenes ------------------------------------------------------------------

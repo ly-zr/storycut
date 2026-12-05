@@ -98,7 +98,6 @@
     "preview": "Preview",
     "inspector": "Inspector",
     "inspectorEmpty": "Select a clip on the timeline.",
-    "play": "Play",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
     "tracks": {
@@ -428,6 +427,60 @@
       "nothing": "Nothing found — try another query (in English).",
       "stockLimit": "The stock site refused the request: check the key or wait — the free hourly limit is used up.",
       "wikimediaBlocked": "Wikimedia Commons refused the request: it wants a contact in the User-Agent (STORYCUT_CONTACT variable). Meanwhile search Pexels and Pixabay."
+    }
+  },
+  "player": {
+    "play": "Play",
+    "pause": "Pause",
+    "toStart": "To start",
+    "empty": "Assemble the video in the “Final edit” step to see the preview here.",
+    "noMedia": "The web version has no project pictures yet: the preview shows only the edit layout."
+  },
+  "assembly": {
+    "needStoryboard": "Split the voice-over into scenes and find pictures for them first.",
+    "summary": "Scenes: {{scenes}} → clips: {{clips}} · {{duration}}",
+    "details": "Ken Burns on every picture, {{transitions}} transitions. Voice-over, chapter markers, fade in and out.",
+    "assemble": "Assemble the video",
+    "reassemble": "Reassemble",
+    "openEditor": "Open in the editor",
+    "hint": "Assembly replaces the “Main video” and “Voice-over” tracks. Camera moves and transitions are picked automatically and do not repeat back to back; assembling again gives the same result.",
+    "staleScenes_one": "The text of {{count}} scene changed — rebuild the storyboard.",
+    "staleScenes_other": "The text of {{count}} scenes changed — rebuild the storyboard.",
+    "missingVisuals_one": "{{count}} scene has no picture: the previous one stays on screen.",
+    "missingVisuals_other": "{{count}} scenes have no picture: the previous one stays on screen.",
+    "unvoiced_one": "{{count}} paragraph has no current voice-over: its place stays silent.",
+    "unvoiced_other": "{{count}} paragraphs have no current voice-over: their place stays silent.",
+    "outdated": "The storyboard, pictures or voice-over changed after assembly. Reassemble to update the timeline.",
+    "exportLater": "MP4 export (1080p, FFmpeg) comes in the next part of stage 1."
+  },
+  "inspector": {
+    "start": "Start",
+    "duration": "Duration",
+    "file": "File",
+    "license": "Author and license",
+    "motion": "Motion",
+    "transition": "Transition",
+    "patterns": {
+      "zoom_in": "Zoom in",
+      "zoom_out": "Zoom out",
+      "pan_left": "Pan left",
+      "pan_right": "Pan right",
+      "pan_up": "Pan up",
+      "pan_down": "Pan down",
+      "drift": "Nearly still"
+    },
+    "transitions": {
+      "fade": "Cross-fade",
+      "fadeblack": "Dip to black",
+      "fadewhite": "Dip to white",
+      "wipeleft": "Wipe left",
+      "wiperight": "Wipe right",
+      "slideleft": "Slide left",
+      "slideright": "Slide right",
+      "smoothleft": "Soft wipe left",
+      "smoothright": "Soft wipe right",
+      "circleopen": "Circle open",
+      "circleclose": "Circle close"
     }
   }
 }

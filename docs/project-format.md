@@ -148,17 +148,29 @@ Track {
 Clip {
   "id", "asset_id" | "template_id",
   "start_us",                   // позиция на таймлайне
-  "in_us", "out_us",            // фрагмент исходника
+  "in_us", "out_us",            // фрагмент исходника; у картинки — сколько её держать,
+                                // у видео out_us дальше конца исходника = держать последний кадр
   "speed": 1.0,
   "transform": { "scale", "x", "y", "rotation", "crop": [l,t,r,b] },
-  "motion": { … },              // Кен Бёрнс / параллакс
+  "motion": MotionKenBurns | null,  // Кен Бёрнс; параллакс — этап 4
   "opacity": 1.0, "fade_in_us", "fade_out_us",
   "filters": [ { "type": "lut|eq|vignette|grain|…", "params": {} } ],
-  "transition_in": { "type": "xfade:dissolve", "duration_us" },
+  "transition_in": { "type": "xfade:fade", "duration_us" } | null,  // перекрытие с предыдущим клипом
   "audio": { "volume_db", "fade_in_us", "fade_out_us", "ducking": true },
-  "params": {}                  // параметры шаблона графики
+  "params": {}                  // параметры шаблона графики; автосборка пишет сюда
+                                // scene_ids (основное видео) и paragraph_id (озвучка)
+}
+MotionKenBurns {
+  "type": "ken_burns", "pattern": "zoom_in|zoom_out|pan_left|pan_right|pan_up|pan_down|drift",
+  "from": { "zoom": 1.0, "cx": 0.5, "cy": 0.5 },   // окно 16:9; zoom 1 = cover, центр в долях картинки
+  "to":   { "zoom": 1.18, "cx": 0.38, "cy": 0.4 },
+  "easing": "linear"
 }
 ```
+
+Автосборка (шаг 10) заполняет дорожки «Основное видео» и «Озвучка» и маркеры глав: озвучка
+начинается через 0,5 с, после неё картинка держится 2 с; переход центрирован на стыке сцен
+(клипы перекрываются на `duration_us`). Подробности → [ADR 0007](decisions/0007-ken-burns-transitions-assembly.md).
 
 ## Сохранение
 

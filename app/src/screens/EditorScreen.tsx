@@ -1,17 +1,25 @@
-import { Pause, Play, ZoomIn, ZoomOut } from "lucide-react";
+import { ZoomIn, ZoomOut } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { PreviewPlayer } from "../components/PreviewPlayer";
 import { Timeline } from "../components/Timeline";
+import type { Clip, MediaAsset } from "../engine/types";
+import { clipLength } from "../lib/compositor";
+import { isKenBurns } from "../lib/kenBurns";
 import { formatTimecode } from "../lib/time";
+import { fromClipType } from "../lib/transitions";
 import { useProject } from "../state/projectStore";
 
 export function EditorScreen() {
   const { t } = useTranslation();
   const project = useProject((s) => s.project);
   const [zoom, setZoom] = useState(8); // pixels per second
-  const [playing, setPlaying] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   if (!project) return null;
   const fps = project.settings.fps;
+  const selected = selectedId
+    ? project.timeline.tracks.flatMap((tr) => tr.clips).find((c) => c.id === selectedId) ?? null
+    : null;
 
   return (
     <div className="editor">
@@ -28,26 +36,12 @@ export function EditorScreen() {
             {project.settings.resolution.join("×")} · {fps} fps
           </span>
         </div>
-        <div className="preview-stage">
-          <div className="preview-frame">16:9</div>
-        </div>
-        <div className="preview-controls">
-          <button
-            className="btn icon"
-            title={t("editor.play")}
-            onClick={() => setPlaying((p) => !p)}
-          >
-            {playing ? <Pause size={16} /> : <Play size={16} />}
-          </button>
-          <span className="timecode">
-            {formatTimecode(0, fps)} / {formatTimecode(project.timeline.duration_us, fps)}
-          </span>
-        </div>
+        <PreviewPlayer />
       </section>
       <section className="panel">
         <div className="panel-header">{t("editor.inspector")}</div>
         <div className="panel-body">
-          <div className="panel-empty">{t("editor.inspectorEmpty")}</div>
+          {selected ? <ClipInspector clip={selected} fps={fps} /> : <div className="panel-empty">{t("editor.inspectorEmpty")}</div>}
         </div>
       </section>
       <section className="panel timeline-panel">
@@ -70,8 +64,39 @@ export function EditorScreen() {
             </button>
           </div>
         </div>
-        <Timeline pxPerSecond={zoom} />
+        <Timeline pxPerSecond={zoom} selected={selectedId} onSelect={(c) => setSelectedId(c?.id ?? null)} />
       </section>
     </div>
+  );
+}
+
+/** Read-only clip properties until clip editing arrives in stage 2. */
+function ClipInspector({ clip, fps }: { clip: Clip; fps: number }) {
+  const { t } = useTranslation();
+  const project = useProject((s) => s.project)!;
+  const asset = clip.asset_id ? (project.assets[clip.asset_id] as MediaAsset | undefined) : undefined;
+  const transition = fromClipType(clip.transition_in?.type);
+  const rows: [string, string][] = [
+    [t("inspector.start"), formatTimecode(clip.start_us, fps)],
+    [t("inspector.duration"), `${(clipLength(clip) / 1e6).toFixed(2)} s`],
+  ];
+  if (asset) rows.push([t("inspector.file"), asset.path]);
+  if (asset?.origin.license) rows.push([t("inspector.license"), [asset.origin.author, asset.origin.license].filter(Boolean).join(" · ")]);
+  if (isKenBurns(clip.motion)) rows.push([t("inspector.motion"), t(`inspector.patterns.${clip.motion.pattern}`)]);
+  if (transition) {
+    rows.push([
+      t("inspector.transition"),
+      `${t(`inspector.transitions.${transition}`)} · ${((clip.transition_in?.duration_us ?? 0) / 1e6).toFixed(2)} s`,
+    ]);
+  }
+  return (
+    <dl className="inspector">
+      {rows.map(([k, v]) => (
+        <div key={k} className="inspector-row">
+          <dt className="faint small">{k}</dt>
+          <dd className="small">{v}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
