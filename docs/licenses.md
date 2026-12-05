@@ -18,9 +18,11 @@
 | Piper (`piper-tts` ≥ 1.3, piper1-gpl) | GPL-3.0 (код); голоса — своя лицензия у каждого | ⚠️ GPL: движок ставится из PyPI отдельным процессом; при распространении — исходники. Лицензию голоса показывает ссылка «Лицензия голоса» (MODEL_CARD) |
 | edge-tts (Python) | LGPL-3.0 | Библиотека неофициального доступа к Edge TTS |
 | onnxruntime | MIT | Запуск моделей Piper на CPU |
+| piper-tts-web (`@mintplex-labs/piper-tts-web`), onnxruntime-web | MIT | Piper в веб-версии (WebAssembly). Фонемизатор espeak-ng (GPL-3.0) и среда onnxruntime загружаются браузером с CDN (jsDelivr, cdnjs), голоса — с Hugging Face (зеркало `diffusionstudio/piper-voices`) |
+| mp4-muxer | MIT | Сборка MP4 при экспорте в веб-версии |
 | Chatterbox | MIT | — |
 | XTTS v2 | Coqui Public Model License | ⚠️ Только некоммерческое |
-| Edge TTS | Неофициальный доступ к сервису Microsoft | ⚠️ Может перестать работать; условия сервиса |
+| Edge TTS | Неофициальный доступ к сервису Microsoft | ⚠️ Может перестать работать; условия сервиса. Веб-версия обращается к нему напрямую по WebSocket (протокол edge-tts) |
 | faster-whisper / Whisper | MIT | — |
 | CTranslate2, PyAV | MIT / BSD-3-Clause | Зависимости faster-whisper |
 | Groq Whisper (whisper-large-v3-turbo) | Условия Groq; модель — MIT | Бесплатный тариф: лимит секунд аудио в час/день |
