@@ -5,6 +5,8 @@ import { DirectionStep } from "./wizard/DirectionStep";
 import { NarrationStep } from "./wizard/NarrationStep";
 import { PlotStep } from "./wizard/PlotStep";
 import { ScriptStep } from "./wizard/ScriptStep";
+import { StoryboardStep } from "./wizard/StoryboardStep";
+import { VisualsStep } from "./wizard/VisualsStep";
 import { VoiceStep } from "./wizard/VoiceStep";
 
 export const WIZARD_STEPS = [
@@ -44,6 +46,12 @@ export function WizardScreen({ onOpenSettings }: { onOpenSettings: () => void })
       break;
     case "voice":
       body = <VoiceStep onGoTo={setStep} />;
+      break;
+    case "storyboard":
+      body = <StoryboardStep onOpenSettings={onOpenSettings} onGoTo={setStep} />;
+      break;
+    case "visuals":
+      body = <VisualsStep onOpenSettings={onOpenSettings} onGoTo={setStep} />;
       break;
     default:
       body = <div className="placeholder-card">{t("wizard.comingSoon")}</div>;

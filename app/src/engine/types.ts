@@ -193,6 +193,8 @@ export interface ChainEntry {
 
 export interface ProviderSettings {
   llm: ChainEntry[];
+  /** Media sources (archives, stocks) in search order; optional for older settings. */
+  media?: ChainEntry[];
 }
 
 export interface ProvidersState {
@@ -372,4 +374,81 @@ export interface ScriptChapter {
 
 export interface Script {
   chapters: ScriptChapter[];
+}
+
+// -- Steps 6–7: storyboard and visuals (docs/project-format.md, ADR 0006) -------------------
+
+export type ShotType = "archive_photo" | "painting" | "footage" | "map" | "generated" | "graphic";
+export const SHOT_TYPES: ShotType[] = ["archive_photo", "painting", "footage", "map", "generated", "graphic"];
+export type MotionType = "ken_burns" | "parallax" | "static";
+
+/** A found picture or clip, not downloaded yet (engine/storycut_engine/providers/media). */
+export interface MediaCandidate {
+  id: string;
+  provider: string;
+  kind: "image" | "video";
+  title: string;
+  page_url: string;
+  thumb_url: string;
+  download_url: string;
+  width: number;
+  height: number;
+  duration_us: number | null;
+  author: string;
+  license: string;
+  license_url: string | null;
+  attribution: string;
+  rank: number;
+}
+
+/** One shot of the video: 5–8 seconds of the voice-over and the picture that goes with it. */
+export interface Scene {
+  id: string;
+  chapter_id: string;
+  paragraph_ids: string[];
+  /** Where the scene's words start: a paragraph and the index of the word in it. */
+  first_word: { paragraph_id: string; index: number };
+  word_count: number;
+  /** The words of the scene as they are in the script (markup removed). */
+  text: string;
+  start_us: number;
+  end_us: number;
+  visual_description: string;
+  search_queries: string[];
+  image_prompt: string;
+  shot_type: ShotType;
+  motion: { type: MotionType; params: Record<string, unknown> };
+  /** Best candidates found for the scene, best first. */
+  candidates: MediaCandidate[];
+  /** The asset on screen, and the candidate it was downloaded from. */
+  chosen: string | null;
+  chosen_candidate: string | null;
+  overlays: unknown[];
+  /** storyboard.describe job planning this scene. */
+  describe_job_id?: string | null;
+  describe_error?: string | null;
+  /** media.search or media.download job finding the scene's picture. */
+  media_job_id?: string | null;
+  media_error?: string | null;
+}
+
+export interface MediaAsset {
+  id: string;
+  kind: "image" | "video";
+  path: string;
+  proxy_path: null;
+  width: number;
+  height: number;
+  duration_us: number | null;
+  origin: {
+    type: "archive" | "stock";
+    provider: string;
+    url: string;
+    author: string | null;
+    license: string;
+    attribution: string | null;
+    prompt: null;
+    seed: null;
+    model: null;
+  };
 }

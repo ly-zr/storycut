@@ -89,18 +89,32 @@ ParagraphAudio {
 сценария, время — из распознавания речи; при новой озвучке фрагмента тайминги сбрасываются
 → [ADR 0005](decisions/0005-word-timings.md).
 
-## Сцена
+## Сцена (шаги 6–7)
 
 ```jsonc
 Scene {
-  "id", "paragraph_ids": [], "start_us", "end_us",
+  "id", "chapter_id", "paragraph_ids": [],
+  "first_word": { "paragraph_id", "index" }, "word_count",  // какие слова сценария
+  "text": "слова сцены, как в сценарии",
+  "start_us", "end_us",                     // на шкале озвучки; сцены идут без дыр
   "visual_description", "search_queries": [], "image_prompt",
   "shot_type": "archive_photo|painting|footage|map|generated|graphic",
   "motion": { "type": "ken_burns|parallax|static", "params": {} },
-  "candidates": ["asset_id"], "chosen": "asset_id",
-  "overlays": [ /* ссылки на клипы дорожки графики */ ]
+  "candidates": [MediaCandidate],          // найденное, лучшее первым (файлы не скачаны)
+  "chosen": "asset_id" | null, "chosen_candidate": "wikimedia:123" | null,
+  "overlays": [ /* ссылки на клипы дорожки графики */ ],
+  "describe_job_id", "describe_error",     // storyboard.describe
+  "media_job_id", "media_error"            // media.search / media.download
 }
+MediaCandidate { "id", "provider", "kind": "image|video", "title", "page_url", "thumb_url",
+                 "download_url", "width", "height", "duration_us", "author",
+                 "license": "PD|CC0|CC-BY-4.0|CC-BY-SA-3.0|Pexels|Pixabay", "license_url",
+                 "attribution", "rank" }
 ```
+
+Шкала озвучки: абзацы друг за другом с паузой 0,3 с, главы — 1 с. Выбранная картинка —
+ассет `image`/`video` в `media/` с `origin.type: "archive"` (Wikimedia) или `"stock"`.
+Подробности → [ADR 0006](decisions/0006-storyboard-and-media-search.md).
 
 ## Ассет
 

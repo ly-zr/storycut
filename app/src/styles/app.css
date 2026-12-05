@@ -344,3 +344,26 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
 .voice-dot.working { background: var(--accent); }
 .voice-segments { display: flex; flex-direction: column; gap: 4px; padding-left: 32px; }
 .voice-segment { display: flex; flex-direction: column; gap: 4px; padding: 4px 6px; border-radius: var(--radius); background: var(--bg-2); }
+
+/* Step 6: storyboard */
+.clickable { cursor: pointer; user-select: none; }
+.scene-card { background: var(--bg-1); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.scene-card.stale { border-color: var(--warning); }
+.scene-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.scene-text { color: var(--text-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.select.small { height: 26px; font-size: 12px; padding: 0 6px; width: auto; }
+
+/* Step 7: visuals */
+.visual-card { background: var(--bg-1); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; }
+.visual-main { display: flex; gap: 12px; align-items: flex-start; }
+.visual-preview { width: 176px; flex: none; }
+.visual-empty { aspect-ratio: 16 / 9; display: grid; place-items: center; background: var(--bg-2); border-radius: var(--radius); color: var(--text-3); }
+.visual-credit { display: inline-flex; align-items: center; gap: 4px; overflow-wrap: anywhere; }
+.thumb { position: relative; display: block; aspect-ratio: 16 / 9; background: var(--bg-2); border-radius: var(--radius); overflow: hidden; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb-badge { position: absolute; right: 3px; bottom: 3px; display: inline-flex; align-items: center; gap: 2px; padding: 0 4px; border-radius: 3px; background: rgba(0, 0, 0, 0.7); color: #fff; font-size: 10px; }
+.candidate-strip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.candidate { width: 104px; flex: none; padding: 0; border: 2px solid transparent; border-radius: calc(var(--radius) + 2px); background: none; cursor: pointer; }
+.candidate:hover:not(:disabled) { border-color: var(--text-3); }
+.candidate.selected { border-color: var(--accent); }
+.candidate:disabled { cursor: default; opacity: 0.6; }

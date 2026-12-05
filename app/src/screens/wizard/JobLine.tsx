@@ -8,6 +8,10 @@ function errorHintKey(error: string): string | null {
   if (error.includes("edge: unavailable") || error.includes("edge: bad_response")) return "voice.errors.edge";
   if (error.includes("Windows blocked a Piper module")) return "voice.errors.piperBlocked";
   if (error.includes("piper: unavailable")) return "voice.errors.piperDownload";
+  if (error.includes("no media source is enabled")) return "visuals.errors.noSources";
+  if (error === "nothing found") return "visuals.errors.nothing";
+  if (error.includes("wikimedia: auth")) return "visuals.errors.wikimediaBlocked";
+  if (/(pexels|pixabay): (quota|auth)/.test(error)) return "visuals.errors.stockLimit";
   return null;
 }
 
