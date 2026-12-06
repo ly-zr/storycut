@@ -41,6 +41,7 @@ from .geometry import (
     normalize_transform,
     source_time,
 )
+from .subtitles import SubtitleRenderer
 from .transitions import from_clip_type, mask_shape, mix_weights, slide_offsets
 
 log = logging.getLogger(__name__)
@@ -211,8 +212,10 @@ class MainTrackRenderer:
         ffmpeg: Path,
         ffprobe: Path | None = None,
         workers: int | None = None,
+        subtitles: SubtitleRenderer | None = None,
     ) -> None:
         self.folder = folder
+        self.subtitles = subtitles
         self.clips = sorted(clips, key=lambda c: c.start_us)
         self._by_id = {c.id: c for c in self.clips}
         self.assets = assets
@@ -395,12 +398,16 @@ class MainTrackRenderer:
             mask = np.round((1 - weight_a) * 255).astype(np.uint8)
         return Image.composite(b, a, Image.fromarray(mask, "L"))
 
-    def _compose(self, layers: list[_Layer], kind: str | None, progress: float) -> bytes:
+    def _compose(self, layers: list[_Layer], kind: str | None, progress: float, t: int) -> bytes:
         if not layers:
-            return self._black.tobytes()
-        if len(layers) == 1 or kind is None:
-            return self._draw(layers[-1]).tobytes()
-        return self._mix(kind, progress, self._draw(layers[0]), self._draw(layers[1])).tobytes()
+            frame = self._black
+        elif len(layers) == 1 or kind is None:
+            frame = self._draw(layers[-1])
+        else:
+            frame = self._mix(kind, progress, self._draw(layers[0]), self._draw(layers[1]))
+        if self.subtitles is not None:
+            frame = self.subtitles.draw(frame, t)
+        return frame.tobytes()
 
     # -- frames ------------------------------------------------------------------------------
     def _plan(self, t: int) -> tuple[list[_Layer], str | None, float]:
@@ -428,7 +435,7 @@ class MainTrackRenderer:
                     t = frame_time(index, self.fps)
                     self._close_finished_videos(t)
                     layers, kind, progress = self._plan(t)
-                    pending.append(pool.submit(self._compose, layers, kind, progress))
+                    pending.append(pool.submit(self._compose, layers, kind, progress, t))
                     while len(pending) > self.workers * 2:
                         yield pending.popleft().result()
                 while pending:

@@ -9,6 +9,7 @@ import { stopPlayback } from "../lib/audioPlayer";
 import { clipEnd, clipsAt, Compositor, sourceTime, type FrameSource } from "../lib/compositor";
 import { LutCache } from "../lib/filters";
 import { GlCompositor, type PictureCompositor } from "../lib/glCompositor";
+import { drawSubtitles, hasSubtitles, loadSubtitleFonts } from "../lib/subtitles";
 import { formatTimecode } from "../lib/time";
 import { useEngine } from "../state/engineStore";
 import { usePlayhead } from "../state/playhead";
@@ -19,6 +20,9 @@ import { TransformFrame } from "./TransformFrame";
 /** Preview size: a quarter of 1080p keeps 60 fps on a laptop. */
 const PREVIEW_W = 960;
 const PREVIEW_H = 540;
+/** Subtitles are drawn over the picture at the render's size, so letters stay sharp. */
+const SUBS_W = 1920;
+const SUBS_H = 1080;
 /** Media loaded ahead of the playhead, and how many decoded pictures are kept. */
 const LOOKAHEAD_US = 20_000_000;
 const KEEP_IMAGES = 40;
@@ -139,6 +143,8 @@ export function PreviewPlayer({ inline = false }: { inline?: boolean }) {
   const setPlaying = usePlayhead((s) => s.setPlaying);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const subsRef = useRef<HTMLCanvasElement>(null);
+  const subsDrawn = useRef(false);
   const compositor = useRef<PictureCompositor | null>(null);
   const cache = useRef<MediaCache | null>(null);
   const luts = useRef<LutCache | null>(null);
@@ -171,7 +177,25 @@ export function PreviewPlayer({ inline = false }: { inline?: boolean }) {
       (clip) => media.frame(p.assets[clip.asset_id ?? ""] as MediaAsset | undefined),
       lutCache ? (path) => lutCache.get(path) : undefined,
     );
+    // Subtitles: a transparent canvas over the picture, cleared only when it held something.
+    const subs = subsRef.current?.getContext("2d");
+    if (subs && (subsDrawn.current || hasSubtitles(p.timeline))) {
+      subs.clearRect(0, 0, SUBS_W, SUBS_H);
+      drawSubtitles(subs, p.timeline, at, SUBS_W, SUBS_H);
+      subsDrawn.current = hasSubtitles(p.timeline);
+    }
   }, []);
+
+  // The subtitle fonts arrive once; the frame is drawn again with them.
+  useEffect(() => {
+    let alive = true;
+    void loadSubtitleFonts().then(() => {
+      if (alive && !usePlayhead.getState().playing) draw(clock.current);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [draw]);
 
   // Media cache and compositor live as long as the project and engine.
   useEffect(() => {
@@ -292,6 +316,7 @@ export function PreviewPlayer({ inline = false }: { inline?: boolean }) {
       <div className="player-stage">
         <div className="player-frame">
           <canvas ref={canvasRef} width={PREVIEW_W} height={PREVIEW_H} className="player-canvas" />
+          <canvas ref={subsRef} width={SUBS_W} height={SUBS_H} className="player-subtitles" />
           {!inline && <TransformFrame w={PREVIEW_W} h={PREVIEW_H} />}
         </div>
         {empty && <div className="player-empty muted small">{t("player.empty")}</div>}

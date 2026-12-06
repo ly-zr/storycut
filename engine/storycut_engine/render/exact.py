@@ -34,6 +34,7 @@ from .export import (
     timeline_duration,
 )
 from .geometry import clip_end
+from .subtitles import SubtitleRenderer
 
 EXACT_DIR = "cache/exact"
 KEEP = 4
@@ -67,7 +68,13 @@ def exact_preview(
     t0, t1 = frame_time(first, fps), frame_time(last, fps)
     shown = [c for c in clips if c.start_us < t1 and clip_end(c) > t0]
     preset = Preset("exact", width, height, 20_000, 30_000, 0, "p4", "veryfast", 14)
-    what = {"exact": True, "fps": fps, "size": [width, height], "frames": [first, last]}
+    what: dict[str, Any] = {
+        "exact": True, "fps": fps, "size": [width, height], "frames": [first, last]
+    }  # fmt: skip
+    subtitles = SubtitleRenderer.of(project, (width, height))
+    shown_subtitles = subtitles.key(t0, t1) if subtitles is not None else None
+    if shown_subtitles is not None:
+        what["subtitles"] = shown_subtitles
     out_dir = folder / EXACT_DIR
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / f"exact_{drawing_key(folder, project, shown, what)}.mp4"
@@ -80,6 +87,7 @@ def exact_preview(
             fps,
             ffmpeg,
             find_tool("ffprobe", ffmpeg_dir),
+            subtitles=subtitles,
         )
         renderer.check_sources()
         count = last - first

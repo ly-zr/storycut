@@ -1,4 +1,4 @@
-import { Clapperboard, Copy, Keyboard, Redo2, Replace, Scissors, Trash2, Undo2, ZoomIn, ZoomOut } from "lucide-react";
+import { Captions, Clapperboard, Copy, Keyboard, Redo2, Replace, Scissors, Trash2, Undo2, ZoomIn, ZoomOut } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ClipInspector } from "../components/ClipInspector";
@@ -9,6 +9,7 @@ import { MediaLibrary } from "../components/MediaLibrary";
 import { Modal } from "../components/Modal";
 import { PreviewPlayer } from "../components/PreviewPlayer";
 import { ReplaceDialog } from "../components/ReplaceDialog";
+import { SubtitlesDialog } from "../components/SubtitlePanel";
 import { Timeline } from "../components/Timeline";
 import { runAction, type ActionContext } from "../lib/editorActions";
 import { actionOf, comboOf, loadKeymap, type Action, type Keymap } from "../lib/hotkeys";
@@ -40,6 +41,7 @@ export function EditorScreen() {
   const selected = useEditor((s) => s.selected);
   const shuttle = useEditor((s) => s.shuttle);
   const replacing = useEditor((s) => s.replacing);
+  const subtitlesOpen = useEditor((s) => s.subtitlesOpen);
   const [menu, setMenu] = useState<{ clipId: string; x: number; y: number } | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const [zoom, setZoom] = useState(8); // pixels per second
@@ -94,6 +96,7 @@ export function EditorScreen() {
   useEffect(() => {
     useEditor.getState().select([]);
     useEditor.getState().setReplacing(null);
+    useEditor.getState().setSubtitlesOpen(false);
   }, [projectId]);
 
   if (!project) return null;
@@ -148,6 +151,11 @@ export function EditorScreen() {
             <button className="btn ghost icon" title={withKey(t("editor.delete"), keymap, "delete")} disabled={!picked.length} onClick={() => act("delete")}>
               <Trash2 size={14} />
             </button>
+            <span className="tl-sep" />
+            <button className="btn ghost small" title={t("subtitles.buttonHint")} onClick={() => useEditor.getState().setSubtitlesOpen(true)}>
+              <Captions size={14} />
+              {t("subtitles.button")}
+            </button>
             {shuttle !== 0 && <span className="faint small">{t("editor.shuttle", { speed: shuttle })}</span>}
           </div>
           <div className="row">
@@ -189,6 +197,7 @@ export function EditorScreen() {
         />
       )}
       {replacing && <ReplaceDialog clipId={replacing} />}
+      {subtitlesOpen && <SubtitlesDialog />}
       {showKeys && <HotkeysDialog keymap={keymap} onChange={setKeymap} onClose={() => setShowKeys(false)} />}
     </div>
   );

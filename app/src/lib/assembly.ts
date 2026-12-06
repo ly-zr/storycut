@@ -6,6 +6,7 @@
 import type { Clip, Marker, MediaAsset, Project, Scene, Timeline, Track, TrackKind } from "../engine/types";
 import { chooseMotion, isKenBurns, seededRandom, type KenBurnsMotion, type MotionContext } from "./kenBurns";
 import { hasVisual, narrationLayout, retimeScenes, type NarrationLayout } from "./storyboard";
+import { styleOf, subtitleClips } from "./subtitles";
 import { pickTransitions, toClipType } from "./transitions";
 import { scriptOf } from "./wizard";
 
@@ -198,6 +199,11 @@ export function assemble(project: Project, layout = narrationLayout(project)): A
     };
     if (kind === "main_video") return { ...track, clips: main };
     if (kind === "voice") return { ...track, clips: voice };
+    // Subtitles are made once, when the track is empty: later the user may have edited them
+    // ("Make subtitles" in the editor makes them again).
+    if (kind === "subtitles" && !track.clips.length && !track.locked) {
+      return { ...track, clips: subtitleClips(project, voice, styleOf(track).max_chars).clips };
+    }
     return track;
   });
   // Tracks of kinds this version does not know stay where they were, after the known ones.

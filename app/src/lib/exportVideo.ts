@@ -19,6 +19,8 @@ export interface RenderResult {
   parts: number;
   reused_parts: number;
   seconds: number;
+  /** The subtitles as SRT next to the video (relative), when the timeline has subtitles. */
+  subtitles_path?: string | null;
   finished_at: number;
 }
 

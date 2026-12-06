@@ -11,6 +11,7 @@ import { HEADROOM, mixItems } from "../../lib/audioMix";
 import { clipEnd, clipsAt, Compositor, sourceTime, type FrameSource } from "../../lib/compositor";
 import { LutCache, lutPaths } from "../../lib/filters";
 import { GlCompositor, type PictureCompositor } from "../../lib/glCompositor";
+import { drawSubtitles, hasSubtitles, loadSubtitleFonts, subtitleTrack, toSrt } from "../../lib/subtitles";
 import { CancelledError, type JobHandler } from "../jobQueue";
 import { mediaKey } from "../pipeline/media";
 import type { KeyValueStore } from "../storage";
@@ -404,6 +405,14 @@ export function exportHandler(
       canvas = makeCanvas(); // a canvas that tried WebGL cannot give a 2D context
       compositor = new Compositor(canvas.getContext("2d", { alpha: false, willReadFrequently: true })!);
     }
+    // Subtitles are drawn over the composed frame on a 2D canvas (the picture may be WebGL).
+    const subtitled = hasSubtitles(project.timeline);
+    const subtitleClips = subtitled ? subtitleTrack(project.timeline)!.clips : [];
+    let overlay: CanvasRenderingContext2D | null = null;
+    if (subtitled) {
+      await loadSubtitleFonts();
+      overlay = makeCanvas().getContext("2d", { alpha: false })!;
+    }
     const luts = new LutCache(async (path) => {
       const blob = await store.get<Blob>("media", mediaKey(projectId, path));
       if (!blob) throw new Error(`LUT file not found: ${path}`);
@@ -447,7 +456,13 @@ export function exportHandler(
           const decoded = new Map<Clip, FrameSource | null>();
           for (const clip of active) decoded.set(clip, await sources.frame(clip, t));
           compositor.draw(clips, t, (clip) => decoded.get(clip) ?? null, (path) => luts.get(path));
-          const video = new VideoFrame(canvas, { timestamp: t, duration: frameTime(frame + 1, fps) - t });
+          let picture: HTMLCanvasElement = canvas;
+          if (overlay && clipsAt(subtitleClips, t).length) {
+            overlay.drawImage(canvas, 0, 0);
+            drawSubtitles(overlay, project.timeline, t, preset.width, preset.height);
+            picture = overlay.canvas;
+          }
+          const video = new VideoFrame(picture, { timestamp: t, duration: frameTime(frame + 1, fps) - t });
           videoEncoder.encode(video, { keyFrame: frame % (KEYFRAME_S * fps) === 0 });
           video.close();
           await drain(videoEncoder, 4);
@@ -478,6 +493,16 @@ export function exportHandler(
       }
     }
     const size = (await handle.getFile()).size;
+    // The subtitles as a file for YouTube, next to the video.
+    const srt = toSrt(project.timeline);
+    let subtitlesPath: string | null = null;
+    if (srt) {
+      const srtHandle = await dir.getFileHandle(`${name}${suffix}.srt`, { create: true });
+      const srtWritable = await srtHandle.createWritable();
+      await srtWritable.write(new Blob([srt], { type: "application/x-subrip" }));
+      await srtWritable.close();
+      subtitlesPath = `${RENDERS_DIR}/${name}/${name}${suffix}.srt`;
+    }
     return {
       path: relative,
       absolute_path: "",
@@ -490,6 +515,7 @@ export function exportHandler(
       reused_parts: 0,
       seconds: Math.round((performance.now() - started) / 100) / 10,
       audio_codec: audioCodec,
+      subtitles_path: subtitlesPath,
     };
   };
 }

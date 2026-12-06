@@ -47,6 +47,8 @@ export interface Track {
   locked: boolean;
   hidden: boolean;
   volume_db: number;
+  /** Settings of the track as a whole: the subtitles track keeps its `style` here (ADR 0016). */
+  params?: Record<string, unknown>;
   clips: Clip[];
 }
 

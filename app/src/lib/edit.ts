@@ -13,6 +13,7 @@
 import type { Clip, Marker, Project, Script, Timeline, Track, TrackKind, Transform, WordTiming } from "../engine/types";
 import { clipEnd, clipLength } from "./compositor";
 import { isKenBurns, type Viewpoint } from "./kenBurns";
+import { isSubtitle, splitSubtitle } from "./subtitleText";
 import { normalizeTransform } from "./transform";
 import { MAX_SHARE } from "./transitions";
 
@@ -138,7 +139,9 @@ export function splitClip(clip: Clip, t: number, newId: string): [Clip, Clip] {
     motion: partOfMotion(clip.motion, k, 1),
     audio: clip.audio && { ...clip.audio, fade_in_us: 0 },
   };
-  return [clampFades(left), clampFades(right)];
+  // A subtitle's words go to the half where they are spoken.
+  const [l, r] = isSubtitle(clip) ? splitSubtitle(left, right, cut) : [left, right];
+  return [clampFades(l), clampFades(r)];
 }
 
 /** True when `t` is inside the clip and not inside a transition with a neighbour. */
