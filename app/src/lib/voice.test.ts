@@ -1,0 +1,176 @@
+import { describe, expect, it } from "vitest";
+import type { Job, Paragraph, Project } from "../engine/types";
+import {
+  alignJob,
+  applyPronunciation,
+  markAlignJob,
+  needsTimings,
+  timingProgress,
+  audioDurationUs,
+  markVoiceJob,
+  paragraphJob,
+  segmentJob,
+  splitFragments,
+  stripMarkup,
+  voiceKey,
+  voiceSettingsOf,
+  voiceStatus,
+} from "./voice";
+import { applyJobs, pendingJobIds, scriptOf } from "./wizard";
+
+const paragraph = (text: string): Paragraph => ({ id: "p1", text, stale: false });
+
+const project = (p: Paragraph): Project =>
+  ({
+    language: "ru",
+    voices: {},
+    assets: {},
+    brief: {},
+    script: { chapters: [{ id: "c1", title: "C", beats: [], paragraphs: [p] }] },
+  }) as unknown as Project;
+
+const job = (id: string, params: Record<string, unknown>, result: Record<string, unknown> | null, status: Job["status"] = "done"): Job =>
+  ({ id, kind: "voice.synthesize", status, params, result, error: status === "failed" ? "boom" : null }) as unknown as Job;
+
+describe("text preparation", () => {
+  it("strips markup that is not spoken", () => {
+    expect(stripMarkup("A [[visual: a map]] said [[voice:quote]]“Go!”[[/voice]] now.")).toBe("A said “Go!” now.");
+  });
+
+  it("applies the pronunciation dictionary to whole words, longest first", () => {
+    const dict = { "Людовик XIV": "Людовик Четырнадцатый", XIV: "четырнадцать", ром: "rom" };
+    expect(applyPronunciation("Людовик XIV и XIV век. Паром.", dict)).toBe("Людовик Четырнадцатый и четырнадцать век. Паром.");
+  });
+
+  it("splits by sentences and pauses", () => {
+    const text = "Первое предложение. Второе! [[pause:800]] Третье?";
+    expect(splitFragments(text, "sentence", "ru")).toEqual([
+      { text: "Первое предложение.", pause_after_us: 0 },
+      { text: "Второе!", pause_after_us: 800_000 },
+      { text: "Третье?", pause_after_us: 0 },
+    ]);
+    expect(splitFragments(text, "paragraph", "ru")).toEqual([
+      { text: "Первое предложение. Второе!", pause_after_us: 800_000 },
+      { text: "Третье?", pause_after_us: 0 },
+    ]);
+  });
+
+  it("keeps paragraph fragments under the size limit", () => {
+    const sentence = `Слово ${"слово ".repeat(29).trim()}.`; // ~180 chars
+    const fragments = splitFragments(`${sentence} ${sentence} ${sentence}`, "paragraph", "ru");
+    expect(fragments.map((f) => f.text.length)).toEqual([sentence.length * 2 + 1, sentence.length]);
+  });
+
+  it("falls back to defaults for the project language", () => {
+    expect(voiceSettingsOf(project(paragraph("x")))).toEqual({ provider: "edge", voice: "ru-RU-DmitryNeural", speed: 1, split: "paragraph" });
+  });
+});
+
+describe("voice jobs", () => {
+  const settings = { provider: "edge", voice: "ru-RU-DmitryNeural", speed: 1, split: "sentence" } as const;
+  const ctx = { directory: "/p", language: "ru" as const, settings, pronunciation: { XIV: "четырнадцать" }, licenseUrl: null };
+
+  it("voices a paragraph and records assets", () => {
+    const p = paragraph("Век XIV. Конец.");
+    const request = paragraphJob(p, ctx)!;
+    expect(request.params.items).toEqual([
+      { id: request.segments[0]!.id, text: "Век четырнадцать." },
+      { id: request.segments[1]!.id, text: "Конец." },
+    ]);
+    let current = markVoiceJob(project(p), "p1", "j1");
+    expect(pendingJobIds(current)).toEqual(["j1"]);
+    expect(voiceStatus(scriptOf(current).chapters[0]!.paragraphs[0]!, voiceKey(settings))).toBe("working");
+
+    const items = request.segments.map((s, i) => ({ id: s.id, path: `generated/voice/${i}.mp3`, duration_us: 1_000_000 }));
+    current = applyJobs(current, { j1: job("j1", request.params, { items }) })!;
+    const voiced = scriptOf(current).chapters[0]!.paragraphs[0]!;
+    expect(voiceStatus(voiced, voiceKey(settings))).toBe("ready");
+    expect(audioDurationUs(voiced.audio)).toBe(2_000_000);
+    expect(Object.values(current.assets).map((a) => (a as { path: string }).path)).toEqual(items.map((i) => i.path));
+    expect(pendingJobIds(current)).toEqual([]);
+
+    // Editing the text or changing the voice makes the audio stale.
+    expect(voiceStatus({ ...voiced, text: "Другое." }, voiceKey(settings))).toBe("stale");
+    expect(voiceStatus(voiced, voiceKey({ ...settings, speed: 1.1 }))).toBe("stale");
+
+    // Regenerating one fragment replaces only its asset.
+    const segment = voiced.audio!.segments[1]!;
+    const single = segmentJob(voiced, segment, ctx);
+    current = markVoiceJob(current, "p1", "j2", segment.id);
+    const item = { id: segment.id, path: "generated/voice/new.mp3", duration_us: 1_500_000 };
+    current = applyJobs(current, { j2: job("j2", single.params, { items: [item] }) })!;
+    const regenerated = scriptOf(current).chapters[0]!.paragraphs[0]!;
+    expect(regenerated.audio!.segments[0]!.asset_id).toBe(voiced.audio!.segments[0]!.asset_id);
+    expect(regenerated.audio!.segments[1]!.duration_us).toBe(1_500_000);
+    expect(Object.keys(current.assets)).toHaveLength(3);
+  });
+
+  it("keeps the old audio when a job fails or is lost", () => {
+    const p = paragraph("Текст.");
+    let current = markVoiceJob(project(p), "p1", "j1");
+    current = applyJobs(current, { j1: job("j1", {}, null, "failed") })!;
+    expect(scriptOf(current).chapters[0]!.paragraphs[0]!.audio).toMatchObject({ job_id: null, error: "boom" });
+    current = markVoiceJob(current, "p1", "lost");
+    current = applyJobs(current, {})!;
+    expect(scriptOf(current).chapters[0]!.paragraphs[0]!.audio!.error).toMatch(/lost/);
+  });
+});
+
+describe("word timings", () => {
+  const voiced = (): Project => {
+    const p = project({
+      id: "p1",
+      text: "Город ждал.",
+      stale: false,
+      audio: {
+        source_text: "Город ждал.",
+        voice_key: "k",
+        segments: [{ id: "s1", text: "Город ждал.", asset_id: "a1", duration_us: 1_000_000, pause_after_us: 0 }],
+      },
+    });
+    return { ...p, assets: { a1: { id: "a1", path: "generated/voice/x.mp3" } } } as unknown as Project;
+  };
+  const words = [
+    { text: "Город", start_us: 0, end_us: 400_000 },
+    { text: "ждал.", start_us: 450_000, end_us: 900_000 },
+  ];
+  const alignDone = (params: Record<string, unknown>, status: Job["status"] = "done"): Job =>
+    ({
+      id: "j1",
+      kind: "voice.align",
+      status,
+      params,
+      result: status === "done" ? { items: [{ id: "s1", words, match: 1 }] } : null,
+      error: status === "failed" ? "no recognizer" : null,
+    }) as unknown as Job;
+
+  it("submits fragments without timings and applies the result", () => {
+    let p = voiced();
+    const paragraph = scriptOf(p).chapters[0]!.paragraphs[0]!;
+    expect(needsTimings(paragraph, "ready")).toBe(true);
+    const params = alignJob(p, paragraph, "/proj")!;
+    expect(params.items).toEqual([{ id: "s1", path: "generated/voice/x.mp3", text: "Город ждал.", asset_id: "a1" }]);
+
+    p = markAlignJob(p, "p1", "j1");
+    expect(pendingJobIds(p)).toContain("j1");
+    p = applyJobs(p, { j1: alignDone(params) })!;
+    const segment = scriptOf(p).chapters[0]!.paragraphs[0]!.audio!.segments[0]!;
+    expect(segment.words).toEqual(words);
+    expect(segment.words_match).toBe(1);
+    expect(timingProgress(scriptOf(p).chapters[0]!.paragraphs)).toEqual({ total: 1, done: 1 });
+    expect(needsTimings(scriptOf(p).chapters[0]!.paragraphs[0]!, "ready")).toBe(false);
+  });
+
+  it("drops timings of a fragment voiced again meanwhile and reports failures", () => {
+    let p = voiced();
+    const params = alignJob(p, scriptOf(p).chapters[0]!.paragraphs[0]!, "/proj")!;
+    p = markAlignJob(p, "p1", "j1");
+    const revoiced = { ...(params.items as object[])[0], asset_id: "other" };
+    const stale = applyJobs(p, { j1: alignDone({ ...params, items: [revoiced] }) })!;
+    expect(scriptOf(stale).chapters[0]!.paragraphs[0]!.audio!.segments[0]!.words).toBeUndefined();
+
+    const failed = applyJobs(p, { j1: alignDone(params, "failed") })!;
+    const audio = scriptOf(failed).chapters[0]!.paragraphs[0]!.audio!;
+    expect([audio.align_job_id, audio.align_error]).toEqual([null, "no recognizer"]);
+  });
+});

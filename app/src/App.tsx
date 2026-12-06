@@ -52,7 +52,7 @@ export function App() {
       {connected === false && <div className="banner">{t("engine.disconnected")}</div>}
       <main className="main">
         {current === "home" && <StartScreen onOpened={() => setScreen("wizard")} />}
-        {current === "wizard" && <WizardScreen onOpenSettings={() => setScreen("settings")} />}
+        {current === "wizard" && <WizardScreen onOpenSettings={() => setScreen("settings")} onOpenEditor={() => setScreen("editor")} />}
         {current === "editor" && <EditorScreen />}
         {current === "settings" && <SettingsScreen />}
         {jobsOpen && <JobsDrawer onClose={() => setJobsOpen(false)} />}

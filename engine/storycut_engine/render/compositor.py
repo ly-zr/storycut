@@ -1,0 +1,461 @@
+"""Frames of the main video track, drawn the way the canvas preview draws them.
+
+A port of app/src/lib/compositor.ts on Pillow: the crop and Ken Burns window are cut out of
+the picture with sub-pixel precision (`Image.resize` with a float box), colour filters follow
+filters.py, the clip is then placed (scale, rotation, position: an affine `Image.transform`,
+geometry.py), fades and transitions follow xfade's formulas (transitions.py). FFmpeg only
+encodes the frames (ADR 0008).
+
+Pictures are decoded once per clip and scaled down to the size the clip needs; video clips
+are decoded by an FFmpeg process per clip. Frames are composed on a thread pool (Pillow and
+numpy release the GIL) and handed out in order.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import subprocess
+import threading
+from collections import OrderedDict, deque
+from collections.abc import Callable, Iterator
+from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageOps
+
+from ..proc import NO_WINDOW
+from ..project.schema import Asset, Clip
+from .filters import FrameFilter, LutError, LutStore, look_of
+from .geometry import (
+    KenBurns,
+    Placement,
+    clip_end,
+    clip_window,
+    clips_at,
+    fade_at,
+    inverse_placement,
+    ken_burns_of,
+    normalize_transform,
+    source_time,
+)
+from .transitions import from_clip_type, mask_shape, mix_weights, slide_offsets
+
+log = logging.getLogger(__name__)
+
+RESAMPLE = Image.Resampling.BICUBIC
+MAX_CACHED_PICTURES = 12
+
+Image.MAX_IMAGE_PIXELS = 400_000_000  # big archive scans are expected
+
+
+class RenderError(Exception):
+    pass
+
+
+def frame_time(index: int, fps: int) -> int:
+    """Timeline time of frame `index`, in microseconds."""
+    return round(index * 1_000_000 / fps)
+
+
+def frame_count(duration_us: int, fps: int) -> int:
+    return max(1, -(-duration_us * fps // 1_000_000))
+
+
+def asset_path(folder: Path, asset: Asset) -> Path:
+    path = (folder / asset.path).resolve()
+    if not path.is_relative_to(folder):
+        raise RenderError(f"asset path is outside the project: {asset.path}")
+    if not path.is_file():
+        raise RenderError(f"missing file: {asset.path}")
+    return path
+
+
+def _cover_width(src_w: float, src_h: float, aspect: float) -> float:
+    return src_h * aspect if src_w / src_h > aspect else src_w
+
+
+def _needed_scale(
+    w: float, h: float, out_w: int, aspect: float, detail: float, kept: tuple[float, float]
+) -> float:
+    """How much of a w x h source the closest window needs (the kept part after cropping)."""
+    return min(1.0, out_w * detail / _cover_width(w * kept[0], h * kept[1], aspect))
+
+
+def load_picture(
+    path: Path,
+    out_w: int,
+    out_h: int,
+    max_zoom: float,
+    kept: tuple[float, float] = (1.0, 1.0),
+) -> Image.Image:
+    """Decodes a picture, scaled down to what the clip's closest window needs.
+
+    `max_zoom` is the closest Ken Burns zoom times the clip's scale, `kept` the share of the
+    width and height left after cropping. Windows are computed in the pixels of the returned
+    image: view_rect scales with the picture, so the size it was decoded at does not change
+    what the frame shows.
+    """
+    aspect = out_w / out_h
+    with Image.open(path) as opened:
+        if opened.format == "JPEG":
+            # Let the JPEG decoder skip detail that would be thrown away anyway.
+            w, h = opened.size
+            need = _needed_scale(w, h, out_w, aspect, max_zoom, kept)
+            opened.draft("RGB", (max(1, round(w * need)), max(1, round(h * need))))
+        image = ImageOps.exif_transpose(opened.convert("RGB"))
+    scale = _needed_scale(image.width, image.height, out_w, aspect, max_zoom, kept)
+    if scale < 0.999:
+        size = (max(1, round(image.width * scale)), max(1, round(image.height * scale)))
+        image = image.resize(size, Image.Resampling.LANCZOS)
+    image.load()
+    return image
+
+
+class VideoReader:
+    """Frames of a video clip from timeline time `start_us` on, one per output frame."""
+
+    def __init__(
+        self,
+        ffmpeg: Path,
+        path: Path,
+        clip: Clip,
+        start_us: int,
+        fps: int,
+        size: tuple[int, int],
+        log_file: Path | None = None,
+    ) -> None:
+        self.start_us = start_us
+        self.fps = fps
+        self.size = size
+        self._frame_bytes = size[0] * size[1] * 3
+        self._index = -1
+        self._last: bytes | None = None
+        seek = max(0.0, source_time(clip, start_us) / 1e6)
+        vf = (
+            f"setpts=(PTS-STARTPTS)/{clip.speed},fps={fps},"
+            f"scale={size[0]}:{size[1]}:flags=bicubic,format=rgb24"
+        )
+        cmd = [str(ffmpeg), "-v", "error", "-nostdin", "-ss", f"{seek:.6f}", "-i", str(path)]
+        cmd += ["-an", "-vf", vf, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
+        self._proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL,
+            creationflags=NO_WINDOW,
+        )
+
+    def frame_at(self, t_us: int) -> bytes | None:
+        """The frame shown at `t_us`; the last frame is held when the source ends."""
+        want = round((t_us - self.start_us) * self.fps / 1_000_000)
+        while self._index < want and self._proc.stdout is not None:
+            data = self._proc.stdout.read(self._frame_bytes)
+            if len(data) < self._frame_bytes:
+                self._proc.stdout.close()
+                self._proc.stdout = None
+                break
+            self._last = data
+            self._index += 1
+        return self._last
+
+    def close(self) -> None:
+        if self._proc.poll() is None:
+            self._proc.kill()
+        self._proc.wait()
+
+
+def probe_size(ffprobe: Path | None, path: Path) -> tuple[int, int]:
+    if ffprobe is None:
+        raise RenderError("ffprobe is needed to read video sizes")
+    out = subprocess.run(
+        [
+            *(str(ffprobe), "-v", "error", "-select_streams", "v:0"),
+            *("-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", str(path)),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        creationflags=NO_WINDOW,
+    ).stdout.strip()
+    try:
+        w, h = (int(v) for v in out.split("x")[:2])
+    except ValueError as exc:
+        raise RenderError(f"cannot read the video size of {path.name}") from exc
+    return w, h
+
+
+@dataclass
+class _Layer:
+    """What one clip contributes to a frame: its picture (or video frame) and motion."""
+
+    clip: Clip
+    t: int
+    image: Image.Image | None
+    motion: KenBurns | None
+    placement: Placement
+
+
+class MainTrackRenderer:
+    """Draws frames of the main video track at the output size."""
+
+    def __init__(
+        self,
+        folder: Path,
+        clips: list[Clip],
+        assets: dict[str, Asset],
+        size: tuple[int, int],
+        fps: int,
+        ffmpeg: Path,
+        ffprobe: Path | None = None,
+        workers: int | None = None,
+    ) -> None:
+        self.folder = folder
+        self.clips = sorted(clips, key=lambda c: c.start_us)
+        self._by_id = {c.id: c for c in self.clips}
+        self.assets = assets
+        self.w, self.h = size
+        self.fps = fps
+        self.ffmpeg = ffmpeg
+        self.ffprobe = ffprobe
+        self.workers = workers or max(2, min(8, (os.cpu_count() or 4) - 1))
+        self._pictures: OrderedDict[tuple[str, float], Image.Image] = OrderedDict()
+        self._videos: dict[str, VideoReader] = {}
+        self._video_sizes: dict[str, tuple[int, int]] = {}
+        self._black = Image.new("RGB", size)
+        self._radial: np.ndarray | None = None
+        self._lock = threading.Lock()
+        self.luts = LutStore(folder)
+        self._filter: FrameFilter | None = None
+
+    # -- sources ------------------------------------------------------------------------------
+    def check_sources(self) -> None:
+        """Fails early, with the file name, when a clip's file is missing."""
+        for clip in self.clips:
+            asset = self.assets.get(clip.asset_id or "")
+            if asset is None:
+                raise RenderError(f"clip {clip.id} refers to an unknown asset {clip.asset_id}")
+            asset_path(self.folder, asset)
+            lut = look_of(clip.filters).lut_path
+            if lut is not None:
+                try:
+                    self.luts.load(lut)
+                except LutError as exc:
+                    raise RenderError(str(exc)) from exc
+
+    def _picture(self, asset: Asset, motion: KenBurns | None, placement: Placement) -> Image.Image:
+        detail = (motion.max_zoom if motion else 1.0) * max(1.0, placement.scale)
+        kept = _kept(placement)
+        key = (asset.id, detail, kept)
+        found = self._pictures.get(key)
+        if found is not None:
+            self._pictures.move_to_end(key)
+            return found
+        image = load_picture(asset_path(self.folder, asset), self.w, self.h, detail, kept)
+        self._pictures[key] = image
+        while len(self._pictures) > MAX_CACHED_PICTURES:
+            self._pictures.popitem(last=False)
+        return image
+
+    def _video_frame(
+        self, clip: Clip, asset: Asset, motion: KenBurns | None, placement: Placement, t: int
+    ) -> Image.Image:
+        reader = self._videos.get(clip.id)
+        if reader is None:
+            path = asset_path(self.folder, asset)
+            if asset.width and asset.height:
+                src_w, src_h = asset.width, asset.height
+            else:
+                if asset.id not in self._video_sizes:
+                    self._video_sizes[asset.id] = probe_size(self.ffprobe, path)
+                src_w, src_h = self._video_sizes[asset.id]
+            # Decoded at the size where the closest window is one output frame wide.
+            zoom = (motion.max_zoom if motion else 1.0) * max(1.0, placement.scale)
+            kept = _kept(placement)
+            scale = self.w * zoom / _cover_width(src_w * kept[0], src_h * kept[1], self.w / self.h)
+            size = (max(2, round(src_w * scale / 2) * 2), max(2, round(src_h * scale / 2) * 2))
+            reader = VideoReader(self.ffmpeg, path, clip, t, self.fps, size)
+            self._videos[clip.id] = reader
+        data = reader.frame_at(t)
+        if data is None:
+            return Image.new("RGB", reader.size)
+        return Image.frombytes("RGB", reader.size, data)
+
+    def _close_finished_videos(self, t: int) -> None:
+        for clip_id in list(self._videos):
+            clip = self._by_id[clip_id]
+            if t >= clip_end(clip) or t < clip.start_us:
+                self._videos.pop(clip_id).close()
+
+    def close(self) -> None:
+        for reader in self._videos.values():
+            reader.close()
+        self._videos.clear()
+        self._pictures.clear()
+
+    def _layer(self, clip: Clip, t: int) -> _Layer:
+        asset = self.assets.get(clip.asset_id or "")
+        motion = ken_burns_of(clip.motion)
+        placement = normalize_transform(clip.transform)
+        image: Image.Image | None = None
+        if asset is not None and asset.kind == "video":
+            image = self._video_frame(clip, asset, motion, placement, t)
+        elif asset is not None and asset.kind == "image":
+            image = self._picture(asset, motion, placement)
+        return _Layer(clip, t, image, motion, placement)
+
+    # -- drawing (thread-safe: only reads the prepared sources) --------------------------------
+    def _draw(self, layer: _Layer) -> Image.Image:
+        image = layer.image
+        if image is None:
+            return self._black
+        clip = layer.clip
+        rect = clip_window(clip, layer.t, image.width, image.height, self.w / self.h)
+        box = (
+            max(0.0, rect.x),
+            max(0.0, rect.y),
+            min(float(image.width), rect.x + rect.w),
+            min(float(image.height), rect.y + rect.h),
+        )
+        frame = image.resize((self.w, self.h), RESAMPLE, box=box)
+        alpha = fade_at(clip, layer.t)
+        look = look_of(clip.filters)
+        if not look.identity:
+            frame = self._frame_filter().apply(frame, look, layer.t, alpha)
+        elif alpha < 1:
+            frame = frame.point(_scale_lut(alpha, 0.0))
+        if layer.placement.placed:
+            frame = self._place(frame, layer.placement)
+        return frame
+
+    def _place(self, frame: Image.Image, placement: Placement) -> Image.Image:
+        """The clip frame scaled, rotated and moved onto black (transform.ts)."""
+        xx, xy, x0, yx, yy, y0 = inverse_placement(placement, self.w, self.h)
+        # Strong shrinking: halve the frame first (box filter), as mipmaps do in the preview.
+        k = 1
+        while placement.scale * k * 2 <= 1 and k < 16:
+            k *= 2
+        if k > 1:
+            frame = frame.reduce(k)
+            xx, xy, x0, yx, yy, y0 = (v / k for v in (xx, xy, x0, yx, yy, y0))
+        return frame.transform(
+            (self.w, self.h),
+            Image.Transform.AFFINE,
+            (xx, xy, x0, yx, yy, y0),
+            resample=RESAMPLE,
+            fillcolor=(0, 0, 0),
+        )
+
+    def _frame_filter(self) -> FrameFilter:
+        with self._lock:
+            if self._filter is None:
+                self._filter = FrameFilter((self.w, self.h), self.luts)
+            return self._filter
+
+    def _radial_distance(self) -> np.ndarray:
+        with self._lock:
+            if self._radial is None:
+                ys, xs = np.mgrid[0 : self.h, 0 : self.w].astype(np.float32)
+                z = np.hypot(self.w / 2, self.h / 2)
+                self._radial = np.hypot(xs - self.w / 2, ys - self.h / 2) / z
+            return self._radial
+
+    def _mix(self, kind: str, t: float, a: Image.Image, b: Image.Image) -> Image.Image:
+        shape = mask_shape(kind)
+        w, h = self.w, self.h
+        if shape == "slide":
+            off_a, off_b = slide_offsets(kind, t)
+            frame = Image.new("RGB", (w, h))
+            frame.paste(a, (round(off_a * w), 0))
+            frame.paste(b, (round(off_b * w), 0))
+            return frame
+        if shape == "none":
+            wa, wb, wc = (float(v) for v in mix_weights(kind, t, 0.0, 0.0, w, h))
+            total = wa + wb
+            if total <= 1e-6:
+                level = round(min(1.0, wc) * 255)
+                return Image.new("RGB", (w, h), (level, level, level))
+            blended = Image.blend(a, b, wb / total)
+            if abs(total - 1) < 1e-6 and wc == 0:
+                return blended
+            return blended.point(_scale_lut(total, wc))
+        if shape == "horizontal":
+            weights = mix_weights(kind, t, np.arange(w, dtype=np.float64), 0.0, w, h)[1]
+            row = np.round(weights * 255).astype(np.uint8)
+            mask = np.ascontiguousarray(np.broadcast_to(row, (h, w)))
+        else:
+            d = self._radial_distance()
+            p = 1 - min(1.0, max(0.0, t))
+            q = (p - 0.5) * 3
+            x = d + q if kind == "circleopen" else 1 - d + q
+            x = np.clip(x, 0, 1)
+            weight_a = x * x * (3 - 2 * x)
+            mask = np.round((1 - weight_a) * 255).astype(np.uint8)
+        return Image.composite(b, a, Image.fromarray(mask, "L"))
+
+    def _compose(self, layers: list[_Layer], kind: str | None, progress: float) -> bytes:
+        if not layers:
+            return self._black.tobytes()
+        if len(layers) == 1 or kind is None:
+            return self._draw(layers[-1]).tobytes()
+        return self._mix(kind, progress, self._draw(layers[0]), self._draw(layers[1])).tobytes()
+
+    # -- frames ------------------------------------------------------------------------------
+    def _plan(self, t: int) -> tuple[list[_Layer], str | None, float]:
+        active = clips_at(self.clips, t)
+        if not active:
+            return [], None, 0.0
+        b = active[-1]
+        a = active[-2] if len(active) > 1 else None
+        kind = from_clip_type(b.transition_in.type if b.transition_in else None)
+        duration = b.transition_in.duration_us if b.transition_in else 0
+        if a is None or kind is None or duration <= 0 or t >= b.start_us + duration:
+            return [self._layer(b, t)], None, 0.0
+        return [self._layer(a, t), self._layer(b, t)], kind, (t - b.start_us) / duration
+
+    def frames(
+        self, first: int, last: int, stop: Callable[[], bool] | None = None
+    ) -> Iterator[bytes]:
+        """RGB24 frames `first`..`last - 1`, in order."""
+        pending: deque[Future[bytes]] = deque()
+        with ThreadPoolExecutor(self.workers, thread_name_prefix="render") as pool:
+            try:
+                for index in range(first, last):
+                    if stop is not None and stop():
+                        raise RenderError("stopped")
+                    t = frame_time(index, self.fps)
+                    self._close_finished_videos(t)
+                    layers, kind, progress = self._plan(t)
+                    pending.append(pool.submit(self._compose, layers, kind, progress))
+                    while len(pending) > self.workers * 2:
+                        yield pending.popleft().result()
+                while pending:
+                    yield pending.popleft().result()
+            finally:
+                for future in pending:
+                    future.cancel()
+                self.close()
+
+
+def _kept(placement: Placement) -> tuple[float, float]:
+    """Share of the source's width and height left after cropping."""
+    left, top, right, bottom = placement.crop
+    return (1 - left - right, 1 - top - bottom)
+
+
+_LUTS: dict[tuple[int, int], list[int]] = {}
+
+
+def _scale_lut(gain: float, add: float) -> list[int]:
+    """A point() table for v·gain + add·255, for all three channels."""
+    key = (round(gain * 4096), round(add * 4096))
+    lut = _LUTS.get(key)
+    if lut is None:
+        one = [min(255, max(0, round(v * gain + add * 255))) for v in range(256)]
+        lut = one * 3
+        if len(_LUTS) > 4096:
+            _LUTS.clear()
+        _LUTS[key] = lut
+    return lut

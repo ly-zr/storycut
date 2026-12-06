@@ -12,7 +12,8 @@ export function useAutosave(onSnapshot?: () => void): void {
     }, AUTOSAVE_MS);
 
     const onKey = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+      // The physical S key, so Ctrl+S works with any keyboard layout.
+      if ((event.ctrlKey || event.metaKey) && (event.code === "KeyS" || (!event.code && event.key.toLowerCase() === "s"))) {
         event.preventDefault();
         if (!useProject.getState().project) return;
         void useProject

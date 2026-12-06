@@ -60,29 +60,68 @@ Concept { "title", "logline", "angle", "chapters": [ { "title", "beats": ["…"]
 ```jsonc
 Chapter   { "id", "title", "beats": ["…"], "paragraphs": [Paragraph],
             "job_id": "задача script.chapter, пишущая главу" | null, "error": null }
-Paragraph { "id", "text", "markup": [...], "audio_segments": ["seg_id"], "stale": false,
-            "pending": { "job_id", "original": "переписываемый фрагмент" } | null, "error": null }
+Paragraph { "id", "text", "stale": false,
+            "pending": { "job_id", "original": "переписываемый фрагмент" } | null, "error": null,
+            "audio": ParagraphAudio | null }
 ```
 
-## Сцена
+## Озвучка (шаг 5)
+
+```jsonc
+voices.narrator { "provider": "edge|piper", "voice": "ru-RU-DmitryNeural", "speed": 1.0,
+                  "split": "paragraph|sentence" }
+ParagraphAudio {
+  "source_text": "текст абзаца на момент озвучки",
+  "voice_key": "edge|ru-RU-DmitryNeural|1|paragraph",   // другой текст или голос → «устарело»
+  "segments": [ { "id", "text", "asset_id", "duration_us", "pause_after_us",
+                  "job_id": null, "error": null,
+                  "words": [ { "text": "Город", "start_us": 0, "end_us": 400000 } ] | null,
+                  "words_match": 0.95 } ],   // доля слов, распознанных как в тексте
+  "job_id": "задача voice.synthesize для всего абзаца" | null, "error": null,
+  "align_job_id": "задача voice.align" | null, "align_error": null
+}
+```
+
+Каждый фрагмент — ассет `kind: "audio"` с `origin.type: "generated"`, `provider`, `model`
+(голос) и `prompt` (текст). Файлы лежат в `generated/voice/`. Подробности → [ADR 0004](decisions/0004-voice-over.md).
+
+`words` — тайминги каждого слова текста фрагмента от начала его аудио. Слова берутся из
+сценария, время — из распознавания речи; при новой озвучке фрагмента тайминги сбрасываются
+→ [ADR 0005](decisions/0005-word-timings.md).
+
+## Сцена (шаги 6–7)
 
 ```jsonc
 Scene {
-  "id", "paragraph_ids": [], "start_us", "end_us",
+  "id", "chapter_id", "paragraph_ids": [],
+  "first_word": { "paragraph_id", "index" }, "word_count",  // какие слова сценария
+  "text": "слова сцены, как в сценарии",
+  "start_us", "end_us",                     // на шкале озвучки; сцены идут без дыр
   "visual_description", "search_queries": [], "image_prompt",
   "shot_type": "archive_photo|painting|footage|map|generated|graphic",
   "motion": { "type": "ken_burns|parallax|static", "params": {} },
-  "candidates": ["asset_id"], "chosen": "asset_id",
-  "overlays": [ /* ссылки на клипы дорожки графики */ ]
+  "candidates": [MediaCandidate],          // найденное, лучшее первым (файлы не скачаны)
+  "chosen": "asset_id" | null, "chosen_candidate": "wikimedia:123" | null,
+  "overlays": [ /* ссылки на клипы дорожки графики */ ],
+  "describe_job_id", "describe_error",     // storyboard.describe
+  "media_job_id", "media_error"            // media.search / media.download
 }
+MediaCandidate { "id", "provider", "kind": "image|video", "title", "page_url", "thumb_url",
+                 "download_url", "width", "height", "duration_us", "author",
+                 "license": "PD|CC0|CC-BY-4.0|CC-BY-SA-3.0|Pexels|Pixabay", "license_url",
+                 "attribution", "rank" }
 ```
+
+Шкала озвучки: абзацы друг за другом с паузой 0,3 с, главы — 1 с. Выбранная картинка —
+ассет `image`/`video` в `media/` с `origin.type: "archive"` (Wikimedia) или `"stock"`.
+Подробности → [ADR 0006](decisions/0006-storyboard-and-media-search.md).
 
 ## Ассет
 
 ```jsonc
 Asset {
   "id", "kind": "image|video|audio",
-  "path": "media/…", "proxy_path": "proxies/…",
+  "path": "media/…", "proxy_path": "proxies/…",   // прокси для превью (ADR 0010) или null
   "width", "height", "duration_us",
   "origin": {
     "type": "archive|stock|generated|user|manual_ai",
@@ -92,6 +131,10 @@ Asset {
   }
 }
 ```
+
+Свои файлы пользователя копируются в `media/own_<имя>.<расш>` задачей `media.import` и
+получают `origin.type: "user"` с `license: null` (за права отвечает пользователь)
+→ [ADR 0015](decisions/0015-media-library-replace.md).
 
 ## Таймлайн
 
@@ -109,17 +152,42 @@ Track {
 Clip {
   "id", "asset_id" | "template_id",
   "start_us",                   // позиция на таймлайне
-  "in_us", "out_us",            // фрагмент исходника
+  "in_us", "out_us",            // фрагмент исходника; у картинки — сколько её держать,
+                                // у видео out_us дальше конца исходника = держать последний кадр
   "speed": 1.0,
   "transform": { "scale", "x", "y", "rotation", "crop": [l,t,r,b] },
-  "motion": { … },              // Кен Бёрнс / параллакс
+                                // масштаб 0.05..8 вокруг центра; x, y — сдвиг в долях кадра;
+                                // rotation — градусы по часовой; crop — доли исходника 0..0.45
+                                // → timeline.md#трансформация-клипа
+  "motion": MotionKenBurns | null,  // Кен Бёрнс; параллакс — этап 4
   "opacity": 1.0, "fade_in_us", "fade_out_us",
-  "filters": [ { "type": "lut|eq|vignette|grain|…", "params": {} } ],
-  "transition_in": { "type": "xfade:dissolve", "duration_us" },
+  "filters": [ { "type": "blur|lut|eq|color|vignette|grain", "params": {} } ],
+                                // параметры → timeline.md#фильтры-набор-этапа-2; у lut
+                                // params.path — файл в luts/ проекта
+  "transition_in": { "type": "xfade:fade", "duration_us" } | null,  // перекрытие с предыдущим клипом
   "audio": { "volume_db", "fade_in_us", "fade_out_us", "ducking": true },
-  "params": {}                  // параметры шаблона графики
+  "params": {}                  // параметры шаблона графики; автосборка пишет сюда
+                                // scene_ids (основное видео) и paragraph_id (озвучка)
+}
+MotionKenBurns {
+  "type": "ken_burns", "pattern": "zoom_in|zoom_out|pan_left|pan_right|pan_up|pan_down|drift",
+  "from": { "zoom": 1.0, "cx": 0.5, "cy": 0.5 },   // окно 16:9; zoom 1 = cover, центр в долях картинки
+  "to":   { "zoom": 1.18, "cx": 0.38, "cy": 0.4 },
+  "easing": "linear"
 }
 ```
+
+Автосборка (шаг 10) заполняет дорожки «Основное видео» и «Озвучка» и маркеры глав: озвучка
+начинается через 0,5 с, после неё картинка держится 2 с; переход центрирован на стыке сцен
+(клипы перекрываются на `duration_us`). Подробности → [ADR 0007](decisions/0007-ken-burns-transitions-assembly.md).
+
+## Служебные папки проекта
+
+- `luts/` — LUT-таблицы `.cube`, которые пользователь загрузил для фильтров (это часть
+  проекта, не кэш);
+- `proxies/` — лёгкие копии для превью (картинки 1280 px, видео 540p all-intra);
+- `cache/thumbs/`, `cache/waves/` — миниатюры и волны таймлайна, `cache/render/` — части
+  экспорта. Всё это можно удалить: оно создаётся заново ([ADR 0010](decisions/0010-timeline-proxies-cache.md)).
 
 ## Сохранение
 

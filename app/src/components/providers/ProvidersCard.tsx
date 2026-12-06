@@ -34,26 +34,19 @@ export function ProvidersCard() {
     );
   }
 
-  const chain = state.settings.llm;
-  const saveChain = (llm: ChainEntry[]) =>
-    run(() => requireClient().saveProviderSettings({ ...state.settings, llm }));
-  const move = (index: number, delta: number) => {
-    const next = [...chain];
-    const [entry] = next.splice(index, 1);
-    next.splice(index + delta, 0, entry!);
-    void saveChain(next);
-  };
-  const patch = (id: string, change: Partial<ChainEntry>) =>
-    void saveChain(chain.map((e) => (e.id === id ? { ...e, ...change } : e)));
-
-  return (
-    <section className="card">
-      <h3>{t("providers.title")}</h3>
-      <p className="muted">{t("providers.llmHint")}</p>
-      <p className="note">
-        {web ? t("providers.keysWeb") : state.keys_persistent ? t("providers.keysSystem") : t("providers.keysMemory")}
-      </p>
-      {error && <p className="error-text">{error}</p>}
+  const chainList = (field: "llm" | "media") => {
+    const chain = state.settings[field] ?? [];
+    const save = (entries: ChainEntry[]) =>
+      run(() => requireClient().saveProviderSettings({ ...state.settings, [field]: entries }));
+    const move = (index: number, delta: number) => {
+      const next = [...chain];
+      const [entry] = next.splice(index, 1);
+      next.splice(index + delta, 0, entry!);
+      void save(next);
+    };
+    const patch = (id: string, change: Partial<ChainEntry>) =>
+      void save(chain.map((e) => (e.id === id ? { ...e, ...change } : e)));
+    return (
       <div className="provider-list">
         {chain.map((entry, index) => {
           const info = state.providers.find((p) => p.id === entry.id);
@@ -73,7 +66,29 @@ export function ProvidersCard() {
           );
         })}
       </div>
-    </section>
+    );
+  };
+  const hasMedia = state.providers.some((p) => p.category === "media");
+
+  return (
+    <>
+      <section className="card">
+        <h3>{t("providers.title")}</h3>
+        <p className="muted">{t("providers.llmHint")}</p>
+        <p className="note">
+          {web ? t("providers.keysWeb") : state.keys_persistent ? t("providers.keysSystem") : t("providers.keysMemory")}
+        </p>
+        {error && <p className="error-text">{error}</p>}
+        {chainList("llm")}
+      </section>
+      {hasMedia && (
+        <section className="card">
+          <h3>{t("providers.mediaTitle")}</h3>
+          <p className="muted">{t("providers.mediaHint")}</p>
+          {chainList("media")}
+        </section>
+      )}
+    </>
   );
 }
 
@@ -179,6 +194,7 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
               {info.needs_key ? t("providers.getKey") : t("providers.install")}
             </button>
           )}
+          {info.category === "llm" && (
           <label className="field">
             <span>{t("providers.model")}</span>
             <input
@@ -193,6 +209,7 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
               {health?.models.map((m) => <option key={m} value={m} />)}
             </datalist>
           </label>
+          )}
           {info.mode === "local" && (
             <label className="field">
               <span>{t("providers.serverUrl")}</span>

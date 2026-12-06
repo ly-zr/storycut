@@ -6,9 +6,11 @@ interface Props {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  /** A wider dialog (grids of pictures). */
+  wide?: boolean;
 }
 
-export function Modal({ title, onClose, children }: Props) {
+export function Modal({ title, onClose, children, wide }: Props) {
   const { t } = useTranslation();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -19,7 +21,7 @@ export function Modal({ title, onClose, children }: Props) {
   return (
     <div className="modal-backdrop" onMouseDown={onClose}>
       <div
-        className="modal"
+        className={wide ? "modal wide" : "modal"}
         role="dialog"
         aria-label={title}
         onMouseDown={(e) => e.stopPropagation()}

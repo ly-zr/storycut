@@ -14,11 +14,20 @@
 | Groq API (бесплатный тариф) | Условия Groq | Лимиты запросов и токенов в минуту/день |
 | OpenRouter (бесплатные модели `:free`) | Условия OpenRouter + лицензия модели | Дневной лимит запросов; Llama — Llama Community License |
 | keyring (Python) | MIT | — |
-| Piper | MIT (код); голоса — своя лицензия у каждого | Проверять лицензию конкретного голоса |
+| Pillow, numpy | MIT-CMU (HPND) / BSD-3-Clause | Рендер кадров и сведение звука |
+| Хэш lowbias32 (C. Wellons, hash-prospector) | Unlicense (общественное достояние) | Константы хэша зерна плёнки в `lib/filters.ts`, шейдере и `render/filters.py` |
+| LUT `.cube`, загруженные пользователем | Лицензия автора LUT | Файл лежит в проекте; за право использовать его отвечает пользователь. Встроенные пресеты — свои формулы, без файлов |
+| Piper (`piper-tts` ≥ 1.3, piper1-gpl) | GPL-3.0 (код); голоса — своя лицензия у каждого | ⚠️ GPL: движок ставится из PyPI отдельным процессом; при распространении — исходники. Лицензию голоса показывает ссылка «Лицензия голоса» (MODEL_CARD) |
+| edge-tts (Python) | LGPL-3.0 | Библиотека неофициального доступа к Edge TTS. Вычисление токена Sec-MS-GEC v2 перенесено в веб-версию (`app/src/web/providers/edgeToken.ts`, LGPL-3.0, исходник открыт) |
+| onnxruntime | MIT | Запуск моделей Piper на CPU |
+| piper-tts-web (`@mintplex-labs/piper-tts-web`), onnxruntime-web | MIT | Piper в веб-версии (WebAssembly). Фонемизатор espeak-ng (GPL-3.0) загружается браузером с jsDelivr, голоса — с Hugging Face (зеркало `diffusionstudio/piper-voices`). Двоичный файл onnxruntime-web (1.31.1, точная версия) отдаётся вместе с сайтом |
+| mp4-muxer | MIT | Сборка MP4 при экспорте в веб-версии |
 | Chatterbox | MIT | — |
 | XTTS v2 | Coqui Public Model License | ⚠️ Только некоммерческое |
-| Edge TTS | Неофициальный доступ к сервису Microsoft | ⚠️ Может перестать работать; условия сервиса |
+| Edge TTS | Неофициальный доступ к сервису Microsoft | ⚠️ Может перестать работать; условия сервиса. Веб-версия обращается к нему напрямую по WebSocket (протокол edge-tts) |
 | faster-whisper / Whisper | MIT | — |
+| CTranslate2, PyAV | MIT / BSD-3-Clause | Зависимости faster-whisper; PyAV также декодирует миниатюры и волны таймлайна (колёса PyAV содержат FFmpeg под LGPL) |
+| Groq Whisper (whisper-large-v3-turbo) | Условия Groq; модель — MIT | Бесплатный тариф: лимит секунд аудио в час/день |
 | Stable Diffusion 1.5 / SDXL | CreativeML OpenRAIL(-M/++) | Правила допустимого использования |
 | SDXL-Turbo | Stability AI Community / non-commercial | ⚠️ Проверить актуальные условия |
 | FLUX.1-schnell | Apache 2.0 | — |
@@ -30,7 +39,8 @@
 | DDColor | Apache 2.0 | — |
 | Natural Earth | Public Domain | — |
 | OpenStreetMap | ODbL | Атрибуция обязательна |
-| Pexels / Pixabay | Собственные лицензии | Нельзя продавать файлы как есть |
+| Wikimedia Commons API | Условия Wikimedia, лицензия каждого файла | Политика User-Agent; берутся только PD, CC0, CC BY, CC BY-SA |
+| Pexels / Pixabay | Собственные лицензии; API — бесплатный ключ | Нельзя продавать файлы как есть; Pexels — 200 запросов в час, Pixabay — кэш на 24 ч |
 | Freesound | Зависит от звука | Фильтр CC0 / CC-BY |
 
 Медиаассеты проекта учитываются отдельно (см. [media-sources.md](media-sources.md#лицензии-и-атрибуция)).

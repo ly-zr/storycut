@@ -1,0 +1,331 @@
+import { Pause, Play, SkipBack } from "lucide-react";
+import { useCallback, useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
+import type { EngineApi } from "../engine/api";
+import type { MediaAsset, Project } from "../engine/types";
+import { mixItems } from "../lib/audioMix";
+import { AudioMixer } from "../lib/audioMixer";
+import { stopPlayback } from "../lib/audioPlayer";
+import { clipEnd, clipsAt, Compositor, sourceTime, type FrameSource } from "../lib/compositor";
+import { LutCache } from "../lib/filters";
+import { GlCompositor, type PictureCompositor } from "../lib/glCompositor";
+import { formatTimecode } from "../lib/time";
+import { useEngine } from "../state/engineStore";
+import { usePlayhead } from "../state/playhead";
+import { useProject } from "../state/projectStore";
+import { ExactPreview } from "./ExactPreview";
+import { TransformFrame } from "./TransformFrame";
+
+/** Preview size: a quarter of 1080p keeps 60 fps on a laptop. */
+const PREVIEW_W = 960;
+const PREVIEW_H = 540;
+/** Media loaded ahead of the playhead, and how many decoded pictures are kept. */
+const LOOKAHEAD_US = 20_000_000;
+const KEEP_IMAGES = 40;
+const KEEP_VIDEOS = 6;
+/** Larger drift between the clock and a video or the voice gets corrected. */
+const DRIFT_S = 0.25;
+
+type Entry =
+  | { kind: "image"; bitmap: ImageBitmap | null; failed: boolean; used: number }
+  | { kind: "video"; video: HTMLVideoElement; url: string; failed: boolean; used: number };
+
+/** Project media decoded for the preview, loaded lazily from the engine. */
+class MediaCache {
+  private entries = new Map<string, Entry>();
+  private clock = 0;
+
+  constructor(
+    private readonly client: EngineApi,
+    private readonly directory: string,
+    private readonly onReady: () => void,
+  ) {}
+
+  private load(path: string): Promise<Blob> {
+    if (!this.client.readMedia) return Promise.reject(new Error("no media in this engine"));
+    return this.client.readMedia(this.directory, path);
+  }
+
+  frame(asset: MediaAsset | undefined): FrameSource | null {
+    if (!asset) return null;
+    const entry = this.ensure(asset.kind, previewPath(asset));
+    if (entry.kind === "image" && entry.bitmap) return { image: entry.bitmap, width: entry.bitmap.width, height: entry.bitmap.height };
+    if (entry.kind === "video" && entry.video.readyState >= 2) {
+      return { image: entry.video, width: entry.video.videoWidth, height: entry.video.videoHeight };
+    }
+    return null;
+  }
+
+  video(path: string): HTMLVideoElement | null {
+    const entry = this.entries.get(path);
+    return entry?.kind === "video" ? entry.video : null;
+  }
+
+  ensure(kind: Entry["kind"], path: string): Entry {
+    let entry = this.entries.get(path);
+    if (entry) {
+      entry.used = ++this.clock;
+      return entry;
+    }
+    if (kind === "image") {
+      const image: Entry = { kind: "image", bitmap: null, failed: false, used: ++this.clock };
+      entry = image;
+      this.load(path)
+        .then((blob) => createImageBitmap(blob))
+        .then((bitmap) => {
+          if (this.entries.get(path) === image) image.bitmap = bitmap;
+          else bitmap.close();
+          this.onReady();
+        })
+        .catch(() => (image.failed = true));
+    } else {
+      const video = document.createElement("video");
+      video.muted = true;
+      video.playsInline = true;
+      video.preload = "auto";
+      const clip: Entry = { kind: "video", video, url: "", failed: false, used: ++this.clock };
+      entry = clip;
+      video.addEventListener("loadeddata", this.onReady);
+      video.addEventListener("seeked", this.onReady);
+      this.load(path)
+        .then((blob) => {
+          clip.url = URL.createObjectURL(blob);
+          video.src = clip.url;
+        })
+        .catch(() => (clip.failed = true));
+    }
+    this.entries.set(path, entry);
+    this.evict();
+    return entry;
+  }
+
+  private evict(): void {
+    for (const kind of ["image", "video"] as const) {
+      const own = [...this.entries].filter(([, e]) => e.kind === kind).sort((a, b) => a[1].used - b[1].used);
+      const limit = kind === "image" ? KEEP_IMAGES : KEEP_VIDEOS;
+      for (const [path, entry] of own.slice(0, Math.max(0, own.length - limit))) this.drop(path, entry);
+    }
+  }
+
+  private drop(path: string, entry: Entry): void {
+    this.entries.delete(path);
+    if (entry.kind === "image") entry.bitmap?.close();
+    if (entry.kind === "video") {
+      entry.video.pause();
+      entry.video.removeAttribute("src");
+      if (entry.url) URL.revokeObjectURL(entry.url);
+    }
+  }
+
+  dispose(): void {
+    for (const [path, entry] of [...this.entries]) this.drop(path, entry);
+  }
+}
+
+/** The preview reads light proxies when there are; the export always reads the originals. */
+const previewPath = (asset: MediaAsset): string => asset.proxy_path ?? asset.path;
+
+const trackOf = (project: Project, kind: string) => project.timeline.tracks.find((t) => t.kind === kind);
+
+/** Canvas preview of the assembled timeline: main video track and voice-over. */
+export function PreviewPlayer({ inline = false }: { inline?: boolean }) {
+  const { t } = useTranslation();
+  const client = useEngine((s) => s.client);
+  const project = useProject((s) => s.project)!;
+  const directory = useProject((s) => s.directory)!;
+  const time = usePlayhead((s) => s.time_us);
+  const playing = usePlayhead((s) => s.playing);
+  const seek = usePlayhead((s) => s.seek);
+  const setPlaying = usePlayhead((s) => s.setPlaying);
+
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const compositor = useRef<PictureCompositor | null>(null);
+  const cache = useRef<MediaCache | null>(null);
+  const luts = useRef<LutCache | null>(null);
+  const mixer = useRef<AudioMixer | null>(null);
+  const clock = useRef(usePlayhead.getState().time_us);
+  const projectRef = useRef(project);
+  projectRef.current = project;
+
+  const fps = project.settings.fps;
+  const duration = project.timeline.duration_us;
+  const main = trackOf(project, "main_video");
+  const hasMedia = !!client?.readMedia;
+
+  const draw = useCallback((at: number) => {
+    const p = projectRef.current;
+    const ctx = compositor.current;
+    const media = cache.current;
+    if (!ctx || !media) return;
+    const track = trackOf(p, "main_video");
+    const clips = track && !track.hidden ? track.clips : [];
+    // Load what is about to be needed.
+    for (const clip of clipsAt(clips, at + LOOKAHEAD_US / 2).concat(clipsAt(clips, at + LOOKAHEAD_US))) {
+      const asset = p.assets[clip.asset_id ?? ""] as MediaAsset | undefined;
+      if (asset) media.ensure(asset.kind, previewPath(asset));
+    }
+    const lutCache = luts.current;
+    ctx.draw(
+      clips,
+      at,
+      (clip) => media.frame(p.assets[clip.asset_id ?? ""] as MediaAsset | undefined),
+      lutCache ? (path) => lutCache.get(path) : undefined,
+    );
+  }, []);
+
+  // Media cache and compositor live as long as the project and engine.
+  useEffect(() => {
+    if (!client) return;
+    const media = new MediaCache(client, directory, () => {
+      if (!usePlayhead.getState().playing) draw(clock.current);
+    });
+    cache.current = media;
+    luts.current = new LutCache(
+      (path) => (client.readMedia ? client.readMedia(directory, path) : Promise.reject(new Error("no media in this engine"))),
+      () => {
+        if (!usePlayhead.getState().playing) draw(clock.current);
+      },
+    );
+    const canvas = canvasRef.current;
+    if (!compositor.current && canvas) {
+      // WebGL 2 where available; the canvas compositor draws the same frames otherwise.
+      const gl = GlCompositor.create(canvas);
+      const ctx = gl ? null : canvas.getContext("2d");
+      compositor.current = gl ?? (ctx ? new Compositor(ctx) : null);
+    }
+    const sound = new AudioMixer((path) => client.readMedia ? client.readMedia(directory, path) : Promise.reject(new Error("no media in this engine")));
+    mixer.current = sound;
+    draw(clock.current);
+    return () => {
+      media.dispose();
+      sound.dispose();
+      cache.current = null;
+      luts.current = null;
+      mixer.current = null;
+    };
+  }, [client, directory, draw]);
+
+  /** Keeps video elements at the clock's time (their sound comes from the mixer). */
+  const sync = useCallback((at: number, running: boolean) => {
+    const p = projectRef.current;
+    const media = cache.current;
+    if (!media) return;
+    const track = trackOf(p, "main_video");
+    for (const clip of clipsAt(track?.clips ?? [], at)) {
+      const asset = p.assets[clip.asset_id ?? ""] as MediaAsset | undefined;
+      const video = asset?.kind === "video" ? media.video(previewPath(asset)) : null;
+      if (!video || video.readyState < 1) continue;
+      // Past the end of the source the last frame holds.
+      const want = Math.min(sourceTime(clip, at) / 1e6, Math.max(0, video.duration - 0.05));
+      if (Math.abs(video.currentTime - want) > (running ? DRIFT_S : 0.04)) video.currentTime = want;
+      if (running && video.paused && want < video.duration - 0.05) void video.play().catch(() => undefined);
+      if (!running && !video.paused) video.pause();
+    }
+  }, []);
+
+  // What sounds: rebuilt when the project changes (the mixer restarts what it scheduled).
+  useEffect(() => {
+    mixer.current?.setItems(mixItems(project));
+  }, [project, client, directory]);
+
+  // Playback: the clock is the sound's (Web Audio) once it runs, performance.now() before
+  // that and without sound; pictures and video elements follow it.
+  useEffect(() => {
+    if (!playing) {
+      sync(clock.current, false);
+      return;
+    }
+    stopPlayback();
+    const sound = mixer.current;
+    sound?.start();
+    let frame = 0;
+    let lastPush = 0;
+    const startAt = clock.current >= duration ? 0 : clock.current;
+    const startNow = performance.now();
+    const tick = (now: number) => {
+      const at = sound ? sound.now(startAt + (now - startNow) * 1000) : startAt + (now - startNow) * 1000;
+      if (at >= duration) {
+        clock.current = duration;
+        seek(duration);
+        setPlaying(false);
+        return;
+      }
+      clock.current = at;
+      sound?.update(at);
+      draw(at);
+      sync(at, true);
+      if (now - lastPush > 100) {
+        lastPush = now;
+        seek(at);
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(frame);
+      sound?.stop();
+      seek(clock.current);
+      sync(clock.current, false);
+    };
+  }, [playing, duration, draw, sync, seek, setPlaying]);
+
+  // Seeking while paused (from the slider or the timeline).
+  useEffect(() => {
+    if (usePlayhead.getState().playing) return;
+    clock.current = time;
+    draw(time);
+    sync(time, false);
+  }, [time, draw, sync, project]);
+
+  useEffect(
+    () => () => {
+      usePlayhead.getState().setPlaying(false);
+    },
+    [],
+  );
+
+  const empty = !main?.clips.length;
+  const lastEnd = main?.clips.length ? clipEnd(main.clips[main.clips.length - 1]!) : 0;
+
+  return (
+    <div className={`player ${inline ? "inline" : ""}`}>
+      <div className="player-stage">
+        <div className="player-frame">
+          <canvas ref={canvasRef} width={PREVIEW_W} height={PREVIEW_H} className="player-canvas" />
+          {!inline && <TransformFrame w={PREVIEW_W} h={PREVIEW_H} />}
+        </div>
+        {empty && <div className="player-empty muted small">{t("player.empty")}</div>}
+        {!empty && !hasMedia && <div className="player-empty muted small">{t("player.noMedia")}</div>}
+      </div>
+      <div className="player-controls">
+        <button className="btn ghost icon" title={t("player.toStart")} onClick={() => { setPlaying(false); seek(0); }}>
+          <SkipBack size={15} />
+        </button>
+        <button
+          className="btn icon"
+          title={playing ? t("player.pause") : t("player.play")}
+          disabled={duration <= 0}
+          onClick={() => setPlaying(!playing)}
+        >
+          {playing ? <Pause size={16} /> : <Play size={16} />}
+        </button>
+        <input
+          className="player-seek grow"
+          type="range"
+          min={0}
+          max={Math.max(duration, lastEnd, 1)}
+          step={100_000}
+          value={Math.min(time, Math.max(duration, 1))}
+          onChange={(e) => {
+            setPlaying(false);
+            seek(Number(e.target.value));
+          }}
+        />
+        <span className="timecode">
+          {formatTimecode(time, fps)} / {formatTimecode(duration, fps)}
+        </span>
+        {!inline && !empty && <ExactPreview fps={fps} />}
+      </div>
+    </div>
+  );
+}

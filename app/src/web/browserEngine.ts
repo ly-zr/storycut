@@ -2,7 +2,7 @@
 // Projects, version snapshots and the job queue live in IndexedDB. Local AI models are not
 // available here; the web version uses online providers (see docs/decisions/0002-web-version.md).
 
-import type { EngineApi, EngineCapabilities, EngineEvents } from "../engine/api";
+import type { EngineApi, EngineCapabilities, EngineEvents, ImportSource } from "../engine/api";
 import type {
   BrowserInfo,
   EngineEvent,
@@ -16,8 +16,18 @@ import type {
   RecentProject,
   Snapshot,
   SystemInfo,
+  VoiceCatalog,
+  VoiceProviderId,
+  VoiceSettings,
+  Waveform,
 } from "../engine/types";
 import { BrowserJobQueue, debugCountdown } from "./jobQueue";
+import { ImportStaging, libraryHandlers } from "./pipeline/library";
+import { mediaHandlers, mediaKey, SearchCache, type MediaSourceList } from "./pipeline/media";
+import { storyboardHandlers } from "./pipeline/storyboard";
+import { alignHandler, voiceHandlers } from "./pipeline/voice";
+import { exportHandler, readRender, removeRenders, RENDERS_DIR } from "./render/export";
+import { pagePictureOps, proxyHandler, thumbnail, waveform, type PictureOps } from "./render/previewMedia";
 import { writingHandlers } from "./pipeline/writing";
 import {
   buildLlmProviders,
@@ -26,8 +36,11 @@ import {
   normalizeSettings,
   ProviderError,
 } from "./providers/llm";
+import { buildMediaProviders, type MediaProvider } from "./providers/media";
+import { buildTtsProviders, isEdgeBrowser, TTS_LANGUAGES, type SocketFactory, type TtsProvider } from "./providers/tts";
 import { newProject, nowSeconds, parseProject, redactProject } from "./project";
 import type { KeyValueStore } from "./storage";
+import { LUT_DIR, lutFileName, parseCube } from "../lib/filters";
 
 export const BROWSER_ENGINE_VERSION = "0.1.0-web";
 /** Project "paths" in the web version: there are no folders, only ids in browser storage. */
@@ -61,6 +74,10 @@ export interface BrowserEnvironment {
   /** Offers a file to the user for download. */
   download(fileName: string, content: string, mime: string): void;
   browserInfo(): Promise<BrowserInfo>;
+  /** Opens a WebSocket (Edge TTS); the page's own WebSocket when not given. */
+  socket?: SocketFactory;
+  /** Picture and audio decoding for thumbnails, waveforms and proxies; the page's own when not given. */
+  pictures?: PictureOps;
 }
 
 class LocalEvents implements EngineEvents {
@@ -91,18 +108,40 @@ class LocalEvents implements EngineEvents {
 
 export class BrowserEngine implements EngineApi {
   readonly kind = "browser";
-  readonly capabilities: EngineCapabilities = { projectFolders: false, localModels: false };
+  readonly capabilities: EngineCapabilities = {
+    projectFolders: false,
+    localModels: false,
+    // Edge TTS over a WebSocket and Piper in WebAssembly (ADR 0009).
+    voice: true,
+    // Groq Whisper with the Groq key.
+    wordTimings: true,
+    // Wikimedia Commons, Pexels and Pixabay answer cross-origin requests.
+    mediaSearch: true,
+    // WebCodecs with the preview's compositor (ADR 0009); Chromium browsers have it.
+    render: typeof VideoEncoder !== "undefined" && typeof AudioEncoder !== "undefined",
+    preferredVoiceProvider: isEdgeBrowser() ? "edge" : "piper",
+    // Picture proxies, made in the page (ADR 0010).
+    proxies: true,
+    // The export draws with the preview's compositor: nothing to compare (ADR 0014).
+    exactPreview: false,
+  };
   private readonly streams = new Set<LocalEvents>();
   private readonly queue: BrowserJobQueue;
   private readonly llm: LlmChain;
+  private readonly media: Map<string, MediaProvider>;
+  private readonly tts: Map<VoiceProviderId, TtsProvider>;
   private providerSettings: ProviderSettings = defaultProviderSettings();
   /** API keys, loaded from the "settings" collection at start (see ADR 0003). */
   private readonly keys = new Map<string, string>();
+  private readonly cache: SearchCache;
+  private readonly pictures: PictureOps;
+  private readonly staging = new ImportStaging();
 
   private constructor(
     private readonly store: KeyValueStore,
     private readonly env: BrowserEnvironment,
   ) {
+    this.pictures = env.pictures ?? pagePictureOps;
     this.queue = new BrowserJobQueue(store, (job) => this.broadcast({ type: "job.updated", data: job }));
     this.queue.register("debug.countdown", debugCountdown, "cpu");
     this.queue.register("debug.gpu_countdown", debugCountdown, "gpu");
@@ -111,24 +150,69 @@ export class BrowserEngine implements EngineApi {
       () => this.providerSettings,
       (id) => this.keys.get(id) ?? null,
     );
-    for (const [kind, handler] of Object.entries(writingHandlers(this.llm))) {
+    this.media = buildMediaProviders((...args) => env.fetch(...args));
+    const sources: MediaSourceList = { usable: () => this.usableMedia() };
+    this.cache = new SearchCache(store);
+    this.tts = buildTtsProviders(
+      (...args) => env.fetch(...args),
+      env.socket ?? ((url) => new WebSocket(url)),
+    );
+    const handlers = {
+      ...writingHandlers(this.llm),
+      ...storyboardHandlers(this.llm),
+      ...mediaHandlers(sources, this.cache, store, (...args) => env.fetch(...args), projectIdOf),
+      ...voiceHandlers(this.tts, store, projectIdOf),
+      ...libraryHandlers(store, this.pictures, this.staging, projectIdOf),
+    };
+    for (const [kind, handler] of Object.entries(handlers)) {
       this.queue.register(kind, handler, "cpu");
     }
+    // Same pool as the desktop engine, where Whisper may sit on the GPU.
+    this.queue.register(
+      "voice.align",
+      alignHandler(store, (...args) => env.fetch(...args), () => this.keys.get("groq") ?? null, projectIdOf),
+      "gpu",
+    );
+    // Heavy work: one export at a time, like the GPU pool.
+    this.queue.register("render.export", exportHandler(store, (id) => this.readProject(id), projectIdOf), "gpu");
+    this.queue.register("media.proxy", proxyHandler(store, this.pictures, projectIdOf), "cpu");
   }
 
   static async create(store: KeyValueStore, env: BrowserEnvironment): Promise<BrowserEngine> {
     const engine = new BrowserEngine(store, env);
     await engine.loadSettings();
     await engine.queue.init();
+    void engine.cache.prune().catch(() => undefined);
     return engine;
   }
 
   private async loadSettings(): Promise<void> {
     const saved = await this.store.get<ProviderSettings>("settings", "providers");
-    this.providerSettings = normalizeSettings(saved ?? defaultProviderSettings(), [...this.llm.providers.keys()]);
+    this.providerSettings = this.normalize(saved ?? defaultProviderSettings());
     for (const [key, value] of await this.store.entries<string>("settings", "key:")) {
       this.keys.set(key.slice(4), value);
     }
+  }
+
+  private normalize(settings: ProviderSettings): ProviderSettings {
+    return normalizeSettings(settings, [...this.llm.providers.keys()], [...this.media.keys()]);
+  }
+
+  /** Enabled media sources that can work, in the user's order; and why the others are skipped. */
+  private usableMedia(): ReturnType<MediaSourceList["usable"]> {
+    const sources: [MediaProvider, string | null][] = [];
+    const skipped: Record<string, string> = {};
+    for (const entry of this.providerSettings.media ?? []) {
+      const provider = this.media.get(entry.id);
+      if (!provider || !entry.enabled) continue;
+      const key = this.keys.get(entry.id) ?? null;
+      if (provider.info.needs_key && !key) {
+        skipped[entry.id] = "no_key";
+        continue;
+      }
+      sources.push([provider, key]);
+    }
+    return { sources, skipped };
   }
 
   private broadcast(event: EngineEvent): void {
@@ -258,7 +342,74 @@ export class BrowserEngine implements EngineApi {
     for (const [key] of await this.store.entries("snapshots", `${id}/`)) {
       await this.store.delete("snapshots", key);
     }
+    for (const key of await this.store.keys("media", `${id}/`)) await this.store.delete("media", key);
+    await removeRenders(id);
     return { ok: true };
+  }
+
+  /** A media file of the project, from browser storage. */
+  async readMedia(directory: string, path: string): Promise<Blob> {
+    const id = projectIdOf(directory);
+    if (!path || path.split("/").some((part) => part === ".." || part === "")) throw new Error(`bad media path: ${path}`);
+    // Finished videos live in the site's private file storage (OPFS), not in IndexedDB.
+    if (path.startsWith(`${RENDERS_DIR}/`)) return readRender(id, path);
+    const blob = await this.store.get<Blob>("media", mediaKey(id, path));
+    if (!blob) throw new Error(`media file not found: ${path}`);
+    return blob;
+  }
+
+  async thumbnail(directory: string, path: string, kind: "image" | "video", atUs: number, height: number): Promise<Blob> {
+    return thumbnail(this.store, this.pictures, projectIdOf(directory), path, kind, atUs, height);
+  }
+
+  /** Adds a .cube LUT to the project's media in browser storage, after checking it parses. */
+  async addLut(directory: string, name: string, text: string): Promise<{ path: string }> {
+    const id = projectIdOf(directory);
+    parseCube(text);
+    const prefix = mediaKey(id, `${LUT_DIR}/`);
+    const taken = new Set((await this.store.keys("media", prefix)).map((key) => key.slice(prefix.length).toLowerCase()));
+    const path = `${LUT_DIR}/${lutFileName(name, taken)}`;
+    await this.store.put("media", mediaKey(id, path), new Blob([text], { type: "text/plain" }));
+    return { path };
+  }
+
+  /** The picked files wait in memory for their media.import job (params must be JSON). */
+  async importMedia(directory: string, files: ImportSource[], projectId?: string): Promise<Job> {
+    const picked = files.flatMap((f) => ("file" in f ? [f] : []));
+    if (!picked.length) throw new Error("no files to import");
+    const tokens = picked.map((f) => this.staging.add(f.file));
+    return this.submitJob("media.import", { directory, files: tokens, names: picked.map((f) => f.name) }, projectId);
+  }
+
+  async waveform(directory: string, path: string): Promise<Waveform> {
+    return waveform(this.store, this.pictures, projectIdOf(directory), path);
+  }
+
+  // -- voices -----------------------------------------------------------------------------
+  async ttsVoices(language: Language): Promise<VoiceCatalog> {
+    if (!TTS_LANGUAGES.includes(language)) throw new Error(`unsupported language: ${language}`);
+    const result: VoiceCatalog = { providers: [...this.tts.values()].map((p) => p.info), voices: [], errors: {} };
+    for (const [id, provider] of this.tts) {
+      try {
+        result.voices.push(...(await provider.voices(language)));
+      } catch (error) {
+        result.errors[id] = error instanceof ProviderError ? `${error.kind}: ${error.detail}` : String(error);
+      }
+    }
+    return result;
+  }
+
+  async ttsPreview(settings: Omit<VoiceSettings, "split">, text: string): Promise<Blob> {
+    const provider = this.tts.get(settings.provider);
+    if (!provider) throw new Error("no such voice provider");
+    if (await provider.needsDownload(settings.voice)) throw new Error("voice is not downloaded");
+    if (!text || text.length > 500) throw new Error("text: 1–500 characters");
+    try {
+      return (await provider.synthesize(text, settings.voice, settings.speed)).blob;
+    } catch (error) {
+      if (error instanceof ProviderError) throw new Error(`${error.provider}: ${error.kind}: ${error.detail}`);
+      throw error;
+    }
   }
 
   // -- snapshots --------------------------------------------------------------------------
@@ -317,19 +468,22 @@ export class BrowserEngine implements EngineApi {
   async providers(): Promise<ProvidersState> {
     return {
       settings: structuredClone(this.providerSettings),
-      providers: [...this.llm.providers.values()].map((p) => ({ ...p.info, has_key: this.keys.has(p.info.id) })),
+      providers: [...this.llm.providers.values(), ...this.media.values()].map((p) => ({
+        ...p.info,
+        has_key: this.keys.has(p.info.id),
+      })),
       keys_persistent: true,
     };
   }
 
   async saveProviderSettings(settings: ProviderSettings): Promise<ProvidersState> {
-    this.providerSettings = normalizeSettings(settings, [...this.llm.providers.keys()]);
+    this.providerSettings = this.normalize(settings);
     await this.store.put("settings", "providers", this.providerSettings);
     return this.providers();
   }
 
   async setProviderKey(providerId: string, key: string | null): Promise<ProvidersState> {
-    if (!this.llm.providers.has(providerId)) throw new Error("no such provider");
+    if (!this.llm.providers.has(providerId) && !this.media.has(providerId)) throw new Error("no such provider");
     const value = (key ?? "").trim();
     if (value) {
       this.keys.set(providerId, value);
@@ -342,6 +496,15 @@ export class BrowserEngine implements EngineApi {
   }
 
   async testProvider(providerId: string): Promise<HealthStatus> {
+    const source = this.media.get(providerId);
+    if (source) {
+      try {
+        return await source.health(this.keys.get(providerId) ?? null);
+      } catch (error) {
+        if (error instanceof ProviderError) return { ok: false, message: `${error.kind}: ${error.detail}`, models: [] };
+        throw error;
+      }
+    }
     const provider = this.llm.providers.get(providerId);
     if (!provider) throw new Error("no such provider");
     const entry = this.providerSettings.llm.find((e) => e.id === providerId);

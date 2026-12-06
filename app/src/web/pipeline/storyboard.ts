@@ -1,0 +1,116 @@
+// Step 6 of the web engine: the storyboard (storyboard.describe).
+// Mirrors engine/storycut_engine/pipeline/storyboard.py: same params, prompt and result.
+
+import type { JobHandler } from "../jobQueue";
+import { render } from "../prompts";
+import { generateStructured, type LlmChain } from "../providers/llm";
+import { languageName, messages, toTopic, topicBlock } from "./writing";
+
+export const SHOT_TYPES = ["archive_photo", "painting", "footage", "map", "generated", "graphic"];
+export const MOTIONS = ["ken_burns", "parallax", "static"];
+export const MAX_SCENES_PER_JOB = 40;
+const MAX_QUERIES = 4;
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
+const str = (v: unknown): string => (typeof v === "string" ? v : v == null ? "" : String(v));
+/** Python's " ".join(str(value or "").split()). */
+const clean = (v: unknown): string => str(v || "").split(/\s+/).filter(Boolean).join(" ");
+
+interface SceneText {
+  id: string;
+  text: string;
+  duration_us: number;
+}
+
+function toScenes(value: unknown): SceneText[] {
+  if (!Array.isArray(value) || value.length < 1 || value.length > MAX_SCENES_PER_JOB) {
+    throw new Error(`scenes: 1–${MAX_SCENES_PER_JOB} scenes expected`);
+  }
+  return value.map((v) => {
+    const s = isObj(v) ? v : {};
+    const id = str(s.id);
+    const text = str(s.text);
+    const duration = Number(s.duration_us ?? 0);
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new Error("scene id: invalid");
+    if (!text || text.length > 3000) throw new Error("scene text: 1–3000 characters");
+    if (!Number.isInteger(duration) || duration < 0) throw new Error("scene duration_us: invalid");
+    return { id, text, duration_us: duration };
+  });
+}
+
+/** Integer math, as in Python: 6_449_999 µs → "6.4". */
+export function seconds(durationUs: number): string {
+  const tenths = Math.floor((durationUs + 50_000) / 100_000);
+  return `${Math.floor(tenths / 10)}.${tenths % 10}`;
+}
+
+export function describePrompt(params: Obj): string {
+  const scenes = toScenes(params.scenes);
+  const previous = clean(params.previous);
+  return render("storyboard", {
+    topic: topicBlock(toTopic(params.topic ?? { title: "(untitled)" })),
+    title: clean(params.title) || "(untitled)",
+    genre: str(params.genre ?? "documentary").replace(/_/g, " "),
+    style: str(params.style ?? "dramatic").replace(/_/g, " "),
+    chapter_title: clean(params.chapter_title),
+    count: scenes.length,
+    scenes: scenes.map((s, i) => `${i + 1}. [${seconds(s.duration_us)} s] ${clean(s.text)}`).join("\n"),
+    previous: previous ? `The shot right before scene 1: ${previous}\n` : "",
+    language_name: languageName(str(params.language || "en")),
+  });
+}
+
+export interface SceneVisual {
+  visual_description: string;
+  search_queries: string[];
+  image_prompt: string;
+  shot_type: string;
+  motion: string;
+}
+
+const normalizedWord = (v: unknown) => clean(v).toLowerCase().replace(/[ -]/g, "_");
+
+export function toSceneVisual(value: unknown): SceneVisual {
+  const v = isObj(value) ? value : {};
+  const description = clean(v.visual_description);
+  if (!description) throw new Error("visual_description: required");
+  const queries: string[] = [];
+  for (const item of Array.isArray(v.search_queries) ? v.search_queries : [v.search_queries]) {
+    const query = clean(item).slice(0, 100);
+    if (query && !queries.some((q) => q.toLowerCase() === query.toLowerCase())) queries.push(query);
+  }
+  if (!queries.length) throw new Error("search_queries: at least one");
+  const shot = normalizedWord(v.shot_type);
+  const motion = normalizedWord(v.motion);
+  return {
+    visual_description: description,
+    search_queries: queries.slice(0, MAX_QUERIES),
+    image_prompt: clean(v.image_prompt),
+    shot_type: SHOT_TYPES.includes(shot) ? shot : "archive_photo",
+    motion: MOTIONS.includes(motion) ? motion : "ken_burns",
+  };
+}
+
+export const storyboardAnswer = (count: number) => (value: unknown): SceneVisual[] => {
+  const scenes = isObj(value) ? value.scenes : undefined;
+  if (!Array.isArray(scenes) || scenes.length < count) throw new Error(`scenes: expected ${count} scenes`);
+  return scenes.slice(0, count).map(toSceneVisual);
+};
+
+export function storyboardHandlers(chain: LlmChain): Record<string, JobHandler> {
+  return {
+    "storyboard.describe": async (ctx) => {
+      const scenes = toScenes(ctx.params.scenes);
+      const prompt = describePrompt(ctx.params);
+      ctx.progress(0.05, `planning ${scenes.length} scene(s)`);
+      const [visuals, provider] = await generateStructured(
+        chain,
+        messages(str(ctx.params.language || "en"), prompt),
+        storyboardAnswer(scenes.length),
+        { temperature: 0.7, maxTokens: Math.max(4096, scenes.length * 400), signal: ctx.signal },
+      );
+      return { scenes: scenes.map((s, i) => ({ id: s.id, ...visuals[i]! })), provider };
+    },
+  };
+}

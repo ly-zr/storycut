@@ -1,4 +1,4 @@
-import type { EngineApi, EngineCapabilities, EngineEvents } from "./api";
+import type { EngineApi, EngineCapabilities, EngineEvents, ImportSource } from "./api";
 import { EventStream } from "./events";
 import type {
   HealthStatus,
@@ -11,7 +11,11 @@ import type {
   RecentProject,
   Snapshot,
   SystemInfo,
+  VoiceCatalog,
+  VoiceSettings,
+  Waveform,
 } from "./types";
+import { decodePeaks } from "../lib/peaks";
 
 export class ApiError extends Error {
   constructor(
@@ -28,7 +32,7 @@ type FetchFn = typeof fetch;
 /** Typed client for the local (Python) engine HTTP API. */
 export class EngineClient implements EngineApi {
   readonly kind = "local";
-  readonly capabilities: EngineCapabilities = { projectFolders: true, localModels: true };
+  readonly capabilities: EngineCapabilities = { projectFolders: true, localModels: true, voice: true, wordTimings: true, mediaSearch: true, render: true, proxies: true, exactPreview: true };
 
   constructor(
     readonly baseUrl: string,
@@ -48,6 +52,15 @@ export class EngineClient implements EngineApi {
   }
 
   async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const response = await this.send(method, path, body);
+    return (await response.json()) as T;
+  }
+
+  async requestBlob(method: string, path: string, body?: unknown): Promise<Blob> {
+    return (await this.send(method, path, body)).blob();
+  }
+
+  private async send(method: string, path: string, body?: unknown): Promise<Response> {
     const response = await this.fetchFn(new URL(path, this.baseUrl).toString(), {
       method,
       headers: {
@@ -67,7 +80,7 @@ export class EngineClient implements EngineApi {
       }
       throw new ApiError(response.status, detail);
     }
-    return (await response.json()) as T;
+    return response;
   }
 
   health() {
@@ -121,6 +134,12 @@ export class EngineClient implements EngineApi {
   submitJob(kind: string, params: Record<string, unknown> = {}, projectId?: string) {
     return this.request<Job>("POST", "/api/jobs", { kind, params, project_id: projectId });
   }
+  /** The desktop engine copies the files itself: it gets their paths. */
+  importMedia(directory: string, files: ImportSource[], projectId?: string) {
+    const paths = files.flatMap((f) => ("path" in f ? [f.path] : []));
+    if (!paths.length) return Promise.reject(new Error("no files on disk to import"));
+    return this.submitJob("media.import", { directory, files: paths }, projectId);
+  }
   cancelJob(id: string) {
     return this.request<Job>("POST", `/api/jobs/${encodeURIComponent(id)}/cancel`);
   }
@@ -144,6 +163,35 @@ export class EngineClient implements EngineApi {
       "POST",
       `/api/providers/${encodeURIComponent(providerId)}/test`,
     );
+  }
+
+  // voice-over
+  ttsVoices(language: Language) {
+    return this.request<VoiceCatalog>("GET", `/api/tts/voices?language=${language}`);
+  }
+  ttsPreview(settings: Omit<VoiceSettings, "split">, text: string) {
+    return this.requestBlob("POST", "/api/tts/preview", {
+      provider: settings.provider,
+      voice: settings.voice,
+      speed: settings.speed,
+      text,
+    });
+  }
+  readMedia(directory: string, path: string) {
+    const query = new URLSearchParams({ directory, path });
+    return this.requestBlob("GET", `/api/projects/media?${query.toString()}`);
+  }
+  thumbnail(directory: string, path: string, kind: "image" | "video", atUs: number, height: number) {
+    const query = new URLSearchParams({ directory, path, kind, at_us: String(Math.round(atUs)), height: String(height) });
+    return this.requestBlob("GET", `/api/projects/thumbnail?${query.toString()}`);
+  }
+  addLut(directory: string, name: string, text: string) {
+    return this.request<{ path: string }>("POST", "/api/projects/lut", { directory, name, text });
+  }
+  async waveform(directory: string, path: string): Promise<Waveform> {
+    const query = new URLSearchParams({ directory, path });
+    const body = await this.request<{ rate: number; peaks: string }>("GET", `/api/projects/waveform?${query.toString()}`);
+    return { rate: body.rate, peaks: decodePeaks(body.peaks) };
   }
 
   // diagnostics

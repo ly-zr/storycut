@@ -1,0 +1,32 @@
+Video topic: {{topic}}
+The video: "{{title}}" — {{genre}}, {{style}} style.
+Chapter: "{{chapter_title}}"
+
+You plan the visuals of this chapter. The voice-over below is split into {{count}} scenes;
+each scene is on screen for the given number of seconds. For every scene plan one shot that
+shows what the narrator is talking about at that moment.
+
+Scenes:
+{{scenes}}
+{{previous}}
+For every scene give:
+- "visual_description": what is in the frame, 1–2 concrete sentences (people, objects,
+  place, era, action), in {{language_name}}.
+- "search_queries": 2–4 short queries IN ENGLISH (2–5 words each) for photo archives and
+  stock sites (Wikimedia Commons, Pexels, Pixabay). Start with the most specific one (names
+  of people, places, artworks, events), end with a generic one that will surely find a
+  fitting picture.
+- "image_prompt": a prompt IN ENGLISH for an image generator: subject, setting, era,
+  lighting, composition, wide 16:9 shot, no text or letters in the image.
+- "shot_type": one of archive_photo, painting, footage, map, generated, graphic. Before
+  photography existed prefer painting (paintings, engravings, manuscripts); use footage for
+  modern events, nature and cities; use map when the narration is about places, routes,
+  borders or battles.
+- "motion": "ken_burns" for photos and paintings, "static" for maps and graphics.
+
+Vary the shots: alternate wide views, people, objects and documents, and do not repeat the
+same picture in neighbouring scenes. Show things of the right era, without anachronisms.
+
+Answer in JSON with exactly {{count}} scenes, in the same order:
+{"scenes": [{"n": 1, "visual_description": "...", "search_queries": ["...", "..."],
+             "image_prompt": "...", "shot_type": "painting", "motion": "ken_burns"}]}

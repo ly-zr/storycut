@@ -193,6 +193,8 @@ export interface ChainEntry {
 
 export interface ProviderSettings {
   llm: ChainEntry[];
+  /** Media sources (archives, stocks) in search order; optional for older settings. */
+  media?: ChainEntry[];
 }
 
 export interface ProvidersState {
@@ -263,6 +265,102 @@ export interface Paragraph {
   /** A running script.rewrite job that will replace `original` (a part of `text`). */
   pending?: { job_id: string; original: string } | null;
   error?: string | null;
+  /** Voice-over of the paragraph (step 5). */
+  audio?: ParagraphAudio | null;
+}
+
+// -- Step 5: voice-over (docs/audio.md, ADR 0004) ------------------------------------------
+
+export type VoiceProviderId = "edge" | "piper";
+export type VoiceSplit = "paragraph" | "sentence";
+
+/** project.voices.narrator */
+export interface VoiceSettings {
+  provider: VoiceProviderId;
+  voice: string;
+  speed: number;
+  split: VoiceSplit;
+}
+
+export interface TtsVoice {
+  id: string;
+  provider: VoiceProviderId;
+  name: string;
+  language: Language;
+  locale: string;
+  gender: "male" | "female" | null;
+  quality: string | null;
+  /** False for local voices whose model is not downloaded yet. */
+  installed: boolean;
+  size_mb: number | null;
+  license_url: string | null;
+}
+
+export interface VoiceCatalog {
+  providers: ProviderInfo[];
+  voices: TtsVoice[];
+  /** Providers whose voice list could not be loaded, with the reason. */
+  errors: Record<string, string>;
+}
+
+/** One audio fragment of a paragraph (a sentence or a group of sentences). */
+export interface VoiceSegment {
+  id: string;
+  /** The text as written in the script (markup removed). */
+  text: string;
+  asset_id: string | null;
+  duration_us: number;
+  /** Silence after the fragment, from [[pause:ms]] markup. */
+  pause_after_us: number;
+  /** A voice.synthesize job regenerating only this fragment. */
+  job_id?: string | null;
+  error?: string | null;
+  /** When each word of `text` is spoken, from the start of the fragment's audio (voice.align). */
+  words?: WordTiming[] | null;
+  /** Share of words the recognizer heard exactly as written (0..1). */
+  words_match?: number | null;
+}
+
+export interface WordTiming {
+  text: string;
+  start_us: number;
+  end_us: number;
+}
+
+export interface ParagraphAudio {
+  /** The paragraph text the audio was made from: a different text means the audio is stale. */
+  source_text: string;
+  /** provider|voice|speed|split of the audio: a different voice means the audio is stale. */
+  voice_key: string;
+  segments: VoiceSegment[];
+  /** A voice.synthesize job voicing the whole paragraph. */
+  job_id?: string | null;
+  error?: string | null;
+  /** A voice.align job computing word timings of the paragraph's fragments. */
+  align_job_id?: string | null;
+  align_error?: string | null;
+}
+
+export interface AudioAsset {
+  id: string;
+  kind: "audio";
+  path: string;
+  proxy_path: null;
+  width: null;
+  height: null;
+  duration_us: number;
+  /** Voice-over fragments are "generated"; sounds the user imported are "user" (ADR 0015). */
+  origin: {
+    type: "generated" | "user";
+    provider: string | null;
+    url: string | null;
+    author: null;
+    license: string | null;
+    attribution: null;
+    prompt: string | null;
+    seed: null;
+    model: string | null;
+  };
 }
 
 export interface ScriptChapter {
@@ -277,4 +375,92 @@ export interface ScriptChapter {
 
 export interface Script {
   chapters: ScriptChapter[];
+}
+
+// -- Steps 6–7: storyboard and visuals (docs/project-format.md, ADR 0006) -------------------
+
+export type ShotType = "archive_photo" | "painting" | "footage" | "map" | "generated" | "graphic";
+export const SHOT_TYPES: ShotType[] = ["archive_photo", "painting", "footage", "map", "generated", "graphic"];
+export type MotionType = "ken_burns" | "parallax" | "static";
+
+/** A found picture or clip, not downloaded yet (engine/storycut_engine/providers/media). */
+export interface MediaCandidate {
+  id: string;
+  provider: string;
+  kind: "image" | "video";
+  title: string;
+  page_url: string;
+  thumb_url: string;
+  download_url: string;
+  width: number;
+  height: number;
+  duration_us: number | null;
+  author: string;
+  license: string;
+  license_url: string | null;
+  attribution: string;
+  rank: number;
+}
+
+/** One shot of the video: 5–8 seconds of the voice-over and the picture that goes with it. */
+export interface Scene {
+  id: string;
+  chapter_id: string;
+  paragraph_ids: string[];
+  /** Where the scene's words start: a paragraph and the index of the word in it. */
+  first_word: { paragraph_id: string; index: number };
+  word_count: number;
+  /** The words of the scene as they are in the script (markup removed). */
+  text: string;
+  start_us: number;
+  end_us: number;
+  visual_description: string;
+  search_queries: string[];
+  image_prompt: string;
+  shot_type: ShotType;
+  motion: { type: MotionType; params: Record<string, unknown> };
+  /** Best candidates found for the scene, best first. */
+  candidates: MediaCandidate[];
+  /** The asset on screen, and the candidate it was downloaded from. */
+  chosen: string | null;
+  chosen_candidate: string | null;
+  overlays: unknown[];
+  /** storyboard.describe job planning this scene. */
+  describe_job_id?: string | null;
+  describe_error?: string | null;
+  /** media.search or media.download job finding the scene's picture. */
+  media_job_id?: string | null;
+  media_error?: string | null;
+}
+
+export interface MediaAsset {
+  id: string;
+  kind: "image" | "video";
+  path: string;
+  /** A light copy for the preview (proxies/…): 1280 px picture or 540p all-intra video. */
+  proxy_path: string | null;
+  width: number;
+  height: number;
+  duration_us: number | null;
+  /** Found in archives and stocks, or the user's own file ("user": no license known, ADR 0015). */
+  origin: {
+    type: "archive" | "stock" | "user";
+    provider: string | null;
+    url: string | null;
+    author: string | null;
+    license: string | null;
+    attribution: string | null;
+    prompt: null;
+    seed: null;
+    model: null;
+  };
+}
+
+/** Any media asset of the project: what the media library shows. */
+export type LibraryAsset = MediaAsset | AudioAsset;
+
+/** Peaks of an audio file for the timeline: one byte (0..255) per 1/rate second. */
+export interface Waveform {
+  rate: number;
+  peaks: Uint8Array;
 }

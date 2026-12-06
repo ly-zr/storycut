@@ -1,0 +1,80 @@
+// What sounds on the timeline: the clips the render mixes (engine/storycut_engine/render/audio.py,
+// web/render/export.ts) and the preview plays through Web Audio (lib/audioMixer.ts). One list,
+// so the preview and the export hear the same clips at the same gain and fades.
+
+import type { Project } from "../engine/types";
+import { clipLength } from "./compositor";
+
+export const AUDIO_TRACKS = new Set(["voice", "music", "sfx"]);
+/** The mix is made at -6 dB so that summed clips do not clip before normalisation. */
+export const HEADROOM = 0.5;
+
+export interface MixItem {
+  /** The clip's id. */
+  id: string;
+  kind: string;
+  /** File the export reads. */
+  path: string;
+  /** File the preview reads: the proxy of a video (it keeps the sound), else the file itself. */
+  previewPath: string;
+  startUs: number;
+  inUs: number;
+  /** Time on the timeline. */
+  lengthUs: number;
+  speed: number;
+  /** Linear gain of the clip and its track. */
+  gain: number;
+  fadeInUs: number;
+  fadeOutUs: number;
+}
+
+interface AssetRef {
+  kind: string;
+  path: string;
+  proxy_path?: string | null;
+}
+
+export const dbToGain = (db: number): number => 10 ** (db / 20);
+
+/** Audio clips of the voice, music and effects tracks, and clips with their own sound. */
+export function mixItems(project: Project): MixItem[] {
+  const assets = project.assets as Record<string, AssetRef | undefined>;
+  const items: MixItem[] = [];
+  for (const track of project.timeline.tracks) {
+    if (track.muted) continue;
+    for (const clip of track.clips) {
+      const asset = clip.asset_id ? assets[clip.asset_id] : undefined;
+      if (!asset || asset.kind === "image") continue;
+      // Video clips are silent unless the clip says otherwise.
+      if (!AUDIO_TRACKS.has(track.kind) && !clip.audio) continue;
+      const volume = (clip.audio?.volume_db ?? 0) + track.volume_db;
+      items.push({
+        id: clip.id,
+        kind: asset.kind,
+        path: asset.path,
+        previewPath: asset.kind === "video" ? (asset.proxy_path ?? asset.path) : asset.path,
+        startUs: clip.start_us,
+        inUs: clip.in_us,
+        lengthUs: Math.max(1, clipLength(clip)),
+        speed: clip.speed,
+        gain: dbToGain(volume),
+        fadeInUs: clip.audio?.fade_in_us ?? 0,
+        fadeOutUs: clip.audio?.fade_out_us ?? 0,
+      });
+    }
+  }
+  return items.sort((a, b) => a.startUs - b.startUs);
+}
+
+/**
+ * The clip's gain at `localUs` into it: the gain times the fade in and out ramps — the same
+ * envelope the export applies sample by sample.
+ */
+export function envelopeAt(item: MixItem, localUs: number): number {
+  let gain = item.gain;
+  if (localUs < 0 || localUs > item.lengthUs) return 0;
+  if (item.fadeInUs > 0 && localUs < item.fadeInUs) gain *= localUs / item.fadeInUs;
+  const fromEnd = item.lengthUs - localUs;
+  if (item.fadeOutUs > 0 && fromEnd < item.fadeOutUs) gain *= fromEnd / item.fadeOutUs;
+  return gain;
+}

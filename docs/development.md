@@ -33,7 +33,9 @@ cp "$(which uv)" "app/src-tauri/binaries/uv-$(rustc -vV | sed -n 's/host: //p')"
 
 В режиме разработки оболочка запускает движок из `engine/` репозитория (путь можно
 переопределить переменной `STORYCUT_ENGINE_DIR`). Если движок запущен без `STORYCUT_TOKEN`,
-он печатает временный токен в лог.
+он печатает временный токен в лог. `STORYCUT_CONTACT` (URL или e-mail) добавляется в
+User-Agent запросов к архивам: Wikimedia Commons без контакта может отвечать 403
+([ADR 0006](decisions/0006-storyboard-and-media-search.md)).
 
 ## Проверки
 
@@ -52,6 +54,16 @@ cd app/src-tauri && cargo fmt --check && cargo clippy -- -D warnings
 cd engine && uv run python -m tests.prompt_cases && cd ../app && npx vitest run src/web/pipeline
 ```
 
+Формулы Кена Бёрнса и переходов тоже общие (превью и рендер, [ADR 0008](decisions/0008-export.md)).
+После правки `kenBurns.ts` или `transitions.ts` обновите эталон и прогоните тесты движка:
+
+```bash
+cd app && UPDATE_RENDER_PARITY=1 npx vitest run src/lib/renderParity.test.ts
+cd ../engine && uv run pytest tests/test_render.py
+```
+
+Тесты рендера запускают настоящий FFmpeg (если его нет в PATH, они пропускаются).
+
 Те же проверки выполняет CI (`.github/workflows/ci.yml`) на каждый push.
 
 ## Сборка установщика Windows
@@ -65,7 +77,10 @@ cd engine && uv run python -m tests.prompt_cases && cd ../app && npx vitest run 
 - оболочку и интерфейс;
 - `uv.exe` (запускает движок, ставит Python и зависимости при первом старте);
 - исходники движка, `pyproject.toml`, `uv.lock`;
-- `ffmpeg.exe`, `ffprobe.exe` (сборка BtbN, GPL, с NVENC).
+- `ffmpeg.exe`, `ffprobe.exe` (сборка BtbN ветки n8.1, GPL, с NVENC SDK 13.0 — работает с
+  драйвером NVIDIA 570+; сборки master/9.x требуют 610+, см. [ADR 0008](decisions/0008-export.md)).
+  После обновления драйвера до 610+ ничего менять не нужно: n8.1 работает и с ним. Переход на
+  9.x откладывается, пока драйверы 610+ не станут обычными у пользователей.
 
 ## Веб-версия
 
@@ -106,6 +121,7 @@ DevTools → Application → IndexedDB → `storycut`.
 | `%LOCALAPPDATA%\StoryCut\logs\engine.log` | Лог движка |
 | `%LOCALAPPDATA%\com.storycut.app\logs\app.log` | Лог оболочки |
 | `%LOCALAPPDATA%\StoryCut\jobs.db` | Очередь задач |
+| `%LOCALAPPDATA%\StoryCut\models\piper` | Скачанные голоса Piper и их каталог |
 | `%LOCALAPPDATA%\StoryCut\recent.json` | Недавние проекты |
 | `%LOCALAPPDATA%\StoryCut\reports\` | Отчёты для разработчика |
 
@@ -122,5 +138,7 @@ DevTools → Application → IndexedDB → `storycut`.
 | `GET /api/projects/recent`, `/snapshots`; `POST /snapshots/restore` | Недавние, версии |
 | `GET /api/providers`, `PUT /api/providers/settings` | Провайдеры ИИ: цепочка, модели, есть ли ключ |
 | `PUT /api/providers/{id}/key`, `POST /api/providers/{id}/test` | Записать/удалить ключ, проверить связь |
+| `GET /api/projects/media?directory=&path=` | Файл проекта (например, фрагмент озвучки) |
+| `GET /api/tts/voices?language=`, `POST /api/tts/preview` | Голоса языка, образец голоса (аудио) |
 | `POST /api/diagnostics/report` | Отчёт для разработчика |
 | `WS /api/ws?token=…` | События (`job.updated`) |

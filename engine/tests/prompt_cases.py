@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from storycut_engine.pipeline import writing
+from storycut_engine.pipeline import storyboard, writing
 
 FIXTURE = Path(__file__).parent / "fixtures" / "prompt_cases.json"
 
@@ -46,6 +46,31 @@ CASES: list[tuple[str, str, dict[str, Any]]] = [
         {"topic": TOPIC, "concept": CONCEPT, "chapter_index": 2, "previous_ending": "И тогда…"},
     ),
     ("rewrite", "ru", {"mode": "shorten", "text": "Текст.", "context": "Фильм"}),
+    (
+        "storyboard",
+        "de",
+        {
+            "topic": TOPIC,
+            "title": "Der letzte Tag",
+            "genre": "top_n",
+            "style": "dark",
+            "chapter_title": "Die Kette",
+            "previous": "  Karte des\nBosporus ",
+            "scenes": [
+                {
+                    "id": "a",
+                    "text": "Im Frühjahr  1453\nwartete die Stadt.",
+                    "duration_us": 6_449_999,
+                },
+                {"id": "b", "text": "Die Flotte kam.", "duration_us": 7_050_000},
+            ],
+        },
+    ),
+    (
+        "storyboard",
+        "en",
+        {"topic": TOPIC, "scenes": [{"id": "a", "text": "One.", "duration_us": 0}]},
+    ),
 ]
 
 
@@ -61,6 +86,8 @@ def render_case(kind: str, language: str, params: dict[str, Any]) -> list[str]:
         prompt = writing.merge_prompt(params)
     elif kind == "chapter":
         prompt = writing.chapter_prompt(params)[0]
+    elif kind == "storyboard":
+        prompt = storyboard.describe_prompt(params)
     else:
         prompt = writing.rewrite_prompt(params)
     return [m["content"] for m in writing.messages(language, prompt)]
@@ -74,5 +101,6 @@ def build() -> list[dict[str, Any]]:
 
 
 if __name__ == "__main__":
-    FIXTURE.write_text(json.dumps(build(), ensure_ascii=False, indent=1) + "\n", "utf-8")
+    text = json.dumps(build(), ensure_ascii=False, indent=1) + "\n"
+    FIXTURE.write_text(text, "utf-8", newline="\n")  # LF on Windows too
     print(f"wrote {FIXTURE}")

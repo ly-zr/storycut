@@ -1,0 +1,150 @@
+import { describe, expect, it } from "vitest";
+import type { MediaCandidate } from "../../engine/types";
+import { ProviderError } from "../providers/llm";
+import { normalizeLicense, pexelsPhoto, wikimediaCandidate, type MediaProvider } from "../providers/media";
+import { MemoryStore } from "../storage";
+import { download, fileStem, mediaKey, SceneSearch, score, SearchCache } from "./media";
+
+const candidate = (patch: Partial<MediaCandidate>): MediaCandidate => ({
+  id: "wikimedia:1",
+  provider: "wikimedia",
+  kind: "image",
+  title: "",
+  page_url: "https://commons.wikimedia.org/wiki/File:A.jpg",
+  thumb_url: "https://upload.wikimedia.org/a.jpg",
+  download_url: "https://upload.wikimedia.org/a.jpg",
+  width: 1920,
+  height: 1080,
+  duration_us: null,
+  author: "",
+  license: "PD",
+  license_url: null,
+  attribution: "",
+  rank: 0,
+  ...patch,
+});
+
+function provider(id: string, results: MediaCandidate[] | ProviderError, calls: string[] = []): MediaProvider {
+  return {
+    info: {
+      id,
+      category: "media",
+      mode: "free_api",
+      name: id,
+      license: id,
+      needs_key: false,
+      key_url: null,
+      vram_mb: null,
+      languages: null,
+      default_model: null,
+    },
+    kinds: ["image", "video"],
+    async search(request) {
+      calls.push(`${id}:${request.kind}:${request.query}`);
+      if (results instanceof ProviderError) throw results;
+      return results;
+    },
+    async health() {
+      return { ok: true, message: "", models: [] };
+    },
+  };
+}
+
+describe("media licenses", () => {
+  it("normalizes license names like the Python engine", () => {
+    expect(normalizeLicense("CC BY-SA 4.0")).toBe("CC-BY-SA-4.0");
+    expect(normalizeLicense("Public domain")).toBe("PD");
+    expect(normalizeLicense("PD-old")).toBe("PD");
+    expect(normalizeLicense("CC0")).toBe("CC0");
+    expect(normalizeLicense("")).toBe("unknown");
+  });
+});
+
+describe("media providers", () => {
+  it("reads a Wikimedia page", () => {
+    const c = wikimediaCandidate(
+      {
+        pageid: 42,
+        title: "File:Hagia Sophia.jpg",
+        imageinfo: [
+          {
+            mime: "image/jpeg",
+            thumburl: "https://upload.wikimedia.org/thumb/a/ab/H.jpg/2560px-H.jpg",
+            thumbwidth: 2560,
+            thumbheight: 1440,
+            descriptionurl: "https://commons.wikimedia.org/wiki/File:H.jpg",
+            extmetadata: {
+              LicenseShortName: { value: "CC BY-SA 3.0" },
+              Artist: { value: '<a href="x">Jane &amp; Co</a>' },
+            },
+          },
+        ],
+      },
+      0,
+    )!;
+    expect(c.id).toBe("wikimedia:42");
+    expect(c.title).toBe("Hagia Sophia");
+    expect(c.author).toBe("Jane & Co");
+    expect(c.license).toBe("CC-BY-SA-3.0");
+    expect(c.thumb_url).toContain("/330px-");
+    expect(c.attribution).toBe('"Hagia Sophia" by Jane & Co, CC-BY-SA-3.0, via Wikimedia Commons, https://commons.wikimedia.org/wiki/File:H.jpg');
+  });
+
+  it("scales a Pexels photo to 2560 px with Python rounding", () => {
+    const c = pexelsPhoto({ id: 7, width: 5120, height: 3415, src: { original: "https://images.pexels.com/7.jpg" } }, 2)!;
+    expect(c.width).toBe(2560);
+    expect(c.height).toBe(1708); // 1707.5 → even neighbour
+    expect(c.download_url).toBe("https://images.pexels.com/7.jpg?auto=compress&cs=tinysrgb&w=2560");
+  });
+});
+
+describe("media search", () => {
+  it("prefers landscape, large and public domain pictures", () => {
+    const args = { queryIndex: 0, sourceIndex: 0, preferred: "image" as const };
+    expect(score(candidate({}), args)).toBeGreaterThan(score(candidate({ width: 800, height: 1200, license: "CC-BY-4.0" }), args));
+  });
+
+  it("asks sources in order until a scene has enough candidates, and caches answers", async () => {
+    const calls: string[] = [];
+    const store = new MemoryStore();
+    const first = provider("wikimedia", [candidate({ id: "a" }), candidate({ id: "b" })], calls);
+    const second = provider("pexels", [candidate({ id: "c", provider: "pexels" })], calls);
+    const list = { usable: () => ({ sources: [[first, null], [second, null]] as [MediaProvider, null][], skipped: {} }) };
+    const scene = { id: "s1", queries: ["castle"], shot_type: "archive_photo", avoid: [] };
+
+    const found = await new SceneSearch(list, new SearchCache(store)).find(scene, 2);
+    expect(found.map((c) => c.id)).toEqual(["a", "b"]);
+    expect(calls).toEqual(["wikimedia:image:castle"]);
+
+    await new SceneSearch(list, new SearchCache(store)).find(scene, 2);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("explains an empty result by the failing sources", async () => {
+    const failing = provider("pexels", new ProviderError("pexels", "auth", "bad key"));
+    const list = { usable: () => ({ sources: [[failing, "k"]] as [MediaProvider, string][], skipped: {} }) };
+    const search = new SceneSearch(list, new SearchCache(new MemoryStore()));
+    await expect(search.find({ id: "s", queries: ["x"], shot_type: "archive_photo", avoid: [] }, 3)).rejects.toThrow(/pexels: auth/);
+    expect(search.failed.pexels).toMatch(/^auth/);
+  });
+});
+
+describe("media download", () => {
+  it("stores the file once under the project and checks its type", async () => {
+    const store = new MemoryStore();
+    let fetches = 0;
+    const fetchFn = (async () => {
+      fetches++;
+      return new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { "content-type": "image/jpeg" } });
+    }) as typeof fetch;
+    const c = candidate({ id: "wikimedia:9" });
+    const asset = await download(fetchFn, store, "p1", c);
+    expect(asset.path).toBe(`media/${fileStem(c.id)}.jpg`);
+    expect((await store.get<Blob>("media", mediaKey("p1", asset.path)))?.size).toBe(3);
+    await download(fetchFn, store, "p1", c);
+    expect(fetches).toBe(1);
+
+    const html = (async () => new Response("<html>", { status: 200, headers: { "content-type": "text/html" } })) as typeof fetch;
+    await expect(download(html, store, "p1", candidate({ id: "other" }))).rejects.toThrow(/unexpected file type/);
+  });
+});

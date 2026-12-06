@@ -98,7 +98,6 @@
     "preview": "Preview",
     "inspector": "Inspector",
     "inspectorEmpty": "Select a clip on the timeline.",
-    "play": "Play",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
     "tracks": {
@@ -112,7 +111,17 @@
     },
     "mute": "Mute",
     "hide": "Hide",
-    "lock": "Lock"
+    "lock": "Lock",
+    "undo": "Undo",
+    "redo": "Redo",
+    "undoWhat": "Undo: {{what}}",
+    "redoWhat": "Redo: {{what}}",
+    "split": "Split",
+    "duplicate": "Duplicate",
+    "delete": "Delete",
+    "shuttle": "Shuttle {{speed}}×",
+    "trimHint": "Clip edge: drag to trim, Shift to ripple, Alt to roll",
+    "markerLabel": "Marker {{n}}"
   },
   "jobs": {
     "title": "Job queue",
@@ -130,7 +139,31 @@
     "title": "Version history",
     "empty": "No snapshots yet. Press Ctrl+S to save a version.",
     "restore": "Restore",
-    "confirm": "Restore this version? The current state is kept as a snapshot too."
+    "confirm": "Restore this version? The current state is kept as a snapshot too.",
+    "assembly": "Auto assembly",
+    "split": "Split",
+    "delete": "Delete",
+    "rippleDelete": "Ripple delete",
+    "cut": "Cut",
+    "paste": "Paste",
+    "duplicate": "Duplicate",
+    "move": "Move",
+    "trim": "Trim",
+    "ripple": "Ripple trim",
+    "roll": "Roll",
+    "speed": "Speed",
+    "fade": "Fades",
+    "volume": "Volume",
+    "transition": "Transition",
+    "marker": "Marker",
+    "muted": "Track sound",
+    "hidden": "Track visibility",
+    "locked": "Track lock",
+    "filters": "Filters",
+    "look": "Video look",
+    "transform": "Scale and crop",
+    "replace": "Replace picture",
+    "insert": "Add from library"
   },
   "settings": {
     "title": "Settings",
@@ -153,6 +186,8 @@
     "reportHint": "Logs, system details and the project structure without your text, in one zip file.",
     "reportReady": "Report saved: {{path}}",
     "showInFolder": "Show in folder",
+    "nvencDriver": "NVENC (graphics card encoder) did not start: the NVIDIA driver is too old for this FFmpeg. x264 was used — slower, same quality. Update the NVIDIA driver to speed up export.",
+    "nvencOff": "NVENC (graphics card encoder) is not available on this computer, x264 was used: slower, same quality.",
     "testJobs": "Job queue check",
     "runTestCpu": "Test job (CPU)",
     "runTestGpu": "Test job (GPU)"
@@ -208,7 +243,9 @@
     "serverUrl": "Server address",
     "ollamaHint": "Install Ollama and pull a model: “ollama pull qwen3:8b”. Works offline.",
     "ollamaWeb": "For the web version to reach Ollama on your computer, start Ollama with OLLAMA_ORIGINS including this site's address.",
-    "vram": "Needs about {{gb}} GB of video memory"
+    "vram": "Needs about {{gb}} GB of video memory",
+    "mediaTitle": "Archives and stock",
+    "mediaHint": "Where to look for pictures and clips for scenes, in order. Wikimedia Commons needs no key; Pexels and Pixabay need free keys. A source without a key is skipped."
   },
   "direction": {
     "placeholder": "For example: something about the Middle Ages",
@@ -312,5 +349,370 @@
     "rewriteChapterHint": "Generate this chapter's text again",
     "addParagraph": "Paragraph",
     "deleteParagraph": "Delete paragraph"
+  },
+  "voice": {
+    "webLater": "Voice-over in the web version arrives in the next part of stage 1. For now it is available in the desktop app.",
+    "needScript": "Write the script in the “Script” step first.",
+    "provider": "Voice engine",
+    "providers": {
+      "edge": "Edge TTS — online, free",
+      "piper": "Piper — on this computer, offline"
+    },
+    "providerHints": {
+      "edge": "Microsoft neural voices through unofficial access: high quality, but the service may stop working.",
+      "piper": "Runs on the processor without the internet. A voice is downloaded once (20–110 MB)."
+    },
+    "voice": "Voice ({{language}})",
+    "chooseVoice": "Choose a voice",
+    "gender": {
+      "male": "male",
+      "female": "female"
+    },
+    "notDownloaded": "not downloaded, {{mb}} MB",
+    "speed": "Speed",
+    "normal": "Normal",
+    "split": "Fragments",
+    "splits": {
+      "paragraph": "By paragraphs (long ones split)",
+      "sentence": "By sentences"
+    },
+    "listen": "Listen to a sample",
+    "download": "Download the voice ({{mb}} MB)",
+    "license": "Voice license",
+    "progress": "Voiced {{ready}} of {{total}} paragraphs",
+    "total": "Voice-over length: {{duration}}",
+    "working": "in progress: {{count}}",
+    "voiceAll": "Voice the whole script",
+    "voiceMissing": "Voice the rest ({{count}})",
+    "stop": "Stop",
+    "play": "Listen",
+    "regenerate": "Voice again",
+    "regenerateFragment": "Voice this fragment again",
+    "pause": "pause {{ms}} ms",
+    "errors": {
+      "edge": "Edge TTS did not return audio for this text. Try again later or pick another voice: multilingual voices are often more reliable. Piper works offline.",
+      "piperBlocked": "Windows blocked a Piper component (Smart App Control or an antivirus). Use Edge TTS for now; details below.",
+      "piperDownload": "Could not download or start the Piper voice. Check the internet connection and try again."
+    },
+    "status": {
+      "none": "not voiced",
+      "working": "voicing…",
+      "error": "error",
+      "stale": "text or voice changed",
+      "ready": "ready"
+    },
+    "timings": {
+      "title": "Word timings: {{done}} of {{total}} fragments",
+      "hint": "When each word is spoken: scenes, subtitles and graphics are built on them. Locally with faster-whisper, otherwise Groq Whisper (needs a Groq key).",
+      "run": "Compute timings ({{count}})",
+      "match": "Heard as written: {{percent}}% of words. If low, listen to the fragment: the voice may have misread the text."
+    }
+  },
+  "storyboard": {
+    "needScript": "Write the script first: the storyboard splits its text into scenes.",
+    "summary": "Scenes: {{count}} · {{duration}}",
+    "empty": "No scenes yet · voice-over {{duration}}",
+    "described": "Scenes described: {{done}} of {{total}}",
+    "splitHint": "The text is split into 5–8 second scenes at phrase boundaries.",
+    "split": "Split into scenes",
+    "rebuild": "Rebuild scenes",
+    "rebuildConfirm": "Split the text into scenes again? Scenes with the same text keep their descriptions and pictures, the others are created anew. The current storyboard is kept in the version history.",
+    "describeAll": "Describe shots",
+    "describeMissing": "Describe the rest ({{count}})",
+    "estimated": "Paragraphs without a current voice-over: {{count}}. Their scene times are estimated from the pace; scenes adjust once they are voiced.",
+    "untimed": "Paragraphs without word timings: {{count}}. Scene boundaries there are approximate — add timings in the Voice-over step.",
+    "stale": "Scenes whose text changed: {{count}}. Rebuild the scenes — scenes with unchanged text keep their descriptions.",
+    "chapterScenes": "scenes: {{count}}",
+    "seconds": "{{s}} s",
+    "shotType": "Shot type",
+    "shots": {
+      "archive_photo": "Archive photo",
+      "painting": "Painting, engraving",
+      "footage": "Footage",
+      "map": "Map",
+      "generated": "Generated",
+      "graphic": "Graphic"
+    },
+    "redescribe": "Describe the shot again",
+    "descriptionPlaceholder": "What is in the frame",
+    "queries": "Queries:",
+    "queriesPlaceholder": "English search queries separated by “;”",
+    "imagePrompt": "Image generation prompt"
+  },
+  "visuals": {
+    "webLater": "Archive and stock search works only in the Windows app for now. It comes to the web version later.",
+    "needStoryboard": "Make the storyboard first: pictures are chosen for its scenes.",
+    "progress": "With visuals: {{done}} of {{total}} scenes",
+    "sources": "Sources: {{list}}",
+    "noSources": "No sources enabled",
+    "sourcesSettings": "Source settings",
+    "findMissing": "Find visuals ({{count}})",
+    "hint": "Up to 6 candidates are found for each scene: archives first, then stock. The first one is downloaded into the project folder; click another to replace it. Only free licenses are used (PD, CC0, CC BY, CC BY-SA, Pexels, Pixabay), attribution is kept.",
+    "noQueries": "Scenes without search queries: {{count}}. Describe them in the Storyboard step.",
+    "chapterProgress": "{{done}} of {{total}}",
+    "providers": {
+      "wikimedia": "Wikimedia Commons",
+      "pexels": "Pexels",
+      "pixabay": "Pixabay"
+    },
+    "openPage": "Open the file page",
+    "ownQuery": "Your own query",
+    "search": "Search",
+    "errors": {
+      "noSources": "No media source is enabled — turn them on in Settings.",
+      "nothing": "Nothing found — try another query (in English).",
+      "stockLimit": "The stock site refused the request: check the key or wait — the free hourly limit is used up.",
+      "wikimediaBlocked": "Wikimedia Commons refused the request: it wants a contact in the User-Agent (STORYCUT_CONTACT variable). Meanwhile search Pexels and Pixabay."
+    }
+  },
+  "player": {
+    "play": "Play",
+    "pause": "Pause",
+    "toStart": "To start",
+    "empty": "Assemble the video in the “Final edit” step to see the preview here.",
+    "noMedia": "The web version has no project pictures yet: the preview shows only the edit layout."
+  },
+  "assembly": {
+    "needStoryboard": "Split the voice-over into scenes and find pictures for them first.",
+    "summary": "Scenes: {{scenes}} → clips: {{clips}} · {{duration}}",
+    "details": "Ken Burns on every picture, {{transitions}} transitions. Voice-over, chapter markers, fade in and out.",
+    "assemble": "Assemble the video",
+    "reassemble": "Reassemble",
+    "openEditor": "Open in the editor",
+    "hint": "Assembly replaces the “Main video” and “Voice-over” tracks. Camera moves and transitions are picked automatically and do not repeat back to back; assembling again gives the same result.",
+    "staleScenes_one": "The text of {{count}} scene changed — rebuild the storyboard.",
+    "staleScenes_other": "The text of {{count}} scenes changed — rebuild the storyboard.",
+    "missingVisuals_one": "{{count}} scene has no picture: the previous one stays on screen.",
+    "missingVisuals_other": "{{count}} scenes have no picture: the previous one stays on screen.",
+    "unvoiced_one": "{{count}} paragraph has no current voice-over: its place stays silent.",
+    "unvoiced_other": "{{count}} paragraphs have no current voice-over: their place stays silent.",
+    "outdated": "The storyboard, pictures or voice-over changed after assembly. Reassemble to update the timeline."
+  },
+  "export": {
+    "title": "Export",
+    "preset": "Export preset",
+    "presets": {
+      "youtube_1080p": "YouTube 1080p",
+      "draft_720p": "Draft 720p"
+    },
+    "start": "Export MP4",
+    "stages": {
+      "starting": "Starting…",
+      "audio": "Mixing the sound",
+      "loudness": "Normalising loudness",
+      "part": "Rendering part {{part}}",
+      "joining": "Joining the parts"
+    },
+    "ready": "Ready:",
+    "took": "{{seconds}} s",
+    "reused": "{{done}} of {{total}} parts reused",
+    "showInFolder": "Show in folder",
+    "nvencDriver": "NVENC (graphics card encoder) did not start: the NVIDIA driver is too old for this FFmpeg. x264 was used — slower, same quality. Update the NVIDIA driver to speed up export.",
+    "nvencOff": "NVENC (graphics card encoder) is not available on this computer, x264 was used: slower, same quality.",
+    "hint": "The video is rendered from the saved project into the renders folder: H.264 with NVENC when the graphics card supports it, otherwise x264; sound at −14 LUFS. Parts that did not change since the last export are reused.",
+    "webLater": "Export in the web version needs WebCodecs: open StoryCut in Chrome or Edge, or use the desktop app.",
+    "errors": {
+      "noFfmpeg": "FFmpeg was not found. Reinstall StoryCut or put FFmpeg on PATH.",
+      "fileOpen": "The previous export is open in a player. Close it and export again.",
+      "empty": "The timeline is empty: assemble the video first.",
+      "missingFile": "A media file of the project is missing. Pick the picture again in the Visuals step."
+    },
+    "download": "Download",
+    "hintWeb": "The video is rendered in the browser (WebCodecs, H.264) from the saved project and kept in the site's storage until you download it; sound at −14 LUFS. Keep this tab open while it renders."
+  },
+  "inspector": {
+    "start": "Start",
+    "duration": "Duration",
+    "file": "File",
+    "license": "Author and license",
+    "motion": "Motion",
+    "transition": "Transition",
+    "patterns": {
+      "zoom_in": "Zoom in",
+      "zoom_out": "Zoom out",
+      "pan_left": "Pan left",
+      "pan_right": "Pan right",
+      "pan_up": "Pan up",
+      "pan_down": "Pan down",
+      "drift": "Nearly still"
+    },
+    "transitions": {
+      "fade": "Cross-fade",
+      "fadeblack": "Dip to black",
+      "fadewhite": "Dip to white",
+      "wipeleft": "Wipe left",
+      "wiperight": "Wipe right",
+      "slideleft": "Slide left",
+      "slideright": "Slide right",
+      "smoothleft": "Soft wipe left",
+      "smoothright": "Soft wipe right",
+      "circleopen": "Circle open",
+      "circleclose": "Circle close"
+    },
+    "selected_one": "{{count}} clip selected",
+    "selected_other": "{{count}} clips selected",
+    "locked": "The track is locked.",
+    "speed": "Speed",
+    "fadeIn": "Fade in",
+    "fadeOut": "Fade out",
+    "volume": "Volume",
+    "videoVolume": "Video sound",
+    "db": "dB",
+    "muteVideo": "Mute",
+    "cut": "None (cut)",
+    "transitionLength": "Transition length"
+  },
+  "hotkeys": {
+    "title": "Hotkeys",
+    "hint": "Click a binding, then press the new key. Esc cancels.",
+    "press": "Press a key…",
+    "reset": "Reset to defaults",
+    "snapshot": "Save a version snapshot",
+    "actions": {
+      "playPause": "Play / pause",
+      "shuttleBack": "Shuttle back (repeat to speed up)",
+      "shuttleStop": "Stop",
+      "shuttleForward": "Shuttle forward (repeat to speed up)",
+      "frameBack": "Previous frame",
+      "frameForward": "Next frame",
+      "secondBack": "1 s back",
+      "secondForward": "1 s forward",
+      "prevEdit": "Previous edit point",
+      "nextEdit": "Next edit point",
+      "split": "Split",
+      "delete": "Delete",
+      "rippleDelete": "Ripple delete",
+      "copy": "Copy",
+      "cut": "Cut",
+      "paste": "Paste",
+      "duplicate": "Duplicate",
+      "selectAll": "Select all",
+      "deselect": "Deselect",
+      "undo": "Undo",
+      "redo": "Redo",
+      "zoomIn": "Zoom timeline in",
+      "zoomOut": "Zoom timeline out",
+      "marker": "Add marker"
+    }
+  },
+  "filters": {
+    "title": "Colour and filters",
+    "preset": "Preset",
+    "none": "No look",
+    "custom": "Custom",
+    "presets": {
+      "archive": "Archive",
+      "sepia": "Sepia",
+      "cold_drama": "Cold drama",
+      "warm_past": "Warm past",
+      "cinema": "Cinema"
+    },
+    "params": {
+      "blur": {
+        "amount": "Blur"
+      },
+      "lut": {
+        "intensity": "LUT strength"
+      },
+      "eq": {
+        "brightness": "Brightness",
+        "contrast": "Contrast",
+        "saturation": "Saturation",
+        "gamma": "Gamma"
+      },
+      "color": {
+        "temperature": "Temperature",
+        "tint": "Tint"
+      },
+      "vignette": {
+        "amount": "Vignette",
+        "size": "Vignette size"
+      },
+      "grain": {
+        "amount": "Film grain"
+      }
+    },
+    "lut": "LUT (.cube)",
+    "addLut": "Load LUT…",
+    "removeLut": "Remove LUT",
+    "lutError": "Could not load the LUT: {{message}}",
+    "reset": "Reset filters",
+    "applyAll": "Apply to the whole video",
+    "applyAllHint": "Every clip of the main and overlay video tracks (except locked ones) gets these filters: one look for the video.",
+    "resetHint": "Double-click to reset"
+  },
+  "transform": {
+    "title": "Scale, position, crop",
+    "scale": "Scale",
+    "x": "Position X",
+    "y": "Position Y",
+    "rotation": "Rotation",
+    "crop": "Crop of the source (share of each side):",
+    "sides": {
+      "left": "Left",
+      "top": "Top",
+      "right": "Right",
+      "bottom": "Bottom"
+    },
+    "hint": "The clip frame can be dragged on the preview: inside to move, corners to scale, the circle to rotate (Shift: 15° steps).",
+    "reset": "Reset all",
+    "resetCrop": "Reset crop",
+    "dragHint": "Drag to move the clip",
+    "rotateHint": "Rotate (Shift: 15° steps)"
+  },
+  "exact": {
+    "button": "Exact preview",
+    "hint": "Render 6 seconds from the playhead with the export renderer and compare them with the preview",
+    "showingRender": "Export render",
+    "showingPreview": "Preview",
+    "toPreview": "Show the preview of this frame",
+    "toRender": "Show the render",
+    "close": "Close",
+    "failed": "Exact preview failed: {{message}}"
+  },
+  "library": {
+    "filters": {
+      "all": "All",
+      "image": "Pictures",
+      "video": "Video",
+      "audio": "Sound"
+    },
+    "import": "Import",
+    "importing": "Importing…",
+    "importHint": "Add your own pictures, videos and sounds to the project (or drop files here)",
+    "importTitle": "Files to import",
+    "fileTypes": "Pictures, videos and sounds",
+    "search": "Search by name, author, license",
+    "imported_one": "{{count}} file imported.",
+    "imported_other": "{{count}} files imported.",
+    "importedSome_one": "{{count}} file imported, some could not be:",
+    "importedSome_other": "{{count}} files imported, some could not be:",
+    "nothing": "Nothing found.",
+    "empty": "Pictures, videos and sounds of the project appear here. Import your own files or drop them here.",
+    "ownFile": "Your file: the license is up to you",
+    "dragHint": "Drag onto the timeline or double-click to add at the playhead",
+    "used_one": "Used in {{count}} clip",
+    "used_other": "Used in {{count}} clips",
+    "addAtPlayhead": "Add at the playhead",
+    "replaceSelected": "Put into the selected clip"
+  },
+  "replace": {
+    "title": "Replace picture",
+    "menu": "Replace…",
+    "button": "Replace picture…",
+    "tabs": {
+      "candidates": "Candidates",
+      "search": "Search",
+      "library": "Library",
+      "file": "File"
+    },
+    "doesNotFit": "This file does not fit the clip (a video too short, or the track is locked).",
+    "noCandidates": "The scene has no candidates yet: search for them.",
+    "noScene": "This clip is not tied to a scene of the storyboard: search, take from the library or a file.",
+    "searchHint": "Archives and stocks are searched in the order set in Settings; queries in English work best.",
+    "fileHint": "A picture or video from your computer goes into the project's media folder and into this clip.",
+    "chooseFile": "Choose a file…",
+    "ownLicense": "You are responsible for the rights to your own files.",
+    "nothingImported": "Nothing was imported."
   }
 }

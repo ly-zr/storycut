@@ -53,7 +53,9 @@ jobs:
       - name: Download FFmpeg (GPL build with NVENC)
         shell: pwsh
         run: |
-          $url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip"
+          # A release branch, not master: BtbN builds FFmpeg 8.x with NVENC SDK 13.0 (NVIDIA
+          # driver 570+), master and 9.x with SDK 13.1, which needs driver 610+ (ADR 0008).
+          $url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-gpl-8.1.zip"
           Invoke-WebRequest $url -OutFile ffmpeg.zip
           Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-dist
           New-Item -ItemType Directory -Force app/src-tauri/ffmpeg | Out-Null

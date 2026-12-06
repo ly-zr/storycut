@@ -1,0 +1,407 @@
+// Media sources of the web version: the TypeScript twin of
+// engine/storycut_engine/providers/media. Same ids, candidate fields, licenses and ranks.
+// Wikimedia Commons, Pexels and Pixabay all answer cross-origin requests from the browser.
+
+import type { HealthStatus, MediaCandidate, ProviderInfo } from "../../engine/types";
+import { classify, ProviderError } from "./llm";
+
+export type MediaKind = MediaCandidate["kind"];
+type FetchFn = typeof fetch;
+type Obj = Record<string, unknown>;
+
+export interface SearchRequest {
+  query: string;
+  kind: MediaKind;
+  limit: number;
+}
+
+export interface MediaProvider {
+  info: ProviderInfo;
+  kinds: MediaKind[];
+  search(request: SearchRequest, key: string | null, signal?: AbortSignal): Promise<MediaCandidate[]>;
+  health(key: string | null): Promise<HealthStatus>;
+}
+
+const info = (partial: Pick<ProviderInfo, "id" | "name" | "needs_key" | "key_url">): ProviderInfo => ({
+  category: "media",
+  mode: "free_api",
+  license: partial.id,
+  vram_mb: null,
+  languages: null,
+  default_model: null,
+  ...partial,
+});
+
+const str = (v: unknown): string => (typeof v === "string" ? v : v == null ? "" : String(v));
+const int = (v: unknown): number => {
+  const n = Math.trunc(Number(v ?? 0));
+  return Number.isFinite(n) ? n : 0;
+};
+const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** Python's round(): halves go to the even neighbour. */
+export function pyRound(value: number): number {
+  const floor = Math.floor(value);
+  const diff = value - floor;
+  if (Math.abs(diff - 0.5) < 1e-9) return floor % 2 === 0 ? floor : floor + 1;
+  return Math.round(value);
+}
+
+// -- licenses -------------------------------------------------------------------------------
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+
+/** Text of an HTML snippet (Wikimedia metadata), whitespace collapsed. */
+export function plainText(html: string | null | undefined): string {
+  const text = (html ?? "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (whole, code: string) => {
+      if (code[0] === "#") {
+        const n = code[1]?.toLowerCase() === "x" ? Number.parseInt(code.slice(2), 16) : Number.parseInt(code.slice(1), 10);
+        return Number.isFinite(n) ? String.fromCodePoint(n) : whole;
+      }
+      return ENTITIES[code.toLowerCase()] ?? whole;
+    });
+  return text.split(/\s+/).filter(Boolean).join(" ");
+}
+
+const CC = /^cc[ -]?(by(?:[ -](?:sa|nc|nd))*)(?:[ -]([\d.]+))?/i;
+
+/** 'CC BY-SA 4.0' → 'CC-BY-SA-4.0', 'Public domain' / 'PD-old' → 'PD', 'CC0' → 'CC0'. */
+export function normalizeLicense(name: string): string {
+  const text = name.split(/\s+/).filter(Boolean).join(" ");
+  const lower = text.toLowerCase();
+  if (!lower) return "unknown";
+  if (["cc0", "cc-zero", "cc zero"].some((p) => lower.startsWith(p))) return "CC0";
+  if (["public domain", "pd", "no restrictions"].some((p) => lower.startsWith(p))) return "PD";
+  const match = CC.exec(lower);
+  if (match) {
+    const parts = match[1]!.toUpperCase().split(/[ -]/);
+    return ["CC", ...parts, ...(match[2] ? [match[2]] : [])].join("-");
+  }
+  return text;
+}
+
+/** Licenses usable by default: PD, CC0, CC-BY, CC-BY-SA and the stock licenses. */
+export function licenseAllowed(license: string): boolean {
+  if (["PD", "CC0", "Pexels", "Pixabay"].includes(license)) return true;
+  if (!license.startsWith("CC-BY")) return false;
+  return !license.includes("-NC") && !license.includes("-ND");
+}
+
+export const needsAttribution = (license: string) => license.startsWith("CC-BY");
+
+// -- HTTP -----------------------------------------------------------------------------------
+async function getJson(
+  fetchFn: FetchFn,
+  provider: string,
+  url: string,
+  headers: Record<string, string>,
+  signal?: AbortSignal,
+  secret?: string,
+): Promise<Obj> {
+  let response: Response;
+  try {
+    response = await fetchFn(url, { headers, signal });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    // In a browser a CORS refusal looks the same as a network failure.
+    throw new ProviderError(provider, "unavailable", `network error: ${String(error)}`);
+  }
+  if (!response.ok) {
+    let text = (await response.text().catch(() => "")).slice(0, 300).replace(/\n/g, " ");
+    // The body may echo the request; never show the key.
+    if (secret) text = text.split(secret).join("***");
+    throw new ProviderError(provider, classify(response.status), `HTTP ${response.status}: ${text}`);
+  }
+  let data: unknown;
+  try {
+    data = await response.json();
+  } catch {
+    throw new ProviderError(provider, "bad_response", "not JSON");
+  }
+  if (!isObj(data)) throw new ProviderError(provider, "bad_response", "unexpected response shape");
+  return data;
+}
+
+const query = (params: Record<string, string>) => new URLSearchParams(params).toString();
+
+// -- Wikimedia Commons ----------------------------------------------------------------------
+const WIKIMEDIA_API = "https://commons.wikimedia.org/w/api.php";
+const WIKIMEDIA_WIDTH = 2560;
+const WIKIMEDIA_THUMB = 330;
+const IMAGE_EXT = [".jpg", ".jpeg", ".png", ".webp"];
+/** Browsers do not let a page set User-Agent; Wikimedia reads this header instead. */
+export const API_USER_AGENT = "StoryCut-web (documentary video editor in the browser)";
+
+export function wikimediaCandidate(page: Obj, rank: number): MediaCandidate | null {
+  const first = Array.isArray(page.imageinfo) ? page.imageinfo[0] : undefined;
+  if (!isObj(first) || !str(first.mime).startsWith("image/")) return null;
+  const meta = isObj(first.extmetadata) ? first.extmetadata : {};
+  const field = (name: string) => plainText(str(isObj(meta[name]) ? (meta[name] as Obj).value : ""));
+  const download = str(first.thumburl || first.url);
+  if (!IMAGE_EXT.some((ext) => download.toLowerCase().split("?")[0]!.endsWith(ext))) return null;
+  const width = int(first.thumbwidth || first.width);
+  const height = int(first.thumbheight || first.height);
+  if (!width || !height) return null;
+  const thumb = download.includes("/thumb/")
+    ? download.replace(`/${WIKIMEDIA_WIDTH}px-`, `/${WIKIMEDIA_THUMB}px-`)
+    : download;
+  let title = field("ObjectName") || str(page.title).replace(/^File:/, "");
+  title = title.replace(/\.\w{3,4}$/, "");
+  const author = field("Artist").slice(0, 200) || field("Credit").slice(0, 200);
+  const license = normalizeLicense(field("LicenseShortName"));
+  const pageUrl = str(first.descriptionurl);
+  let attribution = "";
+  if (needsAttribution(license) || license === "PD" || license === "CC0") {
+    const by = author ? ` by ${author}` : "";
+    attribution = `"${title}"${by}, ${license}, via Wikimedia Commons, ${pageUrl}`;
+  }
+  return {
+    id: `wikimedia:${str(page.pageid)}`,
+    provider: "wikimedia",
+    kind: "image",
+    title,
+    page_url: pageUrl,
+    thumb_url: thumb,
+    download_url: download,
+    width,
+    height,
+    duration_us: null,
+    author,
+    license,
+    license_url: field("LicenseUrl") || null,
+    attribution,
+    rank,
+  };
+}
+
+export function wikimedia(fetchFn: FetchFn): MediaProvider {
+  const self: MediaProvider = {
+    info: info({ id: "wikimedia", name: "Wikimedia Commons", needs_key: false, key_url: null }),
+    kinds: ["image"],
+    async search(request, _key, signal) {
+      if (request.kind !== "image") return [];
+      const params = {
+        action: "query",
+        format: "json",
+        formatversion: "2",
+        // Anonymous cross-origin request (no cookies).
+        origin: "*",
+        generator: "search",
+        gsrsearch: `${request.query} filetype:bitmap`,
+        gsrnamespace: "6",
+        gsrlimit: String(Math.min(50, request.limit)),
+        prop: "imageinfo",
+        iiprop: "url|size|mime|extmetadata",
+        iiurlwidth: String(WIKIMEDIA_WIDTH),
+        iiextmetadatafilter: "LicenseShortName|LicenseUrl|Artist|ObjectName|Credit",
+      };
+      const data = await getJson(fetchFn, "wikimedia", `${WIKIMEDIA_API}?${query(params)}`, { "Api-User-Agent": API_USER_AGENT }, signal);
+      if ("error" in data) throw new ProviderError("wikimedia", "bad_request", JSON.stringify(data.error).slice(0, 300));
+      const pages = (isObj(data.query) && Array.isArray(data.query.pages) ? data.query.pages : [])
+        .filter(isObj)
+        .sort((a, b) => int(a.index) - int(b.index));
+      const out: MediaCandidate[] = [];
+      for (const page of pages) {
+        const candidate = wikimediaCandidate(page, out.length);
+        if (candidate) out.push(candidate);
+      }
+      return out;
+    },
+    async health(key) {
+      const found = await self.search({ query: "Constantinople", kind: "image", limit: 3 }, key);
+      return { ok: true, message: `${found.length} result(s)`, models: [] };
+    },
+  };
+  return self;
+}
+
+// -- Pexels ---------------------------------------------------------------------------------
+const PEXELS_PHOTOS = "https://api.pexels.com/v1/search";
+const PEXELS_VIDEOS = "https://api.pexels.com/videos/search";
+const PEXELS_WIDTH = 2560;
+const MAX_VIDEO_WIDTH = 1920;
+const PEXELS_LICENSE = "https://www.pexels.com/license/";
+
+export function bestVideoFile(files: unknown[]): Obj | null {
+  const mp4 = files.filter(isObj).filter((f) => f.file_type === "video/mp4" && int(f.width) && f.link);
+  const fitting = mp4.filter((f) => int(f.width) <= MAX_VIDEO_WIDTH);
+  // max/min keep the first of equal widths, like Python's.
+  if (fitting.length) return fitting.reduce((best, f) => (int(f.width) > int(best.width) ? f : best));
+  return mp4.length ? mp4.reduce((best, f) => (int(f.width) < int(best.width) ? f : best)) : null;
+}
+
+export function pexelsPhoto(photo: Obj, rank: number): MediaCandidate | null {
+  const src = isObj(photo.src) ? photo.src : {};
+  const original = str(src.original);
+  const width = int(photo.width);
+  const height = int(photo.height);
+  if (!original || !width || !height) return null;
+  const scale = Math.min(1, PEXELS_WIDTH / width);
+  const author = str(photo.photographer);
+  const page = str(photo.url);
+  return {
+    id: `pexels:photo:${str(photo.id)}`,
+    provider: "pexels",
+    kind: "image",
+    title: str(photo.alt),
+    page_url: page,
+    thumb_url: str(src.medium || src.small || original),
+    download_url: `${original}?auto=compress&cs=tinysrgb&w=${Math.min(width, PEXELS_WIDTH)}`,
+    width: pyRound(width * scale),
+    height: pyRound(height * scale),
+    duration_us: null,
+    author,
+    license: "Pexels",
+    license_url: PEXELS_LICENSE,
+    attribution: author ? `Photo by ${author} on Pexels, ${page}` : `Pexels, ${page}`,
+    rank,
+  };
+}
+
+export function pexelsVideo(video: Obj, rank: number): MediaCandidate | null {
+  const file = bestVideoFile(Array.isArray(video.video_files) ? video.video_files : []);
+  if (!file) return null;
+  const author = str(isObj(video.user) ? video.user.name : "");
+  const page = str(video.url);
+  return {
+    id: `pexels:video:${str(video.id)}`,
+    provider: "pexels",
+    kind: "video",
+    title: "",
+    page_url: page,
+    thumb_url: str(video.image),
+    download_url: str(file.link),
+    width: int(file.width),
+    height: int(file.height),
+    duration_us: int(video.duration) * 1_000_000,
+    author,
+    license: "Pexels",
+    license_url: PEXELS_LICENSE,
+    attribution: author ? `Video by ${author} on Pexels, ${page}` : `Pexels, ${page}`,
+    rank,
+  };
+}
+
+function requireKey(provider: string, key: string | null): string {
+  if (!key) throw new ProviderError(provider, "no_key", "API key is not set");
+  return key;
+}
+
+export function pexels(fetchFn: FetchFn): MediaProvider {
+  const self: MediaProvider = {
+    info: info({ id: "pexels", name: "Pexels", needs_key: true, key_url: "https://www.pexels.com/api/new/" }),
+    kinds: ["image", "video"],
+    async search(request, key, signal) {
+      const apiKey = requireKey("pexels", key);
+      const params = query({ query: request.query, orientation: "landscape", per_page: String(Math.min(40, request.limit)) });
+      const headers = { Authorization: apiKey };
+      if (request.kind === "video") {
+        const data = await getJson(fetchFn, "pexels", `${PEXELS_VIDEOS}?${params}`, headers, signal, apiKey);
+        const videos = Array.isArray(data.videos) ? data.videos : [];
+        return videos.map((v, i) => (isObj(v) ? pexelsVideo(v, i) : null)).filter((c): c is MediaCandidate => !!c);
+      }
+      const data = await getJson(fetchFn, "pexels", `${PEXELS_PHOTOS}?${params}`, headers, signal, apiKey);
+      const photos = Array.isArray(data.photos) ? data.photos : [];
+      return photos.map((p, i) => (isObj(p) ? pexelsPhoto(p, i) : null)).filter((c): c is MediaCandidate => !!c);
+    },
+    async health(key) {
+      const found = await self.search({ query: "ocean", kind: "image", limit: 3 }, key);
+      return { ok: true, message: `${found.length} result(s)`, models: [] };
+    },
+  };
+  return self;
+}
+
+// -- Pixabay --------------------------------------------------------------------------------
+const PIXABAY_PHOTOS = "https://pixabay.com/api/";
+const PIXABAY_VIDEOS = "https://pixabay.com/api/videos/";
+const PIXABAY_LICENSE = "https://pixabay.com/service/license-summary/";
+const PIXABAY_VIDEO_SIZES = ["large", "medium", "small", "tiny"];
+
+const pixabayAttribution = (kind: string, author: string, page: string) =>
+  author ? `${kind} by ${author} on Pixabay, ${page}` : `Pixabay, ${page}`;
+
+export function pixabayPhoto(hit: Obj, rank: number): MediaCandidate | null {
+  const url = str(hit.largeImageURL);
+  const width = int(hit.imageWidth);
+  const height = int(hit.imageHeight);
+  if (!url || !width || !height) return null;
+  const scale = Math.min(1, 1280 / width);
+  const author = str(hit.user);
+  const page = str(hit.pageURL);
+  return {
+    id: `pixabay:photo:${str(hit.id)}`,
+    provider: "pixabay",
+    kind: "image",
+    title: str(hit.tags),
+    page_url: page,
+    thumb_url: str(hit.webformatURL || hit.previewURL || url),
+    download_url: url,
+    width: pyRound(width * scale),
+    height: pyRound(height * scale),
+    duration_us: null,
+    author,
+    license: "Pixabay",
+    license_url: PIXABAY_LICENSE,
+    attribution: pixabayAttribution("Image", author, page),
+    rank,
+  };
+}
+
+export function pixabayVideo(hit: Obj, rank: number): MediaCandidate | null {
+  const videos = isObj(hit.videos) ? hit.videos : {};
+  const files = PIXABAY_VIDEO_SIZES.map((s) => videos[s]).filter((f): f is Obj => isObj(f) && !!f.url);
+  const fitting = files.filter((f) => int(f.width) > 0 && int(f.width) <= MAX_VIDEO_WIDTH);
+  const file = fitting[0] ?? files[files.length - 1];
+  if (!file) return null;
+  const author = str(hit.user);
+  const page = str(hit.pageURL);
+  return {
+    id: `pixabay:video:${str(hit.id)}`,
+    provider: "pixabay",
+    kind: "video",
+    title: str(hit.tags),
+    page_url: page,
+    thumb_url: str(file.thumbnail),
+    download_url: str(file.url),
+    width: int(file.width),
+    height: int(file.height),
+    duration_us: int(hit.duration) * 1_000_000,
+    author,
+    license: "Pixabay",
+    license_url: PIXABAY_LICENSE,
+    attribution: pixabayAttribution("Video", author, page),
+    rank,
+  };
+}
+
+export function pixabay(fetchFn: FetchFn): MediaProvider {
+  const self: MediaProvider = {
+    info: info({ id: "pixabay", name: "Pixabay", needs_key: true, key_url: "https://pixabay.com/api/docs/" }),
+    kinds: ["image", "video"],
+    async search(request, key, signal) {
+      const apiKey = requireKey("pixabay", key);
+      const base = { key: apiKey, q: request.query.slice(0, 100), safesearch: "true", per_page: String(Math.max(3, Math.min(200, request.limit))) };
+      if (request.kind === "video") {
+        const data = await getJson(fetchFn, "pixabay", `${PIXABAY_VIDEOS}?${query(base)}`, {}, signal, apiKey);
+        const hits = Array.isArray(data.hits) ? data.hits : [];
+        return hits.map((h, i) => (isObj(h) ? pixabayVideo(h, i) : null)).filter((c): c is MediaCandidate => !!c);
+      }
+      const url = `${PIXABAY_PHOTOS}?${query({ ...base, orientation: "horizontal" })}`;
+      const data = await getJson(fetchFn, "pixabay", url, {}, signal, apiKey);
+      const hits = Array.isArray(data.hits) ? data.hits : [];
+      return hits.map((h, i) => (isObj(h) ? pixabayPhoto(h, i) : null)).filter((c): c is MediaCandidate => !!c);
+    },
+    async health(key) {
+      const found = await self.search({ query: "castle", kind: "image", limit: 3 }, key);
+      return { ok: true, message: `${found.length} result(s)`, models: [] };
+    },
+  };
+  return self;
+}
+
+// -- registry -------------------------------------------------------------------------------
+export function buildMediaProviders(fetchFn: FetchFn): Map<string, MediaProvider> {
+  return new Map([wikimedia(fetchFn), pexels(fetchFn), pixabay(fetchFn)].map((p) => [p.info.id, p]));
+}

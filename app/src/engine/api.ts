@@ -10,6 +10,10 @@ import type {
   RecentProject,
   Snapshot,
   SystemInfo,
+  VoiceCatalog,
+  VoiceProviderId,
+  VoiceSettings,
+  Waveform,
 } from "./types";
 
 /**
@@ -24,7 +28,31 @@ export interface EngineCapabilities {
   projectFolders: boolean;
   /** Local AI models can run (needs the Python engine). */
   localModels: boolean;
+  /** Voice-over (step 5): voice catalog, previews and voice.synthesize jobs. */
+  voice: boolean;
+  /** Word timings of the voice-over: voice.align jobs (speech recognition). */
+  wordTimings: boolean;
+  /** Visuals from archives and stocks: media.search / media.download jobs (step 7). */
+  mediaSearch: boolean;
+  /** Video export: render.export jobs (FFmpeg). */
+  render: boolean;
+  /** Light copies of media for the preview: media.proxy jobs (ADR 0010). */
+  proxies: boolean;
+  /**
+   * "Exact preview": a few seconds rendered by the export's own renderer (render.exact jobs),
+   * to compare with the preview (ADR 0014). The web version previews and exports with the same
+   * compositor, so there is nothing to compare there.
+   */
+  exactPreview: boolean;
+  /**
+   * Voice provider for projects that have not chosen one (default: "edge"). The web version
+   * outside Microsoft Edge prefers Piper: Edge TTS refuses other browsers (ADR 0009).
+   */
+  preferredVoiceProvider?: VoiceProviderId;
 }
+
+/** A file the user picked to import: a path on disk (desktop) or a browser File (web). */
+export type ImportSource = { name: string; path: string } | { name: string; file: File };
 
 /** Live engine events (job progress) with a connection status. */
 export interface EngineEvents {
@@ -65,6 +93,24 @@ export interface EngineApi {
   /** Saves an API key in the engine's secret storage; null or "" removes it. */
   setProviderKey(providerId: string, key: string | null): Promise<ProvidersState>;
   testProvider(providerId: string): Promise<HealthStatus>;
+
+  /** Voices of a language from every voice provider (when capabilities.voice). */
+  ttsVoices?(language: Language): Promise<VoiceCatalog>;
+  /** A short sample of a voice, as audio. */
+  ttsPreview?(settings: Omit<VoiceSettings, "split">, text: string): Promise<Blob>;
+  /** A media file of the project (path relative to the project folder). */
+  readMedia?(directory: string, path: string): Promise<Blob>;
+  /** A small cached JPEG frame of a picture or video for the timeline (ADR 0010). */
+  thumbnail?(directory: string, path: string, kind: "image" | "video", atUs: number, height: number): Promise<Blob>;
+  /** Adds a .cube LUT to the project (checked by the engine); returns its path in the project. */
+  addLut?(directory: string, name: string, text: string): Promise<{ path: string }>;
+  /**
+   * Copies the user's own pictures, videos and sounds into the project's media: submits a
+   * media.import job, whose result lists each file's path, size and length (ADR 0015).
+   */
+  importMedia?(directory: string, files: ImportSource[], projectId?: string): Promise<Job>;
+  /** Cached peaks of an audio file for the timeline. */
+  waveform?(directory: string, path: string): Promise<Waveform>;
 
   /** Web version: import a project.storycut.json file into browser storage. */
   importProject?(text: string): Promise<ProjectResponse>;

@@ -1,0 +1,112 @@
+"""Media sources: archives and stocks searched for scene visuals (docs/media-sources.md)."""
+
+from __future__ import annotations
+
+import os
+import re
+from html import unescape
+from typing import Literal, Protocol
+
+from pydantic import BaseModel
+
+from ... import __version__
+from ..base import HealthStatus, ProviderInfo
+
+MediaKind = Literal["image", "video"]
+
+
+def user_agent(contact: str | None = None) -> str:
+    """The User-Agent of media requests.
+
+    Wikimedia's robot policy wants contact information (a URL or an e-mail) in it and refuses
+    some clients without one (HTTP 403). Nothing personal is added by default: the contact comes
+    from STORYCUT_CONTACT, set by whoever runs the program.
+    """
+    contact = (contact if contact is not None else os.environ.get("STORYCUT_CONTACT", "")).strip()
+    details = (
+        f"desktop documentary video editor; {contact}"
+        if contact
+        else "desktop documentary video editor"
+    )
+    return f"StoryCut/{__version__} ({details}) httpx"
+
+
+USER_AGENT = user_agent()
+
+
+class MediaCandidate(BaseModel):
+    """A found picture or clip, not downloaded yet. `id` is unique across providers."""
+
+    id: str
+    provider: str
+    kind: MediaKind
+    title: str = ""
+    page_url: str
+    thumb_url: str
+    download_url: str
+    width: int
+    height: int
+    duration_us: int | None = None
+    author: str = ""
+    license: str  # normalized: PD, CC0, CC-BY-4.0, CC-BY-SA-3.0, Pexels, Pixabay...
+    license_url: str | None = None
+    attribution: str = ""
+    # Position in the provider's own relevance order for the query (0 = best).
+    rank: int = 0
+
+
+class SearchRequest(BaseModel):
+    query: str
+    kind: MediaKind = "image"
+    limit: int = 20
+
+
+class MediaProvider(Protocol):
+    info: ProviderInfo
+    kinds: tuple[MediaKind, ...]
+
+    async def search(self, request: SearchRequest, *, key: str | None) -> list[MediaCandidate]: ...
+
+    async def health(self, *, key: str | None) -> HealthStatus: ...
+
+
+_TAG = re.compile(r"<[^>]+>")
+
+
+def plain_text(html: str | None) -> str:
+    """Text of an HTML snippet (Wikimedia metadata), whitespace collapsed."""
+    return " ".join(unescape(_TAG.sub(" ", html or "")).split())
+
+
+_CC = re.compile(r"^cc[ -]?(by(?:[ -](?:sa|nc|nd))*)(?:[ -]([\d.]+))?", re.IGNORECASE)
+
+
+def normalize_license(name: str) -> str:
+    """'CC BY-SA 4.0' → 'CC-BY-SA-4.0', 'Public domain' / 'PD-old' → 'PD', 'CC0' → 'CC0'."""
+    text = " ".join(name.split())
+    lower = text.lower()
+    if not lower:
+        return "unknown"
+    if lower.startswith(("cc0", "cc-zero", "cc zero")):
+        return "CC0"
+    if lower.startswith(("public domain", "pd", "no restrictions")):
+        return "PD"
+    match = _CC.match(lower)
+    if match:
+        parts = re.split(r"[ -]", match.group(1).upper())
+        version = match.group(2)
+        return "-".join(["CC", *parts, *([version] if version else [])])
+    return text
+
+
+def license_allowed(license_name: str) -> bool:
+    """Licenses usable by default: PD, CC0, CC-BY, CC-BY-SA and the stock licenses."""
+    if license_name in ("PD", "CC0", "Pexels", "Pixabay"):
+        return True
+    if not license_name.startswith("CC-BY"):
+        return False
+    return "-NC" not in license_name and "-ND" not in license_name
+
+
+def needs_attribution(license_name: str) -> bool:
+    return license_name.startswith("CC-BY")
