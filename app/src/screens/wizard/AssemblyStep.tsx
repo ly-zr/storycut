@@ -6,7 +6,7 @@ import { PreviewPlayer } from "../../components/PreviewPlayer";
 import { applyAssembly, assemble, assemblyDiffers, isAssembled } from "../../lib/assembly";
 import { narrationLayout, scenesOf } from "../../lib/storyboard";
 import { formatDuration } from "../../lib/time";
-import { useProject } from "../../state/projectStore";
+import { snapshotBefore, useProject } from "../../state/projectStore";
 
 export function AssemblyStep({
   onGoTo,
@@ -39,8 +39,12 @@ export function AssemblyStep({
   }
 
   const blocked = report.staleScenes > 0;
-  // The whole assembly is one step of the editor's undo history.
-  const run = () => edit("history.assembly", () => applyAssembly(project, assembly).timeline);
+  // The whole assembly is one step of the editor's undo history; a reassembly is also a
+  // version snapshot, since it replaces manual edits of the timeline.
+  const run = async () => {
+    if (assembled) await snapshotBefore("assembly");
+    edit("history.assembly", () => applyAssembly(useProject.getState().project!, assembly).timeline);
+  };
 
   return (
     <div className="step">
@@ -62,7 +66,7 @@ export function AssemblyStep({
               {t("assembly.openEditor")}
             </button>
           )}
-          <button className={`btn ${assembled && !differs ? "" : "primary"}`} disabled={blocked} onClick={run}>
+          <button className={`btn ${assembled && !differs ? "" : "primary"}`} disabled={blocked} onClick={() => void run()}>
             <Wand2 size={15} />
             {assembled ? t("assembly.reassemble") : t("assembly.assemble")}
           </button>

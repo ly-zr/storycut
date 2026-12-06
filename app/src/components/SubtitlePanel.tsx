@@ -15,7 +15,7 @@ import {
 } from "../lib/subtitles";
 import { subtitleParams } from "../lib/subtitleText";
 import { useEditor } from "../state/editor";
-import { useProject } from "../state/projectStore";
+import { snapshotBefore, useProject } from "../state/projectStore";
 import { Modal } from "./Modal";
 
 type Slider = "size" | "outline" | "box_opacity" | "margin";
@@ -161,8 +161,9 @@ export function SubtitlesDialog() {
   const close = () => useEditor.getState().setSubtitlesOpen(false);
   const existing = track?.clips.length ?? 0;
 
-  const make = () => {
+  const make = async () => {
     if (existing && !window.confirm(t("subtitles.replaceConfirm", { count: existing }))) return;
+    if (existing) await snapshotBefore("subtitles");
     const made: { report: SubtitleReport | null } = { report: null };
     const ok = edit("history.subtitles", (tl) => {
       const styled = maxChars !== style.max_chars ? setSubtitleStyle(tl, { max_chars: maxChars, preset: style.preset }) : tl;
@@ -190,7 +191,7 @@ export function SubtitlesDialog() {
               onChange={(e) => setMaxChars(Math.round(Number(e.target.value)) || style.max_chars)}
             />
           </label>
-          <button className="btn primary" disabled={!track || track.locked} onClick={make}>
+          <button className="btn primary" disabled={!track || track.locked} onClick={() => void make()}>
             {existing ? t("subtitles.remake") : t("subtitles.make")}
           </button>
         </div>

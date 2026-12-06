@@ -64,6 +64,32 @@ def test_project_lifecycle(client: TestClient, tmp_path: Path) -> None:
 
     snapshots = client.get("/api/projects/snapshots", params={"directory": str(directory)}).json()
     assert len(snapshots) == 1
+    assert snapshots[0]["kind"] == "manual" and snapshots[0]["kept"] is True
+
+    project["title"] = "Второй вариант"
+    saved = client.put(
+        "/api/projects/save",
+        json={
+            "directory": created["directory"],
+            "project": project,
+            "snapshot": {"kind": "ai", "reason": "script"},
+        },
+    )
+    assert saved.status_code == 200, saved.text
+    snapshots = client.get("/api/projects/snapshots", params={"directory": str(directory)}).json()
+    assert [(s["kind"], s["reason"], s["summary"]["title"]) for s in snapshots] == [
+        ("ai", "script", "Второй вариант"),
+        ("manual", None, "Падение Константинополя"),
+    ]
+    ref = {"directory": str(directory), "name": snapshots[1]["name"]}
+    old = client.get("/api/projects/snapshots/project", params=ref).json()
+    assert old["title"] == "Падение Константинополя"
+    labelled = client.post("/api/projects/snapshots/label", json={**ref, "label": " Черновик "})
+    assert labelled.json()["label"] == "Черновик"
+    assert client.post("/api/projects/snapshots/delete", json=ref).json() == {"ok": True}
+    assert client.post("/api/projects/snapshots/delete", json=ref).status_code == 400
+    bad = {"directory": str(directory), "name": "../project.storycut.json"}
+    assert client.get("/api/projects/snapshots/project", params=bad).status_code == 400
 
 
 def test_invalid_project_is_rejected(client: TestClient, tmp_path: Path) -> None:

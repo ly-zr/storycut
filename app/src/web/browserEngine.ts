@@ -15,6 +15,8 @@ import type {
   ProvidersState,
   RecentProject,
   Snapshot,
+  SnapshotKind,
+  SnapshotRequest,
   SystemInfo,
   VoiceCatalog,
   VoiceProviderId,
@@ -41,11 +43,11 @@ import { buildTtsProviders, isEdgeBrowser, TTS_LANGUAGES, type SocketFactory, ty
 import { newProject, nowSeconds, parseProject, redactProject } from "./project";
 import type { KeyValueStore } from "./storage";
 import { LUT_DIR, lutFileName, parseCube } from "../lib/filters";
+import { fingerprintText, snapshotsToDelete, summarize } from "../lib/versions";
 
 export const BROWSER_ENGINE_VERSION = "0.1.0-web";
 /** Project "paths" in the web version: there are no folders, only ids in browser storage. */
 export const BROWSER_PATH_PREFIX = "browser:";
-const MAX_SNAPSHOTS = 50;
 const MAX_RECENT = 20;
 
 export const browserPath = (projectId: string): string => BROWSER_PATH_PREFIX + projectId;
@@ -65,6 +67,12 @@ interface RecentEntry {
 interface StoredSnapshot {
   saved_at: number;
   project: Project;
+  /** Missing in snapshots made before ADR 0017 (they were all saved by the user). */
+  kind?: SnapshotKind;
+  reason?: string | null;
+  label?: string;
+  /** SHA-256 of the canonical project text, to skip a snapshot identical to the last one. */
+  hash?: string;
 }
 
 /** Hooks into the page environment; replaced in tests. */
@@ -302,7 +310,7 @@ export class BrowserEngine implements EngineApi {
     }
     const project = parseProject(raw);
     if ((await this.store.get("projects", project.id)) !== undefined) {
-      await this.snapshot(project.id);
+      await this.snapshot(project.id, { kind: "import" });
     }
     await this.writeProject(project);
     await this.touchRecent(project);
@@ -315,12 +323,12 @@ export class BrowserEngine implements EngineApi {
     this.env.download("project.storycut.json", JSON.stringify(project, null, 2), "application/json");
   }
 
-  async saveProject(directory: string, project: Project, snapshot = false) {
+  async saveProject(directory: string, project: Project, snapshot: SnapshotRequest | null = null) {
     const id = projectIdOf(directory);
     if (project.id !== id) throw new Error("project id does not match its location");
     const saved = { ...project, updated_at: nowSeconds() };
     await this.writeProject(parseProject(saved));
-    if (snapshot) await this.snapshot(id);
+    if (snapshot) await this.snapshot(id, snapshot);
     return { updated_at: saved.updated_at };
   }
 
@@ -412,40 +420,79 @@ export class BrowserEngine implements EngineApi {
     }
   }
 
-  // -- snapshots --------------------------------------------------------------------------
-  private async snapshot(id: string): Promise<string> {
+  // -- snapshots (ADR 0017) ---------------------------------------------------------------
+  private async snapshot(id: string, request: SnapshotRequest): Promise<string> {
     const project = await this.readProject(id);
+    const hash = await sha256(fingerprintText(project));
+    const existing = await this.store.entries<StoredSnapshot>("snapshots", `${id}/`);
+    const last = existing[existing.length - 1];
+    const label = cleanLabel(request.label);
+    if (last && last[1].hash === hash) {
+      // Nothing changed since the last snapshot: a user's save only marks it as theirs.
+      if (request.kind === "manual" || label) {
+        await this.store.put<StoredSnapshot>("snapshots", last[0], {
+          ...last[1],
+          kind: request.kind === "manual" ? "manual" : last[1].kind,
+          label: label || last[1].label,
+        });
+      }
+      return last[0].slice(id.length + 1);
+    }
     // Names are zero-padded milliseconds, strictly increasing, so key order = time order
     // even for two snapshots within one millisecond.
-    const existing = await this.store.entries("snapshots", `${id}/`);
-    const lastKey = existing[existing.length - 1]?.[0];
-    const lastMs = lastKey ? Number.parseInt(lastKey.slice(id.length + 1), 10) || 0 : 0;
+    const lastMs = last ? Number.parseInt(last[0].slice(id.length + 1), 10) || 0 : 0;
     const ms = Math.max(Date.now(), lastMs + 1);
     const name = `${String(ms).padStart(15, "0")}.json`;
-    await this.store.put<StoredSnapshot>("snapshots", `${id}/${name}`, { saved_at: ms / 1000, project });
-    const all = await this.store.entries("snapshots", `${id}/`);
-    for (const [key] of all.slice(0, -MAX_SNAPSHOTS)) await this.store.delete("snapshots", key);
+    await this.store.put<StoredSnapshot>("snapshots", `${id}/${name}`, {
+      saved_at: ms / 1000,
+      project,
+      kind: request.kind,
+      reason: request.reason ?? null,
+      label,
+      hash,
+    });
+    const all = await this.store.entries<StoredSnapshot>("snapshots", `${id}/`);
+    const items = all.map(([key, value]) => ({ name: key, saved_at: value.saved_at, kept: isKept(value) }));
+    for (const key of snapshotsToDelete(items, ms / 1000)) await this.store.delete("snapshots", key);
     return name;
+  }
+
+  private async storedSnapshot(directory: string, name: string): Promise<[string, StoredSnapshot]> {
+    const key = `${projectIdOf(directory)}/${name}`;
+    const stored = await this.store.get<StoredSnapshot>("snapshots", key);
+    if (!stored) throw new Error(`no such snapshot: ${name}`);
+    return [key, stored];
   }
 
   async snapshots(directory: string): Promise<Snapshot[]> {
     const id = projectIdOf(directory);
     const entries = await this.store.entries<StoredSnapshot>("snapshots", `${id}/`);
-    return entries
-      .map(([key, value]) => ({
-        name: key.slice(id.length + 1),
-        saved_at: value.saved_at,
-        size: JSON.stringify(value.project).length,
-      }))
-      .reverse();
+    return entries.map(([key, value]) => describeSnapshot(key.slice(id.length + 1), value)).reverse();
+  }
+
+  async snapshotProject(directory: string, name: string): Promise<Project> {
+    const [, stored] = await this.storedSnapshot(directory, name);
+    return parseProject(stored.project);
+  }
+
+  async labelSnapshot(directory: string, name: string, label: string): Promise<Snapshot> {
+    const [key, stored] = await this.storedSnapshot(directory, name);
+    const next = { ...stored, label: cleanLabel(label) };
+    await this.store.put<StoredSnapshot>("snapshots", key, next);
+    return describeSnapshot(name, next);
+  }
+
+  async deleteSnapshot(directory: string, name: string): Promise<{ ok: boolean }> {
+    const [key] = await this.storedSnapshot(directory, name);
+    await this.store.delete("snapshots", key);
+    return { ok: true };
   }
 
   async restoreSnapshot(directory: string, name: string): Promise<ProjectResponse> {
     const id = projectIdOf(directory);
-    const stored = await this.store.get<StoredSnapshot>("snapshots", `${id}/${name}`);
-    if (!stored) throw new Error(`no such snapshot: ${name}`);
+    const [, stored] = await this.storedSnapshot(directory, name);
     const project = parseProject(stored.project);
-    await this.snapshot(id); // keep the current state, so the restore can be undone
+    await this.snapshot(id, { kind: "restore" }); // keep the current state, so the restore can be undone
     const restored = { ...project, updated_at: nowSeconds() };
     await this.writeProject(restored);
     return { directory: browserPath(id), project: restored };
@@ -538,4 +585,26 @@ export class BrowserEngine implements EngineApi {
     this.env.download(fileName, JSON.stringify(report, null, 2), "application/json");
     return { path: fileName };
   }
+}
+
+const MAX_LABEL = 120;
+const cleanLabel = (label: string | undefined): string => (label ?? "").trim().slice(0, MAX_LABEL);
+const isKept = (s: StoredSnapshot): boolean => (s.kind ?? "manual") === "manual" || !!s.label;
+
+function describeSnapshot(name: string, s: StoredSnapshot): Snapshot {
+  return {
+    name,
+    saved_at: s.saved_at,
+    size: JSON.stringify(s.project).length,
+    kind: s.kind ?? "manual",
+    reason: s.reason ?? null,
+    label: s.label ?? "",
+    kept: isKept(s),
+    summary: summarize(s.project),
+  };
+}
+
+async function sha256(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }

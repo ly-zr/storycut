@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { Language, Project, Timeline } from "../engine/types";
+import type { Language, Project, SnapshotRequest, Timeline } from "../engine/types";
 import { requireClient } from "./engineStore";
 
 export type SaveState = "saved" | "dirty" | "saving" | "error";
@@ -22,6 +22,8 @@ interface ProjectState {
   saveError: string | null;
   /** Incremented on every change; lets a save know whether edits happened meanwhile. */
   revision: number;
+  /** When the last version snapshot was made (or the project opened), Date.now() ms. */
+  snapshotAt: number;
 
   createProject: (directory: string, title: string, language: Language) => Promise<void>;
   openProject: (path: string) => Promise<void>;
@@ -43,7 +45,8 @@ interface ProjectState {
   endGesture: (label: string) => void;
   undo: () => void;
   redo: () => void;
-  save: (snapshot?: boolean) => Promise<void>;
+  /** Saves pending changes; with `snapshot` the saved state also becomes a version (ADR 0017). */
+  save: (snapshot?: SnapshotRequest | null) => Promise<void>;
   close: () => void;
 }
 
@@ -53,6 +56,7 @@ export const useProject = create<ProjectState>((set, get) => ({
   saveState: "saved",
   saveError: null,
   revision: 0,
+  snapshotAt: 0,
   past: [],
   future: [],
   gestureBase: null,
@@ -75,7 +79,17 @@ export const useProject = create<ProjectState>((set, get) => ({
   },
 
   setLoaded: (directory, project) =>
-    set({ directory, project, saveState: "saved", saveError: null, revision: 0, past: [], future: [], gestureBase: null }),
+    set({
+      directory,
+      project,
+      saveState: "saved",
+      saveError: null,
+      revision: 0,
+      snapshotAt: Date.now(),
+      past: [],
+      future: [],
+      gestureBase: null,
+    }),
 
   update: (change) => {
     const { project } = get();
@@ -160,24 +174,43 @@ export const useProject = create<ProjectState>((set, get) => ({
     }));
   },
 
-  save: async (snapshot = false) => {
+  save: async (snapshot = null) => {
+    // One save at a time; a snapshot asked for meanwhile waits for it instead of being lost.
+    while (inflight) await inflight;
     const { directory, project, revision, saveState } = get();
     if (!directory || !project) return;
-    if (saveState === "saving") return;
     if (saveState === "saved" && !snapshot) return;
     set({ saveState: "saving" });
+    const run = (async () => {
+      try {
+        const { updated_at } = await requireClient().saveProject(directory, project, snapshot);
+        set((state) => ({
+          // Edits made while saving keep the project dirty.
+          saveState: state.revision === revision ? "saved" : "dirty",
+          saveError: null,
+          project: state.project ? { ...state.project, updated_at } : state.project,
+          ...(snapshot ? { snapshotAt: Date.now() } : {}),
+        }));
+      } catch (error) {
+        set({ saveState: "error", saveError: error instanceof Error ? error.message : String(error) });
+      }
+    })();
+    inflight = run;
     try {
-      const { updated_at } = await requireClient().saveProject(directory, project, snapshot);
-      set((state) => ({
-        // Edits made while saving keep the project dirty.
-        saveState: state.revision === revision ? "saved" : "dirty",
-        saveError: null,
-        project: state.project ? { ...state.project, updated_at } : state.project,
-      }));
-    } catch (error) {
-      set({ saveState: "error", saveError: error instanceof Error ? error.message : String(error) });
+      await run;
+    } finally {
+      inflight = null;
     }
   },
 
   close: () => set({ directory: null, project: null, saveState: "saved", revision: 0, past: [], future: [], gestureBase: null }),
 }));
+
+let inflight: Promise<void> | null = null;
+
+/**
+ * A version snapshot before a mass AI operation (ADR 0017), so its result can be rolled back
+ * from the history. `reason` names the operation: versions.reason.<reason> in i18n.
+ */
+export const snapshotBefore = (reason: string): Promise<void> =>
+  useProject.getState().save({ kind: "ai", reason });

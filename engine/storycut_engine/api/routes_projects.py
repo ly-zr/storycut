@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from ..project import Project, ProjectStoreError, ProjectTooNewError
+from ..project.history import SnapshotRequest
 from ..project.schema import Language
 from ..project.store import PROJECT_FILE, project_dir
 from ..render import preview_media
@@ -40,7 +41,13 @@ class OpenProject(BaseModel):
 class SaveProject(BaseModel):
     directory: str
     project: Project
-    snapshot: bool = False
+    # true is the request of older interfaces: a snapshot saved by the user.
+    snapshot: SnapshotRequest | bool | None = None
+
+    def snapshot_request(self) -> SnapshotRequest | None:
+        if isinstance(self.snapshot, SnapshotRequest):
+            return self.snapshot
+        return SnapshotRequest(kind="manual") if self.snapshot else None
 
 
 class ProjectResponse(BaseModel):
@@ -48,9 +55,13 @@ class ProjectResponse(BaseModel):
     project: Project
 
 
-class RestoreSnapshot(BaseModel):
+class SnapshotRef(BaseModel):
     directory: str
     name: str
+
+
+class LabelSnapshot(SnapshotRef):
+    label: str = Field("", max_length=1000)
 
 
 class ForgetRecent(BaseModel):
@@ -84,7 +95,7 @@ async def open_project(body: OpenProject, ctx: Ctx) -> ProjectResponse:
 async def save_project(body: SaveProject, ctx: Ctx) -> dict[str, Any]:
     try:
         project = await asyncio.to_thread(
-            ctx.projects.save, Path(body.directory), body.project, body.snapshot
+            ctx.projects.save, Path(body.directory), body.project, body.snapshot_request()
         )
     except (ProjectStoreError, OSError) as exc:
         raise _fail(exc) from exc
@@ -192,7 +203,7 @@ async def list_snapshots(directory: str, ctx: Ctx) -> list[dict[str, Any]]:
 
 
 @router.post("/snapshots/restore")
-async def restore_snapshot(body: RestoreSnapshot, ctx: Ctx) -> ProjectResponse:
+async def restore_snapshot(body: SnapshotRef, ctx: Ctx) -> ProjectResponse:
     try:
         project = await asyncio.to_thread(
             ctx.projects.restore_snapshot, Path(body.directory), body.name
@@ -200,3 +211,30 @@ async def restore_snapshot(body: RestoreSnapshot, ctx: Ctx) -> ProjectResponse:
     except (ProjectStoreError, OSError, ValueError) as exc:
         raise _fail(exc) from exc
     return ProjectResponse(directory=body.directory, project=project)
+
+
+@router.get("/snapshots/project")
+async def snapshot_project(directory: str, name: str, ctx: Ctx) -> Project:
+    try:
+        return await asyncio.to_thread(ctx.projects.read_snapshot, Path(directory), name)
+    except (ProjectStoreError, OSError) as exc:
+        raise _fail(exc) from exc
+
+
+@router.post("/snapshots/label")
+async def label_snapshot(body: LabelSnapshot, ctx: Ctx) -> dict[str, Any]:
+    try:
+        return await asyncio.to_thread(
+            ctx.projects.label_snapshot, Path(body.directory), body.name, body.label
+        )
+    except (ProjectStoreError, OSError) as exc:
+        raise _fail(exc) from exc
+
+
+@router.post("/snapshots/delete")
+async def delete_snapshot(body: SnapshotRef, ctx: Ctx) -> dict[str, bool]:
+    try:
+        await asyncio.to_thread(ctx.projects.delete_snapshot, Path(body.directory), body.name)
+    except (ProjectStoreError, OSError) as exc:
+        raise _fail(exc) from exc
+    return {"ok": True}

@@ -16,7 +16,7 @@ import {
   withScript,
   WORDS_PER_MINUTE,
 } from "../../lib/wizard";
-import { useProject } from "../../state/projectStore";
+import { snapshotBefore, useProject } from "../../state/projectStore";
 import { JobLine } from "./JobLine";
 
 const REWRITE_MODES = ["rewrite", "shorten", "strengthen", "simplify", "dramatize"] as const;
@@ -73,7 +73,7 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
     setError(null);
     try {
       // A version snapshot before a mass AI operation, so the old script can be restored.
-      if (words > 0) await useProject.getState().save(true);
+      if (words > 0) await snapshotBefore("script");
       const chapters = chaptersFromConcept(concept);
       for (let i = 0; i < chapters.length; i++) {
         chapters[i]!.job_id = (await chapterJob(chapters, i)).id;

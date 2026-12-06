@@ -98,10 +98,41 @@ export interface RecentProject {
   exists: boolean;
 }
 
+/**
+ * Why a snapshot was made (ADR 0017): saved by the user (Ctrl+S or the history dialog), by
+ * the timer while editing, before a mass AI operation, before a restore, or before an import
+ * replaced the project.
+ */
+export type SnapshotKind = "manual" | "auto" | "ai" | "restore" | "import";
+
+export interface SnapshotRequest {
+  kind: SnapshotKind;
+  /** For "ai": which operation (an id such as "script" or "assembly", shown translated). */
+  reason?: string | null;
+  /** The user's name for the version. */
+  label?: string;
+}
+
+export interface SnapshotSummary {
+  title: string;
+  chapters: number;
+  words: number;
+  scenes: number;
+  clips: number;
+  assets: number;
+  duration_us: number;
+}
+
 export interface Snapshot {
   name: string;
   saved_at: number;
   size: number;
+  kind: SnapshotKind;
+  reason: string | null;
+  label: string;
+  /** Saved or named by the user: kept when old automatic snapshots are thinned out. */
+  kept: boolean;
+  summary: SnapshotSummary;
 }
 
 export type JobStatus = "queued" | "running" | "done" | "failed" | "cancelled";
