@@ -17,7 +17,7 @@ export function AssemblyStep({
 }) {
   const { t } = useTranslation();
   const project = useProject((s) => s.project)!;
-  const update = useProject((s) => s.update);
+  const edit = useProject((s) => s.edit);
 
   const layout = useMemo(() => narrationLayout(project), [project.script, project.voices, project.brief]);
   const assembly = useMemo(() => assemble(project, layout), [project, layout]);
@@ -39,7 +39,8 @@ export function AssemblyStep({
   }
 
   const blocked = report.staleScenes > 0;
-  const run = () => update((p) => applyAssembly(p));
+  // The whole assembly is one step of the editor's undo history.
+  const run = () => edit("history.assembly", () => applyAssembly(project, assembly).timeline);
 
   return (
     <div className="step">

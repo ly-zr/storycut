@@ -1,8 +1,19 @@
 import { create } from "zustand";
-import type { Language, Project } from "../engine/types";
+import type { Language, Project, Timeline } from "../engine/types";
 import { requireClient } from "./engineStore";
 
 export type SaveState = "saved" | "dirty" | "saving" | "error";
+
+/** One step of the undo history: the timeline before and after an edit (docs/timeline.md). */
+export interface HistoryEntry {
+  /** i18n key of the operation, shown in the Edit menu tooltips. */
+  label: string;
+  before: Timeline;
+  after: Timeline;
+}
+
+/** Depth of the undo history. */
+export const HISTORY_DEPTH = 500;
 
 interface ProjectState {
   directory: string | null;
@@ -17,7 +28,21 @@ interface ProjectState {
   /** Web version: opens a project from the text of a project.storycut.json file. */
   importProject: (text: string) => Promise<void>;
   setLoaded: (directory: string, project: Project) => void;
+  /** A change outside the timeline editor; a change of the timeline here clears the history. */
   update: (change: (project: Project) => Project) => void;
+
+  past: HistoryEntry[];
+  future: HistoryEntry[];
+  /** The timeline when a drag began; edits during the drag are one history step. */
+  gestureBase: Timeline | null;
+  /** Applies an undoable timeline edit; false when the operation cannot be done. */
+  edit: (label: string, change: (timeline: Timeline) => Timeline | null) => boolean;
+  beginGesture: () => void;
+  /** During a drag: the timeline is the drag's base with `change` applied (null keeps it). */
+  gesture: (change: (base: Timeline) => Timeline | null) => void;
+  endGesture: (label: string) => void;
+  undo: () => void;
+  redo: () => void;
   save: (snapshot?: boolean) => Promise<void>;
   close: () => void;
 }
@@ -28,6 +53,9 @@ export const useProject = create<ProjectState>((set, get) => ({
   saveState: "saved",
   saveError: null,
   revision: 0,
+  past: [],
+  future: [],
+  gestureBase: null,
 
   createProject: async (directory, title, language) => {
     const result = await requireClient().createProject(directory, title, language);
@@ -47,15 +75,88 @@ export const useProject = create<ProjectState>((set, get) => ({
   },
 
   setLoaded: (directory, project) =>
-    set({ directory, project, saveState: "saved", saveError: null, revision: 0 }),
+    set({ directory, project, saveState: "saved", saveError: null, revision: 0, past: [], future: [], gestureBase: null }),
 
   update: (change) => {
     const { project } = get();
     if (!project) return;
+    const next = change(project);
+    // Steps recorded against another timeline could not be undone exactly.
+    const keep = next.timeline === project.timeline;
     set((state) => ({
-      project: change(project),
+      project: next,
       saveState: "dirty",
       revision: state.revision + 1,
+      ...(keep ? {} : { past: [], future: [], gestureBase: null }),
+    }));
+  },
+
+  edit: (label, change) => {
+    const { project, gestureBase } = get();
+    if (!project || gestureBase) return false;
+    const after = change(project.timeline);
+    if (!after || after === project.timeline) return false;
+    set((state) => ({
+      project: { ...project, timeline: after },
+      saveState: "dirty",
+      revision: state.revision + 1,
+      past: [...state.past.slice(-(HISTORY_DEPTH - 1)), { label, before: project.timeline, after }],
+      future: [],
+    }));
+    return true;
+  },
+
+  beginGesture: () => {
+    const { project } = get();
+    if (project) set({ gestureBase: project.timeline });
+  },
+
+  gesture: (change) => {
+    const { project, gestureBase } = get();
+    if (!project || !gestureBase) return;
+    const next = change(gestureBase);
+    if (!next || next === project.timeline) return;
+    set((state) => ({ project: { ...project, timeline: next }, saveState: "dirty", revision: state.revision + 1 }));
+  },
+
+  endGesture: (label) => {
+    const { project, gestureBase } = get();
+    if (!project || !gestureBase) return;
+    const after = project.timeline;
+    set((state) =>
+      after === gestureBase
+        ? { gestureBase: null }
+        : {
+            gestureBase: null,
+            past: [...state.past.slice(-(HISTORY_DEPTH - 1)), { label, before: gestureBase, after }],
+            future: [],
+          },
+    );
+  },
+
+  undo: () => {
+    const { project, past, gestureBase } = get();
+    const entry = past[past.length - 1];
+    if (!project || !entry || gestureBase) return;
+    set((state) => ({
+      project: { ...project, timeline: entry.before },
+      saveState: "dirty",
+      revision: state.revision + 1,
+      past: state.past.slice(0, -1),
+      future: [...state.future, entry],
+    }));
+  },
+
+  redo: () => {
+    const { project, future, gestureBase } = get();
+    const entry = future[future.length - 1];
+    if (!project || !entry || gestureBase) return;
+    set((state) => ({
+      project: { ...project, timeline: entry.after },
+      saveState: "dirty",
+      revision: state.revision + 1,
+      past: [...state.past, entry],
+      future: state.future.slice(0, -1),
     }));
   },
 
@@ -78,5 +179,5 @@ export const useProject = create<ProjectState>((set, get) => ({
     }
   },
 
-  close: () => set({ directory: null, project: null, saveState: "saved", revision: 0 }),
+  close: () => set({ directory: null, project: null, saveState: "saved", revision: 0, past: [], future: [], gestureBase: null }),
 }));

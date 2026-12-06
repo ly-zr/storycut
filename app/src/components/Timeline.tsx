@@ -2,7 +2,19 @@ import { Eye, EyeOff, Lock, LockOpen, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { AudioAsset, Clip, MediaAsset, Project, Track } from "../engine/types";
-import { clipLength } from "../lib/compositor";
+import { clipEnd, clipLength } from "../lib/compositor";
+import {
+  clampDelta,
+  clipEdges,
+  clipsInBox,
+  move,
+  setTrack,
+  snapOffset,
+  sourceLimit,
+  trim,
+  wordBoundaries,
+  type TrimMode,
+} from "../lib/edit";
 import { peakBetween } from "../lib/peaks";
 import { formatDuration } from "../lib/time";
 import { TimelineMedia } from "../lib/timelineMedia";
@@ -22,6 +34,7 @@ import {
   xAtTime,
   type Viewport,
 } from "../lib/timelineView";
+import { useEditor } from "../state/editor";
 import { useEngine } from "../state/engineStore";
 import { usePlayhead } from "../state/playhead";
 import { useProject } from "../state/projectStore";
@@ -32,6 +45,62 @@ const AUDIO_TRACKS = new Set(["voice", "music", "sfx"]);
 const PICTURE_TRACKS = new Set(["main_video", "overlay_video"]);
 /** Zoom change per wheel notch with Ctrl. */
 const WHEEL_ZOOM = 1.15;
+/** A clip edge this close to the mouse is grabbed for trimming. */
+const EDGE_PX = 6;
+/** Dragged edges snap to targets this close. */
+const SNAP_PX = 8;
+/** The mouse must move this far before a click becomes a drag. */
+const DRAG_PX = 4;
+
+/** What a drag draws over the clips: the selection band and the line of a snap. */
+interface Overlay {
+  /** Band corners in content coordinates (scroll included). */
+  band: { x0: number; y0: number; x1: number; y1: number } | null;
+  snapUs: number | null;
+}
+
+interface Hit {
+  clip: Clip;
+  lane: number;
+  edge: "start" | "end" | null;
+}
+
+/** The clip (and edge of it) under canvas point x of a lane. */
+function hitTest(view: Viewport, index: TrackIndex, lane: number, x: number): Hit | null {
+  const t = timeAtX(view, x);
+  const tol = (EDGE_PX / view.pxPerSecond) * 1e6;
+  let best: Hit | null = null;
+  let bestDist = EDGE_PX + 0.01;
+  for (const clip of index.visible(t - tol, t + tol)) {
+    const left = xAtTime(view, clip.start_us);
+    const right = xAtTime(view, clipEnd(clip));
+    // Tiny clips are grabbed by their body.
+    if (right - left < EDGE_PX * 3) continue;
+    for (const [edge, ex] of [["start", left], ["end", right]] as const) {
+      // At a joint the mouse picks the clip on its side.
+      const inside = edge === "start" ? x >= ex - 1 : x <= ex + 1;
+      const d = Math.abs(x - ex) + (inside ? 0 : 0.005);
+      if (d < bestDist) {
+        bestDist = d;
+        best = { clip, lane, edge };
+      }
+    }
+  }
+  if (best) return best;
+  const clip = index.at(t);
+  return clip ? { clip, lane, edge: null } : null;
+}
+
+/** Follows the mouse until the button is released. */
+function dragWith(onMove: (e: MouseEvent) => void, onUp: (e: MouseEvent) => void): void {
+  const up = (e: MouseEvent) => {
+    window.removeEventListener("mousemove", onMove);
+    window.removeEventListener("mouseup", up);
+    onUp(e);
+  };
+  window.addEventListener("mousemove", onMove);
+  window.addEventListener("mouseup", up);
+}
 
 interface Palette {
   bg0: string;
@@ -81,21 +150,12 @@ function clipLabel(project: Project, clip: Clip): string {
  * project with 700 clips scrolls and zooms at full frame rate. A transparent scroller over
  * the canvas provides native scrollbars and receives the mouse.
  */
-export function Timeline({
-  pxPerSecond,
-  onZoom,
-  selected,
-  onSelect,
-}: {
-  pxPerSecond: number;
-  onZoom?: (pxPerSecond: number) => void;
-  selected?: string | null;
-  onSelect?: (clip: Clip | null) => void;
-}) {
+export function Timeline({ pxPerSecond, onZoom }: { pxPerSecond: number; onZoom?: (pxPerSecond: number) => void }) {
   const { t } = useTranslation();
   const project = useProject((s) => s.project);
   const directory = useProject((s) => s.directory);
-  const update = useProject((s) => s.update);
+  const edit = useProject((s) => s.edit);
+  const selected = useEditor((s) => s.selected);
   const client = useEngine((s) => s.client);
   const time = usePlayhead((s) => s.time_us);
   const playing = usePlayhead((s) => s.playing);
@@ -112,6 +172,7 @@ export function Timeline({
   /** Where the zoom should stay anchored: canvas x of the mouse (Ctrl+wheel). */
   const zoomAnchor = useRef<number | null>(null);
   const pendingZoom = useRef<number | null>(null);
+  const overlay = useRef<Overlay>({ band: null, snapUs: null });
 
   const tracks = project?.timeline.tracks ?? [];
   const indexes = useMemo(() => tracks.map((tr) => new TrackIndex(tr.clips)), [tracks]);
@@ -150,9 +211,26 @@ export function Timeline({
       ctx.fillStyle = pal.border;
       ctx.fillRect(0, y + LANE_H - 1, box.width, 1);
       ctx.globalAlpha = track.muted || track.hidden ? 0.45 : 1;
-      for (const clip of idx[i]!.visible(from, to)) drawClip(media.current, ctx, p, track, clip, view, y, pal, thumbH, thumbPx, clip.id === sel);
+      for (const clip of idx[i]!.visible(from, to)) drawClip(media.current, ctx, p, track, clip, view, y, pal, thumbH, thumbPx, sel.has(clip.id));
       ctx.globalAlpha = 1;
     });
+
+    // The selection band and the snap line of a drag.
+    const { band, snapUs } = overlay.current;
+    if (band) {
+      const bx = Math.min(band.x0, band.x1) - view.scrollLeft;
+      const by = Math.min(band.y0, band.y1) - view.scrollTop;
+      ctx.fillStyle = "rgba(120, 160, 255, 0.12)";
+      ctx.strokeStyle = "rgba(120, 160, 255, 0.8)";
+      ctx.lineWidth = 1;
+      ctx.fillRect(bx, by, Math.abs(band.x1 - band.x0), Math.abs(band.y1 - band.y0));
+      ctx.strokeRect(bx + 0.5, by + 0.5, Math.abs(band.x1 - band.x0), Math.abs(band.y1 - band.y0));
+    }
+    if (snapUs !== null) {
+      const sx = Math.round(xAtTime(view, snapUs)) + 0.5;
+      ctx.fillStyle = pal.marker;
+      ctx.fillRect(sx, RULER_H, 1, box.height - RULER_H);
+    }
 
     // Ruler with chapter markers, on top of the lanes.
     ctx.fillStyle = pal.bg1;
@@ -300,51 +378,188 @@ export function Timeline({
     invalidate();
   };
 
+  const viewOf = (scroller: HTMLDivElement): Viewport => ({
+    scrollLeft: scroller.scrollLeft,
+    scrollTop: scroller.scrollTop,
+    width: scroller.clientWidth,
+    height: scroller.clientHeight,
+    pxPerSecond: state.current.pxPerSecond,
+  });
+
+  /** Where a drag may snap: clip edges, the playhead, markers and the words of the voice. */
+  const snapTargets = (p: Project, except: ReadonlySet<string>): number[] => [
+    ...clipEdges(p.timeline, except),
+    usePlayhead.getState().time_us,
+    ...p.timeline.markers.map((m) => m.at_us),
+    ...wordBoundaries(p),
+  ];
+
   const onMouseDown = (e: ReactMouseEvent<HTMLDivElement>) => {
     const scroller = scrollerRef.current!;
     const rect = scroller.getBoundingClientRect();
     // Clicks on the scrollbars are not timeline clicks.
     if (e.clientX - rect.left > scroller.clientWidth || e.clientY - rect.top > scroller.clientHeight) return;
-    const view = (): Viewport => ({
-      scrollLeft: scroller.scrollLeft,
-      scrollTop: scroller.scrollTop,
-      width: scroller.clientWidth,
-      height: scroller.clientHeight,
-      pxPerSecond: state.current.pxPerSecond,
-    });
+    if (e.button !== 0) return;
+    // A field being edited in the inspector commits now, to the clips it was showing.
+    if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
+    const p = state.current.project;
+    if (!p) return;
     const x = e.clientX - rect.left;
-    const lane = laneAtY(view(), e.clientY - rect.top, state.current.indexes.length);
+    const y = e.clientY - rect.top;
+    const lane = laneAtY(viewOf(scroller), y, state.current.indexes.length);
     if (lane === -1) {
       // The ruler: seek, and keep seeking while the mouse is dragged.
       e.preventDefault();
       const { seek, setPlaying } = usePlayhead.getState();
       setPlaying(false);
-      const seekAt = (clientX: number) => seek(Math.max(0, timeAtX(view(), clientX - rect.left)));
+      useEditor.getState().setShuttle(0);
+      const seekAt = (clientX: number) => seek(Math.max(0, timeAtX(viewOf(scroller), clientX - rect.left)));
       seekAt(e.clientX);
-      const move = (ev: MouseEvent) => seekAt(ev.clientX);
-      const up = () => {
-        window.removeEventListener("mousemove", move);
-        window.removeEventListener("mouseup", up);
-      };
-      window.addEventListener("mousemove", move);
-      window.addEventListener("mouseup", up);
+      dragWith(
+        (ev) => seekAt(ev.clientX),
+        () => undefined,
+      );
       return;
     }
-    if (lane === null) {
-      onSelect?.(null);
+    e.preventDefault();
+    const { select } = useEditor.getState();
+    const hit = lane === null ? null : hitTest(viewOf(scroller), state.current.indexes[lane]!, lane, x);
+    const additive = e.shiftKey || e.ctrlKey || e.metaKey;
+    if (!hit || p.timeline.tracks[hit.lane]!.locked) {
+      startBand(scroller, rect, x, y, additive);
       return;
     }
-    onSelect?.(state.current.indexes[lane]!.at(timeAtX(view(), x)));
+    const pps = state.current.pxPerSecond;
+    const { beginGesture, gesture, endGesture } = useProject.getState();
+    const limit = sourceLimit(p.assets);
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    let started = false;
+    let targets: number[] = [];
+
+    if (hit.edge) {
+      // Trimming: plain, Shift = ripple, Alt = roll.
+      const mode: TrimMode = e.altKey ? "roll" : e.shiftKey ? "ripple" : "trim";
+      const clip = hit.clip;
+      select([clip.id]);
+      const edgeUs = hit.edge === "start" ? clip.start_us : clipEnd(clip);
+      dragWith(
+        (ev) => {
+          if (!started) {
+            if (Math.abs(ev.clientX - x0) < DRAG_PX) return;
+            started = true;
+            beginGesture();
+            targets = snapTargets(p, new Set([clip.id]));
+          }
+          let dt = ((ev.clientX - x0) / pps) * 1e6;
+          const snap = snapOffset([edgeUs + dt], targets, (SNAP_PX / pps) * 1e6);
+          dt += snap;
+          overlay.current.snapUs = snap ? edgeUs + dt : null;
+          gesture((base) => clampDelta(dt, (d) => trim(base, clip.id, hit.edge!, d, mode, limit))?.result ?? null);
+          invalidate();
+        },
+        () => {
+          overlay.current.snapUs = null;
+          if (started) endGesture(`history.${mode}`);
+          invalidate();
+        },
+      );
+      return;
+    }
+
+    // A clip: select it (Shift adds, Ctrl toggles) and drag the selection.
+    const id = hit.clip.id;
+    const wasSelected = useEditor.getState().selected.has(id);
+    if (e.ctrlKey || e.metaKey) select([id], "toggle");
+    else if (e.shiftKey) select([id], "add");
+    else if (!wasSelected) select([id]);
+    const ids = useEditor.getState().selected;
+    if (!ids.has(id)) return;
+    const moving = p.timeline.tracks.flatMap((tr) => tr.clips.filter((c) => ids.has(c.id)));
+    const edges = moving.flatMap((c) => [c.start_us, clipEnd(c)]);
+    dragWith(
+      (ev) => {
+        if (!started) {
+          if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < DRAG_PX) return;
+          started = true;
+          beginGesture();
+          targets = snapTargets(p, ids);
+        }
+        let dt = ((ev.clientX - x0) / pps) * 1e6;
+        const now = laneAtY(viewOf(scroller), ev.clientY - rect.top, state.current.indexes.length);
+        const laneDelta = now !== null && now >= 0 ? now - hit.lane : 0;
+        const snap = snapOffset(edges.map((v) => v + dt), targets, (SNAP_PX / pps) * 1e6);
+        dt += snap;
+        overlay.current.snapUs = snap ? (edges.map((v) => v + dt).find((v) => targets.some((t) => Math.abs(t - v) < 2)) ?? null) : null;
+        gesture((base) => clampDelta(dt, (d) => move(base, ids, d, laneDelta))?.result ?? null);
+        invalidate();
+      },
+      () => {
+        overlay.current.snapUs = null;
+        if (started) endGesture("history.move");
+        // A click on one clip of a multiple selection selects only it.
+        else if (wasSelected && !additive && ids.size > 1) select([id]);
+        invalidate();
+      },
+    );
+  };
+
+  /** Rubber-band selection from an empty place of the lanes. */
+  const startBand = (scroller: HTMLDivElement, rect: DOMRect, x: number, y: number, additive: boolean) => {
+    const { select, selected: before } = useEditor.getState();
+    const keep = additive ? [...before] : [];
+    const ox = x + scroller.scrollLeft;
+    const oy = y + scroller.scrollTop;
+    let moved = false;
+    dragWith(
+      (ev) => {
+        const cx = ev.clientX - rect.left + scroller.scrollLeft;
+        const cy = ev.clientY - rect.top + scroller.scrollTop;
+        if (!moved && Math.hypot(cx - ox, cy - oy) < DRAG_PX) return;
+        moved = true;
+        overlay.current.band = { x0: ox, y0: oy, x1: cx, y1: cy };
+        const pps = state.current.pxPerSecond;
+        const laneOf = (yc: number) => Math.floor((yc - RULER_H) / LANE_H);
+        const p = state.current.project!;
+        const found = clipsInBox(
+          p.timeline,
+          (Math.min(ox, cx) / pps) * 1e6,
+          (Math.max(ox, cx) / pps) * 1e6,
+          laneOf(Math.min(oy, cy)),
+          laneOf(Math.max(oy, cy)),
+        );
+        select([...keep, ...found]);
+        invalidate();
+      },
+      () => {
+        overlay.current.band = null;
+        if (!moved && !additive) select([]);
+        invalidate();
+      },
+    );
+  };
+
+  /** The cursor shows when an edge can be trimmed. */
+  const onHover = (e: ReactMouseEvent<HTMLDivElement>) => {
+    if (e.buttons) return;
+    const scroller = scrollerRef.current!;
+    const rect = scroller.getBoundingClientRect();
+    const view = viewOf(scroller);
+    const lane = laneAtY(view, e.clientY - rect.top, state.current.indexes.length);
+    const p = state.current.project;
+    let cursor = "default";
+    if (lane !== null && lane >= 0 && p && !p.timeline.tracks[lane]!.locked) {
+      const hit = hitTest(view, state.current.indexes[lane]!, lane, e.clientX - rect.left);
+      if (hit?.edge) cursor = "ew-resize";
+    }
+    if (scroller.style.cursor !== cursor) scroller.style.cursor = cursor;
   };
 
   const toggle = (trackId: string, key: "muted" | "hidden" | "locked") =>
-    update((p) => ({
-      ...p,
-      timeline: {
-        ...p.timeline,
-        tracks: p.timeline.tracks.map((tr) => (tr.id === trackId ? { ...tr, [key]: !tr[key] } : tr)),
-      },
-    }));
+    edit(`history.${key}`, (tl) => {
+      const track = tl.tracks.find((tr) => tr.id === trackId);
+      return track ? setTrack(tl, trackId, { [key]: !track[key] }) : null;
+    });
 
   if (!project) return null;
 
@@ -362,7 +577,7 @@ export function Timeline({
       </div>
       <div className="tl-body">
         <canvas ref={canvasRef} className="tl-canvas" style={{ width: size.width, height: size.height }} />
-        <div className="tl-scroller" ref={scrollerRef} onScroll={onScroll} onMouseDown={onMouseDown}>
+        <div className="tl-scroller" ref={scrollerRef} onScroll={onScroll} onMouseDown={onMouseDown} onMouseMove={onHover}>
           <div style={{ width, height }} />
         </div>
       </div>

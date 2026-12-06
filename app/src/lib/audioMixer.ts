@@ -3,7 +3,8 @@
 // (voice fragments, effects) are decoded into AudioBuffers and started sample-accurately at
 // their place on the timeline; long ones (music, video sound) stream through <audio> elements
 // routed into the same graph. While sound plays, the audio clock is the preview's clock, so
-// pictures follow the voice and not the other way round.
+// pictures follow the voice and not the other way round. A clip at another speed streams
+// through an element too, whose playback keeps the pitch, as the export's atempo does.
 
 import { envelopeAt, type MixItem } from "./audioMix";
 
@@ -21,7 +22,7 @@ const DRIFT_S = 0.15;
 const MIN_LEAD_S = 0.02;
 
 type Loaded =
-  | { kind: "buffer"; buffer: AudioBuffer; bytes: number }
+  | { kind: "buffer"; buffer: AudioBuffer; bytes: number; blob: Blob; url?: string }
   | { kind: "stream"; url: string };
 
 interface FileEntry {
@@ -153,7 +154,11 @@ export class AudioMixer {
         continue;
       }
       if (item.startUs > atUs + SCHEDULE_AHEAD_US || !file.loaded) continue;
-      const started = file.loaded.kind === "buffer" ? this.startBuffer(ctx, item, file.loaded.buffer) : this.startStream(ctx, item, file.loaded.url, atUs);
+      const loaded = file.loaded;
+      let started: Playing | null;
+      if (loaded.kind === "stream") started = this.startStream(ctx, item, loaded.url, atUs);
+      else if (item.speed === 1) started = this.startBuffer(ctx, item, loaded.buffer);
+      else started = this.startStream(ctx, item, (loaded.url ??= URL.createObjectURL(loaded.blob)), atUs);
       if (started) this.playing.set(item.id, started);
     }
     for (const [id, playing] of this.playing) {
@@ -200,6 +205,7 @@ export class AudioMixer {
     el.preload = "auto";
     el.src = url;
     el.playbackRate = item.speed;
+    el.preservesPitch = true; // the default, stated: the export's atempo keeps the pitch too
     const node = ctx.createMediaElementSource(el);
     const gain = ctx.createGain();
     node.connect(gain).connect(this.output!);
@@ -238,7 +244,7 @@ export class AudioMixer {
           return;
         }
         const buffer = await this.context()!.decodeAudioData(await blob.arrayBuffer());
-        created.loaded = { kind: "buffer", buffer, bytes: buffer.length * buffer.numberOfChannels * 4 };
+        created.loaded = { kind: "buffer", buffer, bytes: buffer.length * buffer.numberOfChannels * 4, blob };
         this.evict();
       })
       .catch((error: unknown) => {
@@ -258,13 +264,14 @@ export class AudioMixer {
       if (total <= KEEP_BYTES) break;
       if (entry.loaded?.kind !== "buffer" || inUse.has(path)) continue;
       total -= entry.loaded.bytes;
+      if (entry.loaded.url) URL.revokeObjectURL(entry.loaded.url);
       this.files.delete(path);
     }
   }
 
   dispose(): void {
     this.stop();
-    for (const entry of this.files.values()) if (entry.loaded?.kind === "stream") URL.revokeObjectURL(entry.loaded.url);
+    for (const entry of this.files.values()) if (entry.loaded?.url) URL.revokeObjectURL(entry.loaded.url);
     this.files.clear();
     void this.ctx?.close().catch(() => undefined);
     this.ctx = null;

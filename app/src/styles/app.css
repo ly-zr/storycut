@@ -214,6 +214,16 @@ p { margin: 0; }
 .inspector { margin: 0; display: flex; flex-direction: column; gap: 8px; }
 .inspector-row { display: flex; flex-direction: column; gap: 2px; }
 .inspector-row dd { margin: 0; word-break: break-word; }
+.inspector-fields { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.inspector-field { display: flex; flex-direction: column; gap: 3px; }
+.number-field { display: flex; align-items: center; gap: 6px; }
+.number-field .input { width: 90px; }
+.input.small, .select.small { height: 26px; font-size: 12px; padding: 0 6px; }
+.tl-tools { gap: 2px; }
+.tl-sep { width: 1px; height: 16px; background: var(--border); margin: 0 4px; }
+.tl-hint { margin-right: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hotkeys { display: flex; flex-direction: column; gap: 4px; max-height: 60vh; overflow: auto; margin: 8px 0 12px; min-width: 420px; }
+.hotkey-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 
 /* ---------- jobs drawer ---------- */
 .jobs-drawer {
