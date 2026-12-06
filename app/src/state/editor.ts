@@ -1,0 +1,33 @@
+// Editor state that is not part of the project: selected clips, the clipboard, shuttle speed.
+
+import { create } from "zustand";
+import type { ClipboardItem } from "../lib/edit";
+
+interface EditorState {
+  selected: ReadonlySet<string>;
+  clipboard: ClipboardItem[];
+  /** J/L shuttle: timeline seconds per second, negative backwards; 0 = off. */
+  shuttle: number;
+  /** Replaces the selection, or with `mode` adds to it or toggles the clips in it. */
+  select: (ids: Iterable<string>, mode?: "set" | "add" | "toggle") => void;
+  setClipboard: (items: ClipboardItem[]) => void;
+  setShuttle: (speed: number) => void;
+}
+
+export const useEditor = create<EditorState>((set) => ({
+  selected: new Set(),
+  clipboard: [],
+  shuttle: 0,
+  select: (ids, mode = "set") =>
+    set((state) => {
+      if (mode === "set") return { selected: new Set(ids) };
+      const next = new Set(state.selected);
+      for (const id of ids) {
+        if (mode === "toggle" && next.has(id)) next.delete(id);
+        else next.add(id);
+      }
+      return { selected: next };
+    }),
+  setClipboard: (clipboard) => set({ clipboard }),
+  setShuttle: (shuttle) => set({ shuttle }),
+}));

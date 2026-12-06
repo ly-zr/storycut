@@ -19,12 +19,14 @@ import type {
   VoiceCatalog,
   VoiceProviderId,
   VoiceSettings,
+  Waveform,
 } from "../engine/types";
 import { BrowserJobQueue, debugCountdown } from "./jobQueue";
 import { mediaHandlers, mediaKey, SearchCache, type MediaSourceList } from "./pipeline/media";
 import { storyboardHandlers } from "./pipeline/storyboard";
 import { alignHandler, voiceHandlers } from "./pipeline/voice";
 import { exportHandler, readRender, removeRenders, RENDERS_DIR } from "./render/export";
+import { pagePictureOps, proxyHandler, thumbnail, waveform, type PictureOps } from "./render/previewMedia";
 import { writingHandlers } from "./pipeline/writing";
 import {
   buildLlmProviders,
@@ -72,6 +74,8 @@ export interface BrowserEnvironment {
   browserInfo(): Promise<BrowserInfo>;
   /** Opens a WebSocket (Edge TTS); the page's own WebSocket when not given. */
   socket?: SocketFactory;
+  /** Picture and audio decoding for thumbnails, waveforms and proxies; the page's own when not given. */
+  pictures?: PictureOps;
 }
 
 class LocalEvents implements EngineEvents {
@@ -114,6 +118,8 @@ export class BrowserEngine implements EngineApi {
     // WebCodecs with the preview's compositor (ADR 0009); Chromium browsers have it.
     render: typeof VideoEncoder !== "undefined" && typeof AudioEncoder !== "undefined",
     preferredVoiceProvider: isEdgeBrowser() ? "edge" : "piper",
+    // Picture proxies, made in the page (ADR 0010).
+    proxies: true,
   };
   private readonly streams = new Set<LocalEvents>();
   private readonly queue: BrowserJobQueue;
@@ -124,11 +130,13 @@ export class BrowserEngine implements EngineApi {
   /** API keys, loaded from the "settings" collection at start (see ADR 0003). */
   private readonly keys = new Map<string, string>();
   private readonly cache: SearchCache;
+  private readonly pictures: PictureOps;
 
   private constructor(
     private readonly store: KeyValueStore,
     private readonly env: BrowserEnvironment,
   ) {
+    this.pictures = env.pictures ?? pagePictureOps;
     this.queue = new BrowserJobQueue(store, (job) => this.broadcast({ type: "job.updated", data: job }));
     this.queue.register("debug.countdown", debugCountdown, "cpu");
     this.queue.register("debug.gpu_countdown", debugCountdown, "gpu");
@@ -161,6 +169,7 @@ export class BrowserEngine implements EngineApi {
     );
     // Heavy work: one export at a time, like the GPU pool.
     this.queue.register("render.export", exportHandler(store, (id) => this.readProject(id), projectIdOf), "gpu");
+    this.queue.register("media.proxy", proxyHandler(store, this.pictures, projectIdOf), "cpu");
   }
 
   static async create(store: KeyValueStore, env: BrowserEnvironment): Promise<BrowserEngine> {
@@ -341,6 +350,14 @@ export class BrowserEngine implements EngineApi {
     const blob = await this.store.get<Blob>("media", mediaKey(id, path));
     if (!blob) throw new Error(`media file not found: ${path}`);
     return blob;
+  }
+
+  async thumbnail(directory: string, path: string, kind: "image" | "video", atUs: number, height: number): Promise<Blob> {
+    return thumbnail(this.store, this.pictures, projectIdOf(directory), path, kind, atUs, height);
+  }
+
+  async waveform(directory: string, path: string): Promise<Waveform> {
+    return waveform(this.store, this.pictures, projectIdOf(directory), path);
   }
 
   // -- voices -----------------------------------------------------------------------------

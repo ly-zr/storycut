@@ -1,6 +1,6 @@
 // Canvas preview of the main video track: Ken Burns motion, fades and transitions, drawn with
-// the same formulas the FFmpeg render uses (kenBurns.ts, transitions.ts). Stage 2 replaces it
-// with the WebGL preview of the editor; until then this is what the wizard and editor show.
+// the same formulas the FFmpeg render uses (kenBurns.ts, transitions.ts). The preview draws
+// with glCompositor.ts (WebGL 2) and falls back to this one; the web export draws with it.
 
 import type { Clip } from "../engine/types";
 import { isKenBurns, motionRect, viewRect } from "./kenBurns";

@@ -1,0 +1,394 @@
+// WebGL 2 preview of the main video track (docs/timeline.md#предпросмотр, ADR 0011).
+// The same frames as the canvas compositor (compositor.ts) and the render: Ken Burns windows
+// from kenBurns.ts, fades from fadeAt, and every transition computed per pixel by a shader
+// that repeats xfade's formulas (transitions.ts `mixAt`) — exactly, where the canvas version
+// approximates the masks with gradients. Pictures stay on the GPU between frames; videos are
+// uploaded every frame. When WebGL 2 is missing, the preview falls back to compositor.ts.
+
+import type { Clip } from "../engine/types";
+import { clipLength, clipsAt, fadeAt, type FrameSource } from "./compositor";
+import { isKenBurns, motionRect, viewRect, type Rect } from "./kenBurns";
+import { fromClipType, TRANSITION_TYPES, type TransitionType } from "./transitions";
+
+/** What draws the preview: the WebGL compositor or the canvas one. */
+export interface PictureCompositor {
+  draw(clips: Clip[], t: number, sourceOf: (clip: Clip) => FrameSource | null): void;
+  dispose?(): void;
+}
+
+/** Pictures kept as textures; older ones are deleted. */
+const KEEP_TEXTURES = 24;
+
+const VERTEX = `#version 300 es
+in vec2 a_pos;
+void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }
+`;
+
+// Pixel (x, y) counts from the top-left like the canvas and xfade; fragment centres are at .5.
+const PIXEL = `
+vec2 pixel(vec2 out_size) { return vec2(gl_FragCoord.x - 0.5, out_size.y - gl_FragCoord.y - 0.5); }
+`;
+
+/** One clip on black: the window `u_rect` of the picture, scaled to the frame, times the fade. */
+const CLIP_FRAGMENT = `#version 300 es
+precision highp float;
+uniform sampler2D u_tex;
+uniform vec4 u_rect;
+uniform vec2 u_src;
+uniform vec2 u_out;
+uniform float u_alpha;
+out vec4 color;
+${PIXEL}
+void main() {
+  vec2 s = u_rect.xy + (pixel(u_out) + 0.5) / u_out * u_rect.zw;
+  vec2 uv = s / u_src;
+  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0 || u_alpha <= 0.0) {
+    color = vec4(0.0, 0.0, 0.0, 1.0);
+    return;
+  }
+  vec4 c = texture(u_tex, uv);
+  color = vec4(c.rgb * c.a * u_alpha, 1.0);
+}
+`;
+
+/** Transition codes of the mix shader: the index in TRANSITION_TYPES. */
+export const TRANSITION_CODES: Record<TransitionType, number> = Object.fromEntries(
+  TRANSITION_TYPES.map((type, i) => [type, i]),
+) as Record<TransitionType, number>;
+
+const code = (type: TransitionType) => TRANSITION_CODES[type].toFixed(0);
+
+/** `a·A + b·B + c` per pixel (xfade's formulas, see transitions.ts mixAt); slides move A and B. */
+const MIX_FRAGMENT = `#version 300 es
+precision highp float;
+uniform sampler2D u_a;
+uniform sampler2D u_b;
+uniform int u_type;
+uniform float u_t;
+uniform vec2 u_out;
+out vec4 color;
+${PIXEL}
+vec3 at(sampler2D tex, float x, float y) {
+  if (x < 0.0 || x >= u_out.x) return vec3(0.0);
+  return texture(tex, vec2(x / u_out.x, y / u_out.y)).rgb;
+}
+void main() {
+  vec2 px = pixel(u_out);
+  float x = px.x;
+  float y = px.y;
+  float w = u_out.x;
+  float h = u_out.y;
+  // xfade counts progress down from 1 to 0.
+  float p = 1.0 - clamp(u_t, 0.0, 1.0);
+  ivec2 here = ivec2(gl_FragCoord.xy);
+  if (u_type == ${code("slideleft")} || u_type == ${code("slideright")}) {
+    float offA = u_type == ${code("slideleft")} ? -(1.0 - p) : 1.0 - p;
+    float offB = u_type == ${code("slideleft")} ? p : -p;
+    float fy = gl_FragCoord.y;
+    color = vec4(at(u_a, gl_FragCoord.x - offA * w, fy) + at(u_b, gl_FragCoord.x - offB * w, fy), 1.0);
+    return;
+  }
+  float a = 0.0;
+  float b = 0.0;
+  float c = 0.0;
+  if (u_type == ${code("fade")}) {
+    a = p;
+    b = 1.0 - p;
+  } else if (u_type == ${code("fadeblack")} || u_type == ${code("fadewhite")}) {
+    float s1 = smoothstep(0.8, 1.0, p);
+    float s2 = smoothstep(0.2, 1.0, p);
+    a = s1 * p;
+    b = (1.0 - s2) * (1.0 - p);
+    c = u_type == ${code("fadewhite")} ? (1.0 - s1) * p + s2 * (1.0 - p) : 0.0;
+  } else if (u_type == ${code("wipeleft")}) {
+    b = x > w * p ? 1.0 : 0.0;
+    a = 1.0 - b;
+  } else if (u_type == ${code("wiperight")}) {
+    a = x > w * (1.0 - p) ? 1.0 : 0.0;
+    b = 1.0 - a;
+  } else if (u_type == ${code("smoothleft")} || u_type == ${code("smoothright")}) {
+    float u = u_type == ${code("smoothleft")} ? x / (w - 1.0) : (w - 1.0 - x) / (w - 1.0);
+    b = smoothstep(0.0, 1.0, 1.0 + u - p * 2.0);
+    a = 1.0 - b;
+  } else if (u_type == ${code("circleopen")} || u_type == ${code("circleclose")}) {
+    float z = length(vec2(w / 2.0, h / 2.0));
+    float d = length(vec2(x - w / 2.0, y - h / 2.0)) / z;
+    float q = (p - 0.5) * 3.0;
+    a = smoothstep(0.0, 1.0, u_type == ${code("circleopen")} ? d + q : 1.0 - d + q);
+    b = 1.0 - a;
+  }
+  vec3 A = texelFetch(u_a, here, 0).rgb;
+  vec3 B = texelFetch(u_b, here, 0).rgb;
+  color = vec4(clamp(a * A + b * B + vec3(c), 0.0, 1.0), 1.0);
+}
+`;
+
+interface Program {
+  program: WebGLProgram;
+  uniforms: Record<string, WebGLUniformLocation | null>;
+}
+
+interface Layer {
+  texture: WebGLTexture;
+  framebuffer: WebGLFramebuffer;
+}
+
+interface Texture {
+  texture: WebGLTexture;
+  used: number;
+  /** Videos change every frame; pictures are uploaded once. */
+  video: boolean;
+}
+
+const isVideo = (image: CanvasImageSource): boolean =>
+  typeof HTMLVideoElement !== "undefined" && image instanceof HTMLVideoElement;
+
+export class GlCompositor implements PictureCompositor {
+  private gl: WebGL2RenderingContext;
+  private clipProgram!: Program;
+  private mixProgram!: Program;
+  private layers: [Layer, Layer] | null = null;
+  private layerSize = "";
+  private textures = new Map<CanvasImageSource, Texture>();
+  private clock = 0;
+  private lost = false;
+
+  /** A compositor on the canvas, or null where WebGL 2 is not available. */
+  static create(canvas: HTMLCanvasElement | OffscreenCanvas): GlCompositor | null {
+    let gl: WebGL2RenderingContext | null = null;
+    try {
+      gl = canvas.getContext("webgl2", {
+        alpha: false,
+        antialias: false,
+        depth: false,
+        preserveDrawingBuffer: true,
+        premultipliedAlpha: false,
+      }) as WebGL2RenderingContext | null;
+    } catch {
+      gl = null;
+    }
+    if (!gl) return null;
+    try {
+      return new GlCompositor(gl, canvas);
+    } catch (error) {
+      console.warn("WebGL preview is not available, using the canvas one", error);
+      return null;
+    }
+  }
+
+  private constructor(gl: WebGL2RenderingContext, canvas: HTMLCanvasElement | OffscreenCanvas) {
+    this.gl = gl;
+    this.setup();
+    canvas.addEventListener("webglcontextlost", ((event: Event) => {
+      event.preventDefault();
+      this.lost = true;
+    }) as EventListener);
+    canvas.addEventListener("webglcontextrestored", () => {
+      this.textures.clear();
+      this.layers = null;
+      this.layerSize = "";
+      this.setup();
+      this.lost = false;
+    });
+  }
+
+  private get w() {
+    return this.gl.drawingBufferWidth;
+  }
+  private get h() {
+    return this.gl.drawingBufferHeight;
+  }
+
+  private setup(): void {
+    const gl = this.gl;
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    // One triangle covering the whole frame.
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    this.clipProgram = this.program(CLIP_FRAGMENT, ["u_tex", "u_rect", "u_src", "u_out", "u_alpha"]);
+    this.mixProgram = this.program(MIX_FRAGMENT, ["u_a", "u_b", "u_type", "u_t", "u_out"]);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.disable(gl.BLEND);
+  }
+
+  private program(fragment: string, names: string[]): Program {
+    const gl = this.gl;
+    const shader = (type: number, source: string) => {
+      const s = gl.createShader(type)!;
+      gl.shaderSource(s, source);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) {
+        throw new Error(`shader: ${gl.getShaderInfoLog(s) ?? "compile error"}`);
+      }
+      return s;
+    };
+    const program = gl.createProgram()!;
+    gl.attachShader(program, shader(gl.VERTEX_SHADER, VERTEX));
+    gl.attachShader(program, shader(gl.FRAGMENT_SHADER, fragment));
+    gl.bindAttribLocation(program, 0, "a_pos");
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) {
+      throw new Error(`shader: ${gl.getProgramInfoLog(program) ?? "link error"}`);
+    }
+    const uniforms: Program["uniforms"] = {};
+    for (const name of names) uniforms[name] = gl.getUniformLocation(program, name);
+    return { program, uniforms };
+  }
+
+  private use(program: Program, target: WebGLFramebuffer | null): void {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+    gl.viewport(0, 0, this.w, this.h);
+    gl.useProgram(program.program);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  }
+
+  private layer(i: 0 | 1): Layer {
+    const gl = this.gl;
+    const size = `${this.w}x${this.h}`;
+    if (!this.layers || this.layerSize !== size) {
+      for (const old of this.layers ?? []) {
+        gl.deleteTexture(old.texture);
+        gl.deleteFramebuffer(old.framebuffer);
+      }
+      const make = (): Layer => {
+        const texture = gl.createTexture()!;
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, this.w, this.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        const framebuffer = gl.createFramebuffer()!;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+        return { texture, framebuffer };
+      };
+      this.layers = [make(), make()];
+      this.layerSize = size;
+    }
+    return this.layers[i];
+  }
+
+  /** The source as a texture: pictures once (with mipmaps for strong down-scaling), videos every frame. */
+  private texture(source: FrameSource): WebGLTexture {
+    const gl = this.gl;
+    let entry = this.textures.get(source.image);
+    const video = isVideo(source.image);
+    if (!entry) {
+      const texture = gl.createTexture()!;
+      entry = { texture, used: 0, video };
+      this.textures.set(source.image, entry);
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, video ? gl.LINEAR : gl.LINEAR_MIPMAP_LINEAR);
+      this.upload(source);
+      if (!video) gl.generateMipmap(gl.TEXTURE_2D);
+      this.evict();
+    } else if (video) {
+      gl.bindTexture(gl.TEXTURE_2D, entry.texture);
+      this.upload(source);
+    }
+    entry.used = ++this.clock;
+    return entry.texture;
+  }
+
+  private upload(source: FrameSource): void {
+    const gl = this.gl;
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source.image as TexImageSource);
+  }
+
+  private evict(): void {
+    if (this.textures.size <= KEEP_TEXTURES) return;
+    const old = [...this.textures].sort((a, b) => a[1].used - b[1].used);
+    for (const [image, entry] of old.slice(0, this.textures.size - KEEP_TEXTURES)) {
+      this.gl.deleteTexture(entry.texture);
+      this.textures.delete(image);
+    }
+  }
+
+  /** One clip at `t` on black, into `target` (a layer, or the screen). */
+  private drawClip(target: WebGLFramebuffer | null, clip: Clip, t: number, source: FrameSource | null): void {
+    const gl = this.gl;
+    if (!source || source.width <= 0 || source.height <= 0) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+      gl.viewport(0, 0, this.w, this.h);
+      gl.clearColor(0, 0, 0, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      return;
+    }
+    const texture = this.texture(source);
+    const rect = clipWindow(clip, t, source, this.w / this.h);
+    const { uniforms } = this.clipProgram;
+    this.use(this.clipProgram, target);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.uniform1i(uniforms.u_tex!, 0);
+    gl.uniform4f(uniforms.u_rect!, rect.x, rect.y, rect.w, rect.h);
+    gl.uniform2f(uniforms.u_src!, source.width, source.height);
+    gl.uniform2f(uniforms.u_out!, this.w, this.h);
+    gl.uniform1f(uniforms.u_alpha!, fadeAt(clip, t));
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  draw(clips: Clip[], t: number, sourceOf: (clip: Clip) => FrameSource | null): void {
+    if (this.lost || this.gl.isContextLost()) return;
+    const gl = this.gl;
+    const active = clipsAt(clips, t);
+    if (!active.length) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, this.w, this.h);
+      gl.clearColor(0, 0, 0, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      return;
+    }
+    const b = active[active.length - 1]!;
+    const a = active.length > 1 ? active[active.length - 2]! : null;
+    const type = fromClipType(b.transition_in?.type);
+    const duration = b.transition_in?.duration_us ?? 0;
+    if (!a || !type || duration <= 0 || t >= b.start_us + duration) {
+      this.drawClip(null, b, t, sourceOf(b));
+      return;
+    }
+    const la = this.layer(0);
+    const lb = this.layer(1);
+    this.drawClip(la.framebuffer, a, t, sourceOf(a));
+    this.drawClip(lb.framebuffer, b, t, sourceOf(b));
+    const { uniforms } = this.mixProgram;
+    this.use(this.mixProgram, null);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, la.texture);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, lb.texture);
+    gl.uniform1i(uniforms.u_a!, 0);
+    gl.uniform1i(uniforms.u_b!, 1);
+    gl.uniform1i(uniforms.u_type!, TRANSITION_CODES[type]);
+    gl.uniform1f(uniforms.u_t!, (t - b.start_us) / duration);
+    gl.uniform2f(uniforms.u_out!, this.w, this.h);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
+  dispose(): void {
+    const gl = this.gl;
+    for (const entry of this.textures.values()) gl.deleteTexture(entry.texture);
+    this.textures.clear();
+    for (const layer of this.layers ?? []) {
+      gl.deleteTexture(layer.texture);
+      gl.deleteFramebuffer(layer.framebuffer);
+    }
+    this.layers = null;
+  }
+}
+
+/** The window of the source a clip shows at `t` (as in compositor.ts). */
+export function clipWindow(clip: Clip, t: number, source: { width: number; height: number }, aspect: number): Rect {
+  const u = (t - clip.start_us) / Math.max(1, clipLength(clip));
+  return isKenBurns(clip.motion)
+    ? motionRect(clip.motion, u, source.width, source.height, aspect)
+    : viewRect({ zoom: 1, cx: 0.5, cy: 0.5 }, source.width, source.height, aspect);
+}

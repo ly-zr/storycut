@@ -24,7 +24,7 @@
 | XTTS v2 | Coqui Public Model License | ⚠️ Только некоммерческое |
 | Edge TTS | Неофициальный доступ к сервису Microsoft | ⚠️ Может перестать работать; условия сервиса. Веб-версия обращается к нему напрямую по WebSocket (протокол edge-tts) |
 | faster-whisper / Whisper | MIT | — |
-| CTranslate2, PyAV | MIT / BSD-3-Clause | Зависимости faster-whisper |
+| CTranslate2, PyAV | MIT / BSD-3-Clause | Зависимости faster-whisper; PyAV также декодирует миниатюры и волны таймлайна (колёса PyAV содержат FFmpeg под LGPL) |
 | Groq Whisper (whisper-large-v3-turbo) | Условия Groq; модель — MIT | Бесплатный тариф: лимит секунд аудио в час/день |
 | Stable Diffusion 1.5 / SDXL | CreativeML OpenRAIL(-M/++) | Правила допустимого использования |
 | SDXL-Turbo | Stability AI Community / non-commercial | ⚠️ Проверить актуальные условия |

@@ -13,6 +13,7 @@ import type {
   VoiceCatalog,
   VoiceProviderId,
   VoiceSettings,
+  Waveform,
 } from "./types";
 
 /**
@@ -35,6 +36,8 @@ export interface EngineCapabilities {
   mediaSearch: boolean;
   /** Video export: render.export jobs (FFmpeg). */
   render: boolean;
+  /** Light copies of media for the preview: media.proxy jobs (ADR 0010). */
+  proxies: boolean;
   /**
    * Voice provider for projects that have not chosen one (default: "edge"). The web version
    * outside Microsoft Edge prefers Piper: Edge TTS refuses other browsers (ADR 0009).
@@ -88,6 +91,10 @@ export interface EngineApi {
   ttsPreview?(settings: Omit<VoiceSettings, "split">, text: string): Promise<Blob>;
   /** A media file of the project (path relative to the project folder). */
   readMedia?(directory: string, path: string): Promise<Blob>;
+  /** A small cached JPEG frame of a picture or video for the timeline (ADR 0010). */
+  thumbnail?(directory: string, path: string, kind: "image" | "video", atUs: number, height: number): Promise<Blob>;
+  /** Cached peaks of an audio file for the timeline. */
+  waveform?(directory: string, path: string): Promise<Waveform>;
 
   /** Web version: import a project.storycut.json file into browser storage. */
   importProject?(text: string): Promise<ProjectResponse>;

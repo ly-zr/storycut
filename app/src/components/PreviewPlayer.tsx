@@ -2,9 +2,12 @@ import { Pause, Play, SkipBack } from "lucide-react";
 import { useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { EngineApi } from "../engine/api";
-import type { Clip, MediaAsset, Project } from "../engine/types";
+import type { MediaAsset, Project } from "../engine/types";
+import { mixItems } from "../lib/audioMix";
+import { AudioMixer } from "../lib/audioMixer";
 import { stopPlayback } from "../lib/audioPlayer";
 import { clipEnd, clipsAt, Compositor, sourceTime, type FrameSource } from "../lib/compositor";
+import { GlCompositor, type PictureCompositor } from "../lib/glCompositor";
 import { formatTimecode } from "../lib/time";
 import { useEngine } from "../state/engineStore";
 import { usePlayhead } from "../state/playhead";
@@ -22,8 +25,7 @@ const DRIFT_S = 0.25;
 
 type Entry =
   | { kind: "image"; bitmap: ImageBitmap | null; failed: boolean; used: number }
-  | { kind: "video"; video: HTMLVideoElement; url: string; failed: boolean; used: number }
-  | { kind: "audio"; url: string | null; failed: boolean; used: number };
+  | { kind: "video"; video: HTMLVideoElement; url: string; failed: boolean; used: number };
 
 /** Project media decoded for the preview, loaded lazily from the engine. */
 class MediaCache {
@@ -43,7 +45,7 @@ class MediaCache {
 
   frame(asset: MediaAsset | undefined): FrameSource | null {
     if (!asset) return null;
-    const entry = this.ensure(asset.kind, asset.path);
+    const entry = this.ensure(asset.kind, previewPath(asset));
     if (entry.kind === "image" && entry.bitmap) return { image: entry.bitmap, width: entry.bitmap.width, height: entry.bitmap.height };
     if (entry.kind === "video" && entry.video.readyState >= 2) {
       return { image: entry.video, width: entry.video.videoWidth, height: entry.video.videoHeight };
@@ -54,11 +56,6 @@ class MediaCache {
   video(path: string): HTMLVideoElement | null {
     const entry = this.entries.get(path);
     return entry?.kind === "video" ? entry.video : null;
-  }
-
-  audioUrl(path: string): string | null {
-    const entry = this.ensure("audio", path);
-    return entry.kind === "audio" ? entry.url : null;
   }
 
   ensure(kind: Entry["kind"], path: string): Entry {
@@ -78,7 +75,7 @@ class MediaCache {
           this.onReady();
         })
         .catch(() => (image.failed = true));
-    } else if (kind === "video") {
+    } else {
       const video = document.createElement("video");
       video.muted = true;
       video.playsInline = true;
@@ -93,12 +90,6 @@ class MediaCache {
           video.src = clip.url;
         })
         .catch(() => (clip.failed = true));
-    } else {
-      const audio: Entry = { kind: "audio", url: null, failed: false, used: ++this.clock };
-      entry = audio;
-      this.load(path)
-        .then((blob) => (audio.url = URL.createObjectURL(blob)))
-        .catch(() => (audio.failed = true));
     }
     this.entries.set(path, entry);
     this.evict();
@@ -121,13 +112,15 @@ class MediaCache {
       entry.video.removeAttribute("src");
       if (entry.url) URL.revokeObjectURL(entry.url);
     }
-    if (entry.kind === "audio" && entry.url) URL.revokeObjectURL(entry.url);
   }
 
   dispose(): void {
     for (const [path, entry] of [...this.entries]) this.drop(path, entry);
   }
 }
+
+/** The preview reads light proxies when there are; the export always reads the originals. */
+const previewPath = (asset: MediaAsset): string => asset.proxy_path ?? asset.path;
 
 const trackOf = (project: Project, kind: string) => project.timeline.tracks.find((t) => t.kind === kind);
 
@@ -143,10 +136,9 @@ export function PreviewPlayer({ inline = false }: { inline?: boolean }) {
   const setPlaying = usePlayhead((s) => s.setPlaying);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const compositor = useRef<Compositor | null>(null);
+  const compositor = useRef<PictureCompositor | null>(null);
   const cache = useRef<MediaCache | null>(null);
-  const audio = useRef<HTMLAudioElement | null>(null);
-  const voiceClip = useRef<string | null>(null);
+  const mixer = useRef<AudioMixer | null>(null);
   const clock = useRef(usePlayhead.getState().time_us);
   const projectRef = useRef(project);
   projectRef.current = project;
@@ -166,7 +158,7 @@ export function PreviewPlayer({ inline = false }: { inline?: boolean }) {
     // Load what is about to be needed.
     for (const clip of clipsAt(clips, at + LOOKAHEAD_US / 2).concat(clipsAt(clips, at + LOOKAHEAD_US))) {
       const asset = p.assets[clip.asset_id ?? ""] as MediaAsset | undefined;
-      if (asset) media.ensure(asset.kind, asset.path);
+      if (asset) media.ensure(asset.kind, previewPath(asset));
     }
     ctx.draw(clips, at, (clip) => media.frame(p.assets[clip.asset_id ?? ""] as MediaAsset | undefined));
   }, []);
@@ -178,16 +170,25 @@ export function PreviewPlayer({ inline = false }: { inline?: boolean }) {
       if (!usePlayhead.getState().playing) draw(clock.current);
     });
     cache.current = media;
-    const ctx = canvasRef.current?.getContext("2d");
-    compositor.current = ctx ? new Compositor(ctx) : null;
+    const canvas = canvasRef.current;
+    if (!compositor.current && canvas) {
+      // WebGL 2 where available; the canvas compositor draws the same frames otherwise.
+      const gl = GlCompositor.create(canvas);
+      const ctx = gl ? null : canvas.getContext("2d");
+      compositor.current = gl ?? (ctx ? new Compositor(ctx) : null);
+    }
+    const sound = new AudioMixer((path) => client.readMedia ? client.readMedia(directory, path) : Promise.reject(new Error("no media in this engine")));
+    mixer.current = sound;
     draw(clock.current);
     return () => {
       media.dispose();
+      sound.dispose();
       cache.current = null;
+      mixer.current = null;
     };
   }, [client, directory, draw]);
 
-  /** Keeps videos and the voice at the clock's time. */
+  /** Keeps video elements at the clock's time (their sound comes from the mixer). */
   const sync = useCallback((at: number, running: boolean) => {
     const p = projectRef.current;
     const media = cache.current;
@@ -195,7 +196,7 @@ export function PreviewPlayer({ inline = false }: { inline?: boolean }) {
     const track = trackOf(p, "main_video");
     for (const clip of clipsAt(track?.clips ?? [], at)) {
       const asset = p.assets[clip.asset_id ?? ""] as MediaAsset | undefined;
-      const video = asset?.kind === "video" ? media.video(asset.path) : null;
+      const video = asset?.kind === "video" ? media.video(previewPath(asset)) : null;
       if (!video || video.readyState < 1) continue;
       // Past the end of the source the last frame holds.
       const want = Math.min(sourceTime(clip, at) / 1e6, Math.max(0, video.duration - 0.05));
@@ -203,47 +204,29 @@ export function PreviewPlayer({ inline = false }: { inline?: boolean }) {
       if (running && video.paused && want < video.duration - 0.05) void video.play().catch(() => undefined);
       if (!running && !video.paused) video.pause();
     }
-
-    const voice = trackOf(p, "voice");
-    const el = (audio.current ??= new Audio());
-    const clip: Clip | undefined = running && voice && !voice.muted ? clipsAt(voice.clips, at)[0] : undefined;
-    const asset = clip ? (p.assets[clip.asset_id ?? ""] as { path: string } | undefined) : undefined;
-    if (!clip || !asset) {
-      if (!el.paused) el.pause();
-      voiceClip.current = null;
-      return;
-    }
-    const url = media.audioUrl(asset.path);
-    // Prepare the next fragment while this one plays.
-    const next = voice!.clips.find((c) => c.start_us > clip.start_us);
-    const nextAsset = next ? (p.assets[next.asset_id ?? ""] as { path: string } | undefined) : undefined;
-    if (nextAsset) media.audioUrl(nextAsset.path);
-    if (!url) return;
-    const want = sourceTime(clip, at) / 1e6;
-    if (voiceClip.current !== clip.id) {
-      voiceClip.current = clip.id;
-      el.src = url;
-      el.currentTime = want;
-      void el.play().catch(() => undefined);
-    } else if (Math.abs(el.currentTime - want) > DRIFT_S) {
-      el.currentTime = want;
-    }
-    if (el.paused && !el.ended) void el.play().catch(() => undefined);
   }, []);
 
-  // Playback: the clock runs on performance.now(); media follow it.
+  // What sounds: rebuilt when the project changes (the mixer restarts what it scheduled).
+  useEffect(() => {
+    mixer.current?.setItems(mixItems(project));
+  }, [project, client, directory]);
+
+  // Playback: the clock is the sound's (Web Audio) once it runs, performance.now() before
+  // that and without sound; pictures and video elements follow it.
   useEffect(() => {
     if (!playing) {
       sync(clock.current, false);
       return;
     }
     stopPlayback();
+    const sound = mixer.current;
+    sound?.start();
     let frame = 0;
     let lastPush = 0;
     const startAt = clock.current >= duration ? 0 : clock.current;
     const startNow = performance.now();
     const tick = (now: number) => {
-      const at = startAt + (now - startNow) * 1000;
+      const at = sound ? sound.now(startAt + (now - startNow) * 1000) : startAt + (now - startNow) * 1000;
       if (at >= duration) {
         clock.current = duration;
         seek(duration);
@@ -251,6 +234,7 @@ export function PreviewPlayer({ inline = false }: { inline?: boolean }) {
         return;
       }
       clock.current = at;
+      sound?.update(at);
       draw(at);
       sync(at, true);
       if (now - lastPush > 100) {
@@ -262,6 +246,7 @@ export function PreviewPlayer({ inline = false }: { inline?: boolean }) {
     frame = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(frame);
+      sound?.stop();
       seek(clock.current);
       sync(clock.current, false);
     };
@@ -277,7 +262,6 @@ export function PreviewPlayer({ inline = false }: { inline?: boolean }) {
 
   useEffect(
     () => () => {
-      audio.current?.pause();
       usePlayhead.getState().setPlaying(false);
     },
     [],

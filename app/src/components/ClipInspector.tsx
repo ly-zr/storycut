@@ -1,0 +1,176 @@
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { Clip, MediaAsset, Track } from "../engine/types";
+import { clipLength } from "../lib/compositor";
+import { MAX_SPEED, MIN_SPEED, maxTransition, muteVideoSound, setFades, setSpeed, setTransition, setVolume, sourceLimit } from "../lib/edit";
+import { isKenBurns } from "../lib/kenBurns";
+import { formatTimecode } from "../lib/time";
+import { fromClipType, toClipType, TRANSITION_TYPES } from "../lib/transitions";
+import { useProject } from "../state/projectStore";
+
+const AUDIO_KINDS = new Set(["voice", "music", "sfx"]);
+const PICTURE_KINDS = new Set(["main_video", "overlay_video"]);
+/** Length of a transition added in the inspector. */
+const DEFAULT_TRANSITION_US = 500_000;
+
+/** A number that is applied on Enter or when the field loses focus; Escape reverts it. */
+function NumberField({
+  value,
+  onCommit,
+  step,
+  min,
+  max,
+  suffix,
+}: {
+  value: number;
+  onCommit: (value: number) => void;
+  step: number;
+  min?: number;
+  max?: number;
+  suffix?: string;
+}) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => setText(String(value)), [value]);
+  const commit = () => {
+    const v = Number(text.replace(",", "."));
+    if (Number.isFinite(v) && v !== value) onCommit(v);
+    else setText(String(value));
+  };
+  return (
+    <span className="number-field">
+      <input
+        className="input small"
+        type="number"
+        value={text}
+        step={step}
+        min={min}
+        max={max}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+          if (e.key === "Escape") {
+            setText(String(value));
+            (e.target as HTMLInputElement).blur();
+          }
+        }}
+      />
+      {suffix && <span className="faint small">{suffix}</span>}
+    </span>
+  );
+}
+
+const seconds = (us: number) => Math.round(us / 1000) / 1000;
+
+/** Properties of the selected clips; changes apply to all of them, as one undo step. */
+export function ClipInspector({ clips, fps }: { clips: { clip: Clip; track: Track }[]; fps: number }) {
+  const { t } = useTranslation();
+  const project = useProject((s) => s.project)!;
+  const edit = useProject((s) => s.edit);
+  const { clip, track } = clips[0]!;
+  const ids = new Set(clips.map((c) => c.clip.id));
+  const locked = clips.some((c) => c.track.locked);
+  const asset = clip.asset_id ? (project.assets[clip.asset_id] as MediaAsset | undefined) : undefined;
+  const isAudio = AUDIO_KINDS.has(track.kind);
+  const limit = sourceLimit(project.assets);
+  const transition = fromClipType(clip.transition_in?.type);
+  const single = clips.length === 1;
+  const canTransition = single && PICTURE_KINDS.has(track.kind) && maxTransition(project.timeline, clip.id, limit) > 0;
+
+  const info: [string, string][] = [];
+  if (single) info.push([t("inspector.start"), formatTimecode(clip.start_us, fps)]);
+  info.push([t("inspector.duration"), `${(clips.reduce((n, c) => n + clipLength(c.clip), 0) / 1e6).toFixed(2)} s`]);
+  if (single && asset) info.push([t("inspector.file"), asset.path]);
+  if (single && asset?.origin?.license) info.push([t("inspector.license"), [asset.origin.author, asset.origin.license].filter(Boolean).join(" · ")]);
+  if (single && isKenBurns(clip.motion)) info.push([t("inspector.motion"), t(`inspector.patterns.${clip.motion.pattern}`)]);
+
+  const fadeIn = isAudio ? (clip.audio?.fade_in_us ?? 0) : clip.fade_in_us;
+  const fadeOut = isAudio ? (clip.audio?.fade_out_us ?? 0) : clip.fade_out_us;
+
+  return (
+    <div className="inspector">
+      {!single && <div className="small">{t("inspector.selected", { count: clips.length })}</div>}
+      <dl className="inspector">
+        {info.map(([k, v]) => (
+          <div key={k} className="inspector-row">
+            <dt className="faint small">{k}</dt>
+            <dd className="small">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {locked ? (
+        <p className="faint small">{t("inspector.locked")}</p>
+      ) : (
+        <div className="inspector-fields">
+          <label className="inspector-field">
+            <span className="faint small">{t("inspector.speed")}</span>
+            <NumberField value={clip.speed} step={0.05} min={MIN_SPEED} max={MAX_SPEED} suffix="×" onCommit={(v) => edit("history.speed", (tl) => setSpeed(tl, ids, v))} />
+          </label>
+          <label className="inspector-field">
+            <span className="faint small">{t("inspector.fadeIn")}</span>
+            <NumberField value={seconds(fadeIn)} step={0.1} min={0} suffix="s" onCommit={(v) => edit("history.fade", (tl) => setFades(tl, ids, Math.max(0, v) * 1e6, null))} />
+          </label>
+          <label className="inspector-field">
+            <span className="faint small">{t("inspector.fadeOut")}</span>
+            <NumberField value={seconds(fadeOut)} step={0.1} min={0} suffix="s" onCommit={(v) => edit("history.fade", (tl) => setFades(tl, ids, null, Math.max(0, v) * 1e6))} />
+          </label>
+          {(isAudio || asset?.kind === "video") && (
+            <label className="inspector-field">
+              <span className="faint small">{isAudio ? t("inspector.volume") : t("inspector.videoVolume")}</span>
+              <NumberField
+                value={clip.audio?.volume_db ?? 0}
+                step={1}
+                min={-60}
+                max={12}
+                suffix={t("inspector.db")}
+                onCommit={(v) => edit("history.volume", (tl) => setVolume(tl, ids, v))}
+              />
+              {!isAudio && clip.audio && (
+                <button className="btn link small" onClick={() => edit("history.volume", (tl) => muteVideoSound(tl, ids))}>
+                  {t("inspector.muteVideo")}
+                </button>
+              )}
+            </label>
+          )}
+          {(canTransition || transition) && (
+            <>
+              <label className="inspector-field">
+                <span className="faint small">{t("inspector.transition")}</span>
+                <select
+                  className="select small"
+                  value={transition ?? ""}
+                  onChange={(e) => {
+                    const type = e.target.value;
+                    edit("history.transition", (tl) =>
+                      setTransition(tl, clip.id, type ? toClipType(type as (typeof TRANSITION_TYPES)[number]) : null, clip.transition_in?.duration_us ?? DEFAULT_TRANSITION_US, limit),
+                    );
+                  }}
+                >
+                  <option value="">{t("inspector.cut")}</option>
+                  {TRANSITION_TYPES.map((type) => (
+                    <option key={type} value={type}>
+                      {t(`inspector.transitions.${type}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {transition && (
+                <label className="inspector-field">
+                  <span className="faint small">{t("inspector.transitionLength")}</span>
+                  <NumberField
+                    value={seconds(clip.transition_in?.duration_us ?? 0)}
+                    step={0.1}
+                    min={0.1}
+                    max={seconds(maxTransition(project.timeline, clip.id, limit))}
+                    suffix="s"
+                    onCommit={(v) => edit("history.transition", (tl) => setTransition(tl, clip.id, clip.transition_in!.type, v * 1e6, limit))}
+                  />
+                </label>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
