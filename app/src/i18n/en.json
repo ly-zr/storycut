@@ -160,7 +160,8 @@
     "hidden": "Track visibility",
     "locked": "Track lock",
     "filters": "Filters",
-    "look": "Video look"
+    "look": "Video look",
+    "transform": "Scale and crop"
   },
   "settings": {
     "title": "Settings",
@@ -637,5 +638,34 @@
     "applyAll": "Apply to the whole video",
     "applyAllHint": "Every clip of the main and overlay video tracks (except locked ones) gets these filters: one look for the video.",
     "resetHint": "Double-click to reset"
+  },
+  "transform": {
+    "title": "Scale, position, crop",
+    "scale": "Scale",
+    "x": "Position X",
+    "y": "Position Y",
+    "rotation": "Rotation",
+    "crop": "Crop of the source (share of each side):",
+    "sides": {
+      "left": "Left",
+      "top": "Top",
+      "right": "Right",
+      "bottom": "Bottom"
+    },
+    "hint": "The clip frame can be dragged on the preview: inside to move, corners to scale, the circle to rotate (Shift: 15° steps).",
+    "reset": "Reset all",
+    "resetCrop": "Reset crop",
+    "dragHint": "Drag to move the clip",
+    "rotateHint": "Rotate (Shift: 15° steps)"
+  },
+  "exact": {
+    "button": "Exact preview",
+    "hint": "Render 6 seconds from the playhead with the export renderer and compare them with the preview",
+    "showingRender": "Export render",
+    "showingPreview": "Preview",
+    "toPreview": "Show the preview of this frame",
+    "toRender": "Show the render",
+    "close": "Close",
+    "failed": "Exact preview failed: {{message}}"
   }
 }

@@ -13,6 +13,8 @@ import { formatTimecode } from "../lib/time";
 import { useEngine } from "../state/engineStore";
 import { usePlayhead } from "../state/playhead";
 import { useProject } from "../state/projectStore";
+import { ExactPreview } from "./ExactPreview";
+import { TransformFrame } from "./TransformFrame";
 
 /** Preview size: a quarter of 1080p keeps 60 fps on a laptop. */
 const PREVIEW_W = 960;
@@ -288,7 +290,10 @@ export function PreviewPlayer({ inline = false }: { inline?: boolean }) {
   return (
     <div className={`player ${inline ? "inline" : ""}`}>
       <div className="player-stage">
-        <canvas ref={canvasRef} width={PREVIEW_W} height={PREVIEW_H} className="player-canvas" />
+        <div className="player-frame">
+          <canvas ref={canvasRef} width={PREVIEW_W} height={PREVIEW_H} className="player-canvas" />
+          {!inline && <TransformFrame w={PREVIEW_W} h={PREVIEW_H} />}
+        </div>
         {empty && <div className="player-empty muted small">{t("player.empty")}</div>}
         {!empty && !hasMedia && <div className="player-empty muted small">{t("player.noMedia")}</div>}
       </div>
@@ -319,6 +324,7 @@ export function PreviewPlayer({ inline = false }: { inline?: boolean }) {
         <span className="timecode">
           {formatTimecode(time, fps)} / {formatTimecode(duration, fps)}
         </span>
+        {!inline && !empty && <ExactPreview fps={fps} />}
       </div>
     </div>
   );

@@ -39,6 +39,12 @@ export interface EngineCapabilities {
   /** Light copies of media for the preview: media.proxy jobs (ADR 0010). */
   proxies: boolean;
   /**
+   * "Exact preview": a few seconds rendered by the export's own renderer (render.exact jobs),
+   * to compare with the preview (ADR 0014). The web version previews and exports with the same
+   * compositor, so there is nothing to compare there.
+   */
+  exactPreview: boolean;
+  /**
    * Voice provider for projects that have not chosen one (default: "edge"). The web version
    * outside Microsoft Edge prefers Piper: Edge TTS refuses other browsers (ADR 0009).
    */

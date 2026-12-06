@@ -1,8 +1,9 @@
 """Frames of the main video track, drawn the way the canvas preview draws them.
 
-A port of app/src/lib/compositor.ts on Pillow: Ken Burns windows are cut out of the picture
-with sub-pixel precision (`Image.resize` with a float box), colour filters follow
-filters.py, fades and transitions follow xfade's formulas (transitions.py). FFmpeg only
+A port of app/src/lib/compositor.ts on Pillow: the crop and Ken Burns window are cut out of
+the picture with sub-pixel precision (`Image.resize` with a float box), colour filters follow
+filters.py, the clip is then placed (scale, rotation, position: an affine `Image.transform`,
+geometry.py), fades and transitions follow xfade's formulas (transitions.py). FFmpeg only
 encodes the frames (ADR 0008).
 
 Pictures are decoded once per clip and scaled down to the size the clip needs; video clips
@@ -30,22 +31,21 @@ from ..project.schema import Asset, Clip
 from .filters import FrameFilter, LutError, LutStore, look_of
 from .geometry import (
     KenBurns,
-    Viewpoint,
+    Placement,
     clip_end,
-    clip_length,
+    clip_window,
     clips_at,
     fade_at,
+    inverse_placement,
     ken_burns_of,
-    motion_rect,
+    normalize_transform,
     source_time,
-    view_rect,
 )
 from .transitions import from_clip_type, mask_shape, mix_weights, slide_offsets
 
 log = logging.getLogger(__name__)
 
 RESAMPLE = Image.Resampling.BICUBIC
-CENTRE = Viewpoint(1.0, 0.5, 0.5)
 MAX_CACHED_PICTURES = 12
 
 Image.MAX_IMAGE_PIXELS = 400_000_000  # big archive scans are expected
@@ -77,21 +77,36 @@ def _cover_width(src_w: float, src_h: float, aspect: float) -> float:
     return src_h * aspect if src_w / src_h > aspect else src_w
 
 
-def load_picture(path: Path, out_w: int, out_h: int, max_zoom: float) -> Image.Image:
+def _needed_scale(
+    w: float, h: float, out_w: int, aspect: float, detail: float, kept: tuple[float, float]
+) -> float:
+    """How much of a w x h source the closest window needs (the kept part after cropping)."""
+    return min(1.0, out_w * detail / _cover_width(w * kept[0], h * kept[1], aspect))
+
+
+def load_picture(
+    path: Path,
+    out_w: int,
+    out_h: int,
+    max_zoom: float,
+    kept: tuple[float, float] = (1.0, 1.0),
+) -> Image.Image:
     """Decodes a picture, scaled down to what the clip's closest window needs.
 
-    Windows are computed in the pixels of the returned image: view_rect scales with the
-    picture, so the size it was decoded at does not change what the frame shows.
+    `max_zoom` is the closest Ken Burns zoom times the clip's scale, `kept` the share of the
+    width and height left after cropping. Windows are computed in the pixels of the returned
+    image: view_rect scales with the picture, so the size it was decoded at does not change
+    what the frame shows.
     """
     aspect = out_w / out_h
     with Image.open(path) as opened:
         if opened.format == "JPEG":
             # Let the JPEG decoder skip detail that would be thrown away anyway.
             w, h = opened.size
-            need = min(1.0, out_w * max_zoom / _cover_width(w, h, aspect))
+            need = _needed_scale(w, h, out_w, aspect, max_zoom, kept)
             opened.draft("RGB", (max(1, round(w * need)), max(1, round(h * need))))
         image = ImageOps.exif_transpose(opened.convert("RGB"))
-    scale = min(1.0, out_w * max_zoom / _cover_width(image.width, image.height, aspect))
+    scale = _needed_scale(image.width, image.height, out_w, aspect, max_zoom, kept)
     if scale < 0.999:
         size = (max(1, round(image.width * scale)), max(1, round(image.height * scale)))
         image = image.resize(size, Image.Resampling.LANCZOS)
@@ -180,6 +195,7 @@ class _Layer:
     t: int
     image: Image.Image | None
     motion: KenBurns | None
+    placement: Placement
 
 
 class MainTrackRenderer:
@@ -229,20 +245,22 @@ class MainTrackRenderer:
                 except LutError as exc:
                     raise RenderError(str(exc)) from exc
 
-    def _picture(self, asset: Asset, motion: KenBurns | None) -> Image.Image:
-        key = (asset.id, motion.max_zoom if motion else 1.0)
+    def _picture(self, asset: Asset, motion: KenBurns | None, placement: Placement) -> Image.Image:
+        detail = (motion.max_zoom if motion else 1.0) * max(1.0, placement.scale)
+        kept = _kept(placement)
+        key = (asset.id, detail, kept)
         found = self._pictures.get(key)
         if found is not None:
             self._pictures.move_to_end(key)
             return found
-        image = load_picture(asset_path(self.folder, asset), self.w, self.h, key[1])
+        image = load_picture(asset_path(self.folder, asset), self.w, self.h, detail, kept)
         self._pictures[key] = image
         while len(self._pictures) > MAX_CACHED_PICTURES:
             self._pictures.popitem(last=False)
         return image
 
     def _video_frame(
-        self, clip: Clip, asset: Asset, motion: KenBurns | None, t: int
+        self, clip: Clip, asset: Asset, motion: KenBurns | None, placement: Placement, t: int
     ) -> Image.Image:
         reader = self._videos.get(clip.id)
         if reader is None:
@@ -254,8 +272,9 @@ class MainTrackRenderer:
                     self._video_sizes[asset.id] = probe_size(self.ffprobe, path)
                 src_w, src_h = self._video_sizes[asset.id]
             # Decoded at the size where the closest window is one output frame wide.
-            zoom = motion.max_zoom if motion else 1.0
-            scale = self.w * zoom / _cover_width(src_w, src_h, self.w / self.h)
+            zoom = (motion.max_zoom if motion else 1.0) * max(1.0, placement.scale)
+            kept = _kept(placement)
+            scale = self.w * zoom / _cover_width(src_w * kept[0], src_h * kept[1], self.w / self.h)
             size = (max(2, round(src_w * scale / 2) * 2), max(2, round(src_h * scale / 2) * 2))
             reader = VideoReader(self.ffmpeg, path, clip, t, self.fps, size)
             self._videos[clip.id] = reader
@@ -279,12 +298,13 @@ class MainTrackRenderer:
     def _layer(self, clip: Clip, t: int) -> _Layer:
         asset = self.assets.get(clip.asset_id or "")
         motion = ken_burns_of(clip.motion)
+        placement = normalize_transform(clip.transform)
         image: Image.Image | None = None
         if asset is not None and asset.kind == "video":
-            image = self._video_frame(clip, asset, motion, t)
+            image = self._video_frame(clip, asset, motion, placement, t)
         elif asset is not None and asset.kind == "image":
-            image = self._picture(asset, motion)
-        return _Layer(clip, t, image, motion)
+            image = self._picture(asset, motion, placement)
+        return _Layer(clip, t, image, motion, placement)
 
     # -- drawing (thread-safe: only reads the prepared sources) --------------------------------
     def _draw(self, layer: _Layer) -> Image.Image:
@@ -292,12 +312,7 @@ class MainTrackRenderer:
         if image is None:
             return self._black
         clip = layer.clip
-        aspect = self.w / self.h
-        u = (layer.t - clip.start_us) / max(1, clip_length(clip))
-        if layer.motion is not None:
-            rect = motion_rect(layer.motion, u, image.width, image.height, aspect)
-        else:
-            rect = view_rect(CENTRE, image.width, image.height, aspect)
+        rect = clip_window(clip, layer.t, image.width, image.height, self.w / self.h)
         box = (
             max(0.0, rect.x),
             max(0.0, rect.y),
@@ -308,10 +323,30 @@ class MainTrackRenderer:
         alpha = fade_at(clip, layer.t)
         look = look_of(clip.filters)
         if not look.identity:
-            return self._frame_filter().apply(frame, look, layer.t, alpha)
-        if alpha < 1:
+            frame = self._frame_filter().apply(frame, look, layer.t, alpha)
+        elif alpha < 1:
             frame = frame.point(_scale_lut(alpha, 0.0))
+        if layer.placement.placed:
+            frame = self._place(frame, layer.placement)
         return frame
+
+    def _place(self, frame: Image.Image, placement: Placement) -> Image.Image:
+        """The clip frame scaled, rotated and moved onto black (transform.ts)."""
+        xx, xy, x0, yx, yy, y0 = inverse_placement(placement, self.w, self.h)
+        # Strong shrinking: halve the frame first (box filter), as mipmaps do in the preview.
+        k = 1
+        while placement.scale * k * 2 <= 1 and k < 16:
+            k *= 2
+        if k > 1:
+            frame = frame.reduce(k)
+            xx, xy, x0, yx, yy, y0 = (v / k for v in (xx, xy, x0, yx, yy, y0))
+        return frame.transform(
+            (self.w, self.h),
+            Image.Transform.AFFINE,
+            (xx, xy, x0, yx, yy, y0),
+            resample=RESAMPLE,
+            fillcolor=(0, 0, 0),
+        )
 
     def _frame_filter(self) -> FrameFilter:
         with self._lock:
@@ -402,6 +437,12 @@ class MainTrackRenderer:
                 for future in pending:
                     future.cancel()
                 self.close()
+
+
+def _kept(placement: Placement) -> tuple[float, float]:
+    """Share of the source's width and height left after cropping."""
+    left, top, right, bottom = placement.crop
+    return (1 - left - right, 1 - top - bottom)
 
 
 _LUTS: dict[tuple[int, int], list[int]] = {}

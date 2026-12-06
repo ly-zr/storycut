@@ -1,11 +1,14 @@
 // The render (engine/storycut_engine/render) re-implements the preview's formulas in Python.
 // This test writes down what the TypeScript code computes; the engine's tests check the
-// Python code against the same file. After changing kenBurns.ts, filters.ts or transitions.ts, update it:
+// Python code against the same file. After changing kenBurns.ts, transform.ts, filters.ts or
+// transitions.ts, update it:
 //   UPDATE_RENDER_PARITY=1 npx vitest run src/lib/renderParity.test.ts
 import { readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { applyPixel, grainNoise, lookOf, parseCube, PRESETS, sampleLut, type Filter } from "./filters";
+import type { Clip, Transform } from "../engine/types";
 import { motionRect, viewRect, type KenBurnsMotion } from "./kenBurns";
+import { clipWindow, forwardPlacement, inversePlacement, normalizeTransform, type Affine } from "./transform";
 import { mixAt, slideOffsets, TRANSITION_TYPES } from "./transitions";
 
 const FIXTURE = new URL("../../../engine/tests/fixtures/render_parity.json", import.meta.url);
@@ -108,7 +111,32 @@ function build() {
     [1919, 1079, 86399],
     [37, 512, 12],
   ].map(([x, y, f]) => ({ x, y, frame: f, noise: grainNoise(x!, y!, f!) }));
+  const affine = (m: Affine) => [m.xx, m.xy, m.x0, m.yx, m.yy, m.y0];
+  const transforms: unknown[] = [
+    { scale: 1, x: 0, y: 0, rotation: 0, crop: [0, 0, 0, 0] },
+    { scale: 0.5, x: 0.25, y: -0.1, rotation: 0, crop: [0, 0, 0, 0] },
+    { scale: 1.3, x: 0, y: 0, rotation: 12.5, crop: [0.1, 0.05, 0, 0.2] },
+    { scale: 0.8, x: -0.3, y: 0.4, rotation: -90, crop: [0.5, 0, 0.6, -1] },
+    { scale: 20, x: 3, y: -3, rotation: 540, crop: [0.2, 0.2, 0.2, 0.2] },
+    { scale: "big", rotation: -190 },
+    {},
+  ];
+  const transformCases = transforms.map((input) => {
+    const tr = normalizeTransform(input as Partial<Transform>);
+    return { input, normalized: tr, inverse: affine(inversePlacement(tr, 1920, 1080)), forward: affine(forwardPlacement(tr, 1920, 1080)) };
+  });
+  const windowCases = [null, ...motions].flatMap((motion) =>
+    transforms.slice(1, 4).flatMap((transform) =>
+      [[1600, 1200] as const, [900, 1600] as const].flatMap(([w, h]) =>
+        [0, 2_500_000].map((t) => {
+          const clip = { start_us: 0, in_us: 0, out_us: 5_000_000, speed: 1, motion, transform } as unknown as Clip;
+          return { motion, transform, t, args: [w, h, 16 / 9], rect: rect(clipWindow(clip, t, { width: w, height: h }, 16 / 9)) };
+        }),
+      ),
+    ),
+  );
   return {
+    transform: { cases: transformCases, windows: windowCases },
     viewRect: viewCases,
     motionRect: motionCases,
     mixAt: mixCases,

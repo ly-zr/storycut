@@ -10,7 +10,15 @@ import pytest
 from PIL import Image
 
 from storycut_engine.ffmpeg import find_tool
-from storycut_engine.project.schema import Asset, AssetOrigin, Clip, Filter, Marker, Project
+from storycut_engine.project.schema import (
+    Asset,
+    AssetOrigin,
+    Clip,
+    Filter,
+    Marker,
+    Project,
+    Transform,
+)
 from storycut_engine.project.store import PROJECT_FILE
 from storycut_engine.render import export as export_module
 from storycut_engine.render.compositor import (
@@ -39,10 +47,14 @@ from storycut_engine.render.filters import (
 from storycut_engine.render.geometry import (
     KenBurns,
     Viewpoint,
+    clip_window,
     clips_at,
     fade_at,
+    forward_placement,
+    inverse_placement,
     ken_burns_of,
     motion_rect,
+    normalize_transform,
     view_rect,
 )
 from storycut_engine.render.transitions import from_clip_type, mix_weights, slide_offsets
@@ -74,6 +86,39 @@ def test_motion_rects_match_the_preview() -> None:
         assert motion is not None
         rect = motion_rect(motion, case["t"], *case["args"])
         assert [rect.x, rect.y, rect.w, rect.h] == pytest.approx(case["rect"], abs=1e-6)
+
+
+def test_transforms_match_the_preview() -> None:
+    data = _parity()["transform"]
+    for case in data["cases"]:
+        placement = normalize_transform(case["input"])
+        n = case["normalized"]
+        assert [placement.scale, placement.x, placement.y, placement.rotation] == pytest.approx(
+            [n["scale"], n["x"], n["y"], n["rotation"]], abs=1e-9
+        )
+        assert list(placement.crop) == pytest.approx(n["crop"], abs=1e-9)
+        assert inverse_placement(placement, 1920, 1080) == pytest.approx(case["inverse"], abs=1e-6)
+        assert forward_placement(placement, 1920, 1080) == pytest.approx(case["forward"], abs=1e-6)
+    for case in data["windows"]:
+        clip = Clip(
+            id="w",
+            asset_id="a",
+            start_us=0,
+            out_us=5_000_000,
+            motion=case["motion"],
+            transform=case["transform"],
+        )
+        rect = clip_window(clip, case["t"], *case["args"])
+        assert [rect.x, rect.y, rect.w, rect.h] == pytest.approx(case["rect"], abs=1e-6)
+
+
+def test_placement_round_trips() -> None:
+    placement = normalize_transform({"scale": 0.7, "x": 0.1, "y": -0.2, "rotation": 33})
+    fx, fy = forward_placement(placement, 1920, 1080), inverse_placement(placement, 1920, 1080)
+    for x, y in [(0, 0), (1920, 1080), (400, 900)]:
+        px, py = fx[0] * x + fx[1] * y + fx[2], fx[3] * x + fx[4] * y + fx[5]
+        qx, qy = fy[0] * px + fy[1] * py + fy[2], fy[3] * px + fy[4] * py + fy[5]
+        assert (qx, qy) == pytest.approx((x, y), abs=1e-6)
 
 
 def test_transition_weights_match_the_preview() -> None:
@@ -277,6 +322,33 @@ def test_frames_go_through_the_clip_filters(tmp_path: Path) -> None:
 
 
 @needs_ffmpeg
+def test_frames_are_cropped_and_placed(tmp_path: Path) -> None:
+    project = _project(tmp_path)
+    assert FFMPEG is not None
+    clips = project.timeline.tracks[2].clips[:1]
+    clips[0].motion = None
+    clips[0].fade_in_us = 0
+    # Half size, moved right: black on the left, the picture on the right.
+    clips[0].transform = Transform(scale=0.5, x=0.25)
+    renderer = MainTrackRenderer(tmp_path, clips, project.assets, (320, 180), 10, FFMPEG)
+    frame = np.frombuffer(next(iter(renderer.frames(5, 6))), np.uint8).reshape(180, 320, 3)
+    assert frame[90, 40].max() == 0 and frame[10, 200].max() == 0
+    assert frame[60, 200, 0] > 150 > frame[60, 200, 2]
+    # Cropping the left 40% away: the white square in the middle of the source (x 40..60%)
+    # becomes the left third of the frame.
+    clips[0].transform = Transform(crop=(0.4, 0, 0, 0))
+    renderer = MainTrackRenderer(tmp_path, clips, project.assets, (320, 180), 10, FFMPEG)
+    frame = np.frombuffer(next(iter(renderer.frames(5, 6))), np.uint8).reshape(180, 320, 3)
+    white = np.argwhere((frame > 240).all(axis=2))
+    assert white.size and white[:, 1].min() < 160 / 3
+    # A quarter turn at half size leaves the left and right edges black.
+    clips[0].transform = Transform(rotation=90, scale=0.5)
+    renderer = MainTrackRenderer(tmp_path, clips, project.assets, (320, 180), 10, FFMPEG)
+    frame = np.frombuffer(next(iter(renderer.frames(5, 6))), np.uint8).reshape(180, 320, 3)
+    assert frame[90, 5].max() == 0 and frame[90, 160].max() > 100
+
+
+@needs_ffmpeg
 def test_frames_follow_motion_and_transitions(tmp_path: Path) -> None:
     project = _project(tmp_path)
     assert FFMPEG is not None
@@ -351,3 +423,28 @@ def test_chapter_metadata_escapes_titles() -> None:
 def test_kenburns_max_zoom() -> None:
     motion = KenBurns(Viewpoint(1.2, 0.5, 0.5), Viewpoint(1, 0.5, 0.5))
     assert motion.max_zoom == 1.2
+
+
+@needs_ffmpeg
+def test_exact_preview_renders_a_range_once(tmp_path: Path) -> None:
+    from storycut_engine.render.exact import ExactParams, exact_preview
+
+    project = _project(tmp_path)
+    project.settings.resolution = (320, 180)
+    project.settings.fps = 10
+    (tmp_path / PROJECT_FILE).write_text(project.model_dump_json(), encoding="utf-8")
+    params = ExactParams(directory=str(tmp_path), start_us=1_000_000, duration_us=1_000_000)
+    ffmpeg_dir = FFMPEG.parent if FFMPEG else None
+    result = exact_preview(tmp_path, params, ffmpeg_dir, lambda v, m: None, lambda: False)
+    assert result["start_us"] == 1_000_000 and result["end_us"] == 2_000_000
+    out = tmp_path / result["path"]
+    assert out.is_file()
+    info = _probe(out)
+    video = info["streams"][0]
+    assert (video["width"], video["height"]) == (320, 180)
+    assert not any(s["codec_type"] == "audio" for s in info["streams"])
+    # The same range again: the file is reused.
+    stamp = out.stat().st_mtime_ns
+    again = exact_preview(tmp_path, params, ffmpeg_dir, lambda v, m: None, lambda: False)
+    assert again["path"] == result["path"]
+    assert out.stat().st_size > 0 and stamp <= out.stat().st_mtime_ns

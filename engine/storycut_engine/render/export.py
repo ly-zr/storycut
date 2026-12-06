@@ -107,6 +107,30 @@ class Part:
     path: Path
 
 
+def drawing_key(folder: Path, project: Project, shown: list[Clip], extra: dict[str, Any]) -> str:
+    """A hash of everything frames of `shown` clips depend on: the clips, their files and LUTs."""
+    files: dict[str, Any] = {}
+    for clip in shown:
+        asset = project.assets.get(clip.asset_id or "")
+        if asset is None:
+            continue
+        path = asset_path(folder, asset)
+        stat = path.stat()
+        files[asset.id] = [asset.path, asset.kind, stat.st_size, stat.st_mtime_ns]
+        lut = look_of(clip.filters).lut_path
+        lut_file = (folder / lut) if lut else None
+        if lut and lut_file is not None and lut_file.is_file():
+            lut_stat = lut_file.stat()
+            files[f"lut:{lut}"] = [lut_stat.st_size, lut_stat.st_mtime_ns]
+    key = {
+        **extra,
+        "version": RENDER_VERSION,
+        "clips": [c.model_dump(mode="json") for c in shown],
+        "files": files,
+    }
+    return _hash(key)
+
+
 def plan_parts(
     folder: Path,
     project: Project,
@@ -124,30 +148,15 @@ def plan_parts(
         last = min(frames, first + step)
         t0, t1 = frame_time(first, fps), frame_time(last, fps)
         shown = [c for c in clips if c.start_us < t1 and clip_end(c) > t0]
-        files: dict[str, Any] = {}
-        for clip in shown:
-            asset = project.assets.get(clip.asset_id or "")
-            if asset is None:
-                continue
-            path = asset_path(folder, asset)
-            stat = path.stat()
-            files[asset.id] = [asset.path, asset.kind, stat.st_size, stat.st_mtime_ns]
-            lut = look_of(clip.filters).lut_path
-            lut_file = (folder / lut) if lut else None
-            if lut and lut_file is not None and lut_file.is_file():
-                lut_stat = lut_file.stat()
-                files[f"lut:{lut}"] = [lut_stat.st_size, lut_stat.st_mtime_ns]
-        key = {
-            "version": RENDER_VERSION,
+        what = {
             "preset": preset.id,
             "encoder": encoder,
             "fps": fps,
             "size": [preset.width, preset.height],
             "frames": [first, last],
-            "clips": [c.model_dump(mode="json") for c in shown],
-            "files": files,
         }
-        parts.append(Part(index, first, last, cache / f"part_{_hash(key)}.mp4"))
+        key = drawing_key(folder, project, shown, what)
+        parts.append(Part(index, first, last, cache / f"part_{key}.mp4"))
     return parts
 
 

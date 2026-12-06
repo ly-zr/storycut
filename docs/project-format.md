@@ -152,6 +152,9 @@ Clip {
                                 // у видео out_us дальше конца исходника = держать последний кадр
   "speed": 1.0,
   "transform": { "scale", "x", "y", "rotation", "crop": [l,t,r,b] },
+                                // масштаб 0.05..8 вокруг центра; x, y — сдвиг в долях кадра;
+                                // rotation — градусы по часовой; crop — доли исходника 0..0.45
+                                // → timeline.md#трансформация-клипа
   "motion": MotionKenBurns | null,  // Кен Бёрнс; параллакс — этап 4
   "opacity": 1.0, "fade_in_us", "fade_out_us",
   "filters": [ { "type": "blur|lut|eq|color|vignette|grain", "params": {} } ],
