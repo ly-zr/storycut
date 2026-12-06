@@ -73,14 +73,16 @@
   ограниченное число, запросы — не больше 4 одновременно.
 - Управление: колесо — время, Shift+колесо — дорожки, Ctrl+колесо — масштаб вокруг курсора.
 
-Устройство → [ADR 0010](decisions/0010-timeline-proxies-cache.md).
+Устройство → [ADR 0010](decisions/0010-timeline-proxies-cache.md), превью → [ADR 0011](decisions/0011-webgl-preview-web-audio.md).
 - Цель: 60 FPS при прокрутке и масштабировании проекта на 700 клипов.
 
 ## Предпросмотр
 
-- WebGL-композитинг прокси-кадров по дорожкам: трансформации, прозрачность, фильтры и
-  переходы — шейдерами.
-- Аудио — Web Audio API (микширование, громкость, fade, ducking).
+- WebGL 2-композитинг прокси-кадров (`lib/glCompositor.ts`): Кен Бёрнс, затухания и
+  переходы — шейдерами, формулы xfade считаются для каждого пикселя. Без WebGL 2 — Canvas
+  (`lib/compositor.ts`). Трансформации, фильтры и другие дорожки — следующие пункты этапа 2.
+- Аудио — Web Audio API (`lib/audioMixer.ts`): все звуковые дорожки и звук видео с громкостью
+  и fade, как в экспорте (`lib/audioMix.ts`); часы превью — часы звука. Ducking — этап 3.
 - Кнопка **«Точный предпросмотр»** рендерит выделенный участок движком FFmpeg (для сверки).
 
 ## Паритет превью и рендера
@@ -99,7 +101,7 @@
 
 ### Переходы
 
-Реализованы (этап 1): `fade`, `fadeblack`, `fadewhite`, `wipeleft`, `wiperight`, `slideleft`,
+Реализованы (этап 1, в WebGL-превью — шейдером с этапа 2): `fade`, `fadeblack`, `fadewhite`, `wipeleft`, `wiperight`, `slideleft`,
 `slideright`, `smoothleft`, `smoothright`, `circleopen`, `circleclose` — формулы смешивания
 `xfade` повторены в `app/src/lib/transitions.ts` и используются Canvas-превью
 ([ADR 0007](decisions/0007-ken-burns-transitions-assembly.md)).

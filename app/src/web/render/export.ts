@@ -7,7 +7,8 @@
 
 import { FileSystemWritableFileStreamTarget, Muxer } from "mp4-muxer";
 import type { Clip, Project } from "../../engine/types";
-import { clipEnd, clipLength, clipsAt, Compositor, sourceTime, type FrameSource } from "../../lib/compositor";
+import { HEADROOM, mixItems } from "../../lib/audioMix";
+import { clipEnd, clipsAt, Compositor, sourceTime, type FrameSource } from "../../lib/compositor";
 import { CancelledError, type JobHandler } from "../jobQueue";
 import { mediaKey } from "../pipeline/media";
 import type { KeyValueStore } from "../storage";
@@ -17,13 +18,11 @@ export const RENDERS_DIR = "renders";
 const RATE = 48_000;
 const CHANNELS = 2;
 const BLOCK_S = 10;
-const HEADROOM = 0.5;
 const TARGET_LUFS = -14;
 const TARGET_PEAK_DB = -1;
 /** Parts shown in the progress ("3/20"), as in the desktop export; nothing is cached by part. */
 const PART_SECONDS = 180;
 const KEYFRAME_S = 2;
-const AUDIO_TRACKS = new Set(["voice", "music", "sfx"]);
 
 interface Preset {
   id: "youtube_1080p" | "draft_720p";
@@ -109,28 +108,16 @@ interface AudioItem {
 }
 
 export function audioItems(project: Project): AudioItem[] {
-  const items: AudioItem[] = [];
-  for (const track of project.timeline.tracks) {
-    if (track.muted) continue;
-    for (const clip of track.clips) {
-      const asset = assetOf(project, clip.asset_id);
-      if (!asset || asset.kind === "image") continue;
-      // Video clips are silent unless the clip says otherwise.
-      if (!AUDIO_TRACKS.has(track.kind) && !clip.audio) continue;
-      const volume = (clip.audio?.volume_db ?? 0) + track.volume_db;
-      items.push({
-        path: asset.path,
-        start: Math.round((clip.start_us * RATE) / 1e6),
-        inUs: clip.in_us,
-        length: Math.max(1, Math.round((clipLength(clip) * RATE) / 1e6)),
-        speed: clip.speed,
-        gain: 10 ** (volume / 20),
-        fadeIn: Math.round(((clip.audio?.fade_in_us ?? 0) * RATE) / 1e6),
-        fadeOut: Math.round(((clip.audio?.fade_out_us ?? 0) * RATE) / 1e6),
-      });
-    }
-  }
-  return items.sort((a, b) => a.start - b.start);
+  return mixItems(project).map((item) => ({
+    path: item.path,
+    start: Math.round((item.startUs * RATE) / 1e6),
+    inUs: item.inUs,
+    length: Math.max(1, Math.round((item.lengthUs * RATE) / 1e6)),
+    speed: item.speed,
+    gain: item.gain,
+    fadeIn: Math.round((item.fadeInUs * RATE) / 1e6),
+    fadeOut: Math.round((item.fadeOutUs * RATE) / 1e6),
+  }));
 }
 
 /** The clip's samples on the timeline (stereo, 48 kHz) with gain and fades. */
