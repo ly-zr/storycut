@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Clip, MediaAsset, Track } from "../engine/types";
 import { clipLength } from "../lib/compositor";
@@ -8,58 +7,13 @@ import { formatTimecode } from "../lib/time";
 import { fromClipType, toClipType, TRANSITION_TYPES } from "../lib/transitions";
 import { useProject } from "../state/projectStore";
 import { FilterPanel } from "./FilterPanel";
+import { NumberField } from "./NumberField";
+import { TransformPanel } from "./TransformPanel";
 
 const AUDIO_KINDS = new Set(["voice", "music", "sfx"]);
 const PICTURE_KINDS = new Set(["main_video", "overlay_video"]);
 /** Length of a transition added in the inspector. */
 const DEFAULT_TRANSITION_US = 500_000;
-
-/** A number that is applied on Enter or when the field loses focus; Escape reverts it. */
-function NumberField({
-  value,
-  onCommit,
-  step,
-  min,
-  max,
-  suffix,
-}: {
-  value: number;
-  onCommit: (value: number) => void;
-  step: number;
-  min?: number;
-  max?: number;
-  suffix?: string;
-}) {
-  const [text, setText] = useState(String(value));
-  useEffect(() => setText(String(value)), [value]);
-  const commit = () => {
-    const v = Number(text.replace(",", "."));
-    if (Number.isFinite(v) && v !== value) onCommit(v);
-    else setText(String(value));
-  };
-  return (
-    <span className="number-field">
-      <input
-        className="input small"
-        type="number"
-        value={text}
-        step={step}
-        min={min}
-        max={max}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-          if (e.key === "Escape") {
-            setText(String(value));
-            (e.target as HTMLInputElement).blur();
-          }
-        }}
-      />
-      {suffix && <span className="faint small">{suffix}</span>}
-    </span>
-  );
-}
 
 const seconds = (us: number) => Math.round(us / 1000) / 1000;
 
@@ -170,7 +124,12 @@ export function ClipInspector({ clips, fps }: { clips: { clip: Clip; track: Trac
               )}
             </>
           )}
-          {clips.every((c) => PICTURE_KINDS.has(c.track.kind)) && <FilterPanel clips={clips.map((c) => c.clip)} />}
+          {clips.every((c) => PICTURE_KINDS.has(c.track.kind)) && (
+            <>
+              <TransformPanel clips={clips.map((c) => c.clip)} />
+              <FilterPanel clips={clips.map((c) => c.clip)} />
+            </>
+          )}
         </div>
       )}
     </div>

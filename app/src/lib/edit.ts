@@ -1,6 +1,6 @@
 // Editing operations of the timeline (docs/timeline.md, ADR 0012): split, delete, ripple
 // delete, duplicate, copy and paste, move, trim (trim, ripple, roll), speed, fades, volume,
-// transitions and markers. Every operation is a pure function from a timeline to a new one
+// transitions, markers, filters and transforms. Every operation is a pure function from a timeline to a new one
 // (or null when it cannot be done), so the history keeps timelines and undo is exact.
 //
 // Invariants kept by every operation (the preview and the render rely on them):
@@ -10,9 +10,10 @@
 // - `duration_us` is the end of the last clip;
 // - locked tracks are never changed.
 
-import type { Clip, Marker, Project, Script, Timeline, Track, TrackKind, WordTiming } from "../engine/types";
+import type { Clip, Marker, Project, Script, Timeline, Track, TrackKind, Transform, WordTiming } from "../engine/types";
 import { clipEnd, clipLength } from "./compositor";
 import { isKenBurns, type Viewpoint } from "./kenBurns";
+import { normalizeTransform } from "./transform";
 import { MAX_SHARE } from "./transitions";
 
 /** The shortest clip an edit may leave. */
@@ -632,5 +633,22 @@ export function setFilters(
 export function setFiltersEverywhere(timeline: Timeline, filters: Clip["filters"]): Timeline | null {
   return mapTracks(timeline, (clips, track) =>
     PICTURE_TRACKS.has(track.kind) ? clips.map((clip) => ({ ...clip, filters: filters.map((f) => ({ type: f.type, params: { ...f.params } })) })) : clips,
+  );
+}
+
+/** Changes the transform (scale, position, rotation, crop) of picture clips; values are clamped. */
+export function setTransform(
+  timeline: Timeline,
+  ids: ReadonlySet<string>,
+  change: (transform: Transform) => Partial<Transform>,
+): Timeline | null {
+  return mapTracks(timeline, (clips, track) =>
+    PICTURE_TRACKS.has(track.kind)
+      ? clips.map((clip) => {
+          if (!ids.has(clip.id)) return clip;
+          const current = normalizeTransform(clip.transform);
+          return { ...clip, transform: normalizeTransform({ ...current, ...change(current) }) };
+        })
+      : clips,
   );
 }

@@ -6,9 +6,9 @@
 // uploaded every frame. When WebGL 2 is missing, the preview falls back to compositor.ts.
 
 import type { Clip } from "../engine/types";
-import { clipLength, clipsAt, fadeAt, type FrameSource } from "./compositor";
+import { clipsAt, fadeAt, type FrameSource } from "./compositor";
 import { blurSigma, COLOR_GAIN, GRAIN_SPREAD, grainFrame, isIdentity, isPointwiseIdentity, LUMA, lookOf, type Lut } from "./filters";
-import { isKenBurns, motionRect, viewRect, type Rect } from "./kenBurns";
+import { clipWindow, inversePlacement, isPlacementIdentity, normalizeTransform } from "./transform";
 import { fromClipType, TRANSITION_TYPES, type TransitionType } from "./transitions";
 
 /** A clip's LUT by its path; null while it loads or when there is none. */
@@ -35,7 +35,9 @@ vec2 pixel(vec2 out_size) { return vec2(gl_FragCoord.x - 0.5, out_size.y - gl_Fr
 
 /**
  * One clip on black: the window `u_rect` of the picture, scaled to the frame, through the
- * clip's filters (filters.ts `applyPixel`, repeated here line by line), times the fade.
+ * clip's filters (filters.ts `applyPixel`, repeated here line by line), times the fade, then
+ * placed (transform.ts): every output pixel is mapped back into the clip frame by
+ * `u_place`/`u_placeT`, and the clip's own pixel coordinates drive the filters.
  */
 const CLIP_FRAGMENT = `#version 300 es
 precision highp float;
@@ -58,6 +60,9 @@ uniform vec2 u_color;
 uniform vec2 u_vignette;
 uniform float u_grain;
 uniform uint u_frame;
+uniform bool u_placed;
+uniform vec4 u_place;
+uniform vec2 u_placeT;
 out vec4 color;
 ${PIXEL}
 uint hash(uint x, uint y, uint f) {
@@ -76,6 +81,15 @@ vec3 sampleAt(vec2 out_px) {
 }
 void main() {
   vec2 px = pixel(u_out);
+  if (u_placed) {
+    vec2 p = px + 0.5;
+    vec2 q = vec2(u_place.x * p.x + u_place.y * p.y + u_placeT.x, u_place.z * p.x + u_place.w * p.y + u_placeT.y);
+    if (q.x < 0.0 || q.y < 0.0 || q.x > u_out.x || q.y > u_out.y) {
+      color = vec4(0.0, 0.0, 0.0, 1.0);
+      return;
+    }
+    px = q - 0.5;
+  }
   vec2 s = u_rect.xy + (px + 0.5) / u_out * u_rect.zw;
   vec2 uv = s / u_src;
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0 || u_alpha <= 0.0) {
@@ -116,7 +130,8 @@ void main() {
       c *= 1.0 - u_vignette.x * smoothstep(u_vignette.y, 1.0, d);
     }
     if (u_grain > 0.0) {
-      float n = float(hash(uint(px.x), uint(px.y), u_frame)) / 4294967296.0;
+      vec2 g = max(floor(px + 0.5), 0.0);
+      float n = float(hash(uint(g.x), uint(g.y), u_frame)) / 4294967296.0;
       c = clamp(c + (n - 0.5) * ${GRAIN_SPREAD.toFixed(4)} * u_grain, 0.0, 1.0);
     }
   }
@@ -283,6 +298,7 @@ export class GlCompositor implements PictureCompositor {
     this.clipProgram = this.program(CLIP_FRAGMENT, [
       ...["u_tex", "u_lut", "u_rect", "u_src", "u_out", "u_alpha", "u_filtered", "u_blur"],
       ...["u_lutMix", "u_lutSize", "u_lutMin", "u_lutMax", "u_eq", "u_color", "u_vignette", "u_grain", "u_frame"],
+      ...["u_placed", "u_place", "u_placeT"],
     ]);
     this.mixProgram = this.program(MIX_FRAGMENT, ["u_a", "u_b", "u_type", "u_t", "u_out"]);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
@@ -452,6 +468,14 @@ export class GlCompositor implements PictureCompositor {
     gl.uniform2f(uniforms.u_vignette!, look.vignette.amount, look.vignette.size);
     gl.uniform1f(uniforms.u_grain!, look.grain);
     gl.uniform1ui(uniforms.u_frame!, grainFrame(t) >>> 0);
+    const tr = normalizeTransform(clip.transform);
+    const placed = !isPlacementIdentity(tr);
+    gl.uniform1i(uniforms.u_placed!, placed ? 1 : 0);
+    if (placed) {
+      const m = inversePlacement(tr, this.w, this.h);
+      gl.uniform4f(uniforms.u_place!, m.xx, m.xy, m.yx, m.yy);
+      gl.uniform2f(uniforms.u_placeT!, m.x0, m.y0);
+    }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
@@ -505,12 +529,4 @@ export class GlCompositor implements PictureCompositor {
     }
     this.layers = null;
   }
-}
-
-/** The window of the source a clip shows at `t` (as in compositor.ts). */
-export function clipWindow(clip: Clip, t: number, source: { width: number; height: number }, aspect: number): Rect {
-  const u = (t - clip.start_us) / Math.max(1, clipLength(clip));
-  return isKenBurns(clip.motion)
-    ? motionRect(clip.motion, u, source.width, source.height, aspect)
-    : viewRect({ zoom: 1, cx: 0.5, cy: 0.5 }, source.width, source.height, aspect);
 }

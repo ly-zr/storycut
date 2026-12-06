@@ -7,6 +7,7 @@ values computed by the TypeScript code; tests check this module against them.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any
 
@@ -121,3 +122,96 @@ def fade_at(clip: Clip, t: int) -> float:
 def source_time(clip: Clip, t: int) -> float:
     """Where a clip's source is at timeline time `t`, in microseconds of the source."""
     return clip.in_us + (t - clip.start_us) * clip.speed
+
+
+# -- scale, position, rotation and crop (app/src/lib/transform.ts) ---------------------------
+
+SCALE_RANGE = (0.05, 8.0)
+SHIFT_RANGE = (-2.0, 2.0)
+CROP_MAX = 0.45
+
+
+@dataclass(frozen=True)
+class Placement:
+    """A clip's transform with every value inside its range (normalizeTransform)."""
+
+    scale: float = 1.0
+    x: float = 0.0
+    y: float = 0.0
+    rotation: float = 0.0
+    crop: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
+
+    @property
+    def placed(self) -> bool:
+        """False when placement changes nothing (crop may still be set)."""
+        return not (self.scale == 1 and self.x == 0 and self.y == 0 and self.rotation == 0)
+
+
+def _num(value: Any, fallback: float) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return fallback
+    return number if math.isfinite(number) else fallback
+
+
+def wrap_degrees(deg: float) -> float:
+    """Rotation in (-180, 180]."""
+    r = ((deg % 360) + 360) % 360
+    return r - 360 if r > 180 else r
+
+
+def normalize_transform(transform: Any) -> Placement:
+    get = (
+        transform.get
+        if isinstance(transform, dict)
+        else (lambda key, default=None: getattr(transform, key, default))
+    )
+    crop = get("crop", None)
+    crop = list(crop) if isinstance(crop, list | tuple) else []
+    sides = tuple(_clamp(_num(crop[i] if i < len(crop) else 0, 0), 0, CROP_MAX) for i in range(4))
+    return Placement(
+        scale=_clamp(_num(get("scale", 1), 1), *SCALE_RANGE),
+        x=_clamp(_num(get("x", 0), 0), *SHIFT_RANGE),
+        y=_clamp(_num(get("y", 0), 0), *SHIFT_RANGE),
+        rotation=wrap_degrees(_num(get("rotation", 0), 0)),
+        crop=(sides[0], sides[1], sides[2], sides[3]),
+    )
+
+
+def crop_region(placement: Placement, src_w: float, src_h: float) -> Rect:
+    """The part of the source left after cropping, in source pixels."""
+    left, top, right, bottom = placement.crop
+    return Rect(left * src_w, top * src_h, (1 - left - right) * src_w, (1 - top - bottom) * src_h)
+
+
+def clip_window(clip: Clip, t: int, src_w: float, src_h: float, out_aspect: float) -> Rect:
+    """The window of the source a clip shows at `t`: crop, then the Ken Burns or cover window."""
+    region = crop_region(normalize_transform(clip.transform), src_w, src_h)
+    u = (t - clip.start_us) / max(1, clip_length(clip))
+    motion = ken_burns_of(clip.motion)
+    if motion is not None:
+        r = motion_rect(motion, u, region.w, region.h, out_aspect)
+    else:
+        r = view_rect(Viewpoint(1.0, 0.5, 0.5), region.w, region.h, out_aspect)
+    return Rect(region.x + r.x, region.y + r.y, r.w, r.h)
+
+
+Affine = tuple[float, float, float, float, float, float]
+"""(xx, xy, x0, yx, yy, y0): out.x = xx·x + xy·y + x0, out.y = yx·x + yy·y + y0."""
+
+
+def forward_placement(p: Placement, w: float, h: float) -> Affine:
+    """Clip frame → output: centre + scale·R(rotation)·(q - frame centre)."""
+    rad = p.rotation * math.pi / 180
+    cos, sin = math.cos(rad) * p.scale, math.sin(rad) * p.scale
+    cx, cy = w / 2 + p.x * w, h / 2 + p.y * h
+    return (cos, -sin, cx - cos * w / 2 + sin * h / 2, sin, cos, cy - sin * w / 2 - cos * h / 2)
+
+
+def inverse_placement(p: Placement, w: float, h: float) -> Affine:
+    """Output → clip frame: frame centre + R(-rotation)·(p - centre) / scale."""
+    rad = p.rotation * math.pi / 180
+    cos, sin = math.cos(rad) / p.scale, math.sin(rad) / p.scale
+    cx, cy = w / 2 + p.x * w, h / 2 + p.y * h
+    return (cos, sin, w / 2 - cos * cx - sin * cy, -sin, cos, h / 2 + sin * cx - cos * cy)

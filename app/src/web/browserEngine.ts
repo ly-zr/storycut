@@ -121,6 +121,8 @@ export class BrowserEngine implements EngineApi {
     preferredVoiceProvider: isEdgeBrowser() ? "edge" : "piper",
     // Picture proxies, made in the page (ADR 0010).
     proxies: true,
+    // The export draws with the preview's compositor: nothing to compare (ADR 0014).
+    exactPreview: false,
   };
   private readonly streams = new Set<LocalEvents>();
   private readonly queue: BrowserJobQueue;

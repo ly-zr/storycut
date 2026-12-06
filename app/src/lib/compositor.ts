@@ -1,10 +1,11 @@
-// Canvas preview of the main video track: Ken Burns motion, filters, fades and transitions,
-// drawn with the same formulas the render uses (kenBurns.ts, filters.ts, transitions.ts). The
+// Canvas preview of the main video track: crop, Ken Burns motion, filters, fades, placement
+// and transitions, drawn with the same formulas the render uses (kenBurns.ts, transform.ts,
+// filters.ts, transitions.ts). The
 // preview and the web export draw with glCompositor.ts (WebGL 2) and fall back to this one.
 
 import type { Clip } from "../engine/types";
 import { applyToImageData, blurSigma, grainFrame, isPointwiseIdentity, lookOf, type Lut } from "./filters";
-import { isKenBurns, motionRect, viewRect } from "./kenBurns";
+import { clipWindow, forwardPlacement, isPlacementIdentity, normalizeTransform } from "./transform";
 import { fromClipType, maskShape, mixAt, slideOffsets, type TransitionType } from "./transitions";
 
 /** A decoded picture or a video element positioned at the right time. */
@@ -93,11 +94,7 @@ export class Compositor {
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, this.w, this.h);
     if (!source) return;
-    const aspect = this.w / this.h;
-    const u = (t - clip.start_us) / Math.max(1, clipLength(clip));
-    const rect = isKenBurns(clip.motion)
-      ? motionRect(clip.motion, u, source.width, source.height, aspect)
-      : viewRect({ zoom: 1, cx: 0.5, cy: 0.5 }, source.width, source.height, aspect);
+    const rect = clipWindow(clip, t, source, this.w / this.h);
     const look = lookOf(clip.filters);
     const pointwise = !isPointwiseIdentity(look);
     const sigma = blurSigma(look, this.h);
@@ -131,6 +128,31 @@ export class Compositor {
     }
   }
 
+  private placeLayer: HTMLCanvasElement | null = null;
+
+  /** A clip with its placement: drawn into a scratch canvas, then scaled, rotated and moved onto black. */
+  private drawPlaced(ctx: Ctx, clip: Clip, t: number, source: FrameSource | null, lutOf?: (path: string) => Lut | null): void {
+    const tr = normalizeTransform(clip.transform);
+    if (isPlacementIdentity(tr) || !source) {
+      this.drawClip(ctx, clip, t, source, lutOf);
+      return;
+    }
+    if (!this.placeLayer || this.placeLayer.width !== this.w || this.placeLayer.height !== this.h) {
+      this.placeLayer = makeCanvas(this.w, this.h);
+    }
+    const frame = this.placeLayer.getContext("2d")!;
+    this.drawClip(frame, clip, t, source, lutOf);
+    const m = forwardPlacement(tr, this.w, this.h);
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, this.w, this.h);
+    ctx.imageSmoothingQuality = "high";
+    ctx.setTransform(m.xx, m.yx, m.xy, m.yy, m.x0, m.y0);
+    ctx.drawImage(this.placeLayer, 0, 0);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
   /** Draws the frame at `t` from the clips of the main video track. */
   draw(clips: Clip[], t: number, sourceOf: (clip: Clip) => FrameSource | null, lutOf?: (path: string) => Lut | null): void {
     const ctx = this.ctx;
@@ -147,13 +169,13 @@ export class Compositor {
     const type = fromClipType(b.transition_in?.type);
     const duration = b.transition_in?.duration_us ?? 0;
     if (!a || !type || duration <= 0 || t >= b.start_us + duration) {
-      this.drawClip(ctx, b, t, sourceOf(b), lutOf);
+      this.drawPlaced(ctx, b, t, sourceOf(b), lutOf);
       return;
     }
     const la = this.layer(0);
     const lb = this.layer(1);
-    this.drawClip(la, a, t, sourceOf(a), lutOf);
-    this.drawClip(lb, b, t, sourceOf(b), lutOf);
+    this.drawPlaced(la, a, t, sourceOf(a), lutOf);
+    this.drawPlaced(lb, b, t, sourceOf(b), lutOf);
     this.mix(type, (t - b.start_us) / duration, la.canvas, lb.canvas);
   }
 
