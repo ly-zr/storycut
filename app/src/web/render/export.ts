@@ -1,5 +1,5 @@
 // Export in the web version (render.export): the twin of engine/storycut_engine/render.
-// Frames are drawn by the same compositor.ts as the preview, encoded by WebCodecs (H.264)
+// Frames are drawn by the same compositors as the preview (WebGL 2, or canvas without it), encoded by WebCodecs (H.264)
 // and muxed into MP4 by mp4-muxer. Sound is mixed block by block like the Python engine,
 // measured (BS.1770 integrated loudness) and brought to -14 LUFS, then encoded (AAC, or Opus
 // where the browser has no AAC encoder). The file goes into the site's private storage (OPFS)
@@ -9,6 +9,8 @@ import { FileSystemWritableFileStreamTarget, Muxer } from "mp4-muxer";
 import type { Clip, Project } from "../../engine/types";
 import { HEADROOM, mixItems } from "../../lib/audioMix";
 import { clipEnd, clipsAt, Compositor, sourceTime, type FrameSource } from "../../lib/compositor";
+import { LutCache, lutPaths } from "../../lib/filters";
+import { GlCompositor, type PictureCompositor } from "../../lib/glCompositor";
 import { CancelledError, type JobHandler } from "../jobQueue";
 import { mediaKey } from "../pipeline/media";
 import type { KeyValueStore } from "../storage";
@@ -389,10 +391,25 @@ export function exportHandler(
     videoEncoder.configure(vConfig);
     audioEncoder.configure(aConfig);
 
-    const canvas = document.createElement("canvas");
-    canvas.width = preset.width;
-    canvas.height = preset.height;
-    const compositor = new Compositor(canvas.getContext("2d", { alpha: false })!);
+    const makeCanvas = () => {
+      const c = document.createElement("canvas");
+      c.width = preset.width;
+      c.height = preset.height;
+      return c;
+    };
+    // WebGL 2 where available (filters on the GPU), the canvas compositor otherwise.
+    let canvas = makeCanvas();
+    let compositor: PictureCompositor | null = GlCompositor.create(canvas);
+    if (!compositor) {
+      canvas = makeCanvas(); // a canvas that tried WebGL cannot give a 2D context
+      compositor = new Compositor(canvas.getContext("2d", { alpha: false, willReadFrequently: true })!);
+    }
+    const luts = new LutCache(async (path) => {
+      const blob = await store.get<Blob>("media", mediaKey(projectId, path));
+      if (!blob) throw new Error(`LUT file not found: ${path}`);
+      return blob;
+    });
+    await luts.preload(lutPaths(clips));
     const sources = new Sources(store, projectId, project, preset.width, preset.height);
     const frames = frameCount(duration, fps);
     const parts = Math.max(1, Math.ceil(frames / (PART_SECONDS * fps)));
@@ -429,7 +446,7 @@ export function exportHandler(
           const active = clipsAt(clips, t);
           const decoded = new Map<Clip, FrameSource | null>();
           for (const clip of active) decoded.set(clip, await sources.frame(clip, t));
-          compositor.draw(clips, t, (clip) => decoded.get(clip) ?? null);
+          compositor.draw(clips, t, (clip) => decoded.get(clip) ?? null, (path) => luts.get(path));
           const video = new VideoFrame(canvas, { timestamp: t, duration: frameTime(frame + 1, fps) - t });
           videoEncoder.encode(video, { keyFrame: frame % (KEYFRAME_S * fps) === 0 });
           video.close();
@@ -451,6 +468,7 @@ export function exportHandler(
       await writable.close();
       finished = true;
     } finally {
+      compositor.dispose?.();
       sources.dispose();
       if (videoEncoder.state !== "closed") videoEncoder.close();
       if (audioEncoder.state !== "closed") audioEncoder.close();

@@ -1,8 +1,9 @@
-// Canvas preview of the main video track: Ken Burns motion, fades and transitions, drawn with
-// the same formulas the FFmpeg render uses (kenBurns.ts, transitions.ts). The preview draws
-// with glCompositor.ts (WebGL 2) and falls back to this one; the web export draws with it.
+// Canvas preview of the main video track: Ken Burns motion, filters, fades and transitions,
+// drawn with the same formulas the render uses (kenBurns.ts, filters.ts, transitions.ts). The
+// preview and the web export draw with glCompositor.ts (WebGL 2) and fall back to this one.
 
 import type { Clip } from "../engine/types";
+import { applyToImageData, blurSigma, grainFrame, isPointwiseIdentity, lookOf, type Lut } from "./filters";
 import { isKenBurns, motionRect, viewRect } from "./kenBurns";
 import { fromClipType, maskShape, mixAt, slideOffsets, type TransitionType } from "./transitions";
 
@@ -77,8 +78,16 @@ export class Compositor {
     return this.layers[i].getContext("2d")!;
   }
 
-  /** One clip at `t` on black: motion, then its fade. */
-  private drawClip(ctx: Ctx, clip: Clip, t: number, source: FrameSource | null): void {
+  private pad: HTMLCanvasElement | null = null;
+
+  /** A scratch canvas of the size, for blurring with extended edges. */
+  private padded(w: number, h: number): Ctx {
+    if (!this.pad || this.pad.width !== w || this.pad.height !== h) this.pad = makeCanvas(w, h);
+    return this.pad.getContext("2d")!;
+  }
+
+  /** One clip at `t` on black: motion, filters (blur by the canvas, the rest per pixel), then its fade. */
+  private drawClip(ctx: Ctx, clip: Clip, t: number, source: FrameSource | null, lutOf?: (path: string) => Lut | null): void {
     ctx.globalCompositeOperation = "source-over";
     ctx.globalAlpha = 1;
     ctx.fillStyle = "#000";
@@ -89,14 +98,41 @@ export class Compositor {
     const rect = isKenBurns(clip.motion)
       ? motionRect(clip.motion, u, source.width, source.height, aspect)
       : viewRect({ zoom: 1, cx: 0.5, cy: 0.5 }, source.width, source.height, aspect);
-    ctx.globalAlpha = fadeAt(clip, t);
+    const look = lookOf(clip.filters);
+    const pointwise = !isPointwiseIdentity(look);
+    const sigma = blurSigma(look, this.h);
+    ctx.globalAlpha = pointwise ? 1 : fadeAt(clip, t);
     ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(source.image, rect.x, rect.y, rect.w, rect.h, 0, 0, this.w, this.h);
+    if (sigma > 0) {
+      // The canvas blurs transparency in from outside the frame; the shader and the render
+      // repeat the edge pixels instead, so the frame is drawn with its edges extended first.
+      const m = Math.ceil(sigma * 3);
+      const pad = this.padded(this.w + 2 * m, this.h + 2 * m);
+      pad.imageSmoothingQuality = "high";
+      pad.fillStyle = "#000";
+      pad.fillRect(0, 0, pad.canvas.width, pad.canvas.height);
+      pad.drawImage(source.image, rect.x, rect.y, rect.w, rect.h, m, m, this.w, this.h);
+      pad.drawImage(pad.canvas, m, m, 1, this.h, 0, m, m, this.h);
+      pad.drawImage(pad.canvas, m + this.w - 1, m, 1, this.h, m + this.w, m, m, this.h);
+      pad.drawImage(pad.canvas, 0, m, this.w + 2 * m, 1, 0, 0, this.w + 2 * m, m);
+      pad.drawImage(pad.canvas, 0, m + this.h - 1, this.w + 2 * m, 1, 0, m + this.h, this.w + 2 * m, m);
+      ctx.filter = `blur(${sigma.toFixed(2)}px)`;
+      ctx.drawImage(pad.canvas, -m, -m);
+      ctx.filter = "none";
+    } else {
+      ctx.drawImage(source.image, rect.x, rect.y, rect.w, rect.h, 0, 0, this.w, this.h);
+    }
     ctx.globalAlpha = 1;
+    if (pointwise) {
+      const image = ctx.getImageData(0, 0, this.w, this.h);
+      const lut = look.lut && lutOf ? lutOf(look.lut.path) : null;
+      applyToImageData(image.data, this.w, this.h, look, lut, grainFrame(t), fadeAt(clip, t));
+      ctx.putImageData(image, 0, 0);
+    }
   }
 
   /** Draws the frame at `t` from the clips of the main video track. */
-  draw(clips: Clip[], t: number, sourceOf: (clip: Clip) => FrameSource | null): void {
+  draw(clips: Clip[], t: number, sourceOf: (clip: Clip) => FrameSource | null, lutOf?: (path: string) => Lut | null): void {
     const ctx = this.ctx;
     const active = clipsAt(clips, t);
     ctx.globalCompositeOperation = "source-over";
@@ -111,13 +147,13 @@ export class Compositor {
     const type = fromClipType(b.transition_in?.type);
     const duration = b.transition_in?.duration_us ?? 0;
     if (!a || !type || duration <= 0 || t >= b.start_us + duration) {
-      this.drawClip(ctx, b, t, sourceOf(b));
+      this.drawClip(ctx, b, t, sourceOf(b), lutOf);
       return;
     }
     const la = this.layer(0);
     const lb = this.layer(1);
-    this.drawClip(la, a, t, sourceOf(a));
-    this.drawClip(lb, b, t, sourceOf(b));
+    this.drawClip(la, a, t, sourceOf(a), lutOf);
+    this.drawClip(lb, b, t, sourceOf(b), lutOf);
     this.mix(type, (t - b.start_us) / duration, la.canvas, lb.canvas);
   }
 

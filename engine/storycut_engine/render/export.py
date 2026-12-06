@@ -37,6 +37,7 @@ from ..project.store import PROJECT_FILE
 from . import audio
 from .compositor import MainTrackRenderer, RenderError, asset_path, frame_count, frame_time
 from .encode import PRESETS, Encoder, Preset, pick_encoder, video_args
+from .filters import look_of
 from .geometry import clip_end
 
 log = logging.getLogger(__name__)
@@ -131,6 +132,11 @@ def plan_parts(
             path = asset_path(folder, asset)
             stat = path.stat()
             files[asset.id] = [asset.path, asset.kind, stat.st_size, stat.st_mtime_ns]
+            lut = look_of(clip.filters).lut_path
+            lut_file = (folder / lut) if lut else None
+            if lut and lut_file is not None and lut_file.is_file():
+                lut_stat = lut_file.stat()
+                files[f"lut:{lut}"] = [lut_stat.st_size, lut_stat.st_mtime_ns]
         key = {
             "version": RENDER_VERSION,
             "preset": preset.id,

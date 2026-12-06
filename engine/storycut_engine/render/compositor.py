@@ -1,8 +1,9 @@
 """Frames of the main video track, drawn the way the canvas preview draws them.
 
 A port of app/src/lib/compositor.ts on Pillow: Ken Burns windows are cut out of the picture
-with sub-pixel precision (`Image.resize` with a float box), fades and transitions follow
-xfade's formulas (transitions.py). FFmpeg only encodes the frames (ADR 0008).
+with sub-pixel precision (`Image.resize` with a float box), colour filters follow
+filters.py, fades and transitions follow xfade's formulas (transitions.py). FFmpeg only
+encodes the frames (ADR 0008).
 
 Pictures are decoded once per clip and scaled down to the size the clip needs; video clips
 are decoded by an FFmpeg process per clip. Frames are composed on a thread pool (Pillow and
@@ -26,6 +27,7 @@ from PIL import Image, ImageOps
 
 from ..proc import NO_WINDOW
 from ..project.schema import Asset, Clip
+from .filters import FrameFilter, LutError, LutStore, look_of
 from .geometry import (
     KenBurns,
     Viewpoint,
@@ -209,6 +211,8 @@ class MainTrackRenderer:
         self._black = Image.new("RGB", size)
         self._radial: np.ndarray | None = None
         self._lock = threading.Lock()
+        self.luts = LutStore(folder)
+        self._filter: FrameFilter | None = None
 
     # -- sources ------------------------------------------------------------------------------
     def check_sources(self) -> None:
@@ -218,6 +222,12 @@ class MainTrackRenderer:
             if asset is None:
                 raise RenderError(f"clip {clip.id} refers to an unknown asset {clip.asset_id}")
             asset_path(self.folder, asset)
+            lut = look_of(clip.filters).lut_path
+            if lut is not None:
+                try:
+                    self.luts.load(lut)
+                except LutError as exc:
+                    raise RenderError(str(exc)) from exc
 
     def _picture(self, asset: Asset, motion: KenBurns | None) -> Image.Image:
         key = (asset.id, motion.max_zoom if motion else 1.0)
@@ -296,9 +306,18 @@ class MainTrackRenderer:
         )
         frame = image.resize((self.w, self.h), RESAMPLE, box=box)
         alpha = fade_at(clip, layer.t)
+        look = look_of(clip.filters)
+        if not look.identity:
+            return self._frame_filter().apply(frame, look, layer.t, alpha)
         if alpha < 1:
             frame = frame.point(_scale_lut(alpha, 0.0))
         return frame
+
+    def _frame_filter(self) -> FrameFilter:
+        with self._lock:
+            if self._filter is None:
+                self._filter = FrameFilter((self.w, self.h), self.luts)
+            return self._filter
 
     def _radial_distance(self) -> np.ndarray:
         with self._lock:

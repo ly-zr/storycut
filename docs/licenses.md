@@ -15,6 +15,8 @@
 | OpenRouter (бесплатные модели `:free`) | Условия OpenRouter + лицензия модели | Дневной лимит запросов; Llama — Llama Community License |
 | keyring (Python) | MIT | — |
 | Pillow, numpy | MIT-CMU (HPND) / BSD-3-Clause | Рендер кадров и сведение звука |
+| Хэш lowbias32 (C. Wellons, hash-prospector) | Unlicense (общественное достояние) | Константы хэша зерна плёнки в `lib/filters.ts`, шейдере и `render/filters.py` |
+| LUT `.cube`, загруженные пользователем | Лицензия автора LUT | Файл лежит в проекте; за право использовать его отвечает пользователь. Встроенные пресеты — свои формулы, без файлов |
 | Piper (`piper-tts` ≥ 1.3, piper1-gpl) | GPL-3.0 (код); голоса — своя лицензия у каждого | ⚠️ GPL: движок ставится из PyPI отдельным процессом; при распространении — исходники. Лицензию голоса показывает ссылка «Лицензия голоса» (MODEL_CARD) |
 | edge-tts (Python) | LGPL-3.0 | Библиотека неофициального доступа к Edge TTS. Вычисление токена Sec-MS-GEC v2 перенесено в веб-версию (`app/src/web/providers/edgeToken.ts`, LGPL-3.0, исходник открыт) |
 | onnxruntime | MIT | Запуск моделей Piper на CPU |

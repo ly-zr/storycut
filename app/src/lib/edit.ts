@@ -614,3 +614,23 @@ export function clampDelta<T>(delta: number, attempt: (d: number) => T | null, s
   }
   return { delta: ok, result: best };
 }
+
+const PICTURE_TRACKS = new Set<TrackKind>(["main_video", "overlay_video"]);
+
+/** Changes the filters of picture clips (`change` gets each clip's current filters). */
+export function setFilters(
+  timeline: Timeline,
+  ids: ReadonlySet<string>,
+  change: (filters: Clip["filters"]) => Clip["filters"],
+): Timeline | null {
+  return mapTracks(timeline, (clips, track) =>
+    PICTURE_TRACKS.has(track.kind) ? clips.map((clip) => (ids.has(clip.id) ? { ...clip, filters: change(clip.filters ?? []) } : clip)) : clips,
+  );
+}
+
+/** One look for the whole video: every picture clip gets these filters (unlocked tracks only). */
+export function setFiltersEverywhere(timeline: Timeline, filters: Clip["filters"]): Timeline | null {
+  return mapTracks(timeline, (clips, track) =>
+    PICTURE_TRACKS.has(track.kind) ? clips.map((clip) => ({ ...clip, filters: filters.map((f) => ({ type: f.type, params: { ...f.params } })) })) : clips,
+  );
+}

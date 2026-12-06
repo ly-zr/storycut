@@ -10,16 +10,31 @@ import pytest
 from PIL import Image
 
 from storycut_engine.ffmpeg import find_tool
-from storycut_engine.project.schema import Asset, AssetOrigin, Clip, Marker, Project
+from storycut_engine.project.schema import Asset, AssetOrigin, Clip, Filter, Marker, Project
 from storycut_engine.project.store import PROJECT_FILE
 from storycut_engine.render import export as export_module
-from storycut_engine.render.compositor import MainTrackRenderer, frame_count, frame_time
+from storycut_engine.render.compositor import (
+    MainTrackRenderer,
+    RenderError,
+    frame_count,
+    frame_time,
+)
 from storycut_engine.render.export import (
     ExportParams,
     chapters_metadata,
     export,
     plan_parts,
     safe_name,
+)
+from storycut_engine.render.filters import (
+    FrameFilter,
+    LutError,
+    LutStore,
+    apply_pointwise,
+    grain_noise,
+    look_of,
+    parse_cube,
+    sample_lut,
 )
 from storycut_engine.render.geometry import (
     KenBurns,
@@ -70,6 +85,59 @@ def test_transition_weights_match_the_preview() -> None:
 def test_slide_offsets_match_the_preview() -> None:
     for case in _parity()["slideOffsets"]:
         assert list(slide_offsets(case["type"], case["t"])) == pytest.approx(case["offsets"])
+
+
+def test_lut_matches_the_preview() -> None:
+    data = _parity()["filters"]
+    lut = parse_cube(data["cube"])
+    for case in data["lut"]:
+        out = sample_lut(lut, np.array(case["rgb"], dtype=np.float32))
+        assert out.tolist() == pytest.approx(case["out"], abs=1e-5), case
+
+
+def test_grain_matches_the_preview() -> None:
+    for case in _parity()["filters"]["grain"]:
+        noise = grain_noise(np.array(case["x"]), np.array(case["y"]), case["frame"])
+        assert float(noise) == pytest.approx(case["noise"], abs=1e-12), case
+
+
+def test_filters_match_the_preview() -> None:
+    data = _parity()["filters"]
+    lut = parse_cube(data["cube"])
+    for case in data["pixels"]:
+        look = look_of(case["filters"])
+        rgb = np.array(case["rgb"], dtype=np.float32)
+        lut_rgb = sample_lut(lut, rgb) if look.lut_path else None
+        x, y = np.array(case["x"]), np.array(case["y"])
+        out = apply_pointwise(look, rgb, x, y, tuple(case["size"]), case["frame"], lut_rgb)
+        assert out.tolist() == pytest.approx(case["out"], abs=1e-4), case
+
+
+def test_bad_cube_files_are_refused() -> None:
+    with pytest.raises(LutError):
+        parse_cube("LUT_1D_SIZE 4\n0 0 0\n")
+    with pytest.raises(LutError):
+        parse_cube("LUT_3D_SIZE 2\n0 0 0\n1 1 1\n")
+    with pytest.raises(LutError):
+        parse_cube("TITLE x\n")
+
+
+def test_frame_filter_uses_the_full_lut_table(tmp_path: Path) -> None:
+    (tmp_path / "luts").mkdir()
+    (tmp_path / "luts" / "p.cube").write_text(_parity()["filters"]["cube"], "utf-8")
+    store = LutStore(tmp_path.resolve())
+    rng = np.random.default_rng(1)
+    pixels = rng.integers(0, 256, (8, 16, 3), dtype=np.uint8)
+    frame = Image.fromarray(pixels, "RGB")
+    look = look_of([{"type": "lut", "params": {"path": "luts/p.cube", "intensity": 0.8}}])
+    out = np.asarray(FrameFilter((16, 8), store).apply(frame, look, 0, 1.0)).astype(int)
+    lut = store.load("luts/p.cube")
+    rgb = pixels.astype(np.float32) / 255
+    ys, xs = np.mgrid[0:8, 0:16]
+    want = apply_pointwise(look, rgb, xs, ys, (16, 8), 0, sample_lut(lut, rgb))
+    assert np.abs(out - np.round(want * 255)).max() <= 1
+    with pytest.raises(LutError):
+        store.load("../outside.cube")
 
 
 def test_clip_timing() -> None:
@@ -184,6 +252,28 @@ def _probe(path: Path) -> dict[str, Any]:
     ).stdout
     data: dict[str, Any] = json.loads(out)
     return data
+
+
+@needs_ffmpeg
+def test_frames_go_through_the_clip_filters(tmp_path: Path) -> None:
+    project = _project(tmp_path)
+    assert FFMPEG is not None
+    clips = project.timeline.tracks[2].clips
+    clips[0].filters = [
+        Filter(type="eq", params={"saturation": 0}),
+        Filter(type="vignette", params={"amount": 1, "size": 0.2}),
+    ]
+    renderer = MainTrackRenderer(tmp_path, clips, project.assets, (320, 180), 10, FFMPEG)
+    frame = np.frombuffer(next(iter(renderer.frames(10, 11))), np.uint8).reshape(180, 320, 3)
+    centre = frame[90, 160].astype(int)
+    assert abs(centre[0] - centre[1]) <= 1 and abs(centre[1] - centre[2]) <= 1  # grey
+    assert centre[0] > 30
+    assert frame[0, 0].max() < centre[0] // 4  # the vignette darkens the corner
+    # A missing LUT stops the render before it starts, naming the file.
+    clips[0].filters = [Filter(type="lut", params={"path": "luts/missing.cube"})]
+    renderer = MainTrackRenderer(tmp_path, clips, project.assets, (320, 180), 10, FFMPEG)
+    with pytest.raises(RenderError, match=r"missing\.cube"):
+        renderer.check_sources()
 
 
 @needs_ffmpeg

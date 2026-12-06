@@ -39,6 +39,7 @@ import { buildMediaProviders, type MediaProvider } from "./providers/media";
 import { buildTtsProviders, isEdgeBrowser, TTS_LANGUAGES, type SocketFactory, type TtsProvider } from "./providers/tts";
 import { newProject, nowSeconds, parseProject, redactProject } from "./project";
 import type { KeyValueStore } from "./storage";
+import { LUT_DIR, lutFileName, parseCube } from "../lib/filters";
 
 export const BROWSER_ENGINE_VERSION = "0.1.0-web";
 /** Project "paths" in the web version: there are no folders, only ids in browser storage. */
@@ -354,6 +355,17 @@ export class BrowserEngine implements EngineApi {
 
   async thumbnail(directory: string, path: string, kind: "image" | "video", atUs: number, height: number): Promise<Blob> {
     return thumbnail(this.store, this.pictures, projectIdOf(directory), path, kind, atUs, height);
+  }
+
+  /** Adds a .cube LUT to the project's media in browser storage, after checking it parses. */
+  async addLut(directory: string, name: string, text: string): Promise<{ path: string }> {
+    const id = projectIdOf(directory);
+    parseCube(text);
+    const prefix = mediaKey(id, `${LUT_DIR}/`);
+    const taken = new Set((await this.store.keys("media", prefix)).map((key) => key.slice(prefix.length).toLowerCase()));
+    const path = `${LUT_DIR}/${lutFileName(name, taken)}`;
+    await this.store.put("media", mediaKey(id, path), new Blob([text], { type: "text/plain" }));
+    return { path };
   }
 
   async waveform(directory: string, path: string): Promise<Waveform> {

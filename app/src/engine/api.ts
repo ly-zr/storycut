@@ -93,6 +93,8 @@ export interface EngineApi {
   readMedia?(directory: string, path: string): Promise<Blob>;
   /** A small cached JPEG frame of a picture or video for the timeline (ADR 0010). */
   thumbnail?(directory: string, path: string, kind: "image" | "video", atUs: number, height: number): Promise<Blob>;
+  /** Adds a .cube LUT to the project (checked by the engine); returns its path in the project. */
+  addLut?(directory: string, name: string, text: string): Promise<{ path: string }>;
   /** Cached peaks of an audio file for the timeline. */
   waveform?(directory: string, path: string): Promise<Waveform>;
 

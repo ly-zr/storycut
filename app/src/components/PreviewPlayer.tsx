@@ -7,6 +7,7 @@ import { mixItems } from "../lib/audioMix";
 import { AudioMixer } from "../lib/audioMixer";
 import { stopPlayback } from "../lib/audioPlayer";
 import { clipEnd, clipsAt, Compositor, sourceTime, type FrameSource } from "../lib/compositor";
+import { LutCache } from "../lib/filters";
 import { GlCompositor, type PictureCompositor } from "../lib/glCompositor";
 import { formatTimecode } from "../lib/time";
 import { useEngine } from "../state/engineStore";
@@ -138,6 +139,7 @@ export function PreviewPlayer({ inline = false }: { inline?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const compositor = useRef<PictureCompositor | null>(null);
   const cache = useRef<MediaCache | null>(null);
+  const luts = useRef<LutCache | null>(null);
   const mixer = useRef<AudioMixer | null>(null);
   const clock = useRef(usePlayhead.getState().time_us);
   const projectRef = useRef(project);
@@ -160,7 +162,13 @@ export function PreviewPlayer({ inline = false }: { inline?: boolean }) {
       const asset = p.assets[clip.asset_id ?? ""] as MediaAsset | undefined;
       if (asset) media.ensure(asset.kind, previewPath(asset));
     }
-    ctx.draw(clips, at, (clip) => media.frame(p.assets[clip.asset_id ?? ""] as MediaAsset | undefined));
+    const lutCache = luts.current;
+    ctx.draw(
+      clips,
+      at,
+      (clip) => media.frame(p.assets[clip.asset_id ?? ""] as MediaAsset | undefined),
+      lutCache ? (path) => lutCache.get(path) : undefined,
+    );
   }, []);
 
   // Media cache and compositor live as long as the project and engine.
@@ -170,6 +178,12 @@ export function PreviewPlayer({ inline = false }: { inline?: boolean }) {
       if (!usePlayhead.getState().playing) draw(clock.current);
     });
     cache.current = media;
+    luts.current = new LutCache(
+      (path) => (client.readMedia ? client.readMedia(directory, path) : Promise.reject(new Error("no media in this engine"))),
+      () => {
+        if (!usePlayhead.getState().playing) draw(clock.current);
+      },
+    );
     const canvas = canvasRef.current;
     if (!compositor.current && canvas) {
       // WebGL 2 where available; the canvas compositor draws the same frames otherwise.
@@ -184,6 +198,7 @@ export function PreviewPlayer({ inline = false }: { inline?: boolean }) {
       media.dispose();
       sound.dispose();
       cache.current = null;
+      luts.current = null;
       mixer.current = null;
     };
   }, [client, directory, draw]);

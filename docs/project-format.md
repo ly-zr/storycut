@@ -154,7 +154,9 @@ Clip {
   "transform": { "scale", "x", "y", "rotation", "crop": [l,t,r,b] },
   "motion": MotionKenBurns | null,  // Кен Бёрнс; параллакс — этап 4
   "opacity": 1.0, "fade_in_us", "fade_out_us",
-  "filters": [ { "type": "lut|eq|vignette|grain|…", "params": {} } ],
+  "filters": [ { "type": "blur|lut|eq|color|vignette|grain", "params": {} } ],
+                                // параметры → timeline.md#фильтры-набор-этапа-2; у lut
+                                // params.path — файл в luts/ проекта
   "transition_in": { "type": "xfade:fade", "duration_us" } | null,  // перекрытие с предыдущим клипом
   "audio": { "volume_db", "fade_in_us", "fade_out_us", "ducking": true },
   "params": {}                  // параметры шаблона графики; автосборка пишет сюда
@@ -174,6 +176,8 @@ MotionKenBurns {
 
 ## Служебные папки проекта
 
+- `luts/` — LUT-таблицы `.cube`, которые пользователь загрузил для фильтров (это часть
+  проекта, не кэш);
 - `proxies/` — лёгкие копии для превью (картинки 1280 px, видео 540p all-intra);
 - `cache/thumbs/`, `cache/waves/` — миниатюры и волны таймлайна, `cache/render/` — части
   экспорта. Всё это можно удалить: оно создаётся заново ([ADR 0010](decisions/0010-timeline-proxies-cache.md)).

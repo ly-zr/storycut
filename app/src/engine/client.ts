@@ -179,6 +179,9 @@ export class EngineClient implements EngineApi {
     const query = new URLSearchParams({ directory, path, kind, at_us: String(Math.round(atUs)), height: String(height) });
     return this.requestBlob("GET", `/api/projects/thumbnail?${query.toString()}`);
   }
+  addLut(directory: string, name: string, text: string) {
+    return this.request<{ path: string }>("POST", "/api/projects/lut", { directory, name, text });
+  }
   async waveform(directory: string, path: string): Promise<Waveform> {
     const query = new URLSearchParams({ directory, path });
     const body = await this.request<{ rate: number; peaks: string }>("GET", `/api/projects/waveform?${query.toString()}`);

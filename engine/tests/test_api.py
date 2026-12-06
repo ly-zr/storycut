@@ -124,3 +124,23 @@ def test_diagnostics_report(client: TestClient, tmp_path: Path) -> None:
         assert "Тайный" not in project_text
         for name in names:
             assert TOKEN not in zf.read(name).decode(errors="replace")
+
+
+def test_luts_are_checked_and_named_safely(client: TestClient, tmp_path: Path) -> None:
+    directory = tmp_path / "lut_project"
+    client.post("/api/projects/create", json={"directory": str(directory), "title": "LUT"})
+    cube = "LUT_3D_SIZE 2\n" + "".join(
+        f"{r} {g} {b}\n" for b in (0, 1) for g in (0, 1) for r in (0, 1)
+    )
+    body = {"directory": str(directory), "name": "C:/looks/Teal & Orange.cube", "text": cube}
+    first = client.post("/api/projects/lut", json=body)
+    assert first.status_code == 200
+    assert first.json() == {"path": "luts/Teal___Orange.cube"}
+    assert client.post("/api/projects/lut", json=body).json() == {
+        "path": "luts/Teal___Orange-2.cube"
+    }
+    assert (directory / "luts" / "Teal___Orange.cube").read_text("utf-8") == cube
+    bad = client.post("/api/projects/lut", json={**body, "text": "hello"})
+    assert bad.status_code == 422
+    elsewhere = client.post("/api/projects/lut", json={**body, "directory": str(tmp_path)})
+    assert elsewhere.status_code == 404

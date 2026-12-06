@@ -392,3 +392,13 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
 .candidate:disabled { cursor: default; opacity: 0.6; }
 
 .export-panel { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+
+/* Colour filters in the inspector */
+.filter-panel { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+.filter-panel-title { font-weight: 600; }
+.filter-slider { display: flex; flex-direction: column; gap: 2px; }
+.filter-slider-head { display: flex; justify-content: space-between; align-items: baseline; }
+.filter-slider input[type="range"] { width: 100%; accent-color: var(--accent); }
+.filter-lut { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.filter-lut > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filter-actions { display: flex; flex-wrap: wrap; gap: 6px; }
