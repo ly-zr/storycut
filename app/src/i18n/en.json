@@ -136,10 +136,6 @@
     }
   },
   "history": {
-    "title": "Version history",
-    "empty": "No snapshots yet. Press Ctrl+S to save a version.",
-    "restore": "Restore",
-    "confirm": "Restore this version? The current state is kept as a snapshot too.",
     "assembly": "Auto assembly",
     "split": "Split",
     "delete": "Delete",
@@ -762,6 +758,75 @@
       "box_opacity": "Plate opacity",
       "highlight": "Highlight the spoken word",
       "uppercase": "Capital letters"
+    }
+  },
+  "versions": {
+    "title": "Version history",
+    "hint": "Snapshots are saved on Ctrl+S, every 10 minutes of work and before mass AI operations. Old automatic snapshots are thinned out; the ones you saved or named stay.",
+    "labelPlaceholder": "Version name (optional)",
+    "saveNow": "Save version",
+    "saved": "Version saved",
+    "showAuto": "Show automatic ones",
+    "empty": "No snapshots yet. Press Ctrl+S to save a version.",
+    "restore": "Restore",
+    "confirm": "Restore this version? The current state is kept as a snapshot too.",
+    "compare": "Compare",
+    "hideCompare": "Hide",
+    "rename": "Rename",
+    "delete": "Delete",
+    "deleteConfirm": "Delete this snapshot? This cannot be undone.",
+    "kept": "Kept until you delete it",
+    "kind": {
+      "manual": "Manual",
+      "auto": "Auto",
+      "ai": "Before AI",
+      "restore": "Before restore",
+      "import": "Before import"
+    },
+    "reason": {
+      "topics": "Before new topics",
+      "concepts": "Before new concepts",
+      "script": "Before a new script",
+      "storyboard": "Before a new storyboard",
+      "assembly": "Before reassembly",
+      "subtitles": "Before remaking subtitles"
+    },
+    "summary": {
+      "chapters_one": "{{count}} chapter",
+      "chapters_other": "{{count}} chapters",
+      "words_one": "{{count}} word",
+      "words_other": "{{count}} words",
+      "scenes_one": "{{count}} scene",
+      "scenes_other": "{{count}} scenes",
+      "clips_one": "{{count}} clip",
+      "clips_other": "{{count}} clips"
+    },
+    "diff": {
+      "identical": "Same as the current state of the project.",
+      "heading": "What changed from this version to the current state:",
+      "title": "Title: “{{from}}” → “{{to}}”",
+      "words": "Words in the script: {{delta}}",
+      "chapterAdded": "New chapter “{{title}}”",
+      "chapterRemoved": "Removed chapter “{{title}}”",
+      "chapterChanged": "Chapter “{{title}}”: {{count}} paragraphs changed",
+      "chapterRenamed": "Chapter “{{title}}”: title changed",
+      "changes": "{{what}}: {{added}} added, {{removed}} removed, {{changed}} changed",
+      "scenes": "Scenes",
+      "clips": "Timeline clips",
+      "assets": "Media files",
+      "other": "Also changed: {{parts}}"
+    },
+    "part": {
+      "brief": "topics and concept",
+      "style_bible": "style bible",
+      "voices": "voice settings",
+      "pronunciation": "pronunciation dictionary",
+      "settings": "video settings",
+      "publish": "publishing data",
+      "variants": "language versions",
+      "facts": "facts",
+      "tracks": "tracks and markers",
+      "language": "language"
     }
   }
 }

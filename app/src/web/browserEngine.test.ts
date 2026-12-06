@@ -56,17 +56,43 @@ describe("browser engine projects", () => {
   it("keeps snapshots and restores them reversibly", async () => {
     const engine = await makeEngine().engine;
     const { directory, project } = await engine.createProject("", "V1", "de");
-    await engine.saveProject(directory, project, true);
-    await engine.saveProject(directory, { ...project, title: "V2" }, true);
+    await engine.saveProject(directory, project, { kind: "manual" });
+    await engine.saveProject(directory, { ...project, title: "V2" }, { kind: "ai", reason: "script" });
 
     const snapshots = await engine.snapshots(directory);
-    expect(snapshots).toHaveLength(2);
+    expect(snapshots.map((s) => [s.kind, s.reason, s.kept, s.summary.title])).toEqual([
+      ["ai", "script", false, "V2"],
+      ["manual", null, true, "V1"],
+    ]);
     const oldest = snapshots[snapshots.length - 1]!;
+    expect((await engine.snapshotProject(directory, oldest.name)).title).toBe("V1");
+    await engine.saveProject(directory, { ...project, title: "V3" });
     const restored = await engine.restoreSnapshot(directory, oldest.name);
     expect(restored.project.title).toBe("V1");
     // The state before the restore became a snapshot too.
-    expect(await engine.snapshots(directory)).toHaveLength(3);
+    const after = await engine.snapshots(directory);
+    expect(after.map((s) => [s.kind, s.summary.title])[0]).toEqual(["restore", "V3"]);
     await expect(engine.restoreSnapshot(directory, "nope.json")).rejects.toThrow();
+  });
+
+  it("skips identical snapshots, names and deletes them", async () => {
+    const engine = await makeEngine().engine;
+    const { directory, project } = await engine.createProject("", "Same", "en");
+    await engine.saveProject(directory, project, { kind: "auto" });
+    await engine.saveProject(directory, project, { kind: "auto" });
+    let list = await engine.snapshots(directory);
+    expect(list).toHaveLength(1);
+    expect(list[0]!.kept).toBe(false);
+    // Saving the same state by hand marks the snapshot as the user's.
+    await engine.saveProject(directory, project, { kind: "manual", label: "  Draft  " });
+    list = await engine.snapshots(directory);
+    expect(list.map((s) => [s.kind, s.label, s.kept])).toEqual([["manual", "Draft", true]]);
+
+    const renamed = await engine.labelSnapshot(directory, list[0]!.name, "Final cut");
+    expect(renamed.label).toBe("Final cut");
+    await engine.deleteSnapshot(directory, list[0]!.name);
+    expect(await engine.snapshots(directory)).toEqual([]);
+    await expect(engine.deleteSnapshot(directory, list[0]!.name)).rejects.toThrow();
   });
 
   it("exports and imports project files", async () => {
@@ -93,7 +119,7 @@ describe("browser engine projects", () => {
     const { engine: pending, store } = makeEngine();
     const engine = await pending;
     const { directory, project } = await engine.createProject("", "Doomed", "ru");
-    await engine.saveProject(directory, project, true);
+    await engine.saveProject(directory, project, { kind: "manual" });
     await engine.forgetRecent(directory);
     expect(await engine.recentProjects()).toEqual([]);
     expect(await store.entries("snapshots")).toEqual([]);

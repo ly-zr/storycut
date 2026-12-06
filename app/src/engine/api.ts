@@ -9,6 +9,7 @@ import type {
   ProjectResponse,
   RecentProject,
   Snapshot,
+  SnapshotRequest,
   SystemInfo,
   VoiceCatalog,
   VoiceProviderId,
@@ -77,11 +78,18 @@ export interface EngineApi {
   /** `directory` is ignored by engines without project folders. */
   createProject(directory: string, title: string, language: Language): Promise<ProjectResponse>;
   openProject(path: string): Promise<ProjectResponse>;
-  saveProject(directory: string, project: Project, snapshot?: boolean): Promise<{ updated_at: number }>;
+  /** Saves the project; with `snapshot` the saved state also becomes a version (ADR 0017). */
+  saveProject(directory: string, project: Project, snapshot?: SnapshotRequest | null): Promise<{ updated_at: number }>;
   recentProjects(): Promise<RecentProject[]>;
   forgetRecent(path: string): Promise<{ ok: boolean }>;
   snapshots(directory: string): Promise<Snapshot[]>;
+  /** Makes the snapshot the project; the replaced state becomes a "restore" snapshot. */
   restoreSnapshot(directory: string, name: string): Promise<ProjectResponse>;
+  /** The project as a snapshot holds it, for comparing with the current one. */
+  snapshotProject(directory: string, name: string): Promise<Project>;
+  /** Names a snapshot ("" removes the name); a named snapshot is kept when thinning. */
+  labelSnapshot(directory: string, name: string, label: string): Promise<Snapshot>;
+  deleteSnapshot(directory: string, name: string): Promise<{ ok: boolean }>;
 
   jobs(limit?: number): Promise<Job[]>;
   submitJob(kind: string, params?: Record<string, unknown>, projectId?: string): Promise<Job>;

@@ -10,6 +10,7 @@ import type {
   ProjectResponse,
   RecentProject,
   Snapshot,
+  SnapshotRequest,
   SystemInfo,
   VoiceCatalog,
   VoiceSettings,
@@ -101,7 +102,7 @@ export class EngineClient implements EngineApi {
   openProject(path: string) {
     return this.request<ProjectResponse>("POST", "/api/projects/open", { path });
   }
-  saveProject(directory: string, project: Project, snapshot = false) {
+  saveProject(directory: string, project: Project, snapshot: SnapshotRequest | null = null) {
     return this.request<{ updated_at: number }>("PUT", "/api/projects/save", {
       directory,
       project,
@@ -125,6 +126,16 @@ export class EngineClient implements EngineApi {
       directory,
       name,
     });
+  }
+  snapshotProject(directory: string, name: string) {
+    const query = `directory=${encodeURIComponent(directory)}&name=${encodeURIComponent(name)}`;
+    return this.request<Project>("GET", `/api/projects/snapshots/project?${query}`);
+  }
+  labelSnapshot(directory: string, name: string, label: string) {
+    return this.request<Snapshot>("POST", "/api/projects/snapshots/label", { directory, name, label });
+  }
+  deleteSnapshot(directory: string, name: string) {
+    return this.request<{ ok: boolean }>("POST", "/api/projects/snapshots/delete", { directory, name });
   }
 
   // jobs

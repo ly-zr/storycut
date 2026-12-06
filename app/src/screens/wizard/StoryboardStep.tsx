@@ -18,7 +18,7 @@ import {
 import { formatDuration } from "../../lib/time";
 import { scriptOf } from "../../lib/wizard";
 import { requireClient } from "../../state/engineStore";
-import { useProject } from "../../state/projectStore";
+import { snapshotBefore, useProject } from "../../state/projectStore";
 import { JobLine } from "./JobLine";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -77,7 +77,7 @@ export function StoryboardStep({
     if (scenes.length && !window.confirm(t("storyboard.rebuildConfirm"))) return;
     setError(null);
     // A version snapshot before a mass change, so the old storyboard can be restored.
-    if (described) await useProject.getState().save(true);
+    if (described) await snapshotBefore("storyboard");
     update((p) => withScenes(p, () => buildScenes(p)));
   };
 
