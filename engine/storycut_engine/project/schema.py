@@ -105,6 +105,8 @@ class Track(_Model):
     locked: bool = False
     hidden: bool = False
     volume_db: float = 0.0
+    # Settings of the whole track: the subtitles track keeps its `style` here (ADR 0016).
+    params: dict[str, Any] = Field(default_factory=dict)
     clips: list[Clip] = Field(default_factory=list)
 
 

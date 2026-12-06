@@ -22,6 +22,7 @@
 | onnxruntime | MIT | Запуск моделей Piper на CPU |
 | piper-tts-web (`@mintplex-labs/piper-tts-web`), onnxruntime-web | MIT | Piper в веб-версии (WebAssembly). Фонемизатор espeak-ng (GPL-3.0) загружается браузером с jsDelivr, голоса — с Hugging Face (зеркало `diffusionstudio/piper-voices`). Двоичный файл onnxruntime-web (1.31.1, точная версия) отдаётся вместе с сайтом |
 | mp4-muxer | MIT | Сборка MP4 при экспорте в веб-версии |
+| Шрифты PT Sans, PT Serif (ParaType) | SIL Open Font License 1.1 | Шрифты субтитров; файлы и текст лицензии лежат в `app/src/assets/fonts/` и `engine/storycut_engine/render/fonts/`; продавать сами шрифты отдельно нельзя |
 | Chatterbox | MIT | — |
 | XTTS v2 | Coqui Public Model License | ⚠️ Только некоммерческое |
 | Edge TTS | Неофициальный доступ к сервису Microsoft | ⚠️ Может перестать работать; условия сервиса. Веб-версия обращается к нему напрямую по WebSocket (протокол edge-tts) |

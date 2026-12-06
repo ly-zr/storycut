@@ -1,4 +1,4 @@
-import { Replace } from "lucide-react";
+import { Captions, Replace } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Clip, MediaAsset, Track } from "../engine/types";
 import { clipLength } from "../lib/compositor";
@@ -11,6 +11,7 @@ import { useEditor } from "../state/editor";
 import { useProject } from "../state/projectStore";
 import { FilterPanel } from "./FilterPanel";
 import { NumberField } from "./NumberField";
+import { SubtitleTextField } from "./SubtitlePanel";
 import { TransformPanel } from "./TransformPanel";
 
 const AUDIO_KINDS = new Set(["voice", "music", "sfx"]);
@@ -33,6 +34,7 @@ export function ClipInspector({ clips, fps }: { clips: { clip: Clip; track: Trac
   const limit = sourceLimit(project.assets);
   const transition = fromClipType(clip.transition_in?.type);
   const single = clips.length === 1;
+  const subtitles = clips.every((c) => c.track.kind === "subtitles");
   const canTransition = single && PICTURE_KINDS.has(track.kind) && maxTransition(project.timeline, clip.id, limit) > 0;
 
   const info: [string, string][] = [];
@@ -62,14 +64,23 @@ export function ClipInspector({ clips, fps }: { clips: { clip: Clip; track: Trac
           {t("replace.button")}
         </button>
       )}
+      {subtitles && single && <SubtitleTextField clip={clip} locked={locked} />}
+      {subtitles && (
+        <button className="btn small" onClick={() => useEditor.getState().setSubtitlesOpen(true)}>
+          <Captions size={13} />
+          {t("subtitles.styleButton")}
+        </button>
+      )}
       {locked ? (
         <p className="faint small">{t("inspector.locked")}</p>
       ) : (
         <div className="inspector-fields">
+          {!subtitles && (
           <label className="inspector-field">
             <span className="faint small">{t("inspector.speed")}</span>
             <NumberField value={clip.speed} step={0.05} min={MIN_SPEED} max={MAX_SPEED} suffix="×" onCommit={(v) => edit("history.speed", (tl) => setSpeed(tl, ids, v))} />
           </label>
+          )}
           <label className="inspector-field">
             <span className="faint small">{t("inspector.fadeIn")}</span>
             <NumberField value={seconds(fadeIn)} step={0.1} min={0} suffix="s" onCommit={(v) => edit("history.fade", (tl) => setFades(tl, ids, Math.max(0, v) * 1e6, null))} />

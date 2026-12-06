@@ -1,4 +1,3 @@
-# ruff: noqa: RUF001
 """Prompt cases shared with the web engine: both must render identical prompts.
 
 Regenerate the fixture after changing a prompt or writing.py:

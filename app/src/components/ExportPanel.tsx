@@ -122,6 +122,16 @@ export function ExportPanel() {
               ].join(" · ")}
               {last.reused_parts > 0 && ` · ${t("export.reused", { done: last.reused_parts, total: last.parts })}`}
             </div>
+            {last.subtitles_path && (
+              <div className="faint small">
+                {t("export.subtitles")} {last.subtitles_path}
+                {web && (
+                  <button className="btn link small" onClick={() => void download(last.subtitles_path!)}>
+                    {t("export.download")}
+                  </button>
+                )}
+              </div>
+            )}
             {last.encoder_note && (
               <div className="faint small" title={last.encoder_note}>
                 {t(/driver|nvenc API/i.test(last.encoder_note) ? "export.nvencDriver" : "export.nvencOff")}

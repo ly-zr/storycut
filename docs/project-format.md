@@ -147,6 +147,7 @@ Timeline {
 Track {
   "id", "kind": "graphics|overlay_video|main_video|voice|music|sfx|subtitles",
   "muted": false, "locked": false, "volume_db": 0,
+  "params": {},                 // у дорожки субтитров: { "style": SubtitleStyle } (ADR 0016)
   "clips": [ Clip ]
 }
 Clip {
@@ -167,7 +168,9 @@ Clip {
   "transition_in": { "type": "xfade:fade", "duration_us" } | null,  // перекрытие с предыдущим клипом
   "audio": { "volume_db", "fade_in_us", "fade_out_us", "ducking": true },
   "params": {}                  // параметры шаблона графики; автосборка пишет сюда
-                                // scene_ids (основное видео) и paragraph_id (озвучка)
+                                // scene_ids (основное видео) и paragraph_id (озвучка);
+                                // у субтитра (template_id "subtitle"): text (строки через
+                                // \n) и words [{text, start_us, end_us}] от начала клипа
 }
 MotionKenBurns {
   "type": "ken_burns", "pattern": "zoom_in|zoom_out|pan_left|pan_right|pan_up|pan_down|drift",
@@ -176,6 +179,11 @@ MotionKenBurns {
   "easing": "linear"
 }
 ```
+
+SubtitleStyle: `preset`, `font` (`sans|serif`), `size` (доля высоты кадра), `color`,
+`outline` (доля размера шрифта), `outline_color`, `box`, `box_color`, `box_opacity`,
+`position` (`bottom|middle|top`), `margin`, `highlight`, `highlight_color`, `uppercase`,
+`max_chars` → [ADR 0016](decisions/0016-subtitles.md).
 
 Автосборка (шаг 10) заполняет дорожки «Основное видео» и «Озвучка» и маркеры глав: озвучка
 начинается через 0,5 с, после неё картинка держится 2 с; переход центрирован на стыке сцен

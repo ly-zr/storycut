@@ -39,6 +39,7 @@ from .compositor import MainTrackRenderer, RenderError, asset_path, frame_count,
 from .encode import PRESETS, Encoder, Preset, pick_encoder, video_args
 from .filters import look_of
 from .geometry import clip_end
+from .subtitles import SubtitleRenderer, to_srt
 
 log = logging.getLogger(__name__)
 
@@ -139,6 +140,7 @@ def plan_parts(
     encoder: Encoder,
     duration_us: int,
     cache: Path,
+    subtitles: SubtitleRenderer | None = None,
 ) -> list[Part]:
     fps = project.settings.fps
     frames = frame_count(duration_us, fps)
@@ -155,6 +157,9 @@ def plan_parts(
             "size": [preset.width, preset.height],
             "frames": [first, last],
         }
+        shown_subtitles = subtitles.key(t0, t1) if subtitles is not None else None
+        if shown_subtitles is not None:
+            what["subtitles"] = shown_subtitles
         key = drawing_key(folder, project, shown, what)
         parts.append(Part(index, first, last, cache / f"part_{key}.mp4"))
     return parts
@@ -287,8 +292,10 @@ def export(
     suffix = "" if preset.id == "youtube_1080p" else f"_{preset.id.split('_')[0]}"
     out = out_dir / f"{name}{suffix}.mp4"
 
+    size = (preset.width, preset.height)
+    subtitles = SubtitleRenderer.of(project, size)
     renderer = MainTrackRenderer(
-        folder, clips, project.assets, (preset.width, preset.height), fps, ffmpeg, ffprobe
+        folder, clips, project.assets, size, fps, ffmpeg, ffprobe, subtitles=subtitles
     )
     renderer.check_sources()
 
@@ -314,7 +321,7 @@ def export(
     # 2. Picture, part by part.
     encoder, encoder_note = pick_encoder(ffmpeg, params.encoder)
     while True:
-        parts = plan_parts(folder, project, clips, preset, encoder, duration, cache)
+        parts = plan_parts(folder, project, clips, preset, encoder, duration, cache, subtitles)
         total = parts[-1].last
         reused = 0
         try:
@@ -350,6 +357,14 @@ def export(
     join_parts(ffmpeg, parts, sound, meta, duration, out)
     meta.unlink(missing_ok=True)
 
+    # The subtitles as a file for YouTube, next to the video.
+    srt = to_srt(project)
+    srt_file = out.with_suffix(".srt")
+    if srt:
+        srt_file.write_text(srt, encoding="utf-8", newline="\n")
+    else:
+        srt_file.unlink(missing_ok=True)
+
     # Keep the parts of this export (for re-rendering after small edits), drop older ones.
     keep = {p.path.name for p in parts} | {sound.name}
     for old in cache.iterdir():
@@ -367,6 +382,7 @@ def export(
         "parts": len(parts),
         "reused_parts": reused,
         "seconds": round(time.monotonic() - started, 1),
+        "subtitles_path": srt_file.relative_to(folder).as_posix() if srt else None,
     }
 
 

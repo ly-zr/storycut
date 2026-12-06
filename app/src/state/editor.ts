@@ -16,6 +16,9 @@ interface EditorState {
   /** The clip whose picture the "Replace" dialog is choosing (ADR 0015). */
   replacing: string | null;
   setReplacing: (clipId: string | null) => void;
+  /** The "Subtitles" dialog (ADR 0016). */
+  subtitlesOpen: boolean;
+  setSubtitlesOpen: (open: boolean) => void;
 }
 
 export const useEditor = create<EditorState>((set) => ({
@@ -36,4 +39,6 @@ export const useEditor = create<EditorState>((set) => ({
   setShuttle: (shuttle) => set({ shuttle }),
   replacing: null,
   setReplacing: (replacing) => set({ replacing }),
+  subtitlesOpen: false,
+  setSubtitlesOpen: (subtitlesOpen) => set({ subtitlesOpen }),
 }));

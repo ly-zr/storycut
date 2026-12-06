@@ -163,7 +163,10 @@
     "look": "Video look",
     "transform": "Scale and crop",
     "replace": "Replace picture",
-    "insert": "Add from library"
+    "insert": "Add from library",
+    "subtitles": "Subtitles",
+    "subtitleStyle": "Subtitle style",
+    "subtitleText": "Subtitle text"
   },
   "settings": {
     "title": "Settings",
@@ -518,6 +521,7 @@
       "missingFile": "A media file of the project is missing. Pick the picture again in the Visuals step."
     },
     "download": "Download",
+    "subtitles": "Subtitles (SRT):",
     "hintWeb": "The video is rendered in the browser (WebCodecs, H.264) from the saved project and kept in the site's storage until you download it; sound at −14 LUFS. Keep this tab open while it renders."
   },
   "inspector": {
@@ -714,5 +718,50 @@
     "chooseFile": "Choose a file…",
     "ownLicense": "You are responsible for the rights to your own files.",
     "nothingImported": "Nothing was imported."
+  },
+  "subtitles": {
+    "button": "Subtitles",
+    "buttonHint": "Make subtitles from the voice-over and set their style",
+    "title": "Subtitles",
+    "hint": "Cues are made from the word timings of the voice-over: up to two lines, broken at pauses and sentence ends. Edit a cue's text in the inspector; the style is shared by the whole track. Subtitles are burned into the video on export (unless the track is hidden), and an SRT file is saved next to it.",
+    "maxChars": "Characters per line",
+    "make": "Make subtitles",
+    "remake": "Make again",
+    "replaceConfirm": "The track already has {{count}} cues; manual edits will be lost (undo brings them back). Make them again?",
+    "made": "Cues made: {{count}}.",
+    "estimated": "Fragments without word timings: {{count}} — their word times are estimated from length; add word timings in the Voice-over step for accuracy.",
+    "nothing": "Nothing to show: the voice track has no script fragments, or the subtitles track is locked.",
+    "text": "Cue text",
+    "textHint": "Enter for a new line; Ctrl+Enter or click outside to apply.",
+    "styleButton": "Subtitle style…",
+    "presets": {
+      "classic": "Classic",
+      "boxed": "Boxed",
+      "yellow": "Yellow",
+      "karaoke": "Karaoke",
+      "documentary": "Documentary",
+      "bold": "Bold",
+      "custom": "Custom"
+    },
+    "positions": {
+      "bottom": "Bottom",
+      "middle": "Middle",
+      "top": "Top"
+    },
+    "style": {
+      "title": "Subtitle style",
+      "preset": "Style",
+      "font": "Font",
+      "position": "Position",
+      "size": "Size",
+      "margin": "Edge margin",
+      "color": "Text colour",
+      "outlineColor": "Outline colour",
+      "outline": "Outline",
+      "box": "Plate",
+      "box_opacity": "Plate opacity",
+      "highlight": "Highlight the spoken word",
+      "uppercase": "Capital letters"
+    }
   }
 }

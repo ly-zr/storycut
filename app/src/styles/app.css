@@ -206,6 +206,7 @@ p { margin: 0; }
 .player-canvas { display: block; width: 100%; height: 100%; background: #000; border: 1px solid var(--border); box-sizing: border-box; }
 .player.inline .player-stage { container-type: normal; padding: 0; }
 .player.inline .player-frame { width: 100%; }
+.player-subtitles { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .transform-frame { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .transform-body { fill: transparent; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; pointer-events: all; cursor: move; }
 .transform-arm { stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
@@ -466,3 +467,10 @@ body.dragging-asset, body.dragging-asset * { cursor: copy !important; }
 .context-item:hover:not(:disabled) { background: var(--bg-3); }
 .context-item:disabled { color: var(--text-3); cursor: default; }
 .context-icon { width: 14px; display: inline-flex; color: var(--text-2); }
+
+/* Subtitles (ADR 0016) */
+.subtitles-dialog { display: flex; flex-direction: column; gap: 10px; min-width: 360px; max-width: 460px; }
+.subtitles-dialog .row { align-items: flex-end; gap: 10px; }
+.subtitle-colors { display: flex; gap: 14px; flex-wrap: wrap; }
+.subtitle-color { width: 26px; height: 20px; padding: 0; border: 1px solid var(--border); border-radius: 4px; background: none; cursor: pointer; }
+.subtitle-text { width: 100%; resize: vertical; font: inherit; line-height: 1.35; }
