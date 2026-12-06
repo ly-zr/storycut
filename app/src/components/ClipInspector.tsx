@@ -7,6 +7,7 @@ import { isKenBurns } from "../lib/kenBurns";
 import { formatTimecode } from "../lib/time";
 import { fromClipType, toClipType, TRANSITION_TYPES } from "../lib/transitions";
 import { useProject } from "../state/projectStore";
+import { FilterPanel } from "./FilterPanel";
 
 const AUDIO_KINDS = new Set(["voice", "music", "sfx"]);
 const PICTURE_KINDS = new Set(["main_video", "overlay_video"]);
@@ -169,6 +170,7 @@ export function ClipInspector({ clips, fps }: { clips: { clip: Clip; track: Trac
               )}
             </>
           )}
+          {clips.every((c) => PICTURE_KINDS.has(c.track.kind)) && <FilterPanel clips={clips.map((c) => c.clip)} />}
         </div>
       )}
     </div>

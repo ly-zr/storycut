@@ -6,21 +6,31 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..project import Project, ProjectStoreError, ProjectTooNewError
 from ..project.schema import Language
 from ..project.store import PROJECT_FILE, project_dir
 from ..render import preview_media
+from ..render.filters import LutError, parse_cube
 from .app_deps import Ctx
 
 router = APIRouter(prefix="/projects", tags=["projects"])
+
+LUT_DIR = "luts"
+MAX_LUT_TEXT = 20_000_000  # a 65³ .cube is about 7 MB
 
 
 class CreateProject(BaseModel):
     directory: str
     title: str
     language: Language = "ru"
+
+
+class AddLut(BaseModel):
+    directory: str
+    name: str
+    text: str = Field(max_length=MAX_LUT_TEXT)
 
 
 class OpenProject(BaseModel):
@@ -102,6 +112,42 @@ async def project_media(directory: str, path: str, ctx: Ctx) -> FileResponse:
     if not target.is_file():
         raise HTTPException(404, "no such file")
     return FileResponse(target)
+
+
+def lut_file_name(name: str, taken: set[str]) -> str:
+    """A safe, free file name for a LUT: the original stem, then -2, -3..."""
+    stem = Path(name).stem
+    stem = (
+        "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in stem).strip("_")[:60] or "lut"
+    )
+    candidate = f"{stem}.cube"
+    index = 2
+    while candidate.lower() in taken:
+        candidate = f"{stem}-{index}.cube"
+        index += 1
+    return candidate
+
+
+def _add_lut(directory: str, name: str, text: str) -> str:
+    folder = project_dir(Path(directory).expanduser().resolve())
+    if not (folder / PROJECT_FILE).is_file():
+        raise HTTPException(404, "no project in this folder")
+    try:
+        parse_cube(text)
+    except LutError as exc:
+        raise HTTPException(422, f"not a usable LUT: {exc}") from exc
+    target_dir = folder / LUT_DIR
+    target_dir.mkdir(exist_ok=True)
+    file_name = lut_file_name(name, {p.name.lower() for p in target_dir.iterdir()})
+    (target_dir / file_name).write_text(text, encoding="utf-8")
+    return f"{LUT_DIR}/{file_name}"
+
+
+@router.post("/lut")
+async def add_lut(body: AddLut, ctx: Ctx) -> dict[str, str]:
+    """Adds a .cube LUT to the project's luts/ folder, after checking it parses."""
+    path = await asyncio.to_thread(_add_lut, body.directory, body.name, body.text)
+    return {"path": path}
 
 
 def _media_file(directory: str, path: str) -> tuple[Path, Path]:

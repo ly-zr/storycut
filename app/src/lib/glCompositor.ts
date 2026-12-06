@@ -7,12 +7,16 @@
 
 import type { Clip } from "../engine/types";
 import { clipLength, clipsAt, fadeAt, type FrameSource } from "./compositor";
+import { blurSigma, COLOR_GAIN, GRAIN_SPREAD, grainFrame, isIdentity, isPointwiseIdentity, LUMA, lookOf, type Lut } from "./filters";
 import { isKenBurns, motionRect, viewRect, type Rect } from "./kenBurns";
 import { fromClipType, TRANSITION_TYPES, type TransitionType } from "./transitions";
 
+/** A clip's LUT by its path; null while it loads or when there is none. */
+export type LutOf = (path: string) => Lut | null;
+
 /** What draws the preview: the WebGL compositor or the canvas one. */
 export interface PictureCompositor {
-  draw(clips: Clip[], t: number, sourceOf: (clip: Clip) => FrameSource | null): void;
+  draw(clips: Clip[], t: number, sourceOf: (clip: Clip) => FrameSource | null, lutOf?: LutOf): void;
   dispose?(): void;
 }
 
@@ -29,25 +33,94 @@ const PIXEL = `
 vec2 pixel(vec2 out_size) { return vec2(gl_FragCoord.x - 0.5, out_size.y - gl_FragCoord.y - 0.5); }
 `;
 
-/** One clip on black: the window `u_rect` of the picture, scaled to the frame, times the fade. */
+/**
+ * One clip on black: the window `u_rect` of the picture, scaled to the frame, through the
+ * clip's filters (filters.ts `applyPixel`, repeated here line by line), times the fade.
+ */
 const CLIP_FRAGMENT = `#version 300 es
 precision highp float;
+precision highp int;
+precision highp sampler3D;
 uniform sampler2D u_tex;
+uniform sampler3D u_lut;
 uniform vec4 u_rect;
 uniform vec2 u_src;
 uniform vec2 u_out;
 uniform float u_alpha;
+uniform bool u_filtered;
+uniform float u_blur;
+uniform float u_lutMix;
+uniform float u_lutSize;
+uniform vec3 u_lutMin;
+uniform vec3 u_lutMax;
+uniform vec4 u_eq;
+uniform vec2 u_color;
+uniform vec2 u_vignette;
+uniform float u_grain;
+uniform uint u_frame;
 out vec4 color;
 ${PIXEL}
+uint hash(uint x, uint y, uint f) {
+  uint h = (x * 0x8da6b343u) ^ (y * 0xd8163841u) ^ (f * 0xcb1ab31fu);
+  h ^= h >> 16u;
+  h *= 0x7feb352du;
+  h ^= h >> 15u;
+  h *= 0x846ca68bu;
+  h ^= h >> 16u;
+  return h;
+}
+vec3 sampleAt(vec2 out_px) {
+  vec2 s = u_rect.xy + out_px / u_out * u_rect.zw;
+  vec4 c = texture(u_tex, s / u_src);
+  return c.rgb * c.a;
+}
 void main() {
-  vec2 s = u_rect.xy + (pixel(u_out) + 0.5) / u_out * u_rect.zw;
+  vec2 px = pixel(u_out);
+  vec2 s = u_rect.xy + (px + 0.5) / u_out * u_rect.zw;
   vec2 uv = s / u_src;
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0 || u_alpha <= 0.0) {
     color = vec4(0.0, 0.0, 0.0, 1.0);
     return;
   }
-  vec4 c = texture(u_tex, uv);
-  color = vec4(c.rgb * c.a * u_alpha, 1.0);
+  vec3 c;
+  if (u_blur > 0.0) {
+    // Gaussian of sigma u_blur output pixels: 7×7 taps one sigma apart.
+    vec3 sum = vec3(0.0);
+    float total = 0.0;
+    for (int j = -3; j <= 3; j++) {
+      for (int i = -3; i <= 3; i++) {
+        float w = exp(-0.5 * float(i * i + j * j));
+        vec2 at = clamp(px + 0.5 + vec2(float(i), float(j)) * u_blur, vec2(0.5), u_out - 0.5);
+        sum += w * sampleAt(at);
+        total += w;
+      }
+    }
+    c = sum / total;
+  } else {
+    vec4 t = texture(u_tex, uv);
+    c = t.rgb * t.a;
+  }
+  if (u_filtered) {
+    if (u_lutMix > 0.0) {
+      vec3 u = clamp((c - u_lutMin) / (u_lutMax - u_lutMin), 0.0, 1.0);
+      vec3 l = texture(u_lut, (u * (u_lutSize - 1.0) + 0.5) / u_lutSize).rgb;
+      c += (clamp(l, 0.0, 1.0) - c) * u_lutMix;
+    }
+    c = clamp((c - 0.5) * u_eq.y + 0.5 + u_eq.x, 0.0, 1.0);
+    float luma = dot(c, vec3(${LUMA.join(", ")}));
+    c = clamp(luma + (c - luma) * u_eq.z, 0.0, 1.0);
+    if (u_eq.w != 1.0) c = pow(c, vec3(1.0 / u_eq.w));
+    c = clamp(c * vec3(1.0 + ${COLOR_GAIN.toFixed(4)} * u_color.x, 1.0 - ${COLOR_GAIN.toFixed(4)} * u_color.y, 1.0 - ${COLOR_GAIN.toFixed(4)} * u_color.x), 0.0, 1.0);
+    if (u_vignette.x > 0.0) {
+      float d = length(px - u_out / 2.0) / length(u_out / 2.0);
+      c *= 1.0 - u_vignette.x * smoothstep(u_vignette.y, 1.0, d);
+    }
+    if (u_grain > 0.0) {
+      float n = float(hash(uint(px.x), uint(px.y), u_frame)) / 4294967296.0;
+      c = clamp(c + (n - 0.5) * ${GRAIN_SPREAD.toFixed(4)} * u_grain, 0.0, 1.0);
+    }
+  }
+  color = vec4(c * u_alpha, 1.0);
 }
 `;
 
@@ -150,6 +223,7 @@ export class GlCompositor implements PictureCompositor {
   private layers: [Layer, Layer] | null = null;
   private layerSize = "";
   private textures = new Map<CanvasImageSource, Texture>();
+  private luts = new Map<Lut, WebGLTexture>();
   private clock = 0;
   private lost = false;
 
@@ -185,6 +259,7 @@ export class GlCompositor implements PictureCompositor {
     }) as EventListener);
     canvas.addEventListener("webglcontextrestored", () => {
       this.textures.clear();
+      this.luts.clear();
       this.layers = null;
       this.layerSize = "";
       this.setup();
@@ -205,7 +280,10 @@ export class GlCompositor implements PictureCompositor {
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     // One triangle covering the whole frame.
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    this.clipProgram = this.program(CLIP_FRAGMENT, ["u_tex", "u_rect", "u_src", "u_out", "u_alpha"]);
+    this.clipProgram = this.program(CLIP_FRAGMENT, [
+      ...["u_tex", "u_lut", "u_rect", "u_src", "u_out", "u_alpha", "u_filtered", "u_blur"],
+      ...["u_lutMix", "u_lutSize", "u_lutMin", "u_lutMax", "u_eq", "u_color", "u_vignette", "u_grain", "u_frame"],
+    ]);
     this.mixProgram = this.program(MIX_FRAGMENT, ["u_a", "u_b", "u_type", "u_t", "u_out"]);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
@@ -302,6 +380,28 @@ export class GlCompositor implements PictureCompositor {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source.image as TexImageSource);
   }
 
+  /** A LUT as a 3D texture (half floats are filterable in WebGL 2: the GPU interpolates). */
+  private lutTexture(lut: Lut): WebGLTexture {
+    const gl = this.gl;
+    let texture = this.luts.get(lut);
+    if (texture) return texture;
+    for (const [old, tex] of this.luts) {
+      if (this.luts.size < 4) break;
+      gl.deleteTexture(tex);
+      this.luts.delete(old);
+    }
+    texture = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_3D, texture);
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    for (const wrap of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, wrap, gl.CLAMP_TO_EDGE);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGB16F, lut.size, lut.size, lut.size, 0, gl.RGB, gl.FLOAT, lut.data);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    this.luts.set(lut, texture);
+    return texture;
+  }
+
   private evict(): void {
     if (this.textures.size <= KEEP_TEXTURES) return;
     const old = [...this.textures].sort((a, b) => a[1].used - b[1].used);
@@ -312,7 +412,7 @@ export class GlCompositor implements PictureCompositor {
   }
 
   /** One clip at `t` on black, into `target` (a layer, or the screen). */
-  private drawClip(target: WebGLFramebuffer | null, clip: Clip, t: number, source: FrameSource | null): void {
+  private drawClip(target: WebGLFramebuffer | null, clip: Clip, t: number, source: FrameSource | null, lutOf?: LutOf): void {
     const gl = this.gl;
     if (!source || source.width <= 0 || source.height <= 0) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, target);
@@ -332,10 +432,30 @@ export class GlCompositor implements PictureCompositor {
     gl.uniform2f(uniforms.u_src!, source.width, source.height);
     gl.uniform2f(uniforms.u_out!, this.w, this.h);
     gl.uniform1f(uniforms.u_alpha!, fadeAt(clip, t));
+    const look = lookOf(clip.filters);
+    const identity = isIdentity(look);
+    const lut = look.lut && lutOf ? lutOf(look.lut.path) : null;
+    gl.uniform1i(uniforms.u_filtered!, identity || isPointwiseIdentity(look) ? 0 : 1);
+    gl.uniform1f(uniforms.u_blur!, blurSigma(look, this.h));
+    gl.uniform1f(uniforms.u_lutMix!, lut && look.lut ? look.lut.intensity : 0);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_3D, lut ? this.lutTexture(lut) : null);
+    gl.uniform1i(uniforms.u_lut!, 2);
+    gl.activeTexture(gl.TEXTURE0);
+    if (lut) {
+      gl.uniform1f(uniforms.u_lutSize!, lut.size);
+      gl.uniform3f(uniforms.u_lutMin!, ...lut.domainMin);
+      gl.uniform3f(uniforms.u_lutMax!, ...lut.domainMax);
+    }
+    gl.uniform4f(uniforms.u_eq!, look.eq.brightness, look.eq.contrast, look.eq.saturation, look.eq.gamma);
+    gl.uniform2f(uniforms.u_color!, look.color.temperature, look.color.tint);
+    gl.uniform2f(uniforms.u_vignette!, look.vignette.amount, look.vignette.size);
+    gl.uniform1f(uniforms.u_grain!, look.grain);
+    gl.uniform1ui(uniforms.u_frame!, grainFrame(t) >>> 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
-  draw(clips: Clip[], t: number, sourceOf: (clip: Clip) => FrameSource | null): void {
+  draw(clips: Clip[], t: number, sourceOf: (clip: Clip) => FrameSource | null, lutOf?: LutOf): void {
     if (this.lost || this.gl.isContextLost()) return;
     const gl = this.gl;
     const active = clipsAt(clips, t);
@@ -351,13 +471,13 @@ export class GlCompositor implements PictureCompositor {
     const type = fromClipType(b.transition_in?.type);
     const duration = b.transition_in?.duration_us ?? 0;
     if (!a || !type || duration <= 0 || t >= b.start_us + duration) {
-      this.drawClip(null, b, t, sourceOf(b));
+      this.drawClip(null, b, t, sourceOf(b), lutOf);
       return;
     }
     const la = this.layer(0);
     const lb = this.layer(1);
-    this.drawClip(la.framebuffer, a, t, sourceOf(a));
-    this.drawClip(lb.framebuffer, b, t, sourceOf(b));
+    this.drawClip(la.framebuffer, a, t, sourceOf(a), lutOf);
+    this.drawClip(lb.framebuffer, b, t, sourceOf(b), lutOf);
     const { uniforms } = this.mixProgram;
     this.use(this.mixProgram, null);
     gl.activeTexture(gl.TEXTURE0);
@@ -377,6 +497,8 @@ export class GlCompositor implements PictureCompositor {
     const gl = this.gl;
     for (const entry of this.textures.values()) gl.deleteTexture(entry.texture);
     this.textures.clear();
+    for (const texture of this.luts.values()) gl.deleteTexture(texture);
+    this.luts.clear();
     for (const layer of this.layers ?? []) {
       gl.deleteTexture(layer.texture);
       gl.deleteFramebuffer(layer.framebuffer);

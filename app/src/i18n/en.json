@@ -158,7 +158,9 @@
     "marker": "Marker",
     "muted": "Track sound",
     "hidden": "Track visibility",
-    "locked": "Track lock"
+    "locked": "Track lock",
+    "filters": "Filters",
+    "look": "Video look"
   },
   "settings": {
     "title": "Settings",
@@ -589,5 +591,51 @@
       "zoomOut": "Zoom timeline out",
       "marker": "Add marker"
     }
+  },
+  "filters": {
+    "title": "Colour and filters",
+    "preset": "Preset",
+    "none": "No look",
+    "custom": "Custom",
+    "presets": {
+      "archive": "Archive",
+      "sepia": "Sepia",
+      "cold_drama": "Cold drama",
+      "warm_past": "Warm past",
+      "cinema": "Cinema"
+    },
+    "params": {
+      "blur": {
+        "amount": "Blur"
+      },
+      "lut": {
+        "intensity": "LUT strength"
+      },
+      "eq": {
+        "brightness": "Brightness",
+        "contrast": "Contrast",
+        "saturation": "Saturation",
+        "gamma": "Gamma"
+      },
+      "color": {
+        "temperature": "Temperature",
+        "tint": "Tint"
+      },
+      "vignette": {
+        "amount": "Vignette",
+        "size": "Vignette size"
+      },
+      "grain": {
+        "amount": "Film grain"
+      }
+    },
+    "lut": "LUT (.cube)",
+    "addLut": "Load LUT…",
+    "removeLut": "Remove LUT",
+    "lutError": "Could not load the LUT: {{message}}",
+    "reset": "Reset filters",
+    "applyAll": "Apply to the whole video",
+    "applyAllHint": "Every clip of the main and overlay video tracks (except locked ones) gets these filters: one look for the video.",
+    "resetHint": "Double-click to reset"
   }
 }
