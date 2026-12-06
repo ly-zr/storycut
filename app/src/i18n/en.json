@@ -161,7 +161,9 @@
     "locked": "Track lock",
     "filters": "Filters",
     "look": "Video look",
-    "transform": "Scale and crop"
+    "transform": "Scale and crop",
+    "replace": "Replace picture",
+    "insert": "Add from library"
   },
   "settings": {
     "title": "Settings",
@@ -667,5 +669,50 @@
     "toRender": "Show the render",
     "close": "Close",
     "failed": "Exact preview failed: {{message}}"
+  },
+  "library": {
+    "filters": {
+      "all": "All",
+      "image": "Pictures",
+      "video": "Video",
+      "audio": "Sound"
+    },
+    "import": "Import",
+    "importing": "Importing…",
+    "importHint": "Add your own pictures, videos and sounds to the project (or drop files here)",
+    "importTitle": "Files to import",
+    "fileTypes": "Pictures, videos and sounds",
+    "search": "Search by name, author, license",
+    "imported_one": "{{count}} file imported.",
+    "imported_other": "{{count}} files imported.",
+    "importedSome_one": "{{count}} file imported, some could not be:",
+    "importedSome_other": "{{count}} files imported, some could not be:",
+    "nothing": "Nothing found.",
+    "empty": "Pictures, videos and sounds of the project appear here. Import your own files or drop them here.",
+    "ownFile": "Your file: the license is up to you",
+    "dragHint": "Drag onto the timeline or double-click to add at the playhead",
+    "used_one": "Used in {{count}} clip",
+    "used_other": "Used in {{count}} clips",
+    "addAtPlayhead": "Add at the playhead",
+    "replaceSelected": "Put into the selected clip"
+  },
+  "replace": {
+    "title": "Replace picture",
+    "menu": "Replace…",
+    "button": "Replace picture…",
+    "tabs": {
+      "candidates": "Candidates",
+      "search": "Search",
+      "library": "Library",
+      "file": "File"
+    },
+    "doesNotFit": "This file does not fit the clip (a video too short, or the track is locked).",
+    "noCandidates": "The scene has no candidates yet: search for them.",
+    "noScene": "This clip is not tied to a scene of the storyboard: search, take from the library or a file.",
+    "searchHint": "Archives and stocks are searched in the order set in Settings; queries in English work best.",
+    "fileHint": "A picture or video from your computer goes into the project's media folder and into this clip.",
+    "chooseFile": "Choose a file…",
+    "ownLicense": "You are responsible for the rights to your own files.",
+    "nothingImported": "Nothing was imported."
   }
 }

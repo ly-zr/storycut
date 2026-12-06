@@ -41,6 +41,39 @@ export interface PictureOps {
   videoFrame(blob: Blob, atUs: number, height: number): Promise<Blob>;
   /** Mono samples of an audio file. */
   decodeAudio(blob: Blob): Promise<{ samples: Float32Array; sampleRate: number }>;
+  /** Size of a picture or video and length of a video or sound (media.import, ADR 0015). */
+  probe(blob: Blob, kind: "image" | "video" | "audio"): Promise<MediaProbe>;
+}
+
+export interface MediaProbe {
+  width: number | null;
+  height: number | null;
+  duration_us: number | null;
+}
+
+/** Reads the metadata of a video or sound with a media element. */
+async function elementProbe(blob: Blob, kind: "video" | "audio"): Promise<MediaProbe> {
+  const url = URL.createObjectURL(blob);
+  const element = document.createElement(kind);
+  element.preload = "metadata";
+  try {
+    await new Promise<void>((resolve, reject) => {
+      element.onloadedmetadata = () => resolve();
+      element.onerror = () => reject(new Error(`cannot read the ${kind}`));
+      element.src = url;
+    });
+    const seconds = element.duration;
+    const video = kind === "video" ? (element as HTMLVideoElement) : null;
+    if (video && (!video.videoWidth || !video.videoHeight)) throw new Error("the video has no picture size");
+    return {
+      width: video ? video.videoWidth : null,
+      height: video ? video.videoHeight : null,
+      duration_us: Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds * 1e6) : null,
+    };
+  } finally {
+    element.removeAttribute("src");
+    URL.revokeObjectURL(url);
+  }
 }
 
 async function toJpeg(source: CanvasImageSource, width: number, height: number, quality: number): Promise<Blob> {
@@ -94,6 +127,16 @@ export const pagePictureOps: PictureOps = {
     const buffer = await context.decodeAudioData(await blob.arrayBuffer());
     const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
     return { samples: mixDown(channels), sampleRate: buffer.sampleRate };
+  },
+  async probe(blob, kind) {
+    if (kind !== "image") return elementProbe(blob, kind);
+    // Like the render, the picture is measured as shown: EXIF rotation applied.
+    const bitmap = await createImageBitmap(blob);
+    try {
+      return { width: bitmap.width, height: bitmap.height, duration_us: null };
+    } finally {
+      bitmap.close();
+    }
   },
 };
 

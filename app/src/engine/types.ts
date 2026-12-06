@@ -349,16 +349,17 @@ export interface AudioAsset {
   width: null;
   height: null;
   duration_us: number;
+  /** Voice-over fragments are "generated"; sounds the user imported are "user" (ADR 0015). */
   origin: {
-    type: "generated";
-    provider: string;
+    type: "generated" | "user";
+    provider: string | null;
     url: string | null;
     author: null;
     license: string | null;
     attribution: null;
-    prompt: string;
+    prompt: string | null;
     seed: null;
-    model: string;
+    model: string | null;
   };
 }
 
@@ -441,18 +442,22 @@ export interface MediaAsset {
   width: number;
   height: number;
   duration_us: number | null;
+  /** Found in archives and stocks, or the user's own file ("user": no license known, ADR 0015). */
   origin: {
-    type: "archive" | "stock";
-    provider: string;
-    url: string;
+    type: "archive" | "stock" | "user";
+    provider: string | null;
+    url: string | null;
     author: string | null;
-    license: string;
+    license: string | null;
     attribution: string | null;
     prompt: null;
     seed: null;
     model: null;
   };
 }
+
+/** Any media asset of the project: what the media library shows. */
+export type LibraryAsset = MediaAsset | AudioAsset;
 
 /** Peaks of an audio file for the timeline: one byte (0..255) per 1/rate second. */
 export interface Waveform {

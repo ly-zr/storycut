@@ -25,3 +25,19 @@ export function useApplyJobResults(): void {
     if (next) useProject.getState().update(() => next);
   }, [jobs, project]);
 }
+
+/** Resolves when a job is done, failed or cancelled (from the live job list). */
+export function waitForJob(id: string): Promise<Job> {
+  return new Promise((resolve) => {
+    const settled = (job: Job | undefined) => job && ["done", "failed", "cancelled"].includes(job.status);
+    const now = useEngine.getState().jobs[id];
+    if (settled(now)) return resolve(now!);
+    const stop = useEngine.subscribe((state) => {
+      const job = state.jobs[id];
+      if (settled(job)) {
+        stop();
+        resolve(job!);
+      }
+    });
+  });
+}

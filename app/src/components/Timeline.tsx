@@ -15,6 +15,9 @@ import {
   wordBoundaries,
   type TrimMode,
 } from "../lib/edit";
+import { registerDropTarget } from "../lib/assetDrag";
+import { insertAsset, targetTrack } from "../lib/library";
+import { insertAt } from "../lib/libraryActions";
 import { peakBetween } from "../lib/peaks";
 import { formatDuration } from "../lib/time";
 import { TimelineMedia } from "../lib/timelineMedia";
@@ -56,6 +59,8 @@ const DRAG_PX = 4;
 interface Overlay {
   /** Band corners in content coordinates (scroll included). */
   band: { x0: number; y0: number; x1: number; y1: number } | null;
+  /** Where a dragged library item would land; `ok` false when there is no room. */
+  drop: { lane: number; startUs: number; lengthUs: number; ok: boolean } | null;
   snapUs: number | null;
 }
 
@@ -150,7 +155,16 @@ function clipLabel(project: Project, clip: Clip): string {
  * project with 700 clips scrolls and zooms at full frame rate. A transparent scroller over
  * the canvas provides native scrollbars and receives the mouse.
  */
-export function Timeline({ pxPerSecond, onZoom }: { pxPerSecond: number; onZoom?: (pxPerSecond: number) => void }) {
+export function Timeline({
+  pxPerSecond,
+  onZoom,
+  onClipMenu,
+}: {
+  pxPerSecond: number;
+  onZoom?: (pxPerSecond: number) => void;
+  /** Right click on a clip (it is selected first): where to show the clip's menu. */
+  onClipMenu?: (clipId: string, clientX: number, clientY: number) => void;
+}) {
   const { t } = useTranslation();
   const project = useProject((s) => s.project);
   const directory = useProject((s) => s.directory);
@@ -172,7 +186,7 @@ export function Timeline({ pxPerSecond, onZoom }: { pxPerSecond: number; onZoom?
   /** Where the zoom should stay anchored: canvas x of the mouse (Ctrl+wheel). */
   const zoomAnchor = useRef<number | null>(null);
   const pendingZoom = useRef<number | null>(null);
-  const overlay = useRef<Overlay>({ band: null, snapUs: null });
+  const overlay = useRef<Overlay>({ band: null, snapUs: null, drop: null });
 
   const tracks = project?.timeline.tracks ?? [];
   const indexes = useMemo(() => tracks.map((tr) => new TrackIndex(tr.clips)), [tracks]);
@@ -216,7 +230,17 @@ export function Timeline({ pxPerSecond, onZoom }: { pxPerSecond: number; onZoom?
     });
 
     // The selection band and the snap line of a drag.
-    const { band, snapUs } = overlay.current;
+    const { band, snapUs, drop } = overlay.current;
+    if (drop) {
+      const dx = xAtTime(view, drop.startUs);
+      const dy = RULER_H + drop.lane * LANE_H - view.scrollTop + CLIP_PAD;
+      const dw = Math.max(4, (drop.lengthUs / 1e6) * view.pxPerSecond);
+      ctx.fillStyle = drop.ok ? "rgba(120, 160, 255, 0.35)" : "rgba(217, 83, 79, 0.35)";
+      ctx.strokeStyle = drop.ok ? "rgba(120, 160, 255, 0.9)" : "rgba(217, 83, 79, 0.9)";
+      ctx.lineWidth = 1;
+      ctx.fillRect(dx, dy, dw, LANE_H - CLIP_PAD * 2);
+      ctx.strokeRect(dx + 0.5, dy + 0.5, dw - 1, LANE_H - CLIP_PAD * 2 - 1);
+    }
     if (band) {
       const bx = Math.min(band.x0, band.x1) - view.scrollLeft;
       const by = Math.min(band.y0, band.y1) - view.scrollTop;
@@ -370,6 +394,70 @@ export function Timeline({ pxPerSecond, onZoom }: { pxPerSecond: number; onZoom?
     scroller.addEventListener("wheel", onWheel, { passive: false });
     return () => scroller.removeEventListener("wheel", onWheel);
   }, [onZoom]);
+
+  // Library items dragged onto the lanes (ADR 0015): a shade shows where they would land.
+  useEffect(() => {
+    const plan = (asset: Parameters<typeof insertAt>[0], clientX: number, clientY: number) => {
+      const scroller = scrollerRef.current;
+      const p = state.current.project;
+      if (!scroller || !p) return null;
+      const rect = scroller.getBoundingClientRect();
+      const view = viewOf(scroller);
+      const lane = laneAtY(view, clientY - rect.top, p.timeline.tracks.length);
+      const track = targetTrack(p.timeline, asset.kind, lane !== null && lane >= 0 ? p.timeline.tracks[lane]!.id : null);
+      if (!track) return null;
+      let at = Math.max(0, timeAtX(view, clientX - rect.left));
+      at += snapOffset([at], snapTargets(p, new Set()), (SNAP_PX / view.pxPerSecond) * 1e6);
+      const result = insertAsset(p.timeline, track.id, asset, at, () => "drop", p.settings.resolution);
+      const placed = result?.timeline.tracks.find((tr) => tr.id === track.id)?.clips.find((c) => c.id === "drop");
+      const nominal = asset.kind === "image" ? 5_000_000 : (asset.duration_us ?? 5_000_000);
+      return {
+        trackId: track.id,
+        at,
+        shade: {
+          lane: p.timeline.tracks.indexOf(track),
+          startUs: placed?.start_us ?? at,
+          lengthUs: placed ? clipLength(placed) : nominal,
+          ok: !!placed,
+        },
+      };
+    };
+    return registerDropTarget({
+      contains: (x, y) => {
+        const r = scrollerRef.current?.getBoundingClientRect();
+        return !!r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+      },
+      hover: (asset, x, y) => {
+        overlay.current.drop = plan(asset, x, y)?.shade ?? null;
+        invalidate();
+      },
+      leave: () => {
+        overlay.current.drop = null;
+        invalidate();
+      },
+      drop: (asset, x, y) => {
+        const target = plan(asset, x, y);
+        overlay.current.drop = null;
+        invalidate();
+        if (target?.shade.ok) insertAt(asset, target.trackId, target.at);
+      },
+    });
+    // viewOf and snapTargets only read refs.
+  }, [invalidate]);
+
+  /** Right click on a clip selects it and asks for its menu. */
+  const onContextMenu = (e: ReactMouseEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const scroller = scrollerRef.current!;
+    const rect = scroller.getBoundingClientRect();
+    const lane = laneAtY(viewOf(scroller), e.clientY - rect.top, state.current.indexes.length);
+    if (lane === null || lane < 0) return;
+    const hit = hitTest(viewOf(scroller), state.current.indexes[lane]!, lane, e.clientX - rect.left);
+    if (!hit) return;
+    const { selected: now, select } = useEditor.getState();
+    if (!now.has(hit.clip.id)) select([hit.clip.id]);
+    onClipMenu?.(hit.clip.id, e.clientX, e.clientY);
+  };
 
   const onScroll = () => {
     const scroller = scrollerRef.current!;
@@ -577,7 +665,7 @@ export function Timeline({ pxPerSecond, onZoom }: { pxPerSecond: number; onZoom?
       </div>
       <div className="tl-body">
         <canvas ref={canvasRef} className="tl-canvas" style={{ width: size.width, height: size.height }} />
-        <div className="tl-scroller" ref={scrollerRef} onScroll={onScroll} onMouseDown={onMouseDown} onMouseMove={onHover}>
+        <div className="tl-scroller" ref={scrollerRef} onScroll={onScroll} onMouseDown={onMouseDown} onMouseMove={onHover} onContextMenu={onContextMenu}>
           <div style={{ width, height }} />
         </div>
       </div>

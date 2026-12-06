@@ -489,7 +489,7 @@ interface Downloaded {
 }
 
 /** The asset of a downloaded candidate; an existing asset of the same file is reused. */
-function assetFor(assets: Record<string, unknown>, candidate: MediaCandidate, file: Downloaded): string {
+export function assetFor(assets: Record<string, unknown>, candidate: MediaCandidate, file: Downloaded): string {
   for (const [id, asset] of Object.entries(assets)) {
     if ((asset as { path?: string }).path === file.path) return id;
   }

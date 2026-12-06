@@ -1,15 +1,19 @@
-import { Clapperboard, Copy, Keyboard, Redo2, Scissors, Trash2, Undo2, ZoomIn, ZoomOut } from "lucide-react";
+import { Clapperboard, Copy, Keyboard, Redo2, Replace, Scissors, Trash2, Undo2, ZoomIn, ZoomOut } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ClipInspector } from "../components/ClipInspector";
+import { ContextMenu } from "../components/ContextMenu";
 import { ExportPanel } from "../components/ExportPanel";
 import { HotkeysDialog } from "../components/HotkeysDialog";
+import { MediaLibrary } from "../components/MediaLibrary";
 import { Modal } from "../components/Modal";
 import { PreviewPlayer } from "../components/PreviewPlayer";
+import { ReplaceDialog } from "../components/ReplaceDialog";
 import { Timeline } from "../components/Timeline";
 import { runAction, type ActionContext } from "../lib/editorActions";
 import { actionOf, comboOf, loadKeymap, type Action, type Keymap } from "../lib/hotkeys";
 import { useProxies } from "../lib/proxies";
+import { replaceable } from "../lib/library";
 import { clampZoom } from "../lib/timelineView";
 import { useEditor } from "../state/editor";
 import { usePlayhead } from "../state/playhead";
@@ -35,6 +39,9 @@ export function EditorScreen() {
   const redoLabel = useProject((s) => s.future[s.future.length - 1]?.label ?? null);
   const selected = useEditor((s) => s.selected);
   const shuttle = useEditor((s) => s.shuttle);
+  const replacing = useEditor((s) => s.replacing);
+  const [menu, setMenu] = useState<{ clipId: string; x: number; y: number } | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
   const [zoom, setZoom] = useState(8); // pixels per second
   const [exporting, setExporting] = useState(false);
   const [keymap, setKeymap] = useState<Keymap>(loadKeymap);
@@ -84,7 +91,10 @@ export function EditorScreen() {
 
   // A new project starts with nothing selected.
   const projectId = project?.id;
-  useEffect(() => useEditor.getState().select([]), [projectId]);
+  useEffect(() => {
+    useEditor.getState().select([]);
+    useEditor.getState().setReplacing(null);
+  }, [projectId]);
 
   if (!project) return null;
   const fps = project.settings.fps;
@@ -94,8 +104,8 @@ export function EditorScreen() {
     <div className="editor">
       <section className="panel">
         <div className="panel-header">{t("editor.media")}</div>
-        <div className="panel-body">
-          <div className="panel-empty">{t("editor.mediaEmpty")}</div>
+        <div className="panel-body library-body">
+          <MediaLibrary />
         </div>
       </section>
       <section className="panel preview">
@@ -153,13 +163,32 @@ export function EditorScreen() {
             </button>
           </div>
         </div>
-        <Timeline pxPerSecond={zoom} onZoom={setZoom} />
+        <Timeline pxPerSecond={zoom} onZoom={setZoom} onClipMenu={(clipId, x, y) => setMenu({ clipId, x, y })} />
       </section>
       {exporting && (
         <Modal title={t("export.title")} onClose={() => setExporting(false)}>
           <ExportPanel />
         </Modal>
       )}
+      {menu && (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          onClose={closeMenu}
+          items={[
+            {
+              label: t("replace.menu"),
+              icon: <Replace size={14} />,
+              disabled: !replaceable(project, menu.clipId),
+              onSelect: () => useEditor.getState().setReplacing(menu.clipId),
+            },
+            { label: t("editor.split"), icon: <Scissors size={14} />, hint: keymap.split[0], onSelect: () => act("split") },
+            { label: t("editor.duplicate"), icon: <Copy size={14} />, hint: keymap.duplicate[0], onSelect: () => act("duplicate") },
+            { label: t("editor.delete"), icon: <Trash2 size={14} />, hint: keymap.delete[0], onSelect: () => act("delete") },
+          ]}
+        />
+      )}
+      {replacing && <ReplaceDialog clipId={replacing} />}
       {showKeys && <HotkeysDialog keymap={keymap} onChange={setKeymap} onClose={() => setShowKeys(false)} />}
     </div>
   );

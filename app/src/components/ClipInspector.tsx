@@ -1,10 +1,13 @@
+import { Replace } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Clip, MediaAsset, Track } from "../engine/types";
 import { clipLength } from "../lib/compositor";
 import { MAX_SPEED, MIN_SPEED, maxTransition, muteVideoSound, setFades, setSpeed, setTransition, setVolume, sourceLimit } from "../lib/edit";
 import { isKenBurns } from "../lib/kenBurns";
+import { replaceable } from "../lib/library";
 import { formatTimecode } from "../lib/time";
 import { fromClipType, toClipType, TRANSITION_TYPES } from "../lib/transitions";
+import { useEditor } from "../state/editor";
 import { useProject } from "../state/projectStore";
 import { FilterPanel } from "./FilterPanel";
 import { NumberField } from "./NumberField";
@@ -53,6 +56,12 @@ export function ClipInspector({ clips, fps }: { clips: { clip: Clip; track: Trac
           </div>
         ))}
       </dl>
+      {single && replaceable(project, clip.id) && (
+        <button className="btn small" onClick={() => useEditor.getState().setReplacing(clip.id)}>
+          <Replace size={13} />
+          {t("replace.button")}
+        </button>
+      )}
       {locked ? (
         <p className="faint small">{t("inspector.locked")}</p>
       ) : (

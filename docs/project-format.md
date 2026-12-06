@@ -132,6 +132,10 @@ Asset {
 }
 ```
 
+Свои файлы пользователя копируются в `media/own_<имя>.<расш>` задачей `media.import` и
+получают `origin.type: "user"` с `license: null` (за права отвечает пользователь)
+→ [ADR 0015](decisions/0015-media-library-replace.md).
+
 ## Таймлайн
 
 ```jsonc

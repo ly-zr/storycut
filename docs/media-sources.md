@@ -14,7 +14,7 @@
 | **NASA Image Library** | Космос, наука | API без ключа | В основном PD |
 | **Pexels** | Современные фото и видео | Бесплатный ключ | Pexels License |
 | **Pixabay** | Фото, видео, иллюстрации | Бесплатный ключ | Pixabay Content License |
-| **Свои файлы** | Что угодно | — | Ответственность пользователя |
+| **Свои файлы** | Картинки, видео, звук (импорт в медиатеку, [ADR 0015](decisions/0015-media-library-replace.md)) | — | Ответственность пользователя |
 
 Сейчас подключены Wikimedia Commons, Pexels и Pixabay
 ([ADR 0006](decisions/0006-storyboard-and-media-search.md)); остальные — этап 4. Порядок и

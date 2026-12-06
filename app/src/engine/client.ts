@@ -1,4 +1,4 @@
-import type { EngineApi, EngineCapabilities, EngineEvents } from "./api";
+import type { EngineApi, EngineCapabilities, EngineEvents, ImportSource } from "./api";
 import { EventStream } from "./events";
 import type {
   HealthStatus,
@@ -133,6 +133,12 @@ export class EngineClient implements EngineApi {
   }
   submitJob(kind: string, params: Record<string, unknown> = {}, projectId?: string) {
     return this.request<Job>("POST", "/api/jobs", { kind, params, project_id: projectId });
+  }
+  /** The desktop engine copies the files itself: it gets their paths. */
+  importMedia(directory: string, files: ImportSource[], projectId?: string) {
+    const paths = files.flatMap((f) => ("path" in f ? [f.path] : []));
+    if (!paths.length) return Promise.reject(new Error("no files on disk to import"));
+    return this.submitJob("media.import", { directory, files: paths }, projectId);
   }
   cancelJob(id: string) {
     return this.request<Job>("POST", `/api/jobs/${encodeURIComponent(id)}/cancel`);
