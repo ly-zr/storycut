@@ -413,3 +413,56 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
 .filter-lut { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .filter-lut > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .filter-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Media library (ADR 0015) */
+.library-body { padding: 0; display: flex; flex-direction: column; }
+.library { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 8px; overflow: auto; border: 1px dashed transparent; border-radius: var(--radius); }
+.library.dropping { border-color: var(--accent); background: var(--accent-deep); }
+.library-tools { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.seg { display: inline-flex; background: var(--bg-2); border-radius: var(--radius); padding: 2px; gap: 2px; }
+.seg-btn { height: 22px; padding: 0 7px; border: none; border-radius: 4px; background: transparent; color: var(--text-2); font: inherit; font-size: 11px; cursor: pointer; }
+.seg-btn:hover { color: var(--text-1); }
+.seg-btn.on { background: var(--accent-deep); color: var(--text-1); }
+.library-search { display: flex; align-items: center; gap: 6px; color: var(--text-3); }
+.library-search .input { flex: 1; min-width: 0; }
+.library-note { white-space: pre-line; margin: 0; }
+.library-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; align-content: start; }
+.library-item { display: flex; flex-direction: column; gap: 3px; min-width: 0; cursor: grab; user-select: none; }
+.library-thumb { position: relative; border-radius: var(--radius); outline: 1px solid transparent; }
+.library-item:hover .library-thumb { outline-color: var(--text-3); }
+.library-audio { aspect-ratio: 16 / 9; display: grid; place-items: center; background: var(--bg-2); border-radius: var(--radius); color: var(--track-music, var(--text-2)); }
+.library-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+.library-used { position: absolute; left: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; display: grid; place-items: center; background: var(--success); color: #fff; }
+.library-actions { position: absolute; right: 3px; top: 3px; display: none; gap: 2px; }
+.library-item:hover .library-actions { display: flex; }
+.library-actions .btn { background: rgba(0, 0, 0, 0.7); border-color: transparent; color: #fff; }
+.thumb-missing { position: absolute; inset: 0; margin: auto; color: var(--text-3); }
+.asset-ghost {
+  position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none; max-width: 220px;
+  padding: 3px 8px; border-radius: var(--radius); background: var(--accent); color: #fff; font-size: 12px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+}
+body.dragging-asset, body.dragging-asset * { cursor: copy !important; }
+
+/* Replace dialog */
+.modal.wide { width: min(860px, calc(100vw - 32px)); }
+.replace { display: flex; flex-direction: column; gap: 12px; }
+.replace-scene { margin: 0; }
+.replace-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; max-height: 52vh; overflow: auto; padding: 2px; }
+.replace-grid .candidate { width: auto; position: relative; }
+.thumb-busy { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, 0.5); color: #fff; }
+.spin { animation: spin 1s linear infinite; }
+.pre { white-space: pre-line; }
+
+/* Context menu */
+.context-menu {
+  position: fixed; z-index: 900; min-width: 200px; padding: 4px; display: flex; flex-direction: column;
+  background: var(--bg-1); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.context-item {
+  display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border: none; border-radius: 4px;
+  background: transparent; color: var(--text-1); font: inherit; font-size: 12px; text-align: left; cursor: pointer;
+}
+.context-item:hover:not(:disabled) { background: var(--bg-3); }
+.context-item:disabled { color: var(--text-3); cursor: default; }
+.context-icon { width: 14px; display: inline-flex; color: var(--text-2); }

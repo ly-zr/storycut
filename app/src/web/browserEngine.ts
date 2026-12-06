@@ -2,7 +2,7 @@
 // Projects, version snapshots and the job queue live in IndexedDB. Local AI models are not
 // available here; the web version uses online providers (see docs/decisions/0002-web-version.md).
 
-import type { EngineApi, EngineCapabilities, EngineEvents } from "../engine/api";
+import type { EngineApi, EngineCapabilities, EngineEvents, ImportSource } from "../engine/api";
 import type {
   BrowserInfo,
   EngineEvent,
@@ -22,6 +22,7 @@ import type {
   Waveform,
 } from "../engine/types";
 import { BrowserJobQueue, debugCountdown } from "./jobQueue";
+import { ImportStaging, libraryHandlers } from "./pipeline/library";
 import { mediaHandlers, mediaKey, SearchCache, type MediaSourceList } from "./pipeline/media";
 import { storyboardHandlers } from "./pipeline/storyboard";
 import { alignHandler, voiceHandlers } from "./pipeline/voice";
@@ -134,6 +135,7 @@ export class BrowserEngine implements EngineApi {
   private readonly keys = new Map<string, string>();
   private readonly cache: SearchCache;
   private readonly pictures: PictureOps;
+  private readonly staging = new ImportStaging();
 
   private constructor(
     private readonly store: KeyValueStore,
@@ -160,6 +162,7 @@ export class BrowserEngine implements EngineApi {
       ...storyboardHandlers(this.llm),
       ...mediaHandlers(sources, this.cache, store, (...args) => env.fetch(...args), projectIdOf),
       ...voiceHandlers(this.tts, store, projectIdOf),
+      ...libraryHandlers(store, this.pictures, this.staging, projectIdOf),
     };
     for (const [kind, handler] of Object.entries(handlers)) {
       this.queue.register(kind, handler, "cpu");
@@ -368,6 +371,14 @@ export class BrowserEngine implements EngineApi {
     const path = `${LUT_DIR}/${lutFileName(name, taken)}`;
     await this.store.put("media", mediaKey(id, path), new Blob([text], { type: "text/plain" }));
     return { path };
+  }
+
+  /** The picked files wait in memory for their media.import job (params must be JSON). */
+  async importMedia(directory: string, files: ImportSource[], projectId?: string): Promise<Job> {
+    const picked = files.flatMap((f) => ("file" in f ? [f] : []));
+    if (!picked.length) throw new Error("no files to import");
+    const tokens = picked.map((f) => this.staging.add(f.file));
+    return this.submitJob("media.import", { directory, files: tokens, names: picked.map((f) => f.name) }, projectId);
   }
 
   async waveform(directory: string, path: string): Promise<Waveform> {

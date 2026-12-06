@@ -1,4 +1,5 @@
-// Editor state that is not part of the project: selected clips, the clipboard, shuttle speed.
+// Editor state that is not part of the project: selected clips, the clipboard, shuttle speed,
+// the clip being replaced.
 
 import { create } from "zustand";
 import type { ClipboardItem } from "../lib/edit";
@@ -12,6 +13,9 @@ interface EditorState {
   select: (ids: Iterable<string>, mode?: "set" | "add" | "toggle") => void;
   setClipboard: (items: ClipboardItem[]) => void;
   setShuttle: (speed: number) => void;
+  /** The clip whose picture the "Replace" dialog is choosing (ADR 0015). */
+  replacing: string | null;
+  setReplacing: (clipId: string | null) => void;
 }
 
 export const useEditor = create<EditorState>((set) => ({
@@ -30,4 +34,6 @@ export const useEditor = create<EditorState>((set) => ({
     }),
   setClipboard: (clipboard) => set({ clipboard }),
   setShuttle: (shuttle) => set({ shuttle }),
+  replacing: null,
+  setReplacing: (replacing) => set({ replacing }),
 }));

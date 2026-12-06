@@ -21,6 +21,14 @@ function fakeOps(): PictureOps & { calls: string[] } {
       calls.push("decode");
       return { samples: new Float32Array([0, 0, 1, 1]), sampleRate: 200 };
     }),
+    probe: vi.fn(async (blob: Blob, kind: "image" | "video" | "audio") => {
+      calls.push(`probe ${kind}`);
+      // Test files are "WxH" or "WxH@seconds" (videos) or "@seconds" (sounds).
+      const [size, seconds] = (await blob.text()).split("@") as [string, string | undefined];
+      const [w, h] = size ? (size.split("x").map(Number) as [number, number]) : [null, null];
+      if (kind !== "audio" && !(w && h)) throw new Error("not a picture");
+      return { width: kind === "audio" ? null : w, height: kind === "audio" ? null : h, duration_us: seconds ? Number(seconds) * 1e6 : null };
+    }),
   };
 }
 

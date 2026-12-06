@@ -51,6 +51,9 @@ export interface EngineCapabilities {
   preferredVoiceProvider?: VoiceProviderId;
 }
 
+/** A file the user picked to import: a path on disk (desktop) or a browser File (web). */
+export type ImportSource = { name: string; path: string } | { name: string; file: File };
+
 /** Live engine events (job progress) with a connection status. */
 export interface EngineEvents {
   start(): void;
@@ -101,6 +104,11 @@ export interface EngineApi {
   thumbnail?(directory: string, path: string, kind: "image" | "video", atUs: number, height: number): Promise<Blob>;
   /** Adds a .cube LUT to the project (checked by the engine); returns its path in the project. */
   addLut?(directory: string, name: string, text: string): Promise<{ path: string }>;
+  /**
+   * Copies the user's own pictures, videos and sounds into the project's media: submits a
+   * media.import job, whose result lists each file's path, size and length (ADR 0015).
+   */
+  importMedia?(directory: string, files: ImportSource[], projectId?: string): Promise<Job>;
   /** Cached peaks of an audio file for the timeline. */
   waveform?(directory: string, path: string): Promise<Waveform>;
 

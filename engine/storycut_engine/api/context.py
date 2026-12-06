@@ -12,6 +12,7 @@ from ..jobs import JobQueue, JobStore
 from ..jobs.builtin import register_builtin
 from ..models import ModelManager
 from ..pipeline.align import register_align
+from ..pipeline.library import register_library
 from ..pipeline.media import register_media
 from ..pipeline.storyboard import register_storyboard
 from ..pipeline.voice import register_voice
@@ -94,6 +95,7 @@ class EngineContext:
         register_align(queue, ctx.stt)
         register_storyboard(queue, ctx.llm)
         register_media(queue, ctx.media, settings.data_dir / "cache" / "media_search", ctx.http)
+        register_library(queue)
         register_render(queue, settings.ffmpeg_dir)
         register_exact(queue, settings.ffmpeg_dir)
         register_preview_media(queue, settings.ffmpeg_dir)
