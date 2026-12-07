@@ -4,9 +4,10 @@
 
 import interUrl from "../../assets/fonts/Inter.ttf";
 import oswaldUrl from "../../assets/fonts/Oswald.ttf";
-import { inOut, rng } from "../keys";
-import { DESIGN_H, DESIGN_W, type Ctx2D, type FrameEnv, type TextStyle } from "../scene";
+import { inOut } from "../keys";
+import { DESIGN_H, DESIGN_W, type FrameEnv, type TextStyle } from "../scene";
 import type { Box, Theme } from "../types";
+import { grain, vignette } from "./shared";
 
 const DISPLAY = `"SC Oswald", "StoryCut Sans", sans-serif`;
 const TEXT = `"SC Inter", "StoryCut Sans", sans-serif`;
@@ -56,46 +57,6 @@ const label: TextStyle = {
   shadow: { color: "rgba(0,0,0,.9)", blur: 8 },
 };
 
-// -- textures (made once per page) -----------------------------------------------------------
-
-type AnyCanvas = HTMLCanvasElement | OffscreenCanvas;
-
-function makeCanvas(w: number, h: number): AnyCanvas {
-  if (typeof OffscreenCanvas !== "undefined") return new OffscreenCanvas(w, h);
-  const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
-  return c;
-}
-
-let grainTile: AnyCanvas | null = null;
-
-/** 256×256 of grey noise; the same on every run (seeded). */
-function grain(): AnyCanvas {
-  if (!grainTile) {
-    const c = makeCanvas(256, 256);
-    const g = c.getContext("2d") as Ctx2D;
-    const image = g.createImageData(256, 256);
-    const r = rng(7);
-    for (let i = 0; i < image.data.length; i += 4) {
-      const v = Math.floor(r() * 256);
-      image.data[i] = image.data[i + 1] = image.data[i + 2] = v;
-      image.data[i + 3] = 255;
-    }
-    g.putImageData(image, 0, 0);
-    grainTile = c;
-  }
-  return grainTile;
-}
-
-function vignette(ctx: Ctx2D, strength: number): void {
-  const v = ctx.createRadialGradient(DESIGN_W / 2, DESIGN_H / 2, 300, DESIGN_W / 2, DESIGN_H / 2, 1150);
-  v.addColorStop(0, "rgba(0,0,0,0)");
-  v.addColorStop(1, `rgba(0,0,0,${0.75 * strength})`);
-  ctx.fillStyle = v;
-  ctx.fillRect(0, 0, DESIGN_W, DESIGN_H);
-}
-
 export const cinematic: Theme = {
   id: "cinematic",
   version: 1,
@@ -132,7 +93,7 @@ export const cinematic: Theme = {
     ctx.save();
     ctx.fillStyle = `rgba(4,7,12,${0.5 * amount})`;
     ctx.fillRect(0, 0, DESIGN_W, DESIGN_H);
-    vignette(ctx, amount);
+    vignette(ctx, 0.75 * amount);
     ctx.restore();
   },
 
@@ -184,14 +145,8 @@ export const cinematic: Theme = {
 
   finish(ctx, env: FrameEnv) {
     ctx.save();
-    vignette(ctx, 1);
-    const r = rng(env.frame + 3);
-    ctx.globalAlpha = 0.09;
-    ctx.globalCompositeOperation = "overlay";
-    const tile = grain();
-    const ox = -Math.floor(r() * 256);
-    const oy = -Math.floor(r() * 256);
-    for (let y = oy; y < DESIGN_H; y += 384) for (let x = ox; x < DESIGN_W; x += 384) ctx.drawImage(tile, x, y, 384, 384);
+    vignette(ctx, 0.75);
     ctx.restore();
+    grain(ctx, env.frame, 0.09);
   },
 };

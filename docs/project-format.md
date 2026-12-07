@@ -148,7 +148,8 @@ Track {
   "id", "kind": "graphics|overlay_video|main_video|voice|music|sfx|subtitles",
   "muted": false, "locked": false, "volume_db": 0,
   "params": {},                 // у дорожки субтитров: { "style": SubtitleStyle } (ADR 0016);
-                                // у дорожки графики: { "theme": "cinematic" } (ADR 0018)
+                                // у дорожки графики: { "theme": "cinematic" } — или staff,
+                                // analytic, noir, science, legend (ADR 0018, 0019)
   "clips": [ Clip ]
 }
 Clip {

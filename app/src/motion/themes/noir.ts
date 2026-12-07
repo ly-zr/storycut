@@ -1,0 +1,219 @@
+// Theme "Noir / true crime" (docs/motion-design.md): black and white with one red, newspaper
+// clippings, typewritten case notes, a red marker. Headlines in Playfair Display, notes in IBM
+// Plex Mono. Shapes: torn newsprint clippings pasted slightly askew, a hand-drawn red circle as
+// the place mark, a rough red marker stroke as the rule; motion cuts hard, word by word.
+
+import monoBoldUrl from "../../assets/fonts/IBMPlexMono-SemiBold.ttf";
+import monoUrl from "../../assets/fonts/IBMPlexMono-Regular.ttf";
+import playfairUrl from "../../assets/fonts/PlayfairDisplay.ttf";
+import type { Key } from "../keys";
+import { rng } from "../keys";
+import { DESIGN_H, DESIGN_W, type Ctx2D, type TextStyle } from "../scene";
+import type { Box, Theme } from "../types";
+import { clamp, grain, oriented, seedOf, texture, vignette } from "./shared";
+
+const HEAD = `"SC Playfair", "StoryCut Serif", serif`;
+const MONO = `"SC Plex Mono", monospace`;
+
+const RED = "#c8102e";
+const NEWSPRINT = "#e9e5db";
+const BLACK = "#141414";
+
+const display: TextStyle = {
+  family: HEAD,
+  weight: 900,
+  color: "#f4f1ea",
+  tracking: -0.005,
+  uppercase: false,
+  shadow: { color: "rgba(0,0,0,.9)", blur: 24 },
+};
+const kicker: TextStyle = {
+  family: MONO,
+  weight: 600,
+  color: "#e8283f",
+  tracking: 0.18,
+  uppercase: true,
+  shadow: { color: "rgba(0,0,0,.9)", blur: 10 },
+};
+const number: TextStyle = { family: HEAD, weight: 900, color: BLACK, tracking: 0, uppercase: false };
+const caption: TextStyle = { family: MONO, weight: 400, color: "#2b2b2b", tracking: 0, uppercase: false };
+const label: TextStyle = { family: MONO, weight: 600, color: BLACK, tracking: 0.06, uppercase: true };
+
+/** Hard cut in, short fade out: the keys of an element shown from start to end. */
+function cutIn(start: number, end: number): Key[] {
+  const out = Math.min(0.25, Math.max(0, (end - start) / 2));
+  return [
+    { t: start, v: 0 },
+    { t: start + 1 / 30, v: 1, ease: "hold" },
+    { t: end - out, v: 1, ease: "linear" },
+    { t: end, v: 0, ease: "in" },
+  ];
+}
+
+/** Halftone dots of newsprint (made once). */
+const halftone = () =>
+  texture("noir-halftone", 64, 64, (g) => {
+    g.fillStyle = "rgba(0,0,0,.07)";
+    for (let y = 0; y < 64; y += 8) for (let x = (y / 8) % 2 ? 4 : 0; x < 64; x += 8) g.fillRect(x, y, 2, 2);
+  });
+
+/** A clipping's outline: straight cut on top and left, torn on the right and bottom. */
+function tornPath(ctx: Ctx2D, x: number, y: number, w: number, h: number, seed: number): void {
+  const r = rng(seed);
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x + w, y);
+  for (let yy = y + 6; yy < y + h; yy += 6) ctx.lineTo(x + w + (r() - 0.5) * 7, yy);
+  ctx.lineTo(x + w, y + h);
+  for (let xx = x + w - 6; xx > x; xx -= 6) ctx.lineTo(xx, y + h + (r() - 0.5) * 7);
+  ctx.lineTo(x, y + h);
+  ctx.closePath();
+}
+
+export const noir: Theme = {
+  id: "noir",
+  version: 1,
+  fonts: [
+    { family: "SC Playfair", url: playfairUrl, weight: "400 900" },
+    { family: "SC Plex Mono", url: monoUrl, weight: "400" },
+    { family: "SC Plex Mono", url: monoBoldUrl, weight: "600" },
+  ],
+  palette: {
+    text: "#f4f1ea",
+    muted: "#a9a59c",
+    accent: RED,
+    ally: "#e9e5db",
+    enemy: RED,
+    land: "#2a2a2a",
+    sea: "#0d0d0d",
+  },
+  text: { display, kicker, number, caption, label },
+  motion: {
+    in: 0,
+    out: 0.25,
+    stagger: 0.45,
+    rise: 0,
+    opacity: cutIn,
+    offset: () => [{ t: 0, v: 0 }],
+    titleReveal: "cut",
+  },
+
+  // Near-black with a hard spotlight in the middle.
+  backdrop(ctx, amount) {
+    if (amount <= 0) return;
+    ctx.save();
+    ctx.globalAlpha *= amount;
+    ctx.fillStyle = "rgba(0,0,0,.62)";
+    ctx.fillRect(0, 0, DESIGN_W, DESIGN_H);
+    vignette(ctx, 0.9, "0,0,0", 260, 900);
+    ctx.restore();
+  },
+
+  // A rough red marker stroke, slightly rising, thicker in the middle.
+  rule(ctx, x, y, w, reveal, vertical = false) {
+    if (reveal <= 0) return;
+    const len = Math.max(1, w * reveal);
+    const r = rng(seedOf(w, 3));
+    oriented(ctx, x, y, vertical, () => {
+      ctx.save();
+      ctx.fillStyle = RED;
+      ctx.globalAlpha *= 0.92;
+      ctx.beginPath();
+      const steps = Math.max(2, Math.round(len / 8));
+      const top: [number, number][] = [];
+      const bottom: [number, number][] = [];
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        const cx = x + len * u;
+        const cy = y - u * len * 0.03;
+        const half = 2 + 3.2 * Math.sin(Math.PI * Math.min(1, (u * len) / Math.max(w, 1))) + (r() - 0.5) * 1.2;
+        top.push([cx, cy - half]);
+        bottom.push([cx, cy + half]);
+      }
+      top.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+      for (let i = bottom.length - 1; i >= 0; i--) ctx.lineTo(bottom[i]![0], bottom[i]![1]);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    });
+  },
+
+  // A newspaper clipping, pasted a little askew; it is there at once.
+  plate(ctx, box: Box, reveal) {
+    if (reveal <= 0) return;
+    const padX = 30;
+    const padY = 24;
+    const x = box.x - padX;
+    const y = box.y - padY;
+    const w = box.w + padX * 2;
+    const h = box.h + padY * 2;
+    const seed = seedOf(box.w, box.h);
+    const land = clamp(reveal * 5);
+    ctx.save();
+    ctx.globalAlpha *= land;
+    ctx.translate(x + w / 2, y + h / 2);
+    ctx.rotate(-0.012);
+    const s = 1.04 - 0.04 * land;
+    ctx.scale(s, s);
+    ctx.translate(-(x + w / 2), -(y + h / 2));
+    ctx.shadowColor = "rgba(0,0,0,.6)";
+    ctx.shadowBlur = 16;
+    ctx.shadowOffsetX = 4;
+    ctx.shadowOffsetY = 6;
+    tornPath(ctx, x, y, w, h, seed);
+    ctx.fillStyle = NEWSPRINT;
+    ctx.fill();
+    ctx.shadowColor = "transparent";
+    ctx.clip();
+    const dots = ctx.createPattern(halftone(), "repeat");
+    if (dots) {
+      ctx.fillStyle = dots;
+      ctx.fillRect(x, y, w + 8, h + 8);
+    }
+    ctx.restore();
+  },
+
+  // A red circle drawn by hand around the place (two loose passes), and a black dot.
+  marker(ctx, x, y, reveal) {
+    if (reveal <= 0) return;
+    const r = rng(seedOf(x, y));
+    const sweep = Math.min(1, reveal) * Math.PI * 2.3;
+    ctx.save();
+    ctx.strokeStyle = RED;
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    const rx = 12 + r() * 2;
+    const ry = 9 + r() * 2;
+    const tilt = -0.3 + r() * 0.2;
+    for (let a = 0; a <= sweep; a += 0.12) {
+      const k = 1 + 0.08 * (a / (Math.PI * 2));
+      const px = x + Math.cos(a + tilt) * rx * k;
+      const py = y + Math.sin(a + tilt) * ry * k;
+      if (a === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    ctx.fillStyle = BLACK;
+    ctx.beginPath();
+    ctx.arc(x, y, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  },
+
+  // Heavy grain, deep vignette and a few dust specks that change every frame.
+  finish(ctx, env) {
+    ctx.save();
+    vignette(ctx, 0.85, "0,0,0", 260, 1100);
+    ctx.restore();
+    grain(ctx, env.frame, 0.16, 29, 1.2);
+    const r = rng(env.frame * 13 + 5);
+    ctx.save();
+    ctx.fillStyle = "rgba(240,236,228,.5)";
+    for (let i = 0; i < 5; i++) {
+      const s = 1 + r() * 2.5;
+      ctx.fillRect(r() * DESIGN_W, r() * DESIGN_H, s, s * (1 + r() * 3));
+    }
+    ctx.restore();
+  },
+};

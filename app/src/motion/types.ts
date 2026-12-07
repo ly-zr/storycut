@@ -5,7 +5,15 @@
 import type { Key } from "./keys";
 import type { Ctx2D, FrameEnv, Scene, TextStyle } from "./scene";
 
-export type ThemeId = "cinematic";
+export type ThemeId = "cinematic" | "staff" | "analytic" | "noir" | "science" | "legend";
+
+/**
+ * How a title line appears; every theme has its own (motion differs between themes too):
+ * type — letter by letter; stamp — slammed down whole; wipe — uncovered from the left behind a
+ * bar; cut — word by word with hard cuts; decode — letters run through random glyphs and
+ * settle; sweep — uncovered by a soft edge, like ink soaking in.
+ */
+export type TitleReveal = "type" | "stamp" | "wipe" | "cut" | "decode" | "sweep";
 
 /** A font file a theme draws with (OFL, with Cyrillic). */
 export interface ThemeFont {
@@ -36,8 +44,10 @@ export interface ThemeMotion {
   opacity(start: number, end: number): Key[];
   /** Offset keys (y) of an element shown from `start` to `end`. */
   offset(start: number, end: number): Key[];
-  /** How a title appears: letter by letter, or as a whole. */
-  titleReveal: "type" | "fade";
+  /** Offset keys (x) of an element, for themes whose elements slide in sideways. */
+  shift?(start: number, end: number): Key[];
+  /** How a title line appears. */
+  titleReveal: TitleReveal;
 }
 
 export interface Theme {
@@ -77,7 +87,7 @@ export interface Theme {
   plate(ctx: Ctx2D, box: Box, reveal: number): void;
   /** Place marker (dot, square...) at a point; `reveal` 0..1. */
   marker(ctx: Ctx2D, x: number, y: number, reveal: number): void;
-  /** Texture over full-frame graphics (grain, vignette); per frame. */
+  /** Texture over full-frame graphics (grain, vignette, paper); per frame. */
   finish(ctx: Ctx2D, env: FrameEnv): void;
   /** A theme's own layout of a template, where the shared one does not suit it. */
   overrides?: Partial<Record<string, Template["build"]>>;

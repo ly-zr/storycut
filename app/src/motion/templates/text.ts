@@ -2,11 +2,19 @@
 // chapter title, big date with a caption, "Place, year" caption. Layout lives here; every
 // shape, font, colour and motion comes from the theme.
 
-import { inOut, progress, tween } from "../keys";
+import { clamp01, inOut, progress, tween, type Prop } from "../keys";
+import { drawRevealLine, lineStarts, revealSpan } from "../reveal";
 import { DESIGN_H, DESIGN_W, drawText, fitText, type Layer } from "../scene";
-import type { BuildEnv, Template, TemplateParams } from "../types";
+import type { BuildEnv, Template, TemplateParams, ThemeMotion } from "../types";
 
 const text = (params: TemplateParams, key: string): string => (params[key] ?? "").trim();
+
+/** Opacity and offsets of an element that the theme brings in at `start` and out at `end`. */
+const appear = (m: ThemeMotion, start: number, end: number): Record<string, Prop> => ({
+  opacity: m.opacity(start, end),
+  y: m.offset(start, end),
+  ...(m.shift ? { x: m.shift(start, end) } : {}),
+});
 
 /** Letters revealed by a typewriter: share of `count` letters at time t. */
 const typed = (t: number, start: number, count: number): number => {
@@ -48,27 +56,39 @@ export const chapterTitle: Template = {
     ];
     if (kicker) {
       layers.push({
-        props: { opacity: m.opacity(t0, end), y: m.offset(t0, end) },
+        props: appear(m, t0, end),
         draw: (c) => drawText(c, shown(kicker, theme.text.kicker.uppercase, lang), DESIGN_W / 2, kickerY, theme.text.kicker, kickerPx, { align: "center" }),
       });
     }
-    layers.push({
-      props: {
-        opacity: m.titleReveal === "type" ? inOut(titleStart, end, 0.05, m.out, 0, 1, "linear", "in") : m.opacity(titleStart, end),
-        y: m.titleReveal === "type" ? 0 : m.offset(titleStart, end),
-      },
-      draw: (c, _p, f) => {
-        const share = m.titleReveal === "type" ? typed(f.t, titleStart, letters) : 1;
-        let left = Math.round(share * letters);
-        title.lines.forEach((line, i) => {
-          const n = [...line].length;
-          const reveal = Math.max(0, Math.min(1, left / n));
-          left -= n;
-          drawText(c, line, DESIGN_W / 2, firstBaseline + i * lineH, theme.text.display, title.px, { align: "center", reveal });
-        });
-      },
-    });
-    const ruleStart = titleStart + 0.5;
+    let ruleStart = titleStart + 0.5;
+    if (m.titleReveal === "type") {
+      layers.push({
+        props: { opacity: inOut(titleStart, end, 0.05, m.out, 0, 1, "linear", "in"), y: 0 },
+        draw: (c, _p, f) => {
+          const share = typed(f.t, titleStart, letters);
+          let left = Math.round(share * letters);
+          title.lines.forEach((line, i) => {
+            const n = [...line].length;
+            const reveal = Math.max(0, Math.min(1, left / n));
+            left -= n;
+            drawText(c, line, DESIGN_W / 2, firstBaseline + i * lineH, theme.text.display, title.px, { align: "center", reveal });
+          });
+        },
+      });
+    } else {
+      // The theme's own reveal, line after line (stamp, wipe, cut, decode, sweep).
+      const starts = lineStarts(m.titleReveal, title.lines, titleStart);
+      const lastLine = title.lines[title.lines.length - 1] ?? "";
+      ruleStart = (starts[starts.length - 1] ?? titleStart) + revealSpan(m.titleReveal, lastLine) * 0.6;
+      layers.push({
+        props: { ...appear(m, titleStart, end), opacity: inOut(titleStart, end, 0.05, m.out, 0, 1, "linear", "in") },
+        draw: (c, _p, f) =>
+          title.lines.forEach((line, i) => {
+            const p = clamp01((f.t - starts[i]!) / revealSpan(m.titleReveal, line));
+            drawRevealLine(c, theme, line, DESIGN_W / 2, firstBaseline + i * lineH, theme.text.display, title.px, "center", p, f.frame);
+          }),
+      });
+    }
     const ruleW = Math.min(420, Math.max(120, Math.max(...title.widths) * 0.25));
     layers.push({
       props: { opacity: m.opacity(ruleStart, end), grow: tween(ruleStart, ruleStart + 0.9, 0, 1, "expoOut") },
@@ -114,14 +134,14 @@ export const bigDate: Template = {
         draw: (c, p) => theme.rule(c, x, ruleY, 60, p.grow!),
       },
       {
-        props: { opacity: m.opacity(t0 + m.stagger * 0.6, end), y: m.offset(t0 + m.stagger * 0.6, end) },
+        props: appear(m, t0 + m.stagger * 0.6, end),
         draw: (c) => drawText(c, date.lines[0] ?? "", x, dateBaseline, theme.text.number, date.px),
       },
     ];
     if (cap) {
       const start = t0 + m.stagger * 1.6;
       layers.push({
-        props: { opacity: m.opacity(start, end), y: m.offset(start, end) },
+        props: appear(m, start, end),
         draw: (c) => cap.lines.forEach((line, i) => drawText(c, line, x + 2, capBaseline + i * capLineH, theme.text.caption, cap.px)),
       });
     }
@@ -161,14 +181,14 @@ export const placeCaption: Template = {
         draw: (c, p) => theme.marker(c, x - 22, placeBaseline - place.px * 0.36, p.reveal!),
       },
       {
-        props: { opacity: m.opacity(t0 + m.stagger * 0.5, end), y: m.offset(t0 + m.stagger * 0.5, end) },
+        props: appear(m, t0 + m.stagger * 0.5, end),
         draw: (c) => drawText(c, place.lines[0] ?? "", x, placeBaseline, theme.text.label, place.px),
       },
     ];
     if (year) {
       const start = t0 + m.stagger * 1.3;
       layers.push({
-        props: { opacity: m.opacity(start, end), y: m.offset(start, end) },
+        props: appear(m, start, end),
         draw: (c) => drawText(c, year.lines[0] ?? "", x, yearBaseline, theme.text.kicker, year.px),
       });
     }

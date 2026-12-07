@@ -836,10 +836,20 @@
   "motion": {
     "theme": "Theme",
     "themes": {
-      "cinematic": "Cinematic"
+      "cinematic": "Cinematic",
+      "staff": "Staff map",
+      "analytic": "Analytics",
+      "noir": "Noir / true crime",
+      "science": "Science & space",
+      "legend": "Legend / tale"
     },
     "themeHints": {
-      "cinematic": "Dark cinematic look: glow, vignette, large letter-spaced type (Oswald, Inter). One theme for the whole video."
+      "cinematic": "Dark cinematic look: glow, vignette, large letter-spaced type (Oswald, Inter). One theme for the whole video.",
+      "staff": "An archive war map: folded paper, engraved type (Old Standard TT), typewritten notes (PT Mono), red ink. Titles are stamped.",
+      "analytic": "The clean look of a think tank: light cards, one typeface (Inter), precision and readability. Elements slide in from the left, titles are wiped on.",
+      "noir": "Black and white with a red accent: newspaper clippings, typewriter (IBM Plex Mono), Playfair Display headlines, a red marker. Hard cuts, word by word.",
+      "science": "Thin technical lines and an instrument display: cold cyan on navy, Exo 2 and JetBrains Mono. Elements flicker on like a screen, titles decode.",
+      "legend": "An old book by candlelight: warm darkness, antique gold, Cormorant, cartouches and ornaments. Slow motion, titles soak in like ink."
     },
     "templates": {
       "chapter_title": "Chapter title",
