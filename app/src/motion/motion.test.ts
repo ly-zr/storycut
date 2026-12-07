@@ -1,10 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import en from "../i18n/en.json";
+import ru from "../i18n/ru.json";
 import type { Clip, Timeline, Track, TrackKind } from "../engine/types";
 import { bakeDescription, scanPixels } from "./bake";
 import { defaultParams } from "./defaults";
 import { freeSlot, insertGraphic, setGraphicParams, setTheme } from "./edit";
-import { frameRange, graphicClips, paramsOf, templateFrame, TEMPLATE_IDS, TEMPLATES, themeOf } from "./graphics";
+import { drawTemplateFrame, frameRange, graphicClips, paramsOf, templateFrame, TEMPLATE_IDS, TEMPLATES, THEME_IDS, THEMES, themeOf } from "./graphics";
 import { eased, inOut, rng, tween, valueAt, type Ease } from "./keys";
+import { lineStarts, revealSpan } from "./reveal";
 import { drawScene, fitText, wrapLines, type Ctx2D, type Scene } from "./scene";
 
 const clip = (over: Partial<Clip> = {}): Clip => ({
@@ -209,5 +212,93 @@ describe("editing graphics", () => {
 
   it("draws nothing from a hidden graphics track", () => {
     expect(graphicClips(timeline([clip()], { hidden: true }))).toEqual([]);
+  });
+});
+
+/** A context that accepts every call and records the texts it fills. */
+function anyCtx(texts: string[] = []): Ctx2D {
+  const state: Record<string | symbol, unknown> = { font: "10px x", globalAlpha: 1 };
+  const gradient = { addColorStop() {} };
+  return new Proxy(state, {
+    get(target, key) {
+      if (key in target) return target[key];
+      if (key === "measureText") return (s: string) => ({ width: s.length * 0.5 * Number(/([\d.]+)px/.exec(String(target.font))![1]) });
+      if (key === "createRadialGradient" || key === "createLinearGradient") return () => gradient;
+      if (key === "createPattern") return () => ({});
+      if (key === "createImageData") return (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) });
+      if (key === "fillText") return (s: string) => texts.push(s);
+      return () => undefined;
+    },
+    set(target, key, v) {
+      target[key] = v;
+      return true;
+    },
+    has: () => true,
+  }) as unknown as Ctx2D;
+}
+
+describe("themes", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("are six, each with its own way of revealing titles, and named in the interface", () => {
+    expect(THEME_IDS).toEqual(["cinematic", "staff", "analytic", "noir", "science", "legend"]);
+    const reveals = THEME_IDS.map((id) => THEMES[id].motion.titleReveal);
+    expect(new Set(reveals).size).toBe(THEME_IDS.length);
+    for (const id of THEME_IDS) {
+      expect(THEMES[id].id).toBe(id);
+      expect(THEMES[id].fonts.length).toBeGreaterThan(0);
+      for (const dict of [en, ru]) {
+        expect(dict.motion.themes[id]).toBeTruthy();
+        expect(dict.motion.themeHints[id]).toBeTruthy();
+      }
+    }
+  });
+
+  it("draw every template in every theme from start to end", () => {
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class {
+        constructor(
+          public width: number,
+          public height: number,
+        ) {}
+        getContext() {
+          return anyCtx();
+        }
+      },
+    );
+    const fps = 10;
+    for (const themeId of THEME_IDS) {
+      const theme = THEMES[themeId];
+      for (const id of TEMPLATE_IDS) {
+        const c = clip({ id: `${themeId}_${id}`, template_id: id, out_us: TEMPLATES[id]!.durationUs, params: defaultParams(id, "ru") });
+        const { first, last } = frameRange(c, fps);
+        const shown = new Set<string>();
+        for (let n = first; n <= last; n++) {
+          const texts: string[] = [];
+          drawTemplateFrame(anyCtx(texts), c, theme, "ru", n, fps, 1920, 1080);
+          texts.forEach((t) => shown.add(t));
+        }
+        // Every text of the clip is shown in full at some point.
+        for (const value of Object.values(defaultParams(id, "ru"))) {
+          const words = value.toLocaleUpperCase("ru").split(/\s+/);
+          const all = [...shown].join(" ").toLocaleUpperCase("ru");
+          for (const w of words) expect(all, `${themeId}/${id}: ${w}`).toContain(w);
+        }
+      }
+      const ctx = anyCtx();
+      for (let frame = 0; frame < 3; frame++) theme.finish(ctx, { t: frame / fps, frame, duration: 1 });
+      theme.rule(ctx, 0, 0, 100, 0.5, true);
+    }
+  });
+
+  it("time title lines one after another", () => {
+    const lines = ["ONE TWO", "THREE"];
+    const stamp = lineStarts("stamp", lines, 1);
+    expect(stamp[0]).toBe(1);
+    expect(stamp[1]).toBeGreaterThan(1 + revealSpan("stamp", lines[0]!));
+    const sweep = lineStarts("sweep", lines, 0);
+    expect(sweep[1]).toBeLessThan(revealSpan("sweep", lines[0]!));
+    expect(revealSpan("cut", "a b c")).toBeCloseTo(0.48);
   });
 });

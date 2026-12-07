@@ -7,7 +7,12 @@ import type { Clip, Timeline, Track } from "../engine/types";
 import { clipsAt, fadeAt, sourceTime } from "../lib/compositor";
 import { DESIGN_H, DESIGN_W, drawScene, type Ctx2D, type Scene } from "./scene";
 import { bigDate, chapterTitle, placeCaption } from "./templates/text";
+import { analytic } from "./themes/analytic";
 import { cinematic } from "./themes/cinematic";
+import { legend } from "./themes/legend";
+import { noir } from "./themes/noir";
+import { science } from "./themes/science";
+import { staff } from "./themes/staff";
 import type { Template, TemplateParams, Theme, ThemeId } from "./types";
 
 export const TEMPLATES: Record<string, Template> = Object.fromEntries(
@@ -15,7 +20,7 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
 );
 export const TEMPLATE_IDS = Object.keys(TEMPLATES);
 
-export const THEMES: Record<ThemeId, Theme> = { cinematic };
+export const THEMES: Record<ThemeId, Theme> = { cinematic, staff, analytic, noir, science, legend };
 export const THEME_IDS = Object.keys(THEMES) as ThemeId[];
 export const DEFAULT_THEME: ThemeId = "cinematic";
 

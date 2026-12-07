@@ -1,0 +1,219 @@
+// Theme "Science and space" (docs/motion-design.md): thin technical lines and an instrument
+// display — cold cyan on deep navy, Exo 2 for titles and numbers, JetBrains Mono for readouts.
+// Shapes: translucent panels with corner brackets, a reticle as the place mark, a measuring
+// line with ticks as the rule; motion flickers on like a display, titles decode.
+
+import exoUrl from "../../assets/fonts/Exo2.ttf";
+import monoUrl from "../../assets/fonts/JetBrainsMono.ttf";
+import type { Key } from "../keys";
+import { eased } from "../keys";
+import { DESIGN_H, DESIGN_W, type Ctx2D, type TextStyle } from "../scene";
+import type { Box, Theme } from "../types";
+import { clamp, oriented, texture, vignette } from "./shared";
+
+const TITLE = `"SC Exo 2", "StoryCut Sans", sans-serif`;
+const MONO = `"SC JetBrains Mono", monospace`;
+
+const CYAN = "#4fd1ff";
+const ICE = "#e6f6ff";
+const GLOW = { color: "rgba(79,209,255,.55)", blur: 18 };
+
+const display: TextStyle = { family: TITLE, weight: 300, color: ICE, tracking: 0.12, uppercase: true, shadow: GLOW };
+const kicker: TextStyle = { family: MONO, weight: 400, color: CYAN, tracking: 0.22, uppercase: true };
+const number: TextStyle = { family: TITLE, weight: 200, color: ICE, tracking: 0.04, uppercase: true, shadow: GLOW };
+const caption: TextStyle = { family: MONO, weight: 400, color: "rgba(180,220,240,.88)", tracking: 0, uppercase: false };
+const label: TextStyle = { family: TITLE, weight: 500, color: ICE, tracking: 0.1, uppercase: true, shadow: { color: "rgba(0,10,20,.9)", blur: 8 } };
+
+/** Flickers on like a display warming up, then fades out evenly. */
+function flickerOn(start: number, end: number): Key[] {
+  const out = Math.min(0.4, Math.max(0, (end - start) / 2));
+  return [
+    { t: start, v: 0 },
+    { t: start + 0.06, v: 1, ease: "linear" },
+    { t: start + 0.12, v: 0.25, ease: "linear" },
+    { t: start + 0.2, v: 0.9, ease: "linear" },
+    { t: start + 0.26, v: 0.55, ease: "linear" },
+    { t: start + 0.38, v: 1, ease: "linear" },
+    { t: Math.max(start + 0.38, end - out), v: 1, ease: "linear" },
+    { t: Math.max(start + 0.38, end), v: 0, ease: "inOut" },
+  ];
+}
+
+/** Fine scan lines of a display (made once). */
+const scanlines = () =>
+  texture("science-scan", 4, 4, (g) => {
+    g.fillStyle = "rgba(160,220,255,.05)";
+    g.fillRect(0, 0, 4, 1);
+  });
+
+function grid(ctx: Ctx2D, step: number, alpha: number): void {
+  ctx.save();
+  ctx.strokeStyle = `rgba(79,209,255,${alpha})`;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = (DESIGN_W / 2) % step; x < DESIGN_W; x += step) {
+    ctx.moveTo(x + 0.5, 0);
+    ctx.lineTo(x + 0.5, DESIGN_H);
+  }
+  for (let y = (DESIGN_H / 2) % step; y < DESIGN_H; y += step) {
+    ctx.moveTo(0, y + 0.5);
+    ctx.lineTo(DESIGN_W, y + 0.5);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Four corner brackets of a box, `arm` long. */
+function brackets(ctx: Ctx2D, x: number, y: number, w: number, h: number, arm: number): void {
+  ctx.beginPath();
+  for (const [cx, cy, dx, dy] of [
+    [x, y, 1, 1],
+    [x + w, y, -1, 1],
+    [x, y + h, 1, -1],
+    [x + w, y + h, -1, -1],
+  ] as const) {
+    ctx.moveTo(cx + dx * arm, cy);
+    ctx.lineTo(cx, cy);
+    ctx.lineTo(cx, cy + dy * arm);
+  }
+  ctx.stroke();
+}
+
+export const science: Theme = {
+  id: "science",
+  version: 1,
+  fonts: [
+    { family: "SC Exo 2", url: exoUrl, weight: "100 900" },
+    { family: "SC JetBrains Mono", url: monoUrl, weight: "100 800" },
+  ],
+  palette: {
+    text: ICE,
+    muted: "rgba(180,220,240,.88)",
+    accent: CYAN,
+    ally: CYAN,
+    enemy: "#ff6b4a",
+    land: "#0c1a2a",
+    sea: "#02060c",
+  },
+  text: { display, kicker, number, caption, label },
+  motion: {
+    in: 0.38,
+    out: 0.4,
+    stagger: 0.25,
+    rise: 0,
+    opacity: flickerOn,
+    offset: () => [{ t: 0, v: 0 }],
+    titleReveal: "decode",
+  },
+
+  // Deep navy with a faint measuring grid fading out to the edges.
+  backdrop(ctx, amount) {
+    if (amount <= 0) return;
+    ctx.save();
+    ctx.globalAlpha *= amount;
+    ctx.fillStyle = "rgba(2,8,18,.74)";
+    ctx.fillRect(0, 0, DESIGN_W, DESIGN_H);
+    grid(ctx, 80, 0.07);
+    vignette(ctx, 0.85, "2,8,18", 200, 1000);
+    ctx.restore();
+  },
+
+  // A thin measuring line with ticks and a bright dot at its leading end.
+  rule(ctx, x, y, w, reveal, vertical = false) {
+    if (reveal <= 0) return;
+    const len = Math.max(0.5, w * reveal);
+    oriented(ctx, x, y, vertical, () => {
+      ctx.save();
+      ctx.fillStyle = CYAN;
+      ctx.fillRect(x, y - 0.75, len, 1.5);
+      ctx.globalAlpha *= 0.7;
+      for (let tx = 0; tx <= len; tx += 12) ctx.fillRect(x + tx - 0.5, y - (tx % 48 ? 4 : 8), 1, tx % 48 ? 4 : 8);
+      ctx.globalAlpha /= 0.7;
+      ctx.shadowColor = CYAN;
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.arc(x + len, y, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+  },
+
+  // A translucent instrument panel: the corner brackets open out, then the panel fills in.
+  plate(ctx, box: Box, reveal) {
+    if (reveal <= 0) return;
+    const padX = 30;
+    const padY = 22;
+    const open = eased("expoOut", clamp(reveal * 1.6));
+    const cx = box.x + box.w / 2;
+    const cy = box.y + box.h / 2;
+    const w = (box.w + padX * 2) * (0.35 + 0.65 * open);
+    const h = box.h + padY * 2;
+    const x = cx - w / 2;
+    const y = cy - h / 2;
+    ctx.save();
+    ctx.globalAlpha *= clamp(reveal * 1.4);
+    ctx.fillStyle = "rgba(4,14,26,.72)";
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = ctx.createPattern(scanlines(), "repeat") ?? "transparent";
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = "rgba(79,209,255,.28)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    ctx.strokeStyle = CYAN;
+    ctx.lineWidth = 2;
+    brackets(ctx, x - 4, y - 4, w + 8, h + 8, 16);
+    ctx.restore();
+  },
+
+  // A reticle: a thin ring with four ticks and a centre dot; a ring pulses out as it appears.
+  marker(ctx, x, y, reveal) {
+    if (reveal <= 0) return;
+    const r = 7;
+    ctx.save();
+    ctx.strokeStyle = CYAN;
+    ctx.fillStyle = ICE;
+    ctx.lineWidth = 1.5;
+    ctx.globalAlpha *= clamp(reveal * 2);
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ] as const) {
+      ctx.moveTo(x + dx * (r + 2), y + dy * (r + 2));
+      ctx.lineTo(x + dx * (r + 6), y + dy * (r + 6));
+    }
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    if (reveal < 1) {
+      ctx.globalAlpha *= 1 - reveal;
+      ctx.beginPath();
+      ctx.arc(x, y, r + 20 * reveal, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  },
+
+  // Scan lines, a cold vignette and a soft sweep of light running down the screen.
+  finish(ctx, env) {
+    ctx.save();
+    ctx.fillStyle = ctx.createPattern(scanlines(), "repeat") ?? "transparent";
+    ctx.fillRect(0, 0, DESIGN_W, DESIGN_H);
+    vignette(ctx, 0.6, "2,8,18", 300, 1150);
+    const period = 6.5;
+    const y = ((env.t % period) / period) * (DESIGN_H + 300) - 150;
+    const g = ctx.createLinearGradient(0, y - 150, 0, y + 150);
+    g.addColorStop(0, "rgba(79,209,255,0)");
+    g.addColorStop(0.5, "rgba(79,209,255,.035)");
+    g.addColorStop(1, "rgba(79,209,255,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, y - 150, DESIGN_W, 300);
+    ctx.restore();
+  },
+};

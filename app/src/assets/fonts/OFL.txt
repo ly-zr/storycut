@@ -3,6 +3,15 @@ with Reserved Font Names "PT Sans", "PT Serif" and "ParaType".
 Copyright 2016 The Oswald Project Authors (https://github.com/googlefonts/OswaldFont)
 (Oswald.ttf).
 Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter) (Inter.ttf).
+Copyright (c) 2011, ParaType Ltd. (http://www.paratype.com/public),
+with Reserved Font Names "PT Sans", "PT Serif", "PT Mono" and "ParaType" (PTMono.ttf).
+Copyright 2011 The Old Standard Project Authors (amkryukov@gmail.com) (OldStandard-*.ttf).
+Copyright 2017 The Playfair Display Project Authors (https://github.com/clauseggers/Playfair-Display),
+with Reserved Font Name "Playfair Display" (PlayfairDisplay.ttf).
+Copyright 2017 IBM Corp. with Reserved Font Name "Plex" (IBMPlexMono-*.ttf).
+Copyright 2013 The Exo 2 Project Authors (https://github.com/googlefonts/Exo-2.0) (Exo2.ttf).
+Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono) (JetBrainsMono.ttf).
+Copyright 2015 the Cormorant Project Authors (github.com/CatharsisFonts/Cormorant) (Cormorant*.ttf).
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1 
 This license is copied below, and is also available with a FAQ at: 
