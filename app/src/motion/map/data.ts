@@ -35,12 +35,12 @@ export interface Gazetteer {
 // -- decoded data -------------------------------------------------------------------------------
 
 /** A polygon: rings of arc references (~i is arc i reversed), the first ring outside. */
-interface Polygon {
+export interface Polygon {
   rings: number[][];
   bounds: Bounds;
 }
 
-interface Country {
+export interface Country {
   polygons: Polygon[];
   bounds: Bounds;
 }
@@ -64,7 +64,7 @@ export interface MapData {
   places: Map<string, [number, number]>;
 }
 
-const arcIndex = (ref: number): number => (ref < 0 ? ~ref : ref);
+export const arcIndex = (ref: number): number => (ref < 0 ? ~ref : ref);
 
 function decodeLevel(topo: Topology): Level {
   const [sx, sy] = topo.transform.scale;
@@ -245,9 +245,9 @@ export const newPath = (): Path2D => (typeof Path2D !== "undefined" ? new Path2D
 
 /** The whole world and its copies a turn away (views across the 180th meridian). */
 const WORLD: Bounds = { x0: -180, y0: -1000, x1: 180, y1: 1000 };
-const copiesFor = (region: Bounds): number[] => [-360, 0, 360].filter((dx) => overlaps(region, shifted(WORLD, dx)));
+export const copiesFor = (region: Bounds): number[] => [-360, 0, 360].filter((dx) => overlaps(region, shifted(WORLD, dx)));
 
-function traceArc(path: Path2D, level: Level, ref: number, dx: number, first: boolean): void {
+export function traceArc(path: Path2D, level: Level, ref: number, dx: number, first: boolean): void {
   const pts = level.arcs[arcIndex(ref)]!;
   const n = pts.length / 2;
   for (let j = 0; j < n; j++) {
@@ -260,7 +260,7 @@ function traceArc(path: Path2D, level: Level, ref: number, dx: number, first: bo
   }
 }
 
-function traceRings(path: Path2D, level: Level, rings: number[][], dx: number): void {
+export function traceRings(path: Path2D, level: Level, rings: number[][], dx: number): void {
   for (const ring of rings) {
     ring.forEach((ref, i) => traceArc(path, level, ref, dx, i === 0));
     path.closePath();
@@ -274,6 +274,46 @@ export interface MapShapes {
   borders: Path2D;
   lakes: Path2D;
   rivers: Path2D;
+}
+
+/** The points of a ring (map units, x and y interleaved). */
+export function ringPoints(level: Level, ring: readonly number[]): number[] {
+  const out: number[] = [];
+  for (const ref of ring) {
+    const pts = level.arcs[arcIndex(ref)]!;
+    const n = pts.length / 2;
+    for (let j = out.length ? 1 : 0; j < n; j++) {
+      const i = ref < 0 ? n - 1 - j : j;
+      out.push(pts[i * 2]!, pts[i * 2 + 1]!);
+    }
+  }
+  return out;
+}
+
+/** Whether a point lies inside rings (even-odd), each given by its points. */
+export function insideRings(rings: readonly (readonly number[])[], x: number, y: number): boolean {
+  let inside = false;
+  for (const pts of rings) {
+    const n = pts.length / 2;
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const xi = pts[i * 2]!;
+      const yi = pts[i * 2 + 1]!;
+      const xj = pts[j * 2]!;
+      const yj = pts[j * 2 + 1]!;
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+  }
+  return inside;
+}
+
+/** Whether a point (map units) lies on the land of a level. */
+export function onLand(level: Level, x: number, y: number): boolean {
+  const inBox = (b: Bounds) => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1;
+  for (const country of level.countries.values()) {
+    if (!inBox(country.bounds)) continue;
+    for (const p of country.polygons) if (inBox(p.bounds) && insideRings(p.rings.map((r) => ringPoints(level, r)), x, y)) return true;
+  }
+  return false;
 }
 
 export function shapesIn(level: Level, region: Bounds): MapShapes {

@@ -52,6 +52,7 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     map_region: { title: "The Balkans and Asia Minor", caption: "Present-day borders", regions: "Greece\nBulgaria\nTurkey" },
     map_places: { title: "The Ottoman capitals", places: "Bursa\nEdirne\nConstantinople — Istanbul" },
     map_zoom: { target: "Istanbul", label: "Constantinople", caption: "1453" },
+    map_borders: { title: "Europe under Napoleon", date_before: "1801", date_after: "1812", regions: "France" },
   },
   ru: {
     chapter_title: { kicker: "Глава 1", title: "Падение города" },
@@ -100,6 +101,7 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     map_region: { title: "Балканы и Малая Азия", caption: "Современные границы", regions: "Греция\nБолгария\nТурция" },
     map_places: { title: "Столицы османов", places: "Бурса\nЭдирне\nКонстантинополь — Стамбул" },
     map_zoom: { target: "Стамбул", label: "Константинополь", caption: "1453" },
+    map_borders: { title: "Европа при Наполеоне", date_before: "1801", date_after: "1812", regions: "Франция" },
   },
   es: {
     chapter_title: { kicker: "Capítulo 1", title: "La caída de la ciudad" },
@@ -148,6 +150,7 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     map_region: { title: "Los Balcanes y Asia Menor", caption: "Fronteras actuales", regions: "Grecia\nBulgaria\nTurquía" },
     map_places: { title: "Las capitales otomanas", places: "Bursa\nEdirne\nConstantinopla — Estambul" },
     map_zoom: { target: "Estambul", label: "Constantinopla", caption: "1453" },
+    map_borders: { title: "Europa bajo Napoleón", date_before: "1801", date_after: "1812", regions: "Francia" },
   },
   de: {
     chapter_title: { kicker: "Kapitel 1", title: "Der Fall der Stadt" },
@@ -196,6 +199,7 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     map_region: { title: "Der Balkan und Kleinasien", caption: "Heutige Grenzen", regions: "Griechenland\nBulgarien\nTürkei" },
     map_places: { title: "Die osmanischen Hauptstädte", places: "Bursa\nEdirne\nKonstantinopel — Istanbul" },
     map_zoom: { target: "Istanbul", label: "Konstantinopel", caption: "1453" },
+    map_borders: { title: "Europa unter Napoleon", date_before: "1801", date_after: "1812", regions: "Frankreich" },
   },
 };
 

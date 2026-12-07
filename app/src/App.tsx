@@ -4,7 +4,7 @@ import { EngineGate } from "./components/EngineGate";
 import { HistoryDialog } from "./components/HistoryDialog";
 import { JobsDrawer } from "./components/JobsDrawer";
 import { TopBar, type Screen } from "./components/TopBar";
-import { useApplyJobResults } from "./lib/jobs";
+import { useApplyJobResults, useBordersSource } from "./lib/jobs";
 import { useAutosave } from "./lib/useAutosave";
 import { EditorScreen } from "./screens/EditorScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
@@ -36,6 +36,7 @@ export function App() {
   const onSnapshot = useCallback(() => setToast(t("save.snapshot")), [t]);
   useAutosave(onSnapshot);
   useApplyJobResults();
+  useBordersSource();
 
   if (phase !== "ready") return <EngineGate />;
 

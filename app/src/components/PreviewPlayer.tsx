@@ -11,6 +11,7 @@ import { LutCache } from "../lib/filters";
 import { GlCompositor, type PictureCompositor } from "../lib/glCompositor";
 import { drawSubtitles, hasSubtitles, loadSubtitleFonts } from "../lib/subtitles";
 import { drawGraphics, graphicClips, hasGraphics, loadMaps, loadThemeFonts, themeOf, usesMaps } from "../motion/graphics";
+import { onBordersChange } from "../motion/map/history";
 import { formatTimecode } from "../lib/time";
 import { useEngine } from "../state/engineStore";
 import { usePlayhead } from "../state/playhead";
@@ -203,6 +204,15 @@ export function PreviewPlayer({ inline = false }: { inline?: boolean }) {
       alive = false;
     };
   }, [draw, theme, maps]);
+
+  // Historical borders of maps arrive later than the frame that asked for them (ADR 0025).
+  useEffect(
+    () =>
+      onBordersChange(() => {
+        if (!usePlayhead.getState().playing) draw(clock.current);
+      }),
+    [draw],
+  );
 
   // Media cache and compositor live as long as the project and engine.
   useEffect(() => {

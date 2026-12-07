@@ -20,7 +20,9 @@ import fine from "../assets/maps/world-fine.json";
 import gazetteer from "../assets/maps/gazetteer.json";
 import { countryFrame, decodeMapData, findCountry, findPlace, installMapData, mapData, parseCoords, parsePlaceLine, unknownLines, type Gazetteer, type Topology } from "./map/data";
 import { fitView, latOf, mercY, toScreen, unwrapLongitudes, viewBounds, zoomBetween } from "./map/geo";
-import { clearScenes } from "./graphics";
+import { clearScenes, loadGraphicsAssets } from "./graphics";
+import { setBordersSource, type BordersSnapshot } from "./map/history";
+import { readFileSync } from "node:fs";
 
 const clip = (over: Partial<Clip> = {}): Clip => ({
   id: "c1",
@@ -171,6 +173,7 @@ describe("graphics clips", () => {
       "map_region",
       "map_places",
       "map_zoom",
+      "map_borders",
     ]);
     for (const id of TEMPLATE_IDS) {
       for (const dict of [en, ru]) {
@@ -181,7 +184,8 @@ describe("graphics clips", () => {
       for (const lang of ["en", "ru", "es", "de"] as const) {
         const params = defaultParams(id, lang);
         expect(Object.keys(params)).toEqual(TEMPLATES[id]!.params.map((p) => p.key));
-        expect(Object.values(params).every((v) => v.length > 0)).toBe(true);
+        // A map's date is optional: empty means present-day borders.
+        expect(Object.entries(params).every(([k, v]) => v.length > 0 || k === "map_date")).toBe(true);
       }
     }
   });
@@ -654,6 +658,59 @@ describe("maps", () => {
         for (const name of expected) expect(shown, `${themeId}/${id}: ${name}`).toContain(name);
       }
     }
+    vi.unstubAllGlobals();
+  });
+
+  it("draw historical borders and their change in every theme", async () => {
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class {
+        constructor(
+          public width: number,
+          public height: number,
+        ) {}
+        getContext() {
+          return anyCtx();
+        }
+      },
+    );
+    const snapshot = (JSON.parse(readFileSync(new URL("../../../engine/tests/fixtures/borders_parity.json", import.meta.url), "utf8")) as { snapshot: { expected: BordersSnapshot } }).snapshot.expected;
+    load();
+    const asked: string[] = [];
+    setBordersSource(async (req) => {
+      asked.push(req.path);
+      return snapshot;
+    });
+    const params = { title: "Двое", date_before: "1805", date_after: "1812", regions: "Alpha Empire\nBeta" };
+    const c = clip({ id: "borders", template_id: "map_borders", out_us: TEMPLATES.map_borders!.durationUs, params });
+    const theme = THEMES.cinematic;
+    // The first build asks for the snapshot; the render waits for it.
+    await loadGraphicsAssets(theme, [c], "ru");
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toMatch(/^maps\/borders_.*_1805-07-01_1812-07-01\.json$/);
+    for (const themeId of THEME_IDS) {
+      const shown = new Set<string>();
+      const { first, last } = frameRange(c, 10);
+      for (let n = first; n <= last; n++) {
+        const texts: string[] = [];
+        drawTemplateFrame(anyCtx(texts), c, THEMES[themeId], "ru", n, 10, 1920, 1080);
+        texts.forEach((t) => shown.add(t.toLocaleUpperCase("ru")));
+      }
+      // Alpha is named in Russian; Beta has no Russian name and keeps the written one. Beta
+      // only exists at the second date.
+      for (const name of ["АЛЬФА", "BETA", "1805", "1812", "ДВОЕ"]) expect(shown, `${themeId}: ${name}`).toContain(name);
+    }
+    // A region map with a date asks for its own snapshot.
+    const region = clip({ id: "region", template_id: "map_region", out_us: 7_000_000, params: { regions: "Альфа", map_date: "1812" } });
+    await loadGraphicsAssets(theme, [region], "ru");
+    expect(asked).toHaveLength(2);
+    const texts: string[] = [];
+    drawTemplateFrame(anyCtx(texts), region, theme, "ru", 40, 10, 1920, 1080);
+    expect(texts.map((t) => t.toLocaleUpperCase("ru"))).toContain("АЛЬФА");
+    // Library cards never fetch.
+    setBordersSource(async () => Promise.reject(new Error("no")));
+    drawTemplateFrame(anyCtx(), clip({ ...c, id: "card", params: { ...params, date_before: "1700" } }), theme, "ru", 30, 10, 192, 108, true);
+    setBordersSource(null);
     vi.unstubAllGlobals();
   });
 

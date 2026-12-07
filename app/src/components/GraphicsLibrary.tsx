@@ -59,7 +59,7 @@ function TemplateThumb({ templateId, theme, lang }: { templateId: string; theme:
     g.addColorStop(1, "#0b0f16");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, THUMB_W, THUMB_H);
-    drawTemplateFrame(ctx, clip, theme, lang, Math.round((tpl.thumbAt ?? THUMB_T) * fps), fps, THUMB_W, THUMB_H);
+    drawTemplateFrame(ctx, clip, theme, lang, Math.round((tpl.thumbAt ?? THUMB_T) * fps), fps, THUMB_W, THUMB_H, true);
   }, [templateId, theme, lang, fontsReady]);
   return <canvas ref={ref} width={THUMB_W} height={THUMB_H} className="graphics-thumb" />;
 }

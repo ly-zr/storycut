@@ -24,6 +24,7 @@ import type {
   Waveform,
 } from "../engine/types";
 import { BrowserJobQueue, debugCountdown } from "./jobQueue";
+import { bordersHandlers } from "./pipeline/borders";
 import { ImportStaging, libraryHandlers } from "./pipeline/library";
 import { mediaHandlers, mediaKey, SearchCache, type MediaSourceList } from "./pipeline/media";
 import { storyboardHandlers } from "./pipeline/storyboard";
@@ -171,6 +172,7 @@ export class BrowserEngine implements EngineApi {
       ...mediaHandlers(sources, this.cache, store, (...args) => env.fetch(...args), projectIdOf),
       ...voiceHandlers(this.tts, store, projectIdOf),
       ...libraryHandlers(store, this.pictures, this.staging, projectIdOf),
+      ...bordersHandlers(store, (...args) => env.fetch(...args), projectIdOf),
     };
     for (const [kind, handler] of Object.entries(handlers)) {
       this.queue.register(kind, handler, "cpu");

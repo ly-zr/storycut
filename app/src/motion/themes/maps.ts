@@ -48,6 +48,24 @@ function tiled(ctx: Ctx2D, tile: CanvasImageSource, alpha: number): void {
   ctx.restore();
 }
 
+/**
+ * Draws the borders of a frame with `draw`: present-day ones, or historical ones (kept on the
+ * land, never along the coast) cross-fading to those of the next date (ADR 0025).
+ */
+function borders(ctx: Ctx2D, m: MapFrame, draw: (path: Path2D) => void): void {
+  const mix = m.borderMix ?? 0;
+  const pass = (path: Path2D, alpha: number) => {
+    if (alpha <= 0.001) return;
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    if (m.historic) m.clip(ctx, m.land);
+    draw(path);
+    ctx.restore();
+  };
+  pass(m.borders, 1 - mix);
+  if (m.bordersTo) pass(m.bordersTo, mix);
+}
+
 /** Rivers and fine grids come in as the camera gets closer. */
 const closeness = (m: MapFrame, from: number, span = 0.25): number => clamp01((m.detail - from) / span);
 
@@ -83,7 +101,7 @@ export const cinematicMap: ThemeMap = {
     fill(ctx, m, m.lakes, C_SEA);
     stroke(ctx, m, m.lakes, 0.8, `rgba(${C_COAST},.3)`);
     stroke(ctx, m, m.rivers, 1, `rgba(${C_COAST},${0.22 * closeness(m, 0.35)})`);
-    stroke(ctx, m, m.borders, 1, "rgba(170,200,230,.28)", [3, 3]);
+    borders(ctx, m, (path) => stroke(ctx, m, path, 1, "rgba(170,200,230,.28)", [3, 3]));
     stroke(ctx, m, m.coast, 1.2, "rgba(160,215,255,.55)");
   },
   // A warm light fills the region; its edge glows gold.
@@ -136,7 +154,7 @@ export const staffMap: ThemeMap = {
     fill(ctx, m, m.lakes, S_SEA);
     stroke(ctx, m, m.lakes, 1, "#4a5a62");
     stroke(ctx, m, m.rivers, 1.1, `rgba(74,90,98,${0.8 * closeness(m, 0.3)})`);
-    stroke(ctx, m, m.borders, 1.3, "rgba(70,55,35,.75)", [9, 4, 2, 4]);
+    borders(ctx, m, (path) => stroke(ctx, m, path, 1.3, "rgba(70,55,35,.75)", [9, 4, 2, 4]));
     stroke(ctx, m, m.coast, 1.6, "#4a5a62");
   },
   // Red hatching inside, the red dashed line round it.
@@ -192,7 +210,7 @@ export const analyticMap: ThemeMap = {
     fill(ctx, m, m.lakes, A_SEA);
     stroke(ctx, m, m.lakes, 0.8, "#8ea2b2");
     stroke(ctx, m, m.rivers, 1, `rgba(120,160,190,${0.9 * closeness(m, 0.3)})`);
-    stroke(ctx, m, m.borders, 1, "#a7adb3");
+    borders(ctx, m, (path) => stroke(ctx, m, path, 1, "#a7adb3"));
     stroke(ctx, m, m.coast, 1, "#8ea2b2");
     // A scale bar in the bottom right corner.
     const km = scaleBarKm(m.km);
@@ -262,7 +280,7 @@ export const noirMap: ThemeMap = {
     ctx.restore();
     fill(ctx, m, m.lakes, N_SEA);
     stroke(ctx, m, m.rivers, 1, `rgba(${N_PAPER},${0.16 * closeness(m, 0.35)})`);
-    stroke(ctx, m, m.borders, 1.6, `rgba(${N_PAPER},.3)`, [0.5, 5], "round");
+    borders(ctx, m, (path) => stroke(ctx, m, path, 1.6, `rgba(${N_PAPER},.3)`, [0.5, 5], "round"));
     stroke(ctx, m, m.coast, 1.3, `rgba(${N_PAPER},.72)`);
   },
   // Broad strokes of a red marker across the region; its edge gone over twice by hand.
@@ -337,7 +355,7 @@ export const scienceMap: ThemeMap = {
     fill(ctx, m, m.lakes, X_SEA);
     stroke(ctx, m, m.lakes, 0.8, `rgba(${X_CYAN},.4)`);
     stroke(ctx, m, m.rivers, 1, `rgba(${X_CYAN},${0.2 * closeness(m, 0.35)})`);
-    stroke(ctx, m, m.borders, 1, `rgba(${X_CYAN},.28)`, [8, 5]);
+    borders(ctx, m, (path) => stroke(ctx, m, path, 1, `rgba(${X_CYAN},.28)`, [8, 5]));
     stroke(ctx, m, m.coast, 1, `rgba(${X_CYAN},.65)`);
   },
   // Scan lines fill the region while a bright band passes over it once; the edge glows.
@@ -414,8 +432,10 @@ export const legendMap: ThemeMap = {
     fill(ctx, m, m.lakes, L_SEA);
     stroke(ctx, m, m.lakes, 1, `rgba(${L_GOLD},.5)`);
     stroke(ctx, m, m.rivers, 1, `rgba(${L_GOLD},${0.32 * closeness(m, 0.3)})`);
-    stroke(ctx, m, m.borders, 5, `rgba(${L_GOLD},.16)`);
-    stroke(ctx, m, m.borders, 0.8, "rgba(20,12,4,.85)");
+    borders(ctx, m, (path) => {
+      stroke(ctx, m, path, 5, `rgba(${L_GOLD},.16)`);
+      stroke(ctx, m, path, 0.8, "rgba(20,12,4,.85)");
+    });
     stroke(ctx, m, m.coast, 1.3, `rgba(${L_GOLD},.85)`);
   },
   // A gold wash laid along the inside of the region's edge, the edge itself in gold ink.
