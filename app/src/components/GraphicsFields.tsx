@@ -28,13 +28,15 @@ function ParamField({ clip, spec, value, locked }: { clip: Clip; spec: ParamSpec
     if (e.key === "Enter" && (spec.kind === "text" || e.ctrlKey || e.metaKey)) e.currentTarget.blur();
   };
   const label = t(`motion.params.${spec.key}`);
+  const hint = t(`motion.paramHints.${spec.key}`, { defaultValue: "" });
   return (
     <label className="inspector-field">
       <span className="faint small">{label}</span>
+      {hint && <span className="faint small">{hint}</span>}
       {spec.kind === "multiline" ? (
         <textarea
           className="input subtitle-text"
-          rows={2}
+          rows={spec.max > 240 ? 4 : 2}
           maxLength={spec.max}
           value={draft}
           disabled={locked}

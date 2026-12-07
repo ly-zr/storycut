@@ -440,6 +440,8 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
 .library-note { white-space: pre-line; margin: 0; }
 .graphics-library { display: flex; flex-direction: column; gap: 8px; padding: 10px; overflow: auto; min-height: 0; }
 .graphics-library p { margin: 0; }
+.graphics-category { display: flex; flex-direction: column; gap: 6px; }
+.graphics-category h4 { margin: 4px 0 0; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
 .graphics-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
 .graphics-card { display: flex; flex-direction: column; gap: 4px; padding: 0; border: none; background: none; color: var(--text-1); font: inherit; text-align: left; cursor: pointer; min-width: 0; }
 .graphics-thumb { width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: var(--radius); outline: 1px solid var(--border, transparent); display: block; }

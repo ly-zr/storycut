@@ -1,26 +1,12 @@
-// Templates of the "Dates" and "Text" categories that the graphics engine is checked on:
-// chapter title, big date with a caption, "Place, year" caption. Layout lives here; every
-// shape, font, colour and motion comes from the theme.
+// Templates of the "Text" category and the big date: chapter title, big date with a caption,
+// "Place, year" caption, quote with its author, key term, lower third. Layout lives here;
+// every shape, font, colour and motion comes from the theme.
 
-import { clamp01, inOut, progress, tween, type Prop } from "../keys";
+import { clamp01, inOut, tween } from "../keys";
 import { drawRevealLine, lineStarts, revealSpan } from "../reveal";
 import { DESIGN_H, DESIGN_W, drawText, fitText, type Layer } from "../scene";
-import type { BuildEnv, Template, TemplateParams, ThemeMotion } from "../types";
-
-const text = (params: TemplateParams, key: string): string => (params[key] ?? "").trim();
-
-/** Opacity and offsets of an element that the theme brings in at `start` and out at `end`. */
-const appear = (m: ThemeMotion, start: number, end: number): Record<string, Prop> => ({
-  opacity: m.opacity(start, end),
-  y: m.offset(start, end),
-  ...(m.shift ? { x: m.shift(start, end) } : {}),
-});
-
-/** Letters revealed by a typewriter: share of `count` letters at time t. */
-const typed = (t: number, start: number, count: number): number => {
-  const span = Math.min(1.4, Math.max(0.4, count * 0.055));
-  return progress(t, start, start + span, "linear");
-};
+import type { BuildEnv, Template } from "../types";
+import { appear, backdropLayer, shown, text, typed } from "./layout";
 
 export const chapterTitle: Template = {
   id: "chapter_title",
@@ -97,8 +83,6 @@ export const chapterTitle: Template = {
     return { layers };
   },
 };
-
-const shown = (s: string, upper: boolean, lang: string): string => (upper ? s.toLocaleUpperCase(lang) : s);
 
 export const bigDate: Template = {
   id: "big_date",
@@ -190,6 +174,156 @@ export const placeCaption: Template = {
       layers.push({
         props: appear(m, start, end),
         draw: (c) => drawText(c, year.lines[0] ?? "", x, yearBaseline, theme.text.kicker, year.px),
+      });
+    }
+    return { layers };
+  },
+};
+
+export const quote: Template = {
+  id: "quote",
+  version: 1,
+  category: "text",
+  durationUs: 8_000_000,
+  thumbAt: 3.2,
+  params: [
+    { key: "quote", kind: "multiline", max: 320 },
+    { key: "author", kind: "text", max: 80 },
+  ],
+  build(params, env) {
+    const { theme, lang, duration, ctx } = env;
+    const m = theme.motion;
+    const fit = fitText(ctx, text(params, "quote"), theme.text.quote, lang, 1240, 6, 76, 32);
+    const lineH = fit.px * 1.42;
+    const authorText = text(params, "author");
+    const authorPx = 26;
+    const author = authorText ? shown(`— ${authorText}`, theme.text.kicker.uppercase, lang) : "";
+    const blockH = lineH * fit.lines.length + (author ? authorPx * 2.8 : 0);
+    const width = Math.max(...fit.widths);
+    const left = (DESIGN_W - width) / 2;
+    const top = (DESIGN_H - blockH) / 2;
+    const firstBaseline = top + fit.px * 0.9;
+    const authorBaseline = firstBaseline + lineH * (fit.lines.length - 1) + authorPx * 2.8;
+    const box = { x: left, y: top, w: width, h: (author ? authorBaseline + 8 : firstBaseline + lineH * (fit.lines.length - 1) + fit.px * 0.3) - top };
+    const end = duration;
+    const t0 = 0.3;
+    const layers: Layer[] = [
+      backdropLayer(theme, end),
+      {
+        props: { opacity: m.opacity(t0, end), reveal: tween(t0, t0 + 1.2, 0, 1, "out") },
+        draw: (c, p) => theme.quote(c, box, p.reveal!),
+      },
+    ];
+    fit.lines.forEach((line, i) => {
+      layers.push({
+        props: appear(m, t0 + 0.25 + i * m.stagger * 0.5, end),
+        draw: (c) => drawText(c, line, left, firstBaseline + i * lineH, theme.text.quote, fit.px),
+      });
+    });
+    if (author) {
+      const start = t0 + 0.25 + fit.lines.length * m.stagger * 0.5 + m.stagger;
+      layers.push({
+        props: appear(m, start, end),
+        draw: (c) => drawText(c, author, left + width, authorBaseline, theme.text.kicker, authorPx, { align: "right" }),
+      });
+    }
+    return { layers };
+  },
+};
+
+export const keyTerm: Template = {
+  id: "key_term",
+  version: 1,
+  category: "text",
+  durationUs: 7_000_000,
+  params: [
+    { key: "term", kind: "text", max: 60 },
+    { key: "definition", kind: "multiline", max: 220 },
+  ],
+  build(params, env) {
+    const { theme, lang, duration, ctx } = env;
+    const m = theme.motion;
+    const x = 140;
+    const top = 150;
+    const term = fitText(ctx, text(params, "term"), theme.text.label, lang, 960, 2, 92, 40);
+    const termLineH = term.px * 1.1;
+    const termBaseline = top + term.px * 0.85;
+    const lastTerm = termBaseline + termLineH * (term.lines.length - 1);
+    const ruleY = lastTerm + term.px * 0.42 + 4;
+    const defText = text(params, "definition");
+    const def = defText ? fitText(ctx, defText, theme.text.caption, lang, 780, 4, 34, 22) : null;
+    const defLineH = def ? def.px * 1.4 : 0;
+    const defBaseline = ruleY + 26 + (def?.px ?? 0);
+    const bottom = def ? defBaseline + defLineH * (def.lines.length - 1) + 10 : ruleY + 6;
+    const width = Math.max(...term.widths, ...(def?.widths ?? [0]));
+    const end = duration;
+    const t0 = 0.2;
+    const layers: Layer[] = [
+      {
+        props: { reveal: inOut(0, end, 0.9, m.out, 0, 1, "out", "in") },
+        draw: (c, p) => theme.plate(c, { x, y: top - 8, w: width, h: bottom - top + 8 }, p.reveal!),
+      },
+      {
+        props: appear(m, t0 + m.stagger * 0.4, end),
+        draw: (c) => term.lines.forEach((line, i) => drawText(c, line, x, termBaseline + i * termLineH, theme.text.label, term.px)),
+      },
+      {
+        props: { opacity: m.opacity(t0 + m.stagger, end), grow: tween(t0 + m.stagger, t0 + m.stagger + 0.8, 0, 1, "expoOut") },
+        draw: (c, p) => theme.rule(c, x, ruleY, Math.min(240, Math.max(80, (term.widths[0] ?? 0) * 0.5)), p.grow!),
+      },
+    ];
+    if (def) {
+      layers.push({
+        props: appear(m, t0 + m.stagger * 2, end),
+        draw: (c) => def.lines.forEach((line, i) => drawText(c, line, x, defBaseline + i * defLineH, theme.text.caption, def.px)),
+      });
+    }
+    return { layers };
+  },
+};
+
+export const lowerThird: Template = {
+  id: "lower_third",
+  version: 1,
+  category: "text",
+  durationUs: 5_000_000,
+  params: [
+    { key: "name", kind: "text", max: 80 },
+    { key: "role", kind: "multiline", max: 140 },
+  ],
+  build(params, env) {
+    const { theme, lang, duration, ctx } = env;
+    const m = theme.motion;
+    const x = 170;
+    const bottom = DESIGN_H - 120;
+    const name = fitText(ctx, text(params, "name"), theme.text.label, lang, 920, 1, 52, 30);
+    const roleText = text(params, "role");
+    const role = roleText ? fitText(ctx, roleText, theme.text.caption, lang, 920, 2, 30, 20) : null;
+    const roleLineH = role ? role.px * 1.35 : 0;
+    const roleBaseline = role ? bottom - roleLineH * (role.lines.length - 1) : bottom;
+    const nameBaseline = role ? roleBaseline - role.px * 1.9 : bottom;
+    const top = nameBaseline - name.px * 0.85;
+    const width = Math.max(name.widths[0] ?? 0, ...(role?.widths ?? [0]));
+    const end = duration;
+    const t0 = 0.15;
+    const layers: Layer[] = [
+      {
+        props: { reveal: inOut(0, end, 0.8, m.out, 0, 1, "out", "in") },
+        draw: (c, p) => theme.plate(c, { x, y: top - 6, w: width, h: bottom + 12 - top }, p.reveal!),
+      },
+      {
+        props: { opacity: m.opacity(t0, end), grow: tween(t0, t0 + 0.7, 0, 1, "expoOut") },
+        draw: (c, p) => theme.rule(c, x - 22, top - 4, bottom + 10 - top, p.grow!, true),
+      },
+      {
+        props: appear(m, t0 + m.stagger * 0.5, end),
+        draw: (c) => drawText(c, name.lines[0] ?? "", x, nameBaseline, theme.text.label, name.px),
+      },
+    ];
+    if (role) {
+      layers.push({
+        props: appear(m, t0 + m.stagger * 1.3, end),
+        draw: (c) => role.lines.forEach((line, i) => drawText(c, line, x, roleBaseline + i * roleLineH, theme.text.caption, role.px)),
       });
     }
     return { layers };

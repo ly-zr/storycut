@@ -854,7 +854,13 @@
     "templates": {
       "chapter_title": "Chapter title",
       "big_date": "Big date",
-      "place_caption": "Place and year"
+      "place_caption": "Place and year",
+      "years_later": "\"Years later\"",
+      "year_counter": "Year counter",
+      "timeline_events": "Timeline",
+      "quote": "Quote",
+      "key_term": "Key term",
+      "lower_third": "Lower third"
     },
     "params": {
       "kicker": "Line above the title",
@@ -862,11 +868,33 @@
       "date": "Date",
       "caption": "Caption",
       "place": "Place",
-      "year": "Year"
+      "year": "Year",
+      "text": "Text",
+      "from": "From year",
+      "to": "To year",
+      "events": "Events",
+      "quote": "Quote",
+      "author": "Author",
+      "term": "Term",
+      "definition": "Definition",
+      "name": "Name",
+      "role": "Who it is"
     },
     "addHint": "Add to the \"Text and graphics\" track at the playhead",
     "libraryHint": "Click a template to put it at the playhead. Edit its texts in the inspector; length and fades work as for any clip.",
     "textHint": "Lines wrap by themselves; Enter starts a line of your own, Ctrl+Enter finishes.",
-    "unknown": "Unknown template \"{{id}}\": it was made by a newer StoryCut."
+    "unknown": "Unknown template \"{{id}}\": it was made by a newer StoryCut.",
+    "categories": {
+      "dates": "Dates and time",
+      "text": "Text",
+      "maps": "Maps",
+      "data": "Data",
+      "schemes": "Schemes",
+      "accents": "Accents"
+    },
+    "paramHints": {
+      "events": "One event per line: \"date — event\", up to six.",
+      "from": "Whole years count from the first to the second; minus means BC."
+    }
   }
 }

@@ -22,6 +22,7 @@ const display: TextStyle = { family: TITLE, weight: 300, color: ICE, tracking: 0
 const kicker: TextStyle = { family: MONO, weight: 400, color: CYAN, tracking: 0.22, uppercase: true };
 const number: TextStyle = { family: TITLE, weight: 200, color: ICE, tracking: 0.04, uppercase: true, shadow: GLOW };
 const caption: TextStyle = { family: MONO, weight: 400, color: "rgba(180,220,240,.88)", tracking: 0, uppercase: false };
+const quote: TextStyle = { family: TITLE, weight: 300, color: ICE, tracking: 0.01, uppercase: false, shadow: { color: "rgba(0,10,20,.9)", blur: 10 } };
 const label: TextStyle = { family: TITLE, weight: 500, color: ICE, tracking: 0.1, uppercase: true, shadow: { color: "rgba(0,10,20,.9)", blur: 8 } };
 
 /** Flickers on like a display warming up, then fades out evenly. */
@@ -95,7 +96,7 @@ export const science: Theme = {
     land: "#0c1a2a",
     sea: "#02060c",
   },
-  text: { display, kicker, number, caption, label },
+  text: { display, kicker, number, caption, label, quote },
   motion: {
     in: 0.38,
     out: 0.4,
@@ -196,6 +197,35 @@ export const science: Theme = {
       ctx.beginPath();
       ctx.arc(x, y, r + 20 * reveal, 0, Math.PI * 2);
       ctx.stroke();
+    }
+    ctx.restore();
+  },
+
+  // A received transmission: a waveform runs down the left of the text, a dot at each end.
+  quote(ctx, box: Box, reveal) {
+    if (reveal <= 0) return;
+    const x = box.x - 44;
+    const top = box.y - 10;
+    const h = box.h + 20;
+    const shown = h * eased("expoOut", clamp(reveal * 1.4));
+    ctx.save();
+    ctx.strokeStyle = CYAN;
+    ctx.fillStyle = CYAN;
+    ctx.lineWidth = 1.5;
+    ctx.shadowColor = CYAN;
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    for (let dy = 0; dy <= shown; dy += 3) {
+      const a = 3 + 9 * Math.abs(Math.sin(dy * 0.11) * Math.sin(dy * 0.037 + 1));
+      const px = x + Math.sin(dy * 0.9) * a;
+      if (dy === 0) ctx.moveTo(px, top + dy);
+      else ctx.lineTo(px, top + dy);
+    }
+    ctx.stroke();
+    for (const dy of [0, shown]) {
+      ctx.beginPath();
+      ctx.arc(x, top + dy, 2.5, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.restore();
   },

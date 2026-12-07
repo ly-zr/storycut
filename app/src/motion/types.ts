@@ -75,6 +75,8 @@ export interface Theme {
     caption: TextStyle;
     /** Names of places, labels. */
     label: TextStyle;
+    /** Running text over the backdrop: quotes, notes of a timeline. */
+    quote: TextStyle;
   };
   motion: ThemeMotion;
 
@@ -87,6 +89,11 @@ export interface Theme {
   plate(ctx: Ctx2D, box: Box, reveal: number): void;
   /** Place marker (dot, square...) at a point; `reveal` 0..1. */
   marker(ctx: Ctx2D, x: number, y: number, reveal: number): void;
+  /**
+   * The frame of a quote around the box of its text (drawn over the backdrop): quote marks,
+   * margin lines, flourishes — every theme its own; `reveal` 0..1.
+   */
+  quote(ctx: Ctx2D, box: Box, reveal: number): void;
   /** Texture over full-frame graphics (grain, vignette, paper); per frame. */
   finish(ctx: Ctx2D, env: FrameEnv): void;
   /** A theme's own layout of a template, where the shared one does not suit it. */
@@ -126,6 +133,8 @@ export interface Template {
   params: ParamSpec[];
   /** Covers the whole frame (the theme's texture is drawn over it). */
   fullFrame?: boolean;
+  /** Template time shown on the library card (default 2.6 s). */
+  thumbAt?: number;
   /** Values of a new clip; texts come from i18n (`motion.defaults.<id>.<key>`). */
   build(params: TemplateParams, env: BuildEnv): Scene;
 }

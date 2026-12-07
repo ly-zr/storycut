@@ -9,6 +9,7 @@ import { drawTemplateFrame, frameRange, graphicClips, paramsOf, templateFrame, T
 import { eased, inOut, rng, tween, valueAt, type Ease } from "./keys";
 import { lineStarts, revealSpan } from "./reveal";
 import { drawScene, fitText, wrapLines, type Ctx2D, type Scene } from "./scene";
+import { parseEvents, yearOf } from "./templates/dates";
 
 const clip = (over: Partial<Clip> = {}): Clip => ({
   id: "c1",
@@ -134,8 +135,23 @@ describe("scenes and text", () => {
 
 describe("graphics clips", () => {
   it("knows its templates, with defaults in every content language", () => {
-    expect(TEMPLATE_IDS).toEqual(["chapter_title", "big_date", "place_caption"]);
+    expect(TEMPLATE_IDS).toEqual([
+      "chapter_title",
+      "big_date",
+      "place_caption",
+      "years_later",
+      "year_counter",
+      "timeline_events",
+      "quote",
+      "key_term",
+      "lower_third",
+    ]);
     for (const id of TEMPLATE_IDS) {
+      for (const dict of [en, ru]) {
+        expect(dict.motion.templates[id as keyof typeof dict.motion.templates], id).toBeTruthy();
+        expect(dict.motion.categories[TEMPLATES[id]!.category]).toBeTruthy();
+        for (const p of TEMPLATES[id]!.params) expect(dict.motion.params[p.key as keyof typeof dict.motion.params], p.key).toBeTruthy();
+      }
       for (const lang of ["en", "ru", "es", "de"] as const) {
         const params = defaultParams(id, lang);
         expect(Object.keys(params)).toEqual(TEMPLATES[id]!.params.map((p) => p.key));
@@ -281,7 +297,10 @@ describe("themes", () => {
         }
         // Every text of the clip is shown in full at some point.
         for (const value of Object.values(defaultParams(id, "ru"))) {
-          const words = value.toLocaleUpperCase("ru").split(/\s+/);
+          const words = value
+            .toLocaleUpperCase("ru")
+            .split(/\s+/)
+            .filter((w) => /[\p{L}\p{N}]/u.test(w));
           const all = [...shown].join(" ").toLocaleUpperCase("ru");
           for (const w of words) expect(all, `${themeId}/${id}: ${w}`).toContain(w);
         }
@@ -289,6 +308,7 @@ describe("themes", () => {
       const ctx = anyCtx();
       for (let frame = 0; frame < 3; frame++) theme.finish(ctx, { t: frame / fps, frame, duration: 1 });
       theme.rule(ctx, 0, 0, 100, 0.5, true);
+      for (const reveal of [0, 0.3, 1]) theme.quote(ctx, { x: 300, y: 300, w: 800, h: 200 }, reveal);
     }
   });
 
@@ -300,5 +320,39 @@ describe("themes", () => {
     const sweep = lineStarts("sweep", lines, 0);
     expect(sweep[1]).toBeLessThan(revealSpan("sweep", lines[0]!));
     expect(revealSpan("cut", "a b c")).toBeCloseTo(0.48);
+  });
+});
+
+describe("date templates", () => {
+  it("read events as date and text, one per line", () => {
+    expect(parseEvents("1204 — Sack\n\n1261 - Restored\n29 May 1453: Falls\n1914–1918 — War\nonly a date")).toEqual([
+      { when: "1204", what: "Sack" },
+      { when: "1261", what: "Restored" },
+      { when: "29 May 1453", what: "Falls" },
+      { when: "1914–1918", what: "War" },
+      { when: "only a date", what: "" },
+    ]);
+    expect(parseEvents("1\n2\n3\n4\n5\n6\n7")).toHaveLength(6);
+  });
+
+  it("count whole years only", () => {
+    expect(yearOf(" 1453 ")).toBe(1453);
+    expect(yearOf("-490")).toBe(-490);
+    expect(yearOf("−44")).toBe(-44);
+    expect(yearOf("1453 AD")).toBeNull();
+  });
+
+  it("show the first year, then count to the last", () => {
+    const c = clip({ template_id: "year_counter", params: { from: "1000", to: "1100", caption: "" } });
+    const seen: string[] = [];
+    for (let n = 0; n < 60; n++) {
+      const texts: string[] = [];
+      drawTemplateFrame(anyCtx(texts), c, THEMES.cinematic, "en", n, 10, 1920, 1080);
+      seen.push(...texts);
+    }
+    const years = seen.map(Number).filter((v) => !Number.isNaN(v));
+    expect(years[0]).toBe(1000);
+    expect(years[years.length - 1]).toBe(1100);
+    expect(years.every((v, i) => i === 0 || v >= years[i - 1]!)).toBe(true);
   });
 });

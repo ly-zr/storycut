@@ -4,8 +4,8 @@
 
 import interUrl from "../../assets/fonts/Inter.ttf";
 import oswaldUrl from "../../assets/fonts/Oswald.ttf";
-import { inOut } from "../keys";
-import { DESIGN_H, DESIGN_W, type FrameEnv, type TextStyle } from "../scene";
+import { clamp01, inOut } from "../keys";
+import { DESIGN_H, DESIGN_W, type Ctx2D, type FrameEnv, type TextStyle } from "../scene";
 import type { Box, Theme } from "../types";
 import { grain, vignette } from "./shared";
 
@@ -48,6 +48,14 @@ const caption: TextStyle = {
   uppercase: false,
   shadow: { color: "rgba(0,0,0,.85)", blur: 10 },
 };
+const quote: TextStyle = {
+  family: TEXT,
+  weight: 300,
+  color: WHITE,
+  tracking: 0,
+  uppercase: false,
+  shadow: { color: "rgba(0,0,0,.85)", blur: 18 },
+};
 const label: TextStyle = {
   family: DISPLAY,
   weight: 500,
@@ -56,6 +64,18 @@ const label: TextStyle = {
   uppercase: true,
   shadow: { color: "rgba(0,0,0,.9)", blur: 8 },
 };
+
+/** A filled "66" quote mark: a round head at (cx, cy) with a tail rising to the right. */
+function commaMark(ctx: Ctx2D, cx: number, cy: number, r: number): void {
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.moveTo(cx - r, cy);
+  ctx.quadraticCurveTo(cx - r * 1.15, cy - r * 2.5, cx + r * 0.95, cy - r * 3.1);
+  ctx.lineTo(cx + r * 1.05, cy - r * 2.7);
+  ctx.quadraticCurveTo(cx - r * 0.15, cy - r * 2.1, cx + r * 0.1, cy - r * 0.6);
+  ctx.closePath();
+  ctx.fill();
+}
 
 export const cinematic: Theme = {
   id: "cinematic",
@@ -73,7 +93,7 @@ export const cinematic: Theme = {
     land: "#18202c",
     sea: "#060a11",
   },
-  text: { display, kicker, number, caption, label },
+  text: { display, kicker, number, caption, label, quote },
   motion: {
     in: 0.9,
     out: 0.6,
@@ -140,6 +160,22 @@ export const cinematic: Theme = {
     ctx.beginPath();
     ctx.arc(x, y, 5 * (0.6 + 0.4 * reveal), 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
+  },
+
+  // A large, soft gold opening quote mark that glows above the text's corner.
+  quote(ctx, box: Box, reveal) {
+    if (reveal <= 0) return;
+    const r = 15;
+    ctx.save();
+    ctx.globalAlpha *= 0.9 * clamp01(reveal);
+    ctx.shadowColor = GLOW;
+    ctx.shadowBlur = 26;
+    ctx.fillStyle = GOLD;
+    const x = box.x - 92;
+    const y = box.y + 30 - 10 * (1 - clamp01(reveal));
+    commaMark(ctx, x, y, r);
+    commaMark(ctx, x + r * 2.9, y, r);
     ctx.restore();
   },
 
