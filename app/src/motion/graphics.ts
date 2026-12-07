@@ -6,6 +6,7 @@
 import type { Clip, Timeline, Track } from "../engine/types";
 import { clipsAt, fadeAt, sourceTime } from "../lib/compositor";
 import { DESIGN_H, DESIGN_W, drawScene, type Ctx2D, type Scene } from "./scene";
+import { barChart, lineChart, numberCompare, pieChart, statCounter } from "./templates/data";
 import { timelineEvents, yearCounter, yearsLater } from "./templates/dates";
 import { bigDate, chapterTitle, keyTerm, lowerThird, placeCaption, quote } from "./templates/text";
 import { analytic } from "./themes/analytic";
@@ -17,7 +18,22 @@ import { staff } from "./themes/staff";
 import type { Template, TemplateParams, Theme, ThemeId } from "./types";
 
 export const TEMPLATES: Record<string, Template> = Object.fromEntries(
-  [chapterTitle, bigDate, placeCaption, yearsLater, yearCounter, timelineEvents, quote, keyTerm, lowerThird].map((tpl) => [tpl.id, tpl]),
+  [
+    chapterTitle,
+    bigDate,
+    placeCaption,
+    yearsLater,
+    yearCounter,
+    timelineEvents,
+    quote,
+    keyTerm,
+    lowerThird,
+    barChart,
+    lineChart,
+    pieChart,
+    numberCompare,
+    statCounter,
+  ].map((tpl) => [tpl.id, tpl]),
 );
 export const TEMPLATE_IDS = Object.keys(TEMPLATES);
 

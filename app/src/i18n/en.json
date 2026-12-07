@@ -860,7 +860,12 @@
       "timeline_events": "Timeline",
       "quote": "Quote",
       "key_term": "Key term",
-      "lower_third": "Lower third"
+      "lower_third": "Lower third",
+      "bar_chart": "Bar chart",
+      "line_chart": "Line chart",
+      "pie_chart": "Pie chart",
+      "number_compare": "Two numbers",
+      "stat_counter": "Counter"
     },
     "params": {
       "kicker": "Line above the title",
@@ -878,7 +883,15 @@
       "term": "Term",
       "definition": "Definition",
       "name": "Name",
-      "role": "Who it is"
+      "role": "Who it is",
+      "items": "Values",
+      "points": "Points",
+      "unit": "Units or source",
+      "value": "Number",
+      "label_a": "First: label",
+      "value_a": "First: number",
+      "label_b": "Second: label",
+      "value_b": "Second: number"
     },
     "addHint": "Add to the \"Text and graphics\" track at the playhead",
     "libraryHint": "Click a template to put it at the playhead. Edit its texts in the inspector; length and fades work as for any clip.",
@@ -894,7 +907,10 @@
     },
     "paramHints": {
       "events": "One event per line: \"date — event\", up to six.",
-      "from": "Whole years count from the first to the second; minus means BC."
+      "from": "Whole years count from the first to the second; minus means BC.",
+      "items": "One per line: “label — number”. A number may carry units: 12.5 mln, 40%.",
+      "points": "One per line: “year — number”. When labels are years, the axis keeps the distance in time.",
+      "value": "Counts up from zero; units are kept: 70 mln, $1,200."
     }
   }
 }

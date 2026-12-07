@@ -11,7 +11,7 @@ import regularUrl from "../../assets/fonts/OldStandard-Regular.ttf";
 import { inOut, rng } from "../keys";
 import { DESIGN_H, DESIGN_W, type Ctx2D, type TextStyle } from "../scene";
 import type { Box, Theme } from "../types";
-import { clamp, oriented, texture, vignette } from "./shared";
+import { clamp, hatch, oriented, polylineShare, strokePath, texture, vignette, wedge } from "./shared";
 
 const SERIF = `"SC Old Standard", "StoryCut Serif", serif`;
 const MONO = `"SC PT Mono", monospace`;
@@ -19,6 +19,27 @@ const MONO = `"SC PT Mono", monospace`;
 const INK = "#2c261c";
 const PAPER = "#ebe3cc";
 const RED = "#a3261b";
+/** Inks of sectors and series: red first, then the browns and greens of an old atlas. */
+const CHART = [RED, INK, "#6b5d45", "#8c3a2a", "#4d5a4a", "#9a8a68"];
+
+/**
+ * Engraver's hatching of sector or series `i` over a clipped shape: every index its own
+ * direction (and cross-hatching or stipple further on), so sectors part without colour.
+ */
+function hatchFill(ctx: Ctx2D, x: number, y: number, w: number, h: number, i: number): void {
+  const color = CHART[i % CHART.length]!;
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = i === 0 ? 2 : 1.4;
+  const kind = i % 6;
+  if (kind === 5) {
+    for (let yy = y + 3; yy < y + h; yy += 7) for (let xx = x + ((yy - y) % 14 ? 3 : 6.5); xx < x + w; xx += 7) ctx.fillRect(xx, yy, 1.8, 1.8);
+    return;
+  }
+  const angles = [Math.PI / 4, -Math.PI / 4, 0, Math.PI / 2, Math.PI / 4];
+  hatch(ctx, x, y, w, h, angles[kind]!, i === 0 ? 6 : 8);
+  if (kind === 4) hatch(ctx, x, y, w, h, -Math.PI / 4, 8);
+}
 
 const display: TextStyle = { family: SERIF, weight: 700, color: INK, tracking: 0.05, uppercase: true };
 const kicker: TextStyle = { family: MONO, weight: 400, color: "#4a4236", tracking: 0.2, uppercase: true };
@@ -194,6 +215,92 @@ export const staff: Theme = {
     ctx.fillRect(x, top, 3, h);
     ctx.fillRect(x + 7, top, 1.2, h);
     ctx.restore();
+  },
+
+  chart: {
+    colors: CHART,
+
+    // An inked outline filled with diagonal hatching: red for the bar that stands out.
+    bar(ctx, len, thick, _i, emphasis) {
+      if (len <= 0.5) return;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, -thick / 2, len, thick);
+      ctx.save();
+      ctx.clip();
+      ctx.strokeStyle = emphasis ? RED : INK;
+      ctx.lineWidth = emphasis ? 2.2 : 1.4;
+      hatch(ctx, 0, -thick / 2, len, thick, Math.PI / 4, emphasis ? 6 : 8);
+      ctx.restore();
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(0, -thick / 2, len, thick);
+      ctx.restore();
+    },
+
+    // A whole pie: each wedge hatched its own way, ruled round in ink.
+    sector(ctx, cx, cy, r, a0, a1, i) {
+      if (a1 - a0 <= 0.001) return;
+      ctx.save();
+      wedge(ctx, cx, cy, r, a0, a1);
+      ctx.save();
+      ctx.clip();
+      hatchFill(ctx, cx - r, cy - r, r * 2, r * 2, i);
+      ctx.restore();
+      // The hatching replaced the path: the wedge is traced again for its ink outline.
+      wedge(ctx, cx, cy, r, a0, a1);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2;
+      ctx.lineJoin = "miter";
+      ctx.stroke();
+      ctx.restore();
+    },
+
+    // A small hatched label box in an ink frame.
+    swatch(ctx, x, y, i, reveal) {
+      if (reveal <= 0) return;
+      ctx.save();
+      ctx.globalAlpha *= clamp(reveal * 3);
+      ctx.beginPath();
+      ctx.rect(x - 14, y - 10, 28, 20);
+      ctx.save();
+      ctx.clip();
+      hatchFill(ctx, x - 14, y - 10, 28, 20, i);
+      ctx.restore();
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x - 14, y - 10, 28, 20);
+      ctx.restore();
+    },
+
+    // The red dashed line of a staff map, with an ink square at every point it has reached.
+    line(ctx, pts, share) {
+      const { path, passed } = polylineShare(pts, share);
+      ctx.save();
+      ctx.strokeStyle = RED;
+      ctx.lineWidth = 3.2;
+      ctx.lineJoin = "round";
+      ctx.setLineDash([16, 9]);
+      strokePath(ctx, path);
+      ctx.restore();
+      for (let i = 0; i < passed; i++) staff.marker(ctx, pts[i]![0], pts[i]![1], 1);
+    },
+
+    // Dotted ink lines; the axis is a solid ink rule.
+    grid(ctx, x, y, w, reveal, base, vertical = false) {
+      if (reveal <= 0) return;
+      const len = Math.max(0.5, w * reveal);
+      oriented(ctx, x, y, vertical, () => {
+        ctx.save();
+        ctx.fillStyle = INK;
+        if (base) ctx.fillRect(x, y - 1, len, 2);
+        else {
+          ctx.globalAlpha *= 0.45;
+          for (let d = 0; d < len; d += 7) ctx.fillRect(x + d, y - 0.75, 2, 1.5);
+        }
+        ctx.restore();
+      });
+    },
   },
 
   // Paper toning over a full-frame map and a light sepia vignette; paper does not flicker,

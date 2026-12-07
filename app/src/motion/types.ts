@@ -50,6 +50,34 @@ export interface ThemeMotion {
   titleReveal: TitleReveal;
 }
 
+/** A point of a line chart, in design units. */
+export type ChartPoint = readonly [number, number];
+
+/**
+ * The shapes of charts in a theme (ADR 0021): bars, pie sectors, legend keys, the plotted line
+ * and grid lines. Like every element shape, none of them repeats in another theme.
+ */
+export interface ThemeChart {
+  /** Colours of sectors and series, in order; the first is the theme's accent. */
+  colors: string[];
+  /**
+   * A bar in its own frame: it grows along +x from 0 to `len`, `thick` across, centred on y = 0
+   * (the template turns the frame for upright bars). `emphasis` marks the bar that stands out.
+   */
+  bar(ctx: Ctx2D, len: number, thick: number, i: number, emphasis: boolean): void;
+  /** Sector `i` of a pie centred at (cx, cy), radius r, from angle a0 to a1 (radians, clockwise). */
+  sector(ctx: Ctx2D, cx: number, cy: number, r: number, a0: number, a1: number, i: number): void;
+  /** The key of sector `i` in a legend, centred at (x, y); `reveal` 0..1. */
+  swatch(ctx: Ctx2D, x: number, y: number, i: number, reveal: number): void;
+  /**
+   * The plotted line through `pts`, drawn up to `share` 0..1 of its length, with the points it
+   * has passed; `baseY` is the bottom of the plot.
+   */
+  line(ctx: Ctx2D, pts: readonly ChartPoint[], share: number, baseY: number): void;
+  /** A grid line from (x, y), `w` long; `base` is the axis itself. `vertical` turns it down. */
+  grid(ctx: Ctx2D, x: number, y: number, w: number, reveal: number, base: boolean, vertical?: boolean): void;
+}
+
 export interface Theme {
   id: ThemeId;
   /** Bump when the drawing changes, so baked frames are drawn again. */
@@ -94,6 +122,8 @@ export interface Theme {
    * margin lines, flourishes — every theme its own; `reveal` 0..1.
    */
   quote(ctx: Ctx2D, box: Box, reveal: number): void;
+  /** Shapes of charts and diagrams. */
+  chart: ThemeChart;
   /** Texture over full-frame graphics (grain, vignette, paper); per frame. */
   finish(ctx: Ctx2D, env: FrameEnv): void;
   /** A theme's own layout of a template, where the shared one does not suit it. */

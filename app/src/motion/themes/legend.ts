@@ -9,13 +9,15 @@ import romanUrl from "../../assets/fonts/Cormorant.ttf";
 import { eased, inOut } from "../keys";
 import { DESIGN_H, DESIGN_W, type Ctx2D, type TextStyle } from "../scene";
 import type { Box, Theme } from "../types";
-import { clamp, grain, oriented, vignette } from "./shared";
+import { clamp, grain, oriented, polylineShare, strokePath, vignette } from "./shared";
 
 const SERIF = `"SC Cormorant", "StoryCut Serif", serif`;
 
 const GOLD = "#d9b46a";
 const PARCHMENT = "#f3e6c8";
 const WARM_SHADOW = { color: "rgba(20,10,0,.85)", blur: 22 };
+/** Colours of sectors and series: gold first, then the pigments of an illuminated book. */
+const CHART = [GOLD, "#a8392a", PARCHMENT, "#6f8f6a", "#b07a3c", "#5b6f96"];
 
 const display: TextStyle = { family: SERIF, weight: 600, color: PARCHMENT, tracking: 0.1, uppercase: true, shadow: WARM_SHADOW };
 const kicker: TextStyle = { family: SERIF, weight: 600, italic: true, color: "#e6c47e", tracking: 0.02, uppercase: false, shadow: WARM_SHADOW };
@@ -223,6 +225,138 @@ export const legend: Theme = {
     flourish(ctx, box.x - 46, box.y - 30, 1, reveal);
     flourish(ctx, box.x + box.w + 46, box.y + box.h + 26, -1, reveal);
     ctx.restore();
+  },
+
+  chart: {
+    colors: CHART,
+
+    // An engraved band: a gold outline filled with fine lines, ending in a lozenge; the one that
+    // stands out is gilded.
+    bar(ctx, len, thick, _i, emphasis) {
+      if (len <= 0.5) return;
+      const body = Math.max(0.5, len - 8);
+      ctx.save();
+      ctx.shadowColor = "rgba(20,10,0,.8)";
+      ctx.shadowBlur = 10;
+      if (emphasis) {
+        const g = ctx.createLinearGradient(0, -thick / 2, 0, thick / 2);
+        g.addColorStop(0, "#f0d28e");
+        g.addColorStop(0.5, GOLD);
+        g.addColorStop(1, "#9c7a3c");
+        ctx.fillStyle = g;
+        ctx.fillRect(0, -thick / 2, body, thick);
+      } else {
+        ctx.fillStyle = "rgba(26,16,8,.7)";
+        ctx.fillRect(0, -thick / 2, body, thick);
+        ctx.shadowColor = "transparent";
+        ctx.fillStyle = "rgba(217,180,106,.55)";
+        for (let y = -thick / 2 + 3; y < thick / 2 - 1; y += 4) ctx.fillRect(0, y, body, 1);
+      }
+      ctx.shadowColor = "transparent";
+      ctx.strokeStyle = GOLD;
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(0, -thick / 2, body, thick);
+      ctx.fillStyle = GOLD;
+      lozenge(ctx, body + 4, 0, 8, Math.min(9, thick / 2 + 3));
+      ctx.fill();
+      ctx.restore();
+    },
+
+    // A wedge drawn a little apart from the centre, engraved with rings, under a rim of
+    // astrolabe ticks.
+    sector(ctx, cx, cy, r, a0, a1, i) {
+      if (a1 - a0 <= 0.001) return;
+      const mid = (a0 + a1) / 2;
+      const ox = cx + Math.cos(mid) * 6;
+      const oy = cy + Math.sin(mid) * 6;
+      const color = CHART[i % CHART.length]!;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(ox, oy);
+      ctx.arc(ox, oy, r * 0.94, a0, a1);
+      ctx.closePath();
+      ctx.fillStyle = "rgba(26,16,8,.72)";
+      ctx.fill();
+      ctx.save();
+      ctx.clip();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      for (let rr = 10; rr < r; rr += 8) {
+        ctx.moveTo(ox + Math.cos(a0) * rr, oy + Math.sin(a0) * rr);
+        ctx.arc(ox, oy, rr, a0, a1);
+      }
+      ctx.stroke();
+      ctx.restore();
+      // The rings replaced the path: the wedge is traced again for its gold outline.
+      ctx.beginPath();
+      ctx.moveTo(ox, oy);
+      ctx.arc(ox, oy, r * 0.94, a0, a1);
+      ctx.closePath();
+      ctx.strokeStyle = GOLD;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let a = a0; a <= a1; a += Math.PI / 36) {
+        const long = Math.round((a - a0) / (Math.PI / 36)) % 3 === 0;
+        ctx.moveTo(cx + Math.cos(a) * (r + 6), cy + Math.sin(a) * (r + 6));
+        ctx.lineTo(cx + Math.cos(a) * (r + (long ? 18 : 12)), cy + Math.sin(a) * (r + (long ? 18 : 12)));
+      }
+      ctx.stroke();
+      ctx.restore();
+    },
+
+    // A lozenge of the sector's pigment in a gold line.
+    swatch(ctx, x, y, i, reveal) {
+      if (reveal <= 0) return;
+      ctx.save();
+      ctx.globalAlpha *= clamp(reveal * 1.5);
+      lozenge(ctx, x, y, 11, 13);
+      ctx.fillStyle = CHART[i % CHART.length]!;
+      ctx.fill();
+      ctx.strokeStyle = GOLD;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.restore();
+    },
+
+    // A line of gold ink drawn as by a pen, a compass star at every point it reaches.
+    line(ctx, pts, share) {
+      const { path, passed } = polylineShare(pts, share);
+      ctx.save();
+      ctx.strokeStyle = GOLD;
+      ctx.lineWidth = 2.6;
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      ctx.shadowColor = "rgba(20,10,0,.85)";
+      ctx.shadowBlur = 10;
+      strokePath(ctx, path);
+      ctx.restore();
+      for (let i = 0; i < passed; i++) legend.marker(ctx, pts[i]![0], pts[i]![1], 1);
+    },
+
+    // Dotted gold lines; the axis is a fine gold rule.
+    grid(ctx, x, y, w, reveal, base, vertical = false) {
+      if (reveal <= 0) return;
+      const len = Math.max(0.5, w * reveal);
+      oriented(ctx, x, y, vertical, () => {
+        ctx.save();
+        ctx.fillStyle = GOLD;
+        if (base) {
+          ctx.globalAlpha *= 0.85;
+          ctx.fillRect(x, y - 0.75, len, 1.5);
+        } else {
+          ctx.globalAlpha *= 0.4;
+          for (let d = 0; d < len; d += 10) {
+            ctx.beginPath();
+            ctx.arc(x + d, y, 1.1, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      });
+    },
   },
 
   // A warm, brown vignette and a slow, fine grain like old paper under candlelight.

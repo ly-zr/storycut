@@ -82,3 +82,69 @@ export function oriented(ctx: Ctx2D, x: number, y: number, vertical: boolean, dr
 export const seedOf = (...n: number[]): number => n.reduce((s, v) => (s * 31 + Math.round(v)) % 2147483647, 17);
 
 export const clamp = (v: number, lo = 0, hi = 1): number => Math.max(lo, Math.min(hi, v));
+
+/** Parallel lines at `angle` (radians) every `step` across a box (clip to the shape first). */
+export function hatch(ctx: Ctx2D, x: number, y: number, w: number, h: number, angle: number, step: number): void {
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  const reach = Math.hypot(w, h) / 2 + step;
+  const dx = Math.cos(angle);
+  const dy = Math.sin(angle);
+  ctx.beginPath();
+  for (let d = -reach; d <= reach; d += step) {
+    const px = cx - dy * d;
+    const py = cy + dx * d;
+    ctx.moveTo(px - dx * reach, py - dy * reach);
+    ctx.lineTo(px + dx * reach, py + dy * reach);
+  }
+  ctx.stroke();
+}
+
+/** A pie wedge from the centre, angles in radians (clockwise from +x). */
+export function wedge(ctx: Ctx2D, cx: number, cy: number, r: number, a0: number, a1: number): void {
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.arc(cx, cy, r, a0, a1);
+  ctx.closePath();
+}
+
+/**
+ * A polyline cut at `share` of its length: the points drawn (the last one may lie inside a
+ * segment) and how many of the given points it has fully passed.
+ */
+export function polylineShare(pts: readonly (readonly [number, number])[], share: number): { path: [number, number][]; passed: number } {
+  if (!pts.length) return { path: [], passed: 0 };
+  const lens: number[] = [];
+  let total = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const l = Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1]);
+    lens.push(l);
+    total += l;
+  }
+  const s = clamp(share);
+  if (total <= 0) return { path: [[pts[0]![0], pts[0]![1]]], passed: s > 0 ? pts.length : 0 };
+  let left = total * s;
+  const path: [number, number][] = [[pts[0]![0], pts[0]![1]]];
+  let passed = s > 0 ? 1 : 0;
+  for (let i = 1; i < pts.length; i++) {
+    const l = lens[i - 1]!;
+    if (left >= l - 1e-6) {
+      path.push([pts[i]![0], pts[i]![1]]);
+      passed = i + 1;
+      left -= l;
+    } else {
+      const u = l > 0 ? left / l : 0;
+      if (u > 0) path.push([pts[i - 1]![0] + (pts[i]![0] - pts[i - 1]![0]) * u, pts[i - 1]![1] + (pts[i]![1] - pts[i - 1]![1]) * u]);
+      break;
+    }
+  }
+  return { path, passed };
+}
+
+/** Strokes a path of points (a no-op for fewer than two). */
+export function strokePath(ctx: Ctx2D, path: readonly (readonly [number, number])[]): void {
+  if (path.length < 2) return;
+  ctx.beginPath();
+  path.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  ctx.stroke();
+}
