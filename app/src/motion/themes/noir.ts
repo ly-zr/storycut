@@ -10,7 +10,7 @@ import type { Key } from "../keys";
 import { rng } from "../keys";
 import { DESIGN_H, DESIGN_W, type Ctx2D, type TextStyle } from "../scene";
 import type { Box, Theme } from "../types";
-import { clamp, grain, oriented, seedOf, texture, vignette } from "./shared";
+import { clamp, grain, oriented, polylineShare, seedOf, strokePath, texture, vignette, wedge } from "./shared";
 
 const HEAD = `"SC Playfair", "StoryCut Serif", serif`;
 const MONO = `"SC Plex Mono", monospace`;
@@ -18,6 +18,31 @@ const MONO = `"SC Plex Mono", monospace`;
 const RED = "#c8102e";
 const NEWSPRINT = "#e9e5db";
 const BLACK = "#141414";
+/** Colours of sectors and series: the red first, then the greys of newsprint and ink. */
+const CHART = [RED, NEWSPRINT, "#8a8680", "#4a4844", "#c9c4b8", "#2a2a2a"];
+
+/** A push pin seen from above: a round head with a shadow and a glint. */
+function pin(ctx: Ctx2D, x: number, y: number): void {
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,.7)";
+  ctx.shadowBlur = 6;
+  ctx.shadowOffsetX = 2;
+  ctx.shadowOffsetY = 3;
+  ctx.fillStyle = "#d9d4c8";
+  ctx.beginPath();
+  ctx.arc(x, y, 8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowColor = "transparent";
+  ctx.fillStyle = "#6e6a62";
+  ctx.beginPath();
+  ctx.arc(x + 1, y + 1, 3.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.8)";
+  ctx.beginPath();
+  ctx.arc(x - 3, y - 3, 1.8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
 
 const display: TextStyle = {
   family: HEAD,
@@ -234,6 +259,85 @@ export const noir: Theme = {
       ctx.stroke();
     });
     ctx.restore();
+  },
+
+  chart: {
+    colors: CHART,
+
+    // A torn strip of newsprint; the one that stands out is red.
+    bar(ctx, len, thick, i, emphasis) {
+      if (len <= 0.5) return;
+      ctx.save();
+      ctx.rotate(((i % 3) - 1) * 0.004);
+      ctx.shadowColor = "rgba(0,0,0,.6)";
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetX = 3;
+      ctx.shadowOffsetY = 4;
+      tornPath(ctx, 0, -thick / 2, len, thick, seedOf(i, thick, 5));
+      ctx.fillStyle = emphasis ? RED : NEWSPRINT;
+      ctx.fill();
+      ctx.shadowColor = "transparent";
+      ctx.clip();
+      const dots = ctx.createPattern(halftone(), "repeat");
+      if (dots) {
+        ctx.fillStyle = dots;
+        ctx.fillRect(0, -thick / 2, len + 8, thick + 8);
+      }
+      ctx.restore();
+    },
+
+    // A solid wedge ruled round with a rough black marker line.
+    sector(ctx, cx, cy, r, a0, a1, i) {
+      if (a1 - a0 <= 0.001) return;
+      ctx.save();
+      wedge(ctx, cx, cy, r, a0, a1);
+      ctx.fillStyle = CHART[i % CHART.length]!;
+      ctx.fill();
+      ctx.strokeStyle = BLACK;
+      ctx.lineWidth = 5;
+      ctx.lineJoin = "round";
+      ctx.stroke();
+      ctx.restore();
+    },
+
+    // A short, thick marker stroke of the sector's colour.
+    swatch(ctx, x, y, i, reveal) {
+      if (reveal <= 0) return;
+      ctx.save();
+      ctx.strokeStyle = CHART[i % CHART.length]!;
+      ctx.lineWidth = 12;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(x - 12, y + 3);
+      ctx.lineTo(x - 12 + 24 * clamp(reveal * 3), y - 3);
+      ctx.stroke();
+      ctx.restore();
+    },
+
+    // A red thread stretched from pin to pin, as on an investigation board.
+    line(ctx, pts, share) {
+      const { path, passed } = polylineShare(pts, share);
+      ctx.save();
+      ctx.strokeStyle = RED;
+      ctx.lineWidth = 2.4;
+      ctx.shadowColor = "rgba(0,0,0,.7)";
+      ctx.shadowBlur = 4;
+      ctx.shadowOffsetY = 3;
+      strokePath(ctx, path);
+      ctx.restore();
+      for (let i = 0; i < passed; i++) pin(ctx, pts[i]![0], pts[i]![1]);
+    },
+
+    // Thin chalk lines of a board; the axis is a firm newsprint line.
+    grid(ctx, x, y, w, reveal, base, vertical = false) {
+      if (reveal <= 0) return;
+      oriented(ctx, x, y, vertical, () => {
+        ctx.save();
+        ctx.fillStyle = base ? "rgba(233,229,219,.85)" : "rgba(233,229,219,.12)";
+        ctx.fillRect(x, y - (base ? 1.25 : 0.5), Math.max(0.5, w * reveal), base ? 2.5 : 1);
+        ctx.restore();
+      });
+    },
   },
 
   // Heavy grain, deep vignette and a few dust specks that change every frame.

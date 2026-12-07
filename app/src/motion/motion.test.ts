@@ -9,7 +9,9 @@ import { drawTemplateFrame, frameRange, graphicClips, paramsOf, templateFrame, T
 import { eased, inOut, rng, tween, valueAt, type Ease } from "./keys";
 import { lineStarts, revealSpan } from "./reveal";
 import { drawScene, fitText, wrapLines, type Ctx2D, type Scene } from "./scene";
+import { axisNumber, formatQuantity, formatShare, niceTicks, parseItems, parseQuantity, stepDecimals } from "./templates/data";
 import { parseEvents, yearOf } from "./templates/dates";
+import { polylineShare } from "./themes/shared";
 
 const clip = (over: Partial<Clip> = {}): Clip => ({
   id: "c1",
@@ -145,6 +147,11 @@ describe("graphics clips", () => {
       "quote",
       "key_term",
       "lower_third",
+      "bar_chart",
+      "line_chart",
+      "pie_chart",
+      "number_compare",
+      "stat_counter",
     ]);
     for (const id of TEMPLATE_IDS) {
       for (const dict of [en, ru]) {
@@ -308,6 +315,8 @@ describe("themes", () => {
       const ctx = anyCtx();
       for (let frame = 0; frame < 3; frame++) theme.finish(ctx, { t: frame / fps, frame, duration: 1 });
       theme.rule(ctx, 0, 0, 100, 0.5, true);
+      theme.chart.grid(ctx, 0, 0, 100, 0.5, false, true);
+      for (const share of [0, 0.4, 1]) theme.chart.line(ctx, [[0, 0], [10, 10], [20, 0]], share, 50);
       for (const reveal of [0, 0.3, 1]) theme.quote(ctx, { x: 300, y: 300, w: 800, h: 200 }, reveal);
     }
   });
@@ -354,5 +363,81 @@ describe("date templates", () => {
     expect(years[0]).toBe(1000);
     expect(years[years.length - 1]).toBe(1100);
     expect(years.every((v, i) => i === 0 || v >= years[i - 1]!)).toBe(true);
+  });
+});
+
+describe("data templates", () => {
+  it("read numbers as people write them", () => {
+    expect(parseQuantity("12")).toEqual({ value: 12, prefix: "", suffix: "", decimals: 0 });
+    expect(parseQuantity("1,6")).toMatchObject({ value: 1.6, decimals: 1 });
+    expect(parseQuantity("1.6")).toMatchObject({ value: 1.6, decimals: 1 });
+    expect(parseQuantity("1,600")).toMatchObject({ value: 1600, decimals: 0 });
+    expect(parseQuantity("80 000")).toMatchObject({ value: 80000 });
+    expect(parseQuantity("80 000")).toMatchObject({ value: 80000 });
+    expect(parseQuantity("1.234.567,5")).toMatchObject({ value: 1234567.5, decimals: 1 });
+    expect(parseQuantity("1,234,567.25")).toMatchObject({ value: 1234567.25, decimals: 2 });
+    expect(parseQuantity("0,125")).toMatchObject({ value: 0.125, decimals: 3 });
+    expect(parseQuantity("−5 %")).toEqual({ value: -5, prefix: "", suffix: " %", decimals: 0 });
+    expect(parseQuantity("$1,200")).toMatchObject({ value: 1200, prefix: "$" });
+    expect(parseQuantity("12,5 млн")).toMatchObject({ value: 12.5, suffix: " млн" });
+    expect(parseQuantity("many")).toBeNull();
+  });
+
+  it("write numbers in the project's language, as the author wrote them", () => {
+    const q = parseQuantity("1,6 млрд")!;
+    expect(formatQuantity(q, 1.6, "ru")).toBe("1,6 млрд");
+    expect(formatQuantity(q, 1.6, "en")).toBe("1.6 млрд");
+    expect(formatQuantity(parseQuantity("$1,200")!, 1200, "en")).toBe("$1,200");
+    expect(formatQuantity(parseQuantity("-5")!, -0.2, "en")).toBe("0");
+    expect(formatShare(0.78, "en")).toBe("78%");
+    expect(formatShare(0.012, "en")).toBe("1.2%");
+  });
+
+  it("read items of a chart, skipping lines without a number", () => {
+    expect(parseItems("Russia — 12\nAustria-Hungary - 7,8\n\nItaly: 5.6\n1914 – 1918 — 9\nno number\n1900 — -5", 10)).toEqual([
+      { label: "Russia", q: { value: 12, prefix: "", suffix: "", decimals: 0 } },
+      { label: "Austria-Hungary", q: { value: 7.8, prefix: "", suffix: "", decimals: 1 } },
+      { label: "Italy", q: { value: 5.6, prefix: "", suffix: "", decimals: 1 } },
+      { label: "1914 – 1918", q: { value: 9, prefix: "", suffix: "", decimals: 0 } },
+      { label: "1900", q: { value: -5, prefix: "", suffix: "", decimals: 0 } },
+    ]);
+    expect(parseItems("a — 1\nb — 2\nc — 3", 2)).toHaveLength(2);
+    expect(axisNumber("1453")).toBe(1453);
+    expect(axisNumber("1453 AD")).toBeNull();
+  });
+
+  it("choose round steps for an axis", () => {
+    expect(niceTicks(0, 7.8)).toEqual([0, 2, 4, 6, 8]);
+    expect(niceTicks(0, 100)).toEqual([0, 25, 50, 75, 100]);
+    expect(niceTicks(0.1, 0.9)).toEqual([0, 0.2, 0.4, 0.6, 0.8, 1]);
+    expect(niceTicks(5, 5)).toEqual([0, 2, 4, 6]);
+    expect(stepDecimals(0.2)).toBe(1);
+    expect(stepDecimals(2.5)).toBe(1);
+    expect(stepDecimals(20)).toBe(0);
+  });
+
+  it("cut a line at a share of its length", () => {
+    const pts = [
+      [0, 0],
+      [10, 0],
+      [10, 10],
+    ] as const;
+    expect(polylineShare(pts, 0)).toEqual({ path: [[0, 0]], passed: 0 });
+    expect(polylineShare(pts, 0.25)).toEqual({ path: [[0, 0], [5, 0]], passed: 1 });
+    expect(polylineShare(pts, 0.5).passed).toBe(2);
+    expect(polylineShare(pts, 1)).toEqual({ path: [[0, 0], [10, 0], [10, 10]], passed: 3 });
+  });
+
+  it("grow bars and count values up to what the author wrote", () => {
+    const c = clip({ template_id: "bar_chart", out_us: 9_000_000, params: { title: "", items: "A — 10\nB — 40", unit: "" } });
+    const seen: string[] = [];
+    for (let n = 0; n < 90; n += 3) {
+      const texts: string[] = [];
+      drawTemplateFrame(anyCtx(texts), c, THEMES.analytic, "en", n, 10, 1920, 1080);
+      seen.push(...texts.filter((t) => /^\d+$/.test(t)));
+    }
+    const forB = seen.map(Number);
+    expect(Math.max(...forB)).toBe(40);
+    expect(forB).toContain(10);
   });
 });

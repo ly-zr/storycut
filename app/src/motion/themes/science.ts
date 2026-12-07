@@ -9,7 +9,7 @@ import type { Key } from "../keys";
 import { eased } from "../keys";
 import { DESIGN_H, DESIGN_W, type Ctx2D, type TextStyle } from "../scene";
 import type { Box, Theme } from "../types";
-import { clamp, oriented, texture, vignette } from "./shared";
+import { clamp, oriented, polylineShare, strokePath, texture, vignette } from "./shared";
 
 const TITLE = `"SC Exo 2", "StoryCut Sans", sans-serif`;
 const MONO = `"SC JetBrains Mono", monospace`;
@@ -17,6 +17,8 @@ const MONO = `"SC JetBrains Mono", monospace`;
 const CYAN = "#4fd1ff";
 const ICE = "#e6f6ff";
 const GLOW = { color: "rgba(79,209,255,.55)", blur: 18 };
+/** Colours of sectors and series: cyan first, then the signal colours of an instrument. */
+const CHART = [CYAN, "#ff6b4a", ICE, "#7cf2c0", "#8aa4ff", "#ffd36b"];
 
 const display: TextStyle = { family: TITLE, weight: 300, color: ICE, tracking: 0.12, uppercase: true, shadow: GLOW };
 const kicker: TextStyle = { family: MONO, weight: 400, color: CYAN, tracking: 0.22, uppercase: true };
@@ -228,6 +230,128 @@ export const science: Theme = {
       ctx.fill();
     }
     ctx.restore();
+  },
+
+  chart: {
+    colors: CHART,
+
+    // A level meter: a row of lit cells (the last one partly lit) in a faint frame.
+    bar(ctx, len, thick, _i, emphasis) {
+      if (len <= 0.5) return;
+      const cell = 10;
+      const gap = 4;
+      ctx.save();
+      ctx.fillStyle = emphasis ? CYAN : "rgba(79,209,255,.42)";
+      if (emphasis) {
+        ctx.shadowColor = CYAN;
+        ctx.shadowBlur = 10;
+      }
+      for (let x = 0; x < len; x += cell + gap) ctx.fillRect(x, -thick / 2, Math.min(cell, len - x), thick);
+      ctx.shadowColor = "transparent";
+      ctx.strokeStyle = "rgba(79,209,255,.25)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(-3.5, -thick / 2 - 3.5, len + 7, thick + 7);
+      ctx.restore();
+    },
+
+    // A dial: the sector is a band of radial ticks, inside a fine scale ring.
+    sector(ctx, cx, cy, r, a0, a1, i) {
+      if (a1 - a0 <= 0.001) return;
+      const color = CHART[i % CHART.length]!;
+      const step = (Math.PI * 2) / 180;
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 3.2;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      for (let a = a0 + step / 2; a < a1; a += step) {
+        ctx.moveTo(cx + Math.cos(a) * r * 0.74, cy + Math.sin(a) * r * 0.74);
+        ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+      }
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.globalAlpha *= 0.5;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.68, a0, a1);
+      ctx.stroke();
+      ctx.restore();
+    },
+
+    // A small instrument cell: a frame with a lit core.
+    swatch(ctx, x, y, i, reveal) {
+      if (reveal <= 0) return;
+      const color = CHART[i % CHART.length]!;
+      ctx.save();
+      ctx.globalAlpha *= clamp(reveal * 2);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x - 9, y - 9, 18, 18);
+      ctx.fillStyle = color;
+      ctx.fillRect(x - 5, y - 5, 10, 10);
+      ctx.restore();
+    },
+
+    // An oscilloscope trace: a thin glowing line, small crosses at the samples, a cursor line
+    // dropped from the leading point.
+    line(ctx, pts, share, baseY) {
+      const { path, passed } = polylineShare(pts, share);
+      if (!path.length) return;
+      ctx.save();
+      ctx.strokeStyle = CYAN;
+      ctx.lineWidth = 2.2;
+      ctx.lineJoin = "round";
+      ctx.shadowColor = CYAN;
+      ctx.shadowBlur = 12;
+      strokePath(ctx, path);
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = ICE;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (let i = 0; i < passed; i++) {
+        const [x, y] = pts[i]!;
+        ctx.moveTo(x - 7, y);
+        ctx.lineTo(x + 7, y);
+        ctx.moveTo(x, y - 7);
+        ctx.lineTo(x, y + 7);
+      }
+      ctx.stroke();
+      if (share < 1) {
+        const [hx, hy] = path[path.length - 1]!;
+        ctx.strokeStyle = "rgba(79,209,255,.5)";
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 5]);
+        ctx.beginPath();
+        ctx.moveTo(hx, hy);
+        ctx.lineTo(hx, baseY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = ICE;
+        ctx.shadowColor = CYAN;
+        ctx.shadowBlur = 14;
+        ctx.beginPath();
+        ctx.arc(hx, hy, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    },
+
+    // Faint cyan lines with a tick every 40 px; the axis is a bright measuring line.
+    grid(ctx, x, y, w, reveal, base, vertical = false) {
+      if (reveal <= 0) return;
+      const len = Math.max(0.5, w * reveal);
+      oriented(ctx, x, y, vertical, () => {
+        ctx.save();
+        ctx.fillStyle = base ? CYAN : "rgba(79,209,255,.14)";
+        ctx.fillRect(x, y - (base ? 0.75 : 0.5), len, base ? 1.5 : 1);
+        if (!base) {
+          ctx.fillStyle = "rgba(79,209,255,.4)";
+          for (let d = 0; d <= len; d += 40) ctx.fillRect(x + d - 0.5, y - 3, 1, 6);
+        }
+        ctx.restore();
+      });
+    },
   },
 
   // Scan lines, a cold vignette and a soft sweep of light running down the screen.

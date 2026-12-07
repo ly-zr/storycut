@@ -18,6 +18,19 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     quote: { quote: "I came, I saw, I conquered.", author: "Julius Caesar" },
     key_term: { term: "Theme", definition: "A military province of the Byzantine Empire, governed by a general." },
     lower_third: { name: "Constantine XI Palaiologos", role: "The last Byzantine emperor" },
+    bar_chart: {
+      title: "Mobilised in the First World War",
+      items: "Russia — 12\nGermany — 11\nBritish Empire — 8.9\nFrance — 8.4\nAustria-Hungary — 7.8\nItaly — 5.6",
+      unit: "Millions of men",
+    },
+    line_chart: {
+      title: "World population",
+      points: "1800 — 1\n1900 — 1.6\n1950 — 2.5\n1975 — 4.1\n2000 — 6.1\n2020 — 7.8",
+      unit: "Billions of people",
+    },
+    pie_chart: { title: "What the air is made of", items: "Nitrogen — 78\nOxygen — 21\nArgon and other gases — 1" },
+    number_compare: { title: "The siege of Constantinople, 1453", label_a: "Ottoman army", value_a: "80,000", label_b: "Defenders of the city", value_b: "7,000" },
+    stat_counter: { value: "50,000", caption: "people were left in the city when the siege began" },
   },
   ru: {
     chapter_title: { kicker: "Глава 1", title: "Падение города" },
@@ -32,6 +45,19 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     quote: { quote: "Пришёл, увидел, победил.", author: "Юлий Цезарь" },
     key_term: { term: "Фема", definition: "Военно-административный округ Византии во главе со стратегом." },
     lower_third: { name: "Константин XI Палеолог", role: "Последний император Византии" },
+    bar_chart: {
+      title: "Мобилизовано в Первую мировую",
+      items: "Россия — 12\nГермания — 11\nБританская империя — 8,9\nФранция — 8,4\nАвстро-Венгрия — 7,8\nИталия — 5,6",
+      unit: "Миллионов человек",
+    },
+    line_chart: {
+      title: "Население Земли",
+      points: "1800 — 1\n1900 — 1,6\n1950 — 2,5\n1975 — 4,1\n2000 — 6,1\n2020 — 7,8",
+      unit: "Миллиардов человек",
+    },
+    pie_chart: { title: "Из чего состоит воздух", items: "Азот — 78\nКислород — 21\nАргон и другие газы — 1" },
+    number_compare: { title: "Осада Константинополя, 1453", label_a: "Османская армия", value_a: "80 000", label_b: "Защитники города", value_b: "7 000" },
+    stat_counter: { value: "50 000", caption: "жителей оставалось в городе к началу осады" },
   },
   es: {
     chapter_title: { kicker: "Capítulo 1", title: "La caída de la ciudad" },
@@ -46,6 +72,19 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     quote: { quote: "Llegué, vi, vencí.", author: "Julio César" },
     key_term: { term: "Tema", definition: "Provincia militar del Imperio bizantino, gobernada por un general." },
     lower_third: { name: "Constantino XI Paleólogo", role: "El último emperador bizantino" },
+    bar_chart: {
+      title: "Movilizados en la Primera Guerra Mundial",
+      items: "Rusia — 12\nAlemania — 11\nImperio británico — 8,9\nFrancia — 8,4\nAustria-Hungría — 7,8\nItalia — 5,6",
+      unit: "Millones de hombres",
+    },
+    line_chart: {
+      title: "Población mundial",
+      points: "1800 — 1\n1900 — 1,6\n1950 — 2,5\n1975 — 4,1\n2000 — 6,1\n2020 — 7,8",
+      unit: "Miles de millones de personas",
+    },
+    pie_chart: { title: "De qué está hecho el aire", items: "Nitrógeno — 78\nOxígeno — 21\nArgón y otros gases — 1" },
+    number_compare: { title: "El asedio de Constantinopla, 1453", label_a: "Ejército otomano", value_a: "80 000", label_b: "Defensores de la ciudad", value_b: "7000" },
+    stat_counter: { value: "50 000", caption: "habitantes quedaban en la ciudad al comenzar el asedio" },
   },
   de: {
     chapter_title: { kicker: "Kapitel 1", title: "Der Fall der Stadt" },
@@ -60,6 +99,19 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     quote: { quote: "Ich kam, ich sah, ich siegte.", author: "Julius Caesar" },
     key_term: { term: "Thema", definition: "Militärprovinz des Byzantinischen Reiches unter einem Strategen." },
     lower_third: { name: "Konstantin XI. Palaiologos", role: "Der letzte byzantinische Kaiser" },
+    bar_chart: {
+      title: "Mobilisiert im Ersten Weltkrieg",
+      items: "Russland — 12\nDeutschland — 11\nBritisches Weltreich — 8,9\nFrankreich — 8,4\nÖsterreich-Ungarn — 7,8\nItalien — 5,6",
+      unit: "Millionen Mann",
+    },
+    line_chart: {
+      title: "Weltbevölkerung",
+      points: "1800 — 1\n1900 — 1,6\n1950 — 2,5\n1975 — 4,1\n2000 — 6,1\n2020 — 7,8",
+      unit: "Milliarden Menschen",
+    },
+    pie_chart: { title: "Woraus die Luft besteht", items: "Stickstoff — 78\nSauerstoff — 21\nArgon und andere Gase — 1" },
+    number_compare: { title: "Die Belagerung Konstantinopels, 1453", label_a: "Osmanisches Heer", value_a: "80.000", label_b: "Verteidiger der Stadt", value_b: "7.000" },
+    stat_counter: { value: "50.000", caption: "Einwohner waren zu Beginn der Belagerung noch in der Stadt" },
   },
 };
 

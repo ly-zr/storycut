@@ -7,7 +7,7 @@ import oswaldUrl from "../../assets/fonts/Oswald.ttf";
 import { clamp01, inOut } from "../keys";
 import { DESIGN_H, DESIGN_W, type Ctx2D, type FrameEnv, type TextStyle } from "../scene";
 import type { Box, Theme } from "../types";
-import { grain, vignette } from "./shared";
+import { grain, oriented, polylineShare, strokePath, vignette } from "./shared";
 
 const DISPLAY = `"SC Oswald", "StoryCut Sans", sans-serif`;
 const TEXT = `"SC Inter", "StoryCut Sans", sans-serif`;
@@ -15,6 +15,8 @@ const TEXT = `"SC Inter", "StoryCut Sans", sans-serif`;
 const GOLD = "#ffd27a";
 const GLOW = "#ffb347";
 const WHITE = "#f2f4f7";
+/** Colours of sectors and series: gold first, then cold and warm tones of a night picture. */
+const CHART = [GOLD, "#9fd8ff", "#e6e9ee", "#e0895c", "#7f93ad", "#c8b48a"];
 
 const display: TextStyle = {
   family: DISPLAY,
@@ -177,6 +179,115 @@ export const cinematic: Theme = {
     commaMark(ctx, x, y, r);
     commaMark(ctx, x + r * 2.9, y, r);
     ctx.restore();
+  },
+
+  chart: {
+    colors: CHART,
+
+    // A beam of light: faint at its root, bright towards a glowing tip.
+    bar(ctx, len, thick, _i, emphasis) {
+      if (len <= 0.5) return;
+      const rgb = emphasis ? "255,210,122" : "190,208,230";
+      ctx.save();
+      const g = ctx.createLinearGradient(0, 0, len, 0);
+      g.addColorStop(0, `rgba(${rgb},.04)`);
+      g.addColorStop(1, `rgba(${rgb},${emphasis ? 0.7 : 0.45})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, -thick / 2, len, thick);
+      ctx.shadowColor = emphasis ? GLOW : "#9fd8ff";
+      ctx.shadowBlur = 18;
+      ctx.fillStyle = emphasis ? "#fff1d0" : "#e8f2ff";
+      ctx.fillRect(Math.max(0, len - 3), -thick / 2, Math.min(3, len), thick);
+      ctx.restore();
+    },
+
+    // A thin glowing arc of a ring, with a dark gap between sectors.
+    sector(ctx, cx, cy, r, a0, a1, i) {
+      const gap = Math.min(0.025, (a1 - a0) / 4);
+      if (a1 - a0 - gap * 2 <= 0) return;
+      const color = CHART[i % CHART.length]!;
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = r * 0.16;
+      ctx.lineCap = "butt";
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 22;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.9, a0 + gap, a1 - gap);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.globalAlpha *= 0.35;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.72, a0 + gap, a1 - gap);
+      ctx.stroke();
+      ctx.restore();
+    },
+
+    // A glowing dot of the sector's colour.
+    swatch(ctx, x, y, i, reveal) {
+      if (reveal <= 0) return;
+      const color = CHART[i % CHART.length]!;
+      ctx.save();
+      ctx.globalAlpha *= clamp01(reveal);
+      ctx.fillStyle = color;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 14;
+      ctx.beginPath();
+      ctx.arc(x, y, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    },
+
+    // A glowing gold route over a soft gold haze; passed points are white sparks.
+    line(ctx, pts, share, baseY) {
+      const { path, passed } = polylineShare(pts, share);
+      if (path.length < 2) return;
+      ctx.save();
+      const top = Math.min(...path.map((p) => p[1]));
+      const haze = ctx.createLinearGradient(0, top, 0, baseY);
+      haze.addColorStop(0, "rgba(255,210,122,.22)");
+      haze.addColorStop(1, "rgba(255,210,122,0)");
+      ctx.fillStyle = haze;
+      ctx.beginPath();
+      ctx.moveTo(path[0]![0], baseY);
+      path.forEach(([x, y]) => ctx.lineTo(x, y));
+      ctx.lineTo(path[path.length - 1]![0], baseY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = GOLD;
+      ctx.lineWidth = 4;
+      ctx.lineJoin = "round";
+      ctx.shadowColor = GLOW;
+      ctx.shadowBlur = 16;
+      strokePath(ctx, path);
+      ctx.fillStyle = "#fff";
+      ctx.shadowColor = "#9fd8ff";
+      ctx.shadowBlur = 12;
+      for (let i = 0; i < passed; i++) {
+        ctx.beginPath();
+        ctx.arc(pts[i]![0], pts[i]![1], 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const [hx, hy] = path[path.length - 1]!;
+      ctx.shadowColor = GLOW;
+      ctx.shadowBlur = 26;
+      ctx.beginPath();
+      ctx.arc(hx, hy, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    },
+
+    // Faint cold hairlines; the axis is a little brighter.
+    grid(ctx, x, y, w, reveal, base, vertical = false) {
+      if (reveal <= 0) return;
+      oriented(ctx, x, y, vertical, () => {
+        ctx.save();
+        ctx.fillStyle = base ? "rgba(220,230,240,.5)" : "rgba(220,230,240,.13)";
+        ctx.fillRect(x, y - (base ? 1 : 0.5), Math.max(0.5, w * reveal), base ? 2 : 1);
+        ctx.restore();
+      });
+    },
   },
 
   finish(ctx, env: FrameEnv) {
