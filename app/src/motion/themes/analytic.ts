@@ -8,6 +8,7 @@ import { inOut } from "../keys";
 import { DESIGN_H, DESIGN_W, type Ctx2D, type TextStyle } from "../scene";
 import type { Box, Theme } from "../types";
 import { atHead, clamp, oriented, pathHead, polylineShare, strokePath } from "./shared";
+import { analyticMap } from "./maps";
 
 const SANS = `"SC Inter", "StoryCut Sans", sans-serif`;
 
@@ -276,6 +277,7 @@ export const analytic: Theme = {
   },
 
   // A clean picture: no texture at all.
+  map: analyticMap,
   accent: {
     dim: { color: "18,24,32", alpha: 0.5 },
 

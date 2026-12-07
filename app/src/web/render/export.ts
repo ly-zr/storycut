@@ -12,7 +12,7 @@ import { clipEnd, clipsAt, Compositor, sourceTime, type FrameSource } from "../.
 import { LutCache, lutPaths } from "../../lib/filters";
 import { GlCompositor, type PictureCompositor } from "../../lib/glCompositor";
 import { drawSubtitles, hasSubtitles, loadSubtitleFonts, subtitleTrack, toSrt } from "../../lib/subtitles";
-import { drawGraphics, graphicClips, loadThemeFonts, themeOf } from "../../motion/graphics";
+import { drawGraphics, graphicClips, loadGraphicsAssets, themeOf } from "../../motion/graphics";
 import { CancelledError, type JobHandler } from "../jobQueue";
 import { mediaKey } from "../pipeline/media";
 import type { KeyValueStore } from "../storage";
@@ -413,7 +413,7 @@ export function exportHandler(
     const graphics = graphicClips(project.timeline);
     let overlay: CanvasRenderingContext2D | null = null;
     if (subtitled || graphics.length) {
-      await Promise.all([loadSubtitleFonts(), loadThemeFonts(themeOf(project.timeline))]);
+      await Promise.all([loadSubtitleFonts(), loadGraphicsAssets(themeOf(project.timeline), graphics)]);
       overlay = makeCanvas().getContext("2d", { alpha: false })!;
     }
     const luts = new LutCache(async (path) => {

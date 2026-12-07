@@ -6,7 +6,7 @@
 
 import type { EngineApi } from "../engine/api";
 import type { Clip, Project } from "../engine/types";
-import { drawTemplateFrame, frameRange, graphicClips, loadThemeFonts, paramsOf, TEMPLATES, themeOf } from "./graphics";
+import { drawTemplateFrame, frameRange, graphicClips, loadGraphicsAssets, paramsOf, TEMPLATES, themeOf } from "./graphics";
 import type { Ctx2D } from "./scene";
 
 /** Bump when baking itself changes (manifest, cropping). */
@@ -137,7 +137,10 @@ export async function bakeGraphics(
   if (!todo.length) return keys;
 
   const theme = themeOf(project.timeline);
-  await loadThemeFonts(theme);
+  await loadGraphicsAssets(
+    theme,
+    todo.map(([, c]) => c),
+  );
   const [W, H] = size;
   const canvas = canvasOf(W, H);
   const ctx = canvas.getContext("2d", { willReadFrequently: true }) as Ctx2D;

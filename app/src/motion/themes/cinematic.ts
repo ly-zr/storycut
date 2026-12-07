@@ -8,6 +8,7 @@ import { clamp01, inOut } from "../keys";
 import { DESIGN_H, DESIGN_W, type Ctx2D, type FrameEnv, type TextStyle } from "../scene";
 import type { Box, Theme } from "../types";
 import { atHead, boxPoints, ellipsePoints, grain, oriented, pathHead, polylineShare, strokePath, vignette } from "./shared";
+import { cinematicMap } from "./maps";
 
 const DISPLAY = `"SC Oswald", "StoryCut Sans", sans-serif`;
 const TEXT = `"SC Inter", "StoryCut Sans", sans-serif`;
@@ -360,6 +361,7 @@ export const cinematic: Theme = {
     },
   },
 
+  map: cinematicMap,
   accent: {
     dim: { color: "4,7,12", alpha: 0.55 },
 

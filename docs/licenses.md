@@ -40,7 +40,8 @@
 | Depth Anything V2 Small | Apache 2.0 | (Base/Large — CC-BY-NC) |
 | Real-ESRGAN | BSD-3 | — |
 | DDColor | Apache 2.0 | — |
-| Natural Earth | Public Domain | — |
+| Natural Earth (страны, озёра, реки 1:50m и 1:10m, населённые пункты) | Public Domain | Данные карт графики; собираются `app/scripts/build-maps.mjs` в `app/src/assets/maps/` ([ADR 0024](decisions/0024-maps-base.md)); атрибуция не требуется |
+| topojson-server, topojson-simplify, topojson-client | ISC | Только для сборки данных карт (devDependencies), в приложение не входят |
 | OpenStreetMap | ODbL | Атрибуция обязательна |
 | Wikimedia Commons API | Условия Wikimedia, лицензия каждого файла | Политика User-Agent; берутся только PD, CC0, CC BY, CC BY-SA |
 | Pexels / Pixabay | Собственные лицензии; API — бесплатный ключ | Нельзя продавать файлы как есть; Pexels — 200 запросов в час, Pixabay — кэш на 24 ч |

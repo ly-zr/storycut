@@ -5,10 +5,12 @@
 
 import type { Clip, Timeline, Track } from "../engine/types";
 import { clipsAt, fadeAt, sourceTime } from "../lib/compositor";
+import { loadMapData, mapData } from "./map/data";
 import { DESIGN_H, DESIGN_W, drawScene, type Ctx2D, type Scene } from "./scene";
 import { detailOutline, documentFrame, magnifier, pointer } from "./templates/accents";
 import { barChart, lineChart, numberCompare, pieChart, statCounter } from "./templates/data";
 import { timelineEvents, yearCounter, yearsLater } from "./templates/dates";
+import { mapPlaces, mapRegion, mapZoom } from "./templates/maps";
 import { causeEffect, familyTree, hierarchy } from "./templates/schemes";
 import { bigDate, chapterTitle, keyTerm, lowerThird, placeCaption, quote } from "./templates/text";
 import { analytic } from "./themes/analytic";
@@ -42,6 +44,9 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
     magnifier,
     pointer,
     documentFrame,
+    mapRegion,
+    mapPlaces,
+    mapZoom,
   ].map((tpl) => [tpl.id, tpl]),
 );
 export const TEMPLATE_IDS = Object.keys(TEMPLATES);
@@ -209,4 +214,28 @@ export function loadThemeFonts(theme: Theme): Promise<void> {
     fontLoads.set(theme.id, loading);
   }
   return loading;
+}
+
+/** Clips whose template draws a map (they need the map data). */
+export const usesMaps = (clips: readonly Clip[]): boolean => clips.some((c) => TEMPLATES[c.template_id ?? ""]?.category === "maps");
+
+let mapLoad: Promise<void> | null = null;
+
+/** Loads the map data once; built scenes are dropped when it arrives, so maps draw again. */
+export function loadMaps(): Promise<void> {
+  mapLoad ??= loadMapData().then(() => {
+    clearScenes();
+    if (!mapData()) mapLoad = null; // failed: the next draw asks again
+  });
+  return mapLoad;
+}
+
+/**
+ * Everything graphics clips need before they are rendered: the theme's fonts and, for maps, the
+ * map data. A render must not go on without the map data (its frames are cached), so that fails.
+ */
+export async function loadGraphicsAssets(theme: Theme, clips: readonly Clip[]): Promise<void> {
+  const maps = usesMaps(clips);
+  await Promise.all([loadThemeFonts(theme), maps ? loadMaps() : null]);
+  if (maps && !mapData()) throw new Error("The map data did not load");
 }

@@ -14,6 +14,13 @@ import { parseEvents, yearOf } from "./templates/dates";
 import { parseEntry, parseOutline, parseSteps, placeTree } from "./templates/schemes";
 import { boxExit, formatPosition, parseArea, parsePoint, pointerLayout, positionValues } from "./templates/accents";
 import { polylineShare } from "./themes/shared";
+import { scaleBarKm } from "./themes/maps";
+import coarse from "../assets/maps/world-coarse.json";
+import fine from "../assets/maps/world-fine.json";
+import gazetteer from "../assets/maps/gazetteer.json";
+import { countryFrame, decodeMapData, findCountry, findPlace, installMapData, mapData, parseCoords, parsePlaceLine, unknownLines, type Gazetteer, type Topology } from "./map/data";
+import { fitView, latOf, mercY, toScreen, unwrapLongitudes, viewBounds, zoomBetween } from "./map/geo";
+import { clearScenes } from "./graphics";
 
 const clip = (over: Partial<Clip> = {}): Clip => ({
   id: "c1",
@@ -161,6 +168,9 @@ describe("graphics clips", () => {
       "magnifier",
       "pointer",
       "document_frame",
+      "map_region",
+      "map_places",
+      "map_zoom",
     ]);
     for (const id of TEMPLATE_IDS) {
       for (const dict of [en, ru]) {
@@ -547,5 +557,109 @@ describe("accent templates", () => {
     const box = { x: 100, y: 100, w: 200, h: 100 };
     expect(boxExit(box, 500, 150, 0)).toEqual([300, 150]);
     expect(boxExit(box, 200, 400, 10)).toEqual([200, 210]);
+  });
+});
+
+describe("maps", () => {
+  afterEach(() => {
+    installMapData(null);
+    clearScenes();
+  });
+  const load = () => installMapData(decodeMapData(coarse as unknown as Topology, fine as unknown as Topology, gazetteer as unknown as Gazetteer));
+
+  it("project latitudes and back", () => {
+    expect(mercY(0)).toBeCloseTo(0, 9);
+    expect(mercY(45)).toBeLessThan(0); // north is up
+    for (const lat of [-60, -10, 0, 33, 71]) expect(latOf(mercY(lat))).toBeCloseTo(lat, 9);
+    expect(mercY(90)).toBe(mercY(84));
+  });
+
+  it("fit a box with room around it and fly between views", () => {
+    const v = fitView({ x0: 0, y0: -10, x1: 20, y1: 0 }, 0.1, 1);
+    const b = viewBounds(v);
+    expect(b.x0).toBeLessThan(0);
+    expect(b.x1).toBeGreaterThan(20);
+    expect(toScreen(v, v.x, v.y)).toEqual([960, 540]);
+    const a = { x: 0, y: 0, w: 300 };
+    const z = { x: 29, y: mercY(41), w: 7 };
+    expect(zoomBetween(a, z, 0)).toMatchObject({ x: 0, y: 0 });
+    expect(zoomBetween(a, z, 0).w).toBeCloseTo(300, 6);
+    const end = zoomBetween(a, z, 1);
+    expect(end.x).toBeCloseTo(29, 6);
+    expect(end.w).toBeCloseTo(7, 6);
+    expect(zoomBetween(a, z, 0.5).w).toBeLessThan(300);
+  });
+
+  it("keep places across the 180th meridian together", () => {
+    expect(unwrapLongitudes([139.7, -157.9, -177.4, 121])).toEqual([139.7, 202.1, 182.6, 121]);
+    expect(unwrapLongitudes([2.3, 13.4, -3.7])).toEqual([2.3, 13.4, -3.7]);
+    expect(unwrapLongitudes([10])).toEqual([10]);
+  });
+
+  it("read coordinates and place lines", () => {
+    expect(parseCoords("48.86, 2.35")).toEqual([48.86, 2.35]);
+    expect(parseCoords("48,86 2,35")).toEqual([48.86, 2.35]);
+    expect(parseCoords("33.9 S 18.4 E")).toEqual([-33.9, 18.4]);
+    expect(parseCoords("40.4 N 3.7 W")).toEqual([40.4, -3.7]);
+    expect(parseCoords("40,4 с. ш.")).toBeNull();
+    expect(parseCoords("Paris")).toBeNull();
+    expect(parsePlaceLine("Константинополь — Стамбул")).toEqual({ label: "Константинополь", query: "Стамбул" });
+    expect(parsePlaceLine("Кан — 49.18, -0.37")).toEqual({ label: "Кан", query: "49.18, -0.37" });
+    expect(parsePlaceLine("Saint-Lô")).toEqual({ label: "Saint-Lô", query: "Saint-Lô" });
+    expect(parsePlaceLine("49.18 -0.37")).toEqual({ label: "", query: "49.18 -0.37" });
+  });
+
+  it("find places and countries by their names in the content languages", () => {
+    expect(unknownLines("places", "Paris")).toBeNull(); // no data yet
+    load();
+    const data = mapData()!;
+    for (const name of ["Стамбул", "Istanbul", "Estambul", "ПАРИЖ", "Köln", "Cologne", "Кёльн"]) expect(findPlace(data, name), name).not.toBeNull();
+    // A bigger place wins over a small one of the same name.
+    expect(findPlace(data, "Paris")![0]).toBeCloseTo(2.33, 1);
+    expect(findPlace(data, "48.86, 2.35")).toEqual([2.35, mercY(48.86)]);
+    for (const name of ["Франция", "France", "Frankreich", "Francia", "FRA", "Германия", "Türkei"]) expect(findCountry(data, name), name).not.toBeNull();
+    expect(unknownLines("regions", "Франция\nАтлантида")).toEqual(["Атлантида"]);
+    expect(unknownLines("places", "Рим\nКитеж — 56.9, 44.6\nКитеж")).toEqual(["Китеж"]);
+    // France is framed without French Guiana.
+    const france = countryFrame(data.coarse, "FRA")!;
+    expect(france.x0).toBeGreaterThan(-10);
+    expect(france.x1).toBeLessThan(12);
+  });
+
+  it("draw every map template in every theme with the data in place", () => {
+    load();
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class {
+        constructor(
+          public width: number,
+          public height: number,
+        ) {}
+        getContext() {
+          return anyCtx();
+        }
+      },
+    );
+    for (const themeId of THEME_IDS) {
+      for (const id of ["map_region", "map_places", "map_zoom"]) {
+        const c = clip({ id: `${themeId}_${id}`, template_id: id, out_us: TEMPLATES[id]!.durationUs, params: defaultParams(id, "ru") });
+        const shown = new Set<string>();
+        const { first, last } = frameRange(c, 10);
+        for (let n = first; n <= last; n++) {
+          const texts: string[] = [];
+          drawTemplateFrame(anyCtx(texts), c, THEMES[themeId], "ru", n, 10, 1920, 1080);
+          texts.forEach((t) => shown.add(t.toLocaleUpperCase("ru")));
+        }
+        const expected = { map_region: ["ГРЕЦИЯ", "БОЛГАРИЯ", "ТУРЦИЯ"], map_places: ["БУРСА", "ЭДИРНЕ", "КОНСТАНТИНОПОЛЬ"], map_zoom: ["КОНСТАНТИНОПОЛЬ", "1453"] }[id]!;
+        for (const name of expected) expect(shown, `${themeId}/${id}: ${name}`).toContain(name);
+      }
+    }
+    vi.unstubAllGlobals();
+  });
+
+  it("choose a round length for a scale bar", () => {
+    expect(scaleBarKm(1)).toBe(200);
+    expect(scaleBarKm(0.05)).toBe(10);
+    expect(scaleBarKm(100)).toBe(5000);
   });
 });

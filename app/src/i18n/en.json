@@ -872,7 +872,10 @@
       "detail_outline": "Detail outline",
       "magnifier": "Magnifier",
       "pointer": "Pointer arrow",
-      "document_frame": "Document frame"
+      "document_frame": "Document frame",
+      "map_region": "Region map",
+      "map_places": "Places on a map",
+      "map_zoom": "Zoom to a place"
     },
     "params": {
       "kicker": "Line above the title",
@@ -905,7 +908,10 @@
       "area": "Area of the frame",
       "point": "Point of the frame",
       "label": "Label",
-      "source": "Source or date"
+      "source": "Source or date",
+      "regions": "Countries",
+      "places": "Places",
+      "target": "Place on the map"
     },
     "addHint": "Add to the \"Text and graphics\" track at the playhead",
     "libraryHint": "Click a template to put it at the playhead. Edit its texts in the inspector; length and fades work as for any clip.",
@@ -929,13 +935,18 @@
       "outline": "One item per line, lower levels indented with spaces. After a dash — a note; * at the start marks the main item (otherwise the top one).",
       "steps": "One step per line, or in one line with →. Several causes of one step are joined by “ + ”. The last step stands out unless * marks another.",
       "area": "Left, top, width and height, in per cent of the frame.",
-      "point": "Where the arrow points: left and top, in per cent of the frame. The label places itself, towards the middle."
+      "point": "Where the arrow points: left and top, in per cent of the frame. The label places itself, towards the middle.",
+      "regions": "One a line: a name or a code (FRA). \"Label — country\" to write it differently.",
+      "places": "One a line: \"City\", \"Label — city\" or \"Label — latitude, longitude\".",
+      "target": "A city or a country; \"latitude, longitude\" works too."
     },
     "position": {
       "x": "Left, %",
       "y": "Top, %",
       "w": "Width, %",
       "h": "Height, %"
-    }
+    },
+    "mapHint": "Map: Natural Earth (public domain), present-day borders. Historical borders come in the next part of the stage.",
+    "mapUnknown": "Not found on the map: {{names}}. Give coordinates: \"Label — latitude, longitude\"."
   }
 }

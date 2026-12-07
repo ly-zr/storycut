@@ -10,7 +10,7 @@ import { clipEnd, clipsAt, Compositor, sourceTime, type FrameSource } from "../l
 import { LutCache } from "../lib/filters";
 import { GlCompositor, type PictureCompositor } from "../lib/glCompositor";
 import { drawSubtitles, hasSubtitles, loadSubtitleFonts } from "../lib/subtitles";
-import { drawGraphics, hasGraphics, loadThemeFonts, themeOf } from "../motion/graphics";
+import { drawGraphics, graphicClips, hasGraphics, loadMaps, loadThemeFonts, themeOf, usesMaps } from "../motion/graphics";
 import { formatTimecode } from "../lib/time";
 import { useEngine } from "../state/engineStore";
 import { usePlayhead } from "../state/playhead";
@@ -190,17 +190,19 @@ export function PreviewPlayer({ inline = false }: { inline?: boolean }) {
     }
   }, []);
 
-  // The fonts of the subtitles and of the graphics theme arrive once; the frame is drawn again.
+  // The fonts of the subtitles and of the graphics theme (and the map data, when a map is on
+  // the timeline) arrive once; the frame is drawn again.
   const theme = themeOf(project.timeline);
+  const maps = usesMaps(graphicClips(project.timeline));
   useEffect(() => {
     let alive = true;
-    void Promise.all([loadSubtitleFonts(), loadThemeFonts(theme)]).then(() => {
+    void Promise.all([loadSubtitleFonts(), loadThemeFonts(theme), maps ? loadMaps() : null]).then(() => {
       if (alive && !usePlayhead.getState().playing) draw(clock.current);
     });
     return () => {
       alive = false;
     };
-  }, [draw, theme]);
+  }, [draw, theme, maps]);
 
   // Media cache and compositor live as long as the project and engine.
   useEffect(() => {

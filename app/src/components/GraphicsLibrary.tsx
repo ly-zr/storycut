@@ -8,7 +8,7 @@ import { usePlayhead } from "../state/playhead";
 import { useProject } from "../state/projectStore";
 import { defaultParams } from "../motion/defaults";
 import { insertGraphic, setTheme } from "../motion/edit";
-import { drawTemplateFrame, loadThemeFonts, TEMPLATE_IDS, TEMPLATES, THEME_IDS, themeOf } from "../motion/graphics";
+import { drawTemplateFrame, loadMaps, loadThemeFonts, TEMPLATE_IDS, TEMPLATES, THEME_IDS, themeOf } from "../motion/graphics";
 import type { TemplateCategory, Theme, ThemeId } from "../motion/types";
 
 const CATEGORIES: TemplateCategory[] = ["text", "dates", "maps", "data", "schemes", "accents"];
@@ -24,11 +24,12 @@ function TemplateThumb({ templateId, theme, lang }: { templateId: string; theme:
   const [fontsReady, setFontsReady] = useState(false);
   useEffect(() => {
     let alive = true;
-    void loadThemeFonts(theme).then(() => alive && setFontsReady(true));
+    const map = TEMPLATES[templateId]?.category === "maps";
+    void Promise.all([loadThemeFonts(theme), map ? loadMaps() : null]).then(() => alive && setFontsReady(true));
     return () => {
       alive = false;
     };
-  }, [theme]);
+  }, [theme, templateId]);
   useEffect(() => {
     const canvas = ref.current;
     const ctx = canvas?.getContext("2d");

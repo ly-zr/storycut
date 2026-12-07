@@ -10,6 +10,7 @@ import { eased, inOut } from "../keys";
 import { DESIGN_H, DESIGN_W, type Ctx2D, type TextStyle } from "../scene";
 import type { Box, Theme } from "../types";
 import { atHead, clamp, ellipsePoints, grain, oriented, pathHead, polylineShare, strokePath, vignette } from "./shared";
+import { legendMap } from "./maps";
 
 const SERIF = `"SC Cormorant", "StoryCut Serif", serif`;
 
@@ -428,6 +429,7 @@ export const legend: Theme = {
   },
 
   // A warm, brown vignette and a slow, fine grain like old paper under candlelight.
+  map: legendMap,
   accent: {
     dim: { color: "18,9,2", alpha: 0.6 },
 
