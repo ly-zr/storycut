@@ -10,6 +10,7 @@ import { eased } from "../keys";
 import { DESIGN_H, DESIGN_W, type Ctx2D, type TextStyle } from "../scene";
 import type { Box, Theme } from "../types";
 import { atHead, clamp, ellipsePoints, oriented, pathHead, polylineShare, strokePath, texture, vignette } from "./shared";
+import { scienceMap } from "./maps";
 
 const TITLE = `"SC Exo 2", "StoryCut Sans", sans-serif`;
 const MONO = `"SC JetBrains Mono", monospace`;
@@ -427,6 +428,7 @@ export const science: Theme = {
   },
 
   // Scan lines, a cold vignette and a soft sweep of light running down the screen.
+  map: scienceMap,
   accent: {
     dim: { color: "2,10,22", alpha: 0.58 },
 

@@ -3,6 +3,7 @@
 // shape of every element and the character of motion. No element shape repeats across themes.
 
 import type { Key } from "./keys";
+import type { View } from "./map/geo";
 import type { Ctx2D, FrameEnv, Scene, TextStyle } from "./scene";
 
 export type ThemeId = "cinematic" | "staff" | "analytic" | "noir" | "science" | "legend";
@@ -110,6 +111,49 @@ export interface ThemeAccent {
   dim: { color: string; alpha: number };
 }
 
+/**
+ * One frame of a map, as a theme draws it (ADR 0024). Shapes are paths in map units (see
+ * map/geo.ts); `inMap` lays them on the frame, and lines drawn there are `1 / k` thick per
+ * design pixel.
+ */
+export interface MapFrame {
+  view: View;
+  /** Design pixels per map unit. */
+  k: number;
+  /** How close the view is: 0 for the whole world, 1 for a city (rivers and grids fade by it). */
+  detail: number;
+  /** Kilometres per design pixel at the middle of the frame (scale bars). */
+  km: number;
+  /** Language of the project (units written on the map). */
+  lang: string;
+  land: Path2D;
+  coast: Path2D;
+  borders: Path2D;
+  lakes: Path2D;
+  rivers: Path2D;
+  /** Meridians and parallels at a step that suits the view. */
+  graticule: Path2D;
+  /** Runs `draw` with the context in map units. */
+  inMap(ctx: Ctx2D, draw: () => void): void;
+  /** Clips the context to a path in map units, leaving it in design units (inside save/restore). */
+  clip(ctx: Ctx2D, path: Path2D): void;
+}
+
+/**
+ * How a theme draws maps (ADR 0024): its sea, land, coasts, borders, water and grid, and the
+ * look of a highlighted region. Like every element shape, none of them repeats in another theme.
+ */
+export interface ThemeMap {
+  /** The whole map under everything else: covers the frame. */
+  base(ctx: Ctx2D, m: MapFrame): void;
+  /** A highlighted region: its fill and outer edge (map units); `reveal` 0..1; `i` its order. */
+  region(ctx: Ctx2D, m: MapFrame, fill: Path2D, outline: Path2D, reveal: number, i: number): void;
+  /** Names of countries and regions written over the map. */
+  regionLabel: TextStyle;
+  /** Names of places next to their markers (with a halo or shadow that keeps them readable). */
+  placeLabel: TextStyle;
+}
+
 export interface Theme {
   id: ThemeId;
   /** Bump when the drawing changes, so baked frames are drawn again. */
@@ -160,6 +204,8 @@ export interface Theme {
   scheme: ThemeScheme;
   /** Shapes of accents: rings, lenses, document frames (pointers use `scheme.link`). */
   accent: ThemeAccent;
+  /** How maps look. */
+  map: ThemeMap;
   /** Texture over full-frame graphics (grain, vignette, paper); per frame. */
   finish(ctx: Ctx2D, env: FrameEnv): void;
   /** A theme's own layout of a template, where the shared one does not suit it. */
@@ -170,9 +216,11 @@ export type TemplateCategory = "dates" | "text" | "maps" | "data" | "schemes" | 
 
 /**
  * text and multiline are texts; point is a place on the frame, "x y" in per cent of its width
- * and height; area is a box on the frame, "x y w h" in per cent.
+ * and height; area is a box on the frame, "x y w h" in per cent. place is a place on the map
+ * (a name or "lat, lon"), places a list of them, one a line ("Name — lookup or lat, lon");
+ * regions a list of countries by name or code.
  */
-export type ParamKind = "text" | "multiline" | "point" | "area";
+export type ParamKind = "text" | "multiline" | "point" | "area" | "place" | "places" | "regions";
 
 export interface ParamSpec {
   key: string;

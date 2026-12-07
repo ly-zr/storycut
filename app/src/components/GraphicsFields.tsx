@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Clip } from "../engine/types";
 import { setGraphicParams } from "../motion/edit";
-import { paramsOf, TEMPLATES } from "../motion/graphics";
+import { loadMaps, paramsOf, TEMPLATES } from "../motion/graphics";
+import { unknownLines } from "../motion/map/data";
 import { formatPosition, positionValues } from "../motion/templates/accents";
 import type { ParamSpec } from "../motion/types";
 import { useProject } from "../state/projectStore";
@@ -30,11 +31,12 @@ function ParamField({ clip, spec, value, locked }: { clip: Clip; spec: ParamSpec
   };
   const label = t(`motion.params.${spec.key}`);
   const hint = t(`motion.paramHints.${spec.key}`, { defaultValue: "" });
+  const lines = spec.kind === "multiline" || spec.kind === "places" || spec.kind === "regions";
   return (
     <label className="inspector-field">
       <span className="faint small">{label}</span>
       {hint && <span className="faint small">{hint}</span>}
-      {spec.kind === "multiline" ? (
+      {lines ? (
         <textarea
           className="input subtitle-text"
           rows={spec.max > 480 ? 7 : spec.max > 240 ? 4 : 2}
@@ -56,8 +58,25 @@ function ParamField({ clip, spec, value, locked }: { clip: Clip; spec: ParamSpec
           onKeyDown={keys}
         />
       )}
+      {(spec.kind === "place" || spec.kind === "places" || spec.kind === "regions") && <MapLookup kind={spec.kind} value={value} />}
     </label>
   );
+}
+
+/** Names a map cannot find (loads the map data first). */
+function MapLookup({ kind, value }: { kind: "place" | "places" | "regions"; value: string }) {
+  const { t } = useTranslation();
+  const [, setReady] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void loadMaps().then(() => alive && setReady(true));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const unknown = unknownLines(kind, value);
+  if (!unknown?.length) return null;
+  return <span className="note small warn">{t("motion.mapUnknown", { names: unknown.join(", ") })}</span>;
 }
 
 const POSITION_KEYS = ["x", "y", "w", "h"] as const;
@@ -126,6 +145,7 @@ export function GraphicsFields({ clip, locked }: { clip: Clip; locked: boolean }
         ),
       )}
       {tpl.params.some((p) => p.kind === "multiline") && <span className="faint small">{t("motion.textHint")}</span>}
+      {tpl.category === "maps" && <span className="faint small">{t("motion.mapHint")}</span>}
     </>
   );
 }

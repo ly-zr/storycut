@@ -49,6 +49,9 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     magnifier: { area: "55 30 16 28", label: "The sultan's tughra" },
     pointer: { point: "30 62", label: "The Theodosian Walls" },
     document_frame: { area: "32 12 36 60", caption: "Mehmed II's charter to Galata", source: "1 June 1453" },
+    map_region: { title: "The Balkans and Asia Minor", caption: "Present-day borders", regions: "Greece\nBulgaria\nTurkey" },
+    map_places: { title: "The Ottoman capitals", places: "Bursa\nEdirne\nConstantinople — Istanbul" },
+    map_zoom: { target: "Istanbul", label: "Constantinople", caption: "1453" },
   },
   ru: {
     chapter_title: { kicker: "Глава 1", title: "Падение города" },
@@ -94,6 +97,9 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     magnifier: { area: "55 30 16 28", label: "Тугра султана" },
     pointer: { point: "30 62", label: "Феодосиевы стены" },
     document_frame: { area: "32 12 36 60", caption: "Грамота Мехмеда II генуэзцам Галаты", source: "1 июня 1453" },
+    map_region: { title: "Балканы и Малая Азия", caption: "Современные границы", regions: "Греция\nБолгария\nТурция" },
+    map_places: { title: "Столицы османов", places: "Бурса\nЭдирне\nКонстантинополь — Стамбул" },
+    map_zoom: { target: "Стамбул", label: "Константинополь", caption: "1453" },
   },
   es: {
     chapter_title: { kicker: "Capítulo 1", title: "La caída de la ciudad" },
@@ -139,6 +145,9 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     magnifier: { area: "55 30 16 28", label: "La tughra del sultán" },
     pointer: { point: "30 62", label: "Las murallas de Teodosio" },
     document_frame: { area: "32 12 36 60", caption: "La carta de Mehmed II a Gálata", source: "1 de junio de 1453" },
+    map_region: { title: "Los Balcanes y Asia Menor", caption: "Fronteras actuales", regions: "Grecia\nBulgaria\nTurquía" },
+    map_places: { title: "Las capitales otomanas", places: "Bursa\nEdirne\nConstantinopla — Estambul" },
+    map_zoom: { target: "Estambul", label: "Constantinopla", caption: "1453" },
   },
   de: {
     chapter_title: { kicker: "Kapitel 1", title: "Der Fall der Stadt" },
@@ -184,6 +193,9 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     magnifier: { area: "55 30 16 28", label: "Die Tughra des Sultans" },
     pointer: { point: "30 62", label: "Die Theodosianische Mauer" },
     document_frame: { area: "32 12 36 60", caption: "Mehmeds II. Schutzbrief für Galata", source: "1. Juni 1453" },
+    map_region: { title: "Der Balkan und Kleinasien", caption: "Heutige Grenzen", regions: "Griechenland\nBulgarien\nTürkei" },
+    map_places: { title: "Die osmanischen Hauptstädte", places: "Bursa\nEdirne\nKonstantinopel — Istanbul" },
+    map_zoom: { target: "Istanbul", label: "Konstantinopel", caption: "1453" },
   },
 };
 
