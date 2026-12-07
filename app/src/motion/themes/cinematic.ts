@@ -7,7 +7,7 @@ import oswaldUrl from "../../assets/fonts/Oswald.ttf";
 import { clamp01, inOut } from "../keys";
 import { DESIGN_H, DESIGN_W, type Ctx2D, type FrameEnv, type TextStyle } from "../scene";
 import type { Box, Theme } from "../types";
-import { atHead, grain, oriented, pathHead, polylineShare, strokePath, vignette } from "./shared";
+import { atHead, boxPoints, ellipsePoints, grain, oriented, pathHead, polylineShare, strokePath, vignette } from "./shared";
 
 const DISPLAY = `"SC Oswald", "StoryCut Sans", sans-serif`;
 const TEXT = `"SC Inter", "StoryCut Sans", sans-serif`;
@@ -356,6 +356,100 @@ export const cinematic: Theme = {
           ctx.fill();
         }
       });
+      ctx.restore();
+    },
+  },
+
+  accent: {
+    dim: { color: "4,7,12", alpha: 0.55 },
+
+    // A gold ellipse of light traced round the detail; a white spark rides its head.
+    ring(ctx, box: Box, reveal) {
+      if (reveal <= 0) return;
+      const cx = box.x + box.w / 2;
+      const cy = box.y + box.h / 2;
+      const pts = ellipsePoints(cx, cy, box.w * 0.62 + 16, box.h * 0.62 + 16, -Math.PI / 2, Math.PI * 2 * clamp01(reveal));
+      ctx.save();
+      ctx.strokeStyle = GOLD;
+      ctx.lineWidth = 3;
+      ctx.lineCap = "round";
+      ctx.shadowColor = GLOW;
+      ctx.shadowBlur = 16;
+      strokePath(ctx, pts);
+      if (reveal < 1) {
+        const [hx, hy] = pts[pts.length - 1]!;
+        ctx.fillStyle = "#fff";
+        ctx.shadowBlur = 24;
+        ctx.beginPath();
+        ctx.arc(hx, hy, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    },
+
+    // A glass disc with a soft cold sheen and a cold hairline rim; a gold glint runs along its
+    // upper left. It brightens in, settling from a little smaller.
+    lens(ctx, cx, cy, r, reveal) {
+      if (reveal <= 0) return;
+      const e = clamp01(reveal);
+      const s = 0.92 + 0.08 * e;
+      ctx.save();
+      ctx.globalAlpha *= e;
+      ctx.translate(cx, cy);
+      ctx.scale(s, s);
+      const sheen = ctx.createRadialGradient(-r * 0.35, -r * 0.4, 0, 0, 0, r);
+      sheen.addColorStop(0, "rgba(200,230,255,.13)");
+      sheen.addColorStop(0.6, "rgba(200,230,255,0)");
+      ctx.fillStyle = sheen;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(159,216,255,.75)";
+      ctx.lineWidth = 2;
+      ctx.shadowColor = "#9fd8ff";
+      ctx.shadowBlur = 12;
+      ctx.stroke();
+      ctx.strokeStyle = GOLD;
+      ctx.lineWidth = 4;
+      ctx.lineCap = "round";
+      ctx.shadowColor = GLOW;
+      ctx.shadowBlur = 18;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, Math.PI * 1.08, Math.PI * (1.08 + 0.36 * e));
+      ctx.stroke();
+      ctx.restore();
+    },
+
+    // A cold hairline drawn from the middle of the top edge both ways round, meeting below; gold
+    // points of light settle on the corners.
+    frame(ctx, box: Box, reveal) {
+      if (reveal <= 0) return;
+      const b = { x: box.x - 12, y: box.y - 12, w: box.w + 24, h: box.h + 24 };
+      const pts = boxPoints(b);
+      ctx.save();
+      ctx.strokeStyle = "rgba(210,232,250,.85)";
+      ctx.lineWidth = 1.5;
+      ctx.shadowColor = "#9fd8ff";
+      ctx.shadowBlur = 10;
+      strokePath(ctx, polylineShare(pts, reveal * 0.5).path);
+      strokePath(ctx, polylineShare([...pts].reverse(), reveal * 0.5).path);
+      const dots = clamp01((reveal - 0.6) / 0.4);
+      if (dots > 0) {
+        ctx.globalAlpha *= dots;
+        ctx.fillStyle = GOLD;
+        ctx.shadowColor = GLOW;
+        ctx.shadowBlur = 16;
+        for (const [x, y] of [
+          [b.x, b.y],
+          [b.x + b.w, b.y],
+          [b.x + b.w, b.y + b.h],
+          [b.x, b.y + b.h],
+        ] as const) {
+          ctx.beginPath();
+          ctx.arc(x, y, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
       ctx.restore();
     },
   },

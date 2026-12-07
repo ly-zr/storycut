@@ -868,7 +868,11 @@
       "stat_counter": "Counter",
       "family_tree": "Family tree",
       "hierarchy": "Hierarchy",
-      "cause_effect": "Cause and effect"
+      "cause_effect": "Cause and effect",
+      "detail_outline": "Detail outline",
+      "magnifier": "Magnifier",
+      "pointer": "Pointer arrow",
+      "document_frame": "Document frame"
     },
     "params": {
       "kicker": "Line above the title",
@@ -897,7 +901,11 @@
       "value_b": "Second: number",
       "people": "People",
       "outline": "Structure",
-      "steps": "Steps"
+      "steps": "Steps",
+      "area": "Area of the frame",
+      "point": "Point of the frame",
+      "label": "Label",
+      "source": "Source or date"
     },
     "addHint": "Add to the \"Text and graphics\" track at the playhead",
     "libraryHint": "Click a template to put it at the playhead. Edit its texts in the inspector; length and fades work as for any clip.",
@@ -919,7 +927,15 @@
       "value": "Counts up from zero; units are kept: 70 mln, $1,200.",
       "people": "One person per line, children indented with spaces under their parent. After a dash — years or a title; * at the start marks the main person.",
       "outline": "One item per line, lower levels indented with spaces. After a dash — a note; * at the start marks the main item (otherwise the top one).",
-      "steps": "One step per line, or in one line with →. Several causes of one step are joined by “ + ”. The last step stands out unless * marks another."
+      "steps": "One step per line, or in one line with →. Several causes of one step are joined by “ + ”. The last step stands out unless * marks another.",
+      "area": "Left, top, width and height, in per cent of the frame.",
+      "point": "Where the arrow points: left and top, in per cent of the frame. The label places itself, towards the middle."
+    },
+    "position": {
+      "x": "Left, %",
+      "y": "Top, %",
+      "w": "Width, %",
+      "h": "Height, %"
     }
   }
 }

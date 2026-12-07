@@ -11,7 +11,7 @@ import regularUrl from "../../assets/fonts/OldStandard-Regular.ttf";
 import { inOut, rng } from "../keys";
 import { DESIGN_H, DESIGN_W, type Ctx2D, type TextStyle } from "../scene";
 import type { Box, Theme } from "../types";
-import { atHead, clamp, hatch, oriented, pathHead, polylineShare, strokePath, texture, vignette, wedge } from "./shared";
+import { atHead, boxPoints, clamp, ellipsePoints, hatch, oriented, pathHead, polylineShare, seedOf, strokePath, texture, vignette, wedge } from "./shared";
 
 const SERIF = `"SC Old Standard", "StoryCut Serif", serif`;
 const MONO = `"SC PT Mono", monospace`;
@@ -363,6 +363,84 @@ export const staff: Theme = {
 
   // Paper toning over a full-frame map and a light sepia vignette; paper does not flicker,
   // so there is no moving grain.
+  accent: {
+    dim: { color: "40,32,18", alpha: 0.5 },
+
+    // A loose circle of red pencil that overshoots its start, then a second, lighter pass.
+    ring(ctx, box: Box, reveal) {
+      if (reveal <= 0) return;
+      const seed = seedOf(box.x, box.y, box.w);
+      const cx = box.x + box.w / 2;
+      const cy = box.y + box.h / 2;
+      const rx = box.w * 0.62 + 16;
+      const ry = box.h * 0.62 + 16;
+      ctx.save();
+      ctx.strokeStyle = RED;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.globalAlpha *= 0.9;
+      ctx.lineWidth = 3.2;
+      strokePath(ctx, ellipsePoints(cx, cy, rx, ry, -2.2, Math.PI * 2.12 * clamp(reveal / 0.75), 0.025, seed));
+      const second = clamp((reveal - 0.7) / 0.3);
+      if (second > 0) {
+        ctx.lineWidth = 1.6;
+        strokePath(ctx, ellipsePoints(cx, cy, rx + 7, ry + 5, -1.6, Math.PI * 1.7 * second, 0.03, seed + 5));
+      }
+      ctx.restore();
+    },
+
+    // A surveyor's loupe stamped down: a heavy ink ring, a thin inner ring and four ticks
+    // pointing in.
+    lens(ctx, cx, cy, r, reveal) {
+      if (reveal <= 0) return;
+      const e = clamp(reveal * 2.2);
+      const s = 1.08 - 0.08 * e;
+      ctx.save();
+      ctx.globalAlpha *= e;
+      ctx.translate(cx, cy);
+      ctx.scale(s, s);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 3, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 9, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2;
+        ctx.moveTo(Math.cos(a) * (r - 9), Math.sin(a) * (r - 9));
+        ctx.lineTo(Math.cos(a) * (r - 9 - Math.min(26, r * 0.18)), Math.sin(a) * (r - 9 - Math.min(26, r * 0.18)));
+      }
+      ctx.stroke();
+      ctx.restore();
+    },
+
+    // A double ink rule drawn round the document, then the red dashed line outside it.
+    frame(ctx, box: Box, reveal) {
+      if (reveal <= 0) return;
+      const ink = clamp(reveal / 0.7);
+      ctx.save();
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.2;
+      strokePath(ctx, polylineShare(boxPoints({ x: box.x - 9, y: box.y - 9, w: box.w + 18, h: box.h + 18 }), ink).path);
+      ctx.lineWidth = 1;
+      strokePath(ctx, polylineShare(boxPoints({ x: box.x - 4, y: box.y - 4, w: box.w + 8, h: box.h + 8 }), ink).path);
+      const red = clamp((reveal - 0.55) / 0.45);
+      if (red > 0) {
+        ctx.globalAlpha *= red;
+        ctx.strokeStyle = RED;
+        ctx.lineWidth = 3.5;
+        ctx.setLineDash([18, 10]);
+        ctx.strokeRect(box.x - 22, box.y - 22, box.w + 44, box.h + 44);
+      }
+      ctx.restore();
+    },
+  },
+
   finish(ctx) {
     ctx.save();
     ctx.globalCompositeOperation = "multiply";

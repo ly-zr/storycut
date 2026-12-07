@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { Clip } from "../engine/types";
 import { setGraphicParams } from "../motion/edit";
 import { paramsOf, TEMPLATES } from "../motion/graphics";
+import { formatPosition, positionValues } from "../motion/templates/accents";
 import type { ParamSpec } from "../motion/types";
 import { useProject } from "../state/projectStore";
 
@@ -59,6 +60,55 @@ function ParamField({ clip, spec, value, locked }: { clip: Clip; spec: ParamSpec
   );
 }
 
+const POSITION_KEYS = ["x", "y", "w", "h"] as const;
+
+/**
+ * A place on the frame (point: x, y; area: x, y, w, h), in per cent; each number is one undo
+ * step, made when its field is left.
+ */
+function PositionField({ clip, spec, value, locked }: { clip: Clip; spec: ParamSpec; value: string; locked: boolean }) {
+  const { t } = useTranslation();
+  const edit = useProject((s) => s.edit);
+  const kind = spec.kind === "point" ? "point" : "area";
+  const values = positionValues(kind, value);
+  const commit = (i: number, raw: string) => {
+    const v = Number(raw.replace(",", "."));
+    if (!Number.isFinite(v)) return;
+    const next = [...values];
+    next[i] = v;
+    // The template keeps the box inside the frame; the field shows what it reads.
+    const text = formatPosition(positionValues(kind, formatPosition(next)));
+    if (text !== value) edit("history.graphicText", (tl) => setGraphicParams(tl, clip.id, { [spec.key]: text }));
+  };
+  const hint = t(`motion.paramHints.${spec.key}`, { defaultValue: "" });
+  return (
+    <div className="inspector-field">
+      <span className="faint small">{t(`motion.params.${spec.key}`)}</span>
+      {hint && <span className="faint small">{hint}</span>}
+      <div className="row">
+        {values.map((v, i) => (
+          <label key={`${clip.id}:${spec.key}:${i}:${v}`} className="inspector-field">
+            <span className="faint small">{t(`motion.position.${POSITION_KEYS[i]}`)}</span>
+            <input
+              className="input"
+              type="number"
+              min={0}
+              max={100}
+              step={0.5}
+              defaultValue={Math.round(v * 10) / 10}
+              disabled={locked}
+              onBlur={(e) => commit(i, e.currentTarget.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.currentTarget.blur();
+              }}
+            />
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Texts of a graphics clip in the inspector. */
 export function GraphicsFields({ clip, locked }: { clip: Clip; locked: boolean }) {
   const { t } = useTranslation();
@@ -68,9 +118,13 @@ export function GraphicsFields({ clip, locked }: { clip: Clip; locked: boolean }
   return (
     <>
       <div className="small">{t(`motion.templates.${tpl.id}`)}</div>
-      {tpl.params.map((spec) => (
-        <ParamField key={`${clip.id}:${spec.key}`} clip={clip} spec={spec} value={values[spec.key] ?? ""} locked={locked} />
-      ))}
+      {tpl.params.map((spec) =>
+        spec.kind === "point" || spec.kind === "area" ? (
+          <PositionField key={`${clip.id}:${spec.key}`} clip={clip} spec={spec} value={values[spec.key] ?? ""} locked={locked} />
+        ) : (
+          <ParamField key={`${clip.id}:${spec.key}`} clip={clip} spec={spec} value={values[spec.key] ?? ""} locked={locked} />
+        ),
+      )}
       {tpl.params.some((p) => p.kind === "multiline") && <span className="faint small">{t("motion.textHint")}</span>}
     </>
   );

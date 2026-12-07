@@ -9,7 +9,7 @@ import type { Key } from "../keys";
 import { eased } from "../keys";
 import { DESIGN_H, DESIGN_W, type Ctx2D, type TextStyle } from "../scene";
 import type { Box, Theme } from "../types";
-import { atHead, clamp, oriented, pathHead, polylineShare, strokePath, texture, vignette } from "./shared";
+import { atHead, clamp, ellipsePoints, oriented, pathHead, polylineShare, strokePath, texture, vignette } from "./shared";
 
 const TITLE = `"SC Exo 2", "StoryCut Sans", sans-serif`;
 const MONO = `"SC JetBrains Mono", monospace`;
@@ -427,6 +427,111 @@ export const science: Theme = {
   },
 
   // Scan lines, a cold vignette and a soft sweep of light running down the screen.
+  accent: {
+    dim: { color: "2,10,22", alpha: 0.58 },
+
+    // A dashed tracking ellipse swept round the detail; ticks stand out at its four points as
+    // the sweep passes them.
+    ring(ctx, box: Box, reveal) {
+      if (reveal <= 0) return;
+      const cx = box.x + box.w / 2;
+      const cy = box.y + box.h / 2;
+      const rx = box.w * 0.62 + 14;
+      const ry = box.h * 0.62 + 14;
+      const sweep = Math.PI * 2 * clamp(reveal);
+      ctx.save();
+      ctx.strokeStyle = CYAN;
+      ctx.lineWidth = 3;
+      ctx.shadowColor = "rgba(0,10,20,.8)";
+      ctx.shadowBlur = 6;
+      ctx.setLineDash([12, 7]);
+      strokePath(ctx, ellipsePoints(cx, cy, rx, ry, -Math.PI / 2, sweep));
+      ctx.setLineDash([]);
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      for (let i = 0; i < 4; i++) {
+        if (sweep < (i * Math.PI) / 2) break;
+        const a = -Math.PI / 2 + (i * Math.PI) / 2;
+        ctx.moveTo(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry);
+        ctx.lineTo(cx + Math.cos(a) * (rx + 16), cy + Math.sin(a) * (ry + 16));
+      }
+      ctx.stroke();
+      ctx.restore();
+    },
+
+    // An instrument scope: a thin ring with a scale of ticks round it (longer every 30°), lit
+    // tick by tick with a flicker, and a faint outer ring.
+    lens(ctx, cx, cy, r, reveal) {
+      if (reveal <= 0) return;
+      const e = clamp(reveal);
+      const flicker = e < 1 && Math.floor(e * 12) % 3 === 1 ? 0.45 : 1;
+      ctx.save();
+      ctx.globalAlpha *= flicker;
+      ctx.strokeStyle = CYAN;
+      ctx.shadowColor = GLOW.color;
+      ctx.shadowBlur = GLOW.blur;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+      const shown = Math.round(36 * e);
+      ctx.beginPath();
+      for (let i = 0; i < shown; i++) {
+        const a = -Math.PI / 2 + (i * Math.PI) / 18;
+        const len = i % 3 === 0 ? 16 : 8;
+        ctx.moveTo(cx + Math.cos(a) * (r + 4), cy + Math.sin(a) * (r + 4));
+        ctx.lineTo(cx + Math.cos(a) * (r + 4 + len), cy + Math.sin(a) * (r + 4 + len));
+      }
+      ctx.stroke();
+      ctx.globalAlpha *= 0.35 * e;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 28, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    },
+
+    // A measured scan box: a thin cyan frame with rulers along its top and left edges, and a
+    // scan line passing down the document while it appears.
+    frame(ctx, box: Box, reveal) {
+      if (reveal <= 0) return;
+      const e = clamp(reveal);
+      const b = { x: box.x - 6, y: box.y - 6, w: box.w + 12, h: box.h + 12 };
+      ctx.save();
+      ctx.strokeStyle = "rgba(79,209,255,.85)";
+      ctx.shadowColor = GLOW.color;
+      ctx.shadowBlur = GLOW.blur;
+      ctx.lineWidth = 1.5;
+      ctx.globalAlpha *= clamp(e * 2);
+      ctx.strokeRect(b.x, b.y, b.w, b.h);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let k = 0, d = 0; d <= b.w * e; k++, d += 24) {
+        ctx.moveTo(b.x + d, b.y - 4);
+        ctx.lineTo(b.x + d, b.y - (k % 5 ? 10 : 18));
+      }
+      for (let k = 0, d = 0; d <= b.h * e; k++, d += 24) {
+        ctx.moveTo(b.x - 4, b.y + d);
+        ctx.lineTo(b.x - (k % 5 ? 10 : 18), b.y + d);
+      }
+      ctx.stroke();
+      if (e < 1) {
+        const y = b.y + b.h * e;
+        const band = ctx.createLinearGradient(0, y - 60, 0, y);
+        band.addColorStop(0, "rgba(79,209,255,0)");
+        band.addColorStop(1, "rgba(79,209,255,.18)");
+        ctx.fillStyle = band;
+        ctx.fillRect(b.x, Math.max(b.y, y - 60), b.w, Math.min(60, y - b.y));
+        ctx.strokeStyle = CYAN;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(b.x, y);
+        ctx.lineTo(b.x + b.w, y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    },
+  },
+
   finish(ctx, env) {
     ctx.save();
     ctx.fillStyle = ctx.createPattern(scanlines(), "repeat") ?? "transparent";

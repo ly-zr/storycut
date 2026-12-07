@@ -6,6 +6,7 @@
 import type { Clip, Timeline, Track } from "../engine/types";
 import { clipsAt, fadeAt, sourceTime } from "../lib/compositor";
 import { DESIGN_H, DESIGN_W, drawScene, type Ctx2D, type Scene } from "./scene";
+import { detailOutline, documentFrame, magnifier, pointer } from "./templates/accents";
 import { barChart, lineChart, numberCompare, pieChart, statCounter } from "./templates/data";
 import { timelineEvents, yearCounter, yearsLater } from "./templates/dates";
 import { causeEffect, familyTree, hierarchy } from "./templates/schemes";
@@ -37,6 +38,10 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
     familyTree,
     hierarchy,
     causeEffect,
+    detailOutline,
+    magnifier,
+    pointer,
+    documentFrame,
   ].map((tpl) => [tpl.id, tpl]),
 );
 export const TEMPLATE_IDS = Object.keys(TEMPLATES);

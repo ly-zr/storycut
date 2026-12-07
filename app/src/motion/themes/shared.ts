@@ -171,3 +171,42 @@ export function strokePath(ctx: Ctx2D, path: readonly (readonly [number, number]
   path.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
   ctx.stroke();
 }
+
+/**
+ * Points round an ellipse centred at (cx, cy), from angle `a0` (radians, clockwise from +x)
+ * through `sweep`; `wobble` (share of the radius) and `seed` make a hand-drawn line.
+ */
+export function ellipsePoints(
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  a0: number,
+  sweep: number,
+  wobble = 0,
+  seed = 1,
+): [number, number][] {
+  const steps = Math.max(8, Math.ceil(Math.abs(sweep) * 24));
+  const r = rng(seed);
+  const phase = r() * Math.PI * 2;
+  const pts: [number, number][] = [];
+  for (let i = 0; i <= steps; i++) {
+    const a = a0 + (sweep * i) / steps;
+    const k = 1 + wobble * Math.sin(a * 3 + phase) + wobble * 0.5 * Math.sin(a * 7 + phase * 2);
+    pts.push([cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k]);
+  }
+  return pts;
+}
+
+/** The outline of a box as a closed polyline, starting from the middle of its top edge. */
+export function boxPoints(b: { x: number; y: number; w: number; h: number }): [number, number][] {
+  const mx = b.x + b.w / 2;
+  return [
+    [mx, b.y],
+    [b.x + b.w, b.y],
+    [b.x + b.w, b.y + b.h],
+    [b.x, b.y + b.h],
+    [b.x, b.y],
+    [mx, b.y],
+  ];
+}
