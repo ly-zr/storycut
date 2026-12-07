@@ -7,7 +7,7 @@ import oswaldUrl from "../../assets/fonts/Oswald.ttf";
 import { clamp01, inOut } from "../keys";
 import { DESIGN_H, DESIGN_W, type Ctx2D, type FrameEnv, type TextStyle } from "../scene";
 import type { Box, Theme } from "../types";
-import { grain, oriented, polylineShare, strokePath, vignette } from "./shared";
+import { atHead, grain, oriented, pathHead, polylineShare, strokePath, vignette } from "./shared";
 
 const DISPLAY = `"SC Oswald", "StoryCut Sans", sans-serif`;
 const TEXT = `"SC Inter", "StoryCut Sans", sans-serif`;
@@ -77,6 +77,18 @@ function commaMark(ctx: Ctx2D, cx: number, cy: number, r: number): void {
   ctx.quadraticCurveTo(cx - r * 0.15, cy - r * 2.1, cx + r * 0.1, cy - r * 0.6);
   ctx.closePath();
   ctx.fill();
+}
+
+/** A box with round ends: a capsule when it is low, a softly rounded box when it is tall. */
+function capsule(ctx: Ctx2D, b: Box): void {
+  const r = Math.min(b.h / 2, b.w / 2, 32);
+  ctx.beginPath();
+  ctx.moveTo(b.x + r, b.y);
+  ctx.arcTo(b.x + b.w, b.y, b.x + b.w, b.y + b.h, r);
+  ctx.arcTo(b.x + b.w, b.y + b.h, b.x, b.y + b.h, r);
+  ctx.arcTo(b.x, b.y + b.h, b.x, b.y, r);
+  ctx.arcTo(b.x, b.y, b.x + b.w, b.y, r);
+  ctx.closePath();
 }
 
 export const cinematic: Theme = {
@@ -287,6 +299,64 @@ export const cinematic: Theme = {
         ctx.fillRect(x, y - (base ? 1 : 0.5), Math.max(0.5, w * reveal), base ? 2 : 1);
         ctx.restore();
       });
+    },
+  },
+
+  scheme: {
+    // A dark glass capsule with a cold hairline; the main node is ringed with gold light. It
+    // brightens in, settling from a little smaller.
+    node(ctx, box: Box, reveal, emphasis) {
+      if (reveal <= 0) return;
+      const e = clamp01(reveal);
+      const cx = box.x + box.w / 2;
+      const cy = box.y + box.h / 2;
+      const s = 0.94 + 0.06 * e;
+      ctx.save();
+      ctx.globalAlpha *= e;
+      ctx.translate(cx, cy);
+      ctx.scale(s, s);
+      ctx.translate(-cx, -cy);
+      capsule(ctx, box);
+      ctx.fillStyle = "rgba(6,10,16,.74)";
+      ctx.fill();
+      ctx.strokeStyle = emphasis ? GOLD : "rgba(159,216,255,.42)";
+      ctx.lineWidth = emphasis ? 2 : 1.2;
+      ctx.shadowColor = emphasis ? GLOW : "#9fd8ff";
+      ctx.shadowBlur = emphasis ? 20 : 8;
+      ctx.stroke();
+      ctx.restore();
+    },
+
+    // A thin line of light; an arrow is gold and ends in a slim chevron of light round a bright
+    // point, which travels with the line as it is drawn.
+    link(ctx, pts, share, arrow) {
+      const { path } = polylineShare(pts, share);
+      const head = pathHead(path);
+      if (!head) return;
+      ctx.save();
+      ctx.strokeStyle = arrow ? GOLD : "rgba(200,225,245,.7)";
+      ctx.lineWidth = arrow ? 3 : 2;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.shadowColor = arrow ? GLOW : "#9fd8ff";
+      ctx.shadowBlur = 12;
+      strokePath(ctx, path);
+      ctx.fillStyle = "#fff";
+      atHead(ctx, head, () => {
+        if (arrow) {
+          ctx.beginPath();
+          ctx.moveTo(-17, -10);
+          ctx.lineTo(0, 0);
+          ctx.lineTo(-17, 10);
+          ctx.stroke();
+        }
+        if (arrow || share < 1) {
+          ctx.beginPath();
+          ctx.arc(0, 0, arrow ? 3.5 : 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+      ctx.restore();
     },
   },
 

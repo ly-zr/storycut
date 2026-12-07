@@ -865,7 +865,10 @@
       "line_chart": "Line chart",
       "pie_chart": "Pie chart",
       "number_compare": "Two numbers",
-      "stat_counter": "Counter"
+      "stat_counter": "Counter",
+      "family_tree": "Family tree",
+      "hierarchy": "Hierarchy",
+      "cause_effect": "Cause and effect"
     },
     "params": {
       "kicker": "Line above the title",
@@ -891,7 +894,10 @@
       "label_a": "First: label",
       "value_a": "First: number",
       "label_b": "Second: label",
-      "value_b": "Second: number"
+      "value_b": "Second: number",
+      "people": "People",
+      "outline": "Structure",
+      "steps": "Steps"
     },
     "addHint": "Add to the \"Text and graphics\" track at the playhead",
     "libraryHint": "Click a template to put it at the playhead. Edit its texts in the inspector; length and fades work as for any clip.",
@@ -910,7 +916,10 @@
       "from": "Whole years count from the first to the second; minus means BC.",
       "items": "One per line: “label — number”. A number may carry units: 12.5 mln, 40%.",
       "points": "One per line: “year — number”. When labels are years, the axis keeps the distance in time.",
-      "value": "Counts up from zero; units are kept: 70 mln, $1,200."
+      "value": "Counts up from zero; units are kept: 70 mln, $1,200.",
+      "people": "One person per line, children indented with spaces under their parent. After a dash — years or a title; * at the start marks the main person.",
+      "outline": "One item per line, lower levels indented with spaces. After a dash — a note; * at the start marks the main item (otherwise the top one).",
+      "steps": "One step per line, or in one line with →. Several causes of one step are joined by “ + ”. The last step stands out unless * marks another."
     }
   }
 }

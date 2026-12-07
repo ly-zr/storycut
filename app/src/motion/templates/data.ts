@@ -9,7 +9,7 @@
 import { eased, tween, type Ease } from "../keys";
 import { DESIGN_H, DESIGN_W, drawText, fitText, measure, shownText, type Ctx2D, type Layer } from "../scene";
 import type { BuildEnv, Template, TemplateParams, Theme, ThemeMotion } from "../types";
-import { appear, backdropLayer, shown, text, titleBlock } from "./layout";
+import { appear, backdropLayer, heading, text } from "./layout";
 
 // -- numbers ------------------------------------------------------------------------------------
 
@@ -161,36 +161,6 @@ function inBarFrame(ctx: Ctx2D, x: number, y: number, upright: boolean, draw: ()
   if (upright) ctx.rotate(-Math.PI / 2);
   draw();
   ctx.restore();
-}
-
-/**
- * The heading of a chart: the title, appearing in the theme's way, and a line under it (units,
- * a source). Returns its layers and when the chart itself may begin.
- */
-function heading(env: BuildEnv, title: string, sub: string, end: number): { layers: Layer[]; done: number } {
-  const { theme, lang, ctx } = env;
-  const m = theme.motion;
-  const t0 = 0.3;
-  if (!title && !sub) return { layers: [], done: t0 };
-  const layers: Layer[] = [];
-  let done = t0;
-  const baseline = 182;
-  if (title) {
-    const fit = fitText(ctx, title, theme.text.display, lang, 1560, 1, 62, 32);
-    const block = titleBlock(theme, fit, theme.text.display, DESIGN_W / 2, baseline, fit.px * 1.1, "center", t0, end);
-    layers.push(block.layer);
-    done = block.done;
-  }
-  if (sub) {
-    const line = shown(sub, theme.text.kicker.uppercase, lang);
-    const at = title ? done + m.stagger * 0.5 : t0;
-    layers.push({
-      props: appear(m, at, end),
-      draw: (c) => drawText(c, line, DESIGN_W / 2, title ? baseline + 58 : baseline, theme.text.kicker, 26, { align: "center" }),
-    });
-    done = at;
-  }
-  return { layers, done: done + 0.2 };
 }
 
 /** One line of a label at a fixed size, upper-cased as its style asks. */

@@ -11,7 +11,7 @@ import regularUrl from "../../assets/fonts/OldStandard-Regular.ttf";
 import { inOut, rng } from "../keys";
 import { DESIGN_H, DESIGN_W, type Ctx2D, type TextStyle } from "../scene";
 import type { Box, Theme } from "../types";
-import { clamp, hatch, oriented, polylineShare, strokePath, texture, vignette, wedge } from "./shared";
+import { atHead, clamp, hatch, oriented, pathHead, polylineShare, strokePath, texture, vignette, wedge } from "./shared";
 
 const SERIF = `"SC Old Standard", "StoryCut Serif", serif`;
 const MONO = `"SC PT Mono", monospace`;
@@ -300,6 +300,64 @@ export const staff: Theme = {
         }
         ctx.restore();
       });
+    },
+  },
+
+  scheme: {
+    // A paper label in a double ink frame, put down at once; the main node is framed in red.
+    node(ctx, box: Box, reveal, emphasis) {
+      if (reveal <= 0) return;
+      const a = clamp(reveal * 4);
+      ctx.save();
+      ctx.globalAlpha *= a;
+      ctx.shadowColor = "rgba(40,30,15,.4)";
+      ctx.shadowBlur = 12;
+      ctx.shadowOffsetY = 3;
+      ctx.fillStyle = PAPER;
+      ctx.fillRect(box.x, box.y, box.w, box.h);
+      ctx.restore();
+      ctx.save();
+      ctx.globalAlpha *= a;
+      paperFill(ctx, box.x, box.y, box.w, box.h, 1);
+      ctx.strokeStyle = emphasis ? RED : INK;
+      ctx.lineWidth = emphasis ? 3 : 2;
+      ctx.strokeRect(box.x, box.y, box.w, box.h);
+      ctx.lineWidth = 0.8;
+      ctx.strokeRect(box.x + 6, box.y + 6, box.w - 12, box.h - 12);
+      ctx.restore();
+    },
+
+    // Lines of descent are ruled in ink; an arrow is the red dashed line of an advance with a
+    // heavy barbed head.
+    link(ctx, pts, share, arrow) {
+      const { path } = polylineShare(pts, share);
+      const head = pathHead(path);
+      if (!head) return;
+      ctx.save();
+      if (!arrow) {
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2;
+        ctx.lineCap = "square";
+        strokePath(ctx, path);
+        ctx.restore();
+        return;
+      }
+      ctx.strokeStyle = RED;
+      ctx.lineWidth = 4;
+      ctx.setLineDash([18, 10]);
+      strokePath(ctx, path);
+      ctx.setLineDash([]);
+      ctx.fillStyle = RED;
+      atHead(ctx, head, () => {
+        ctx.beginPath();
+        ctx.moveTo(4, 0);
+        ctx.lineTo(-24, -14);
+        ctx.lineTo(-16, 0);
+        ctx.lineTo(-24, 14);
+        ctx.closePath();
+        ctx.fill();
+      });
+      ctx.restore();
     },
   },
 

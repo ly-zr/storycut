@@ -9,7 +9,7 @@ import romanUrl from "../../assets/fonts/Cormorant.ttf";
 import { eased, inOut } from "../keys";
 import { DESIGN_H, DESIGN_W, type Ctx2D, type TextStyle } from "../scene";
 import type { Box, Theme } from "../types";
-import { clamp, grain, oriented, polylineShare, strokePath, vignette } from "./shared";
+import { atHead, clamp, grain, oriented, pathHead, polylineShare, strokePath, vignette } from "./shared";
 
 const SERIF = `"SC Cormorant", "StoryCut Serif", serif`;
 
@@ -48,6 +48,20 @@ function lozenge(ctx: Ctx2D, x: number, y: number, rx: number, ry: number): void
   ctx.lineTo(x, y - ry);
   ctx.lineTo(x + rx, y);
   ctx.lineTo(x, y + ry);
+  ctx.closePath();
+}
+
+/** A plaque under a low arch: straight sides up to `y`, an arch peaking 14 above; `inset` gives an inner line. */
+function archPlaque(ctx: Ctx2D, x: number, y: number, w: number, h: number, inset: number): void {
+  const l = x + inset;
+  const r = x + w - inset;
+  const t = y + inset;
+  const b = y + h - inset;
+  ctx.beginPath();
+  ctx.moveTo(l, b);
+  ctx.lineTo(l, t);
+  ctx.quadraticCurveTo((l + r) / 2, t - 28, r, t);
+  ctx.lineTo(r, b);
   ctx.closePath();
 }
 
@@ -356,6 +370,60 @@ export const legend: Theme = {
         }
         ctx.restore();
       });
+    },
+  },
+
+  scheme: {
+    // A dark plaque under a low arch, ruled with a double gold line; it rises slowly into place.
+    // The main node is crowned with a compass star over its arch.
+    node(ctx, box: Box, reveal, emphasis) {
+      if (reveal <= 0) return;
+      const e = eased("inOut", clamp(reveal));
+      const h = box.h * (0.7 + 0.3 * e);
+      const y = box.y + box.h - h;
+      ctx.save();
+      ctx.globalAlpha *= clamp(reveal * 1.2);
+      ctx.shadowColor = "rgba(0,0,0,.6)";
+      ctx.shadowBlur = 24;
+      archPlaque(ctx, box.x, y, box.w, h, 0);
+      ctx.fillStyle = "rgba(26,16,8,.84)";
+      ctx.fill();
+      ctx.shadowColor = "transparent";
+      ctx.strokeStyle = GOLD;
+      ctx.lineWidth = emphasis ? 2.2 : 1.5;
+      ctx.stroke();
+      ctx.globalAlpha *= 0.6;
+      ctx.lineWidth = 0.8;
+      archPlaque(ctx, box.x, y, box.w, h, 5);
+      ctx.stroke();
+      ctx.restore();
+      if (emphasis) legend.marker(ctx, box.x + box.w / 2, y - 26, clamp(reveal * 1.3 - 0.3));
+    },
+
+    // A line of gold ink; an arrow ends in a gilded lance-head, a slim leaf.
+    link(ctx, pts, share, arrow) {
+      const { path } = polylineShare(pts, share);
+      const head = pathHead(path);
+      if (!head) return;
+      ctx.save();
+      ctx.strokeStyle = GOLD;
+      ctx.lineWidth = arrow ? 2.2 : 1.8;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.shadowColor = "rgba(20,10,0,.85)";
+      ctx.shadowBlur = 10;
+      strokePath(ctx, path);
+      if (arrow) {
+        ctx.fillStyle = GOLD;
+        atHead(ctx, head, () => {
+          ctx.beginPath();
+          ctx.moveTo(2, 0);
+          ctx.quadraticCurveTo(-12, -9, -28, 0);
+          ctx.quadraticCurveTo(-12, 9, 2, 0);
+          ctx.fill();
+        });
+      }
+      ctx.restore();
     },
   },
 

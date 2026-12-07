@@ -36,7 +36,7 @@ function ParamField({ clip, spec, value, locked }: { clip: Clip; spec: ParamSpec
       {spec.kind === "multiline" ? (
         <textarea
           className="input subtitle-text"
-          rows={spec.max > 240 ? 4 : 2}
+          rows={spec.max > 480 ? 7 : spec.max > 240 ? 4 : 2}
           maxLength={spec.max}
           value={draft}
           disabled={locked}

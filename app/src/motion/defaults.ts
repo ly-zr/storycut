@@ -31,6 +31,20 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     pie_chart: { title: "What the air is made of", items: "Nitrogen — 78\nOxygen — 21\nArgon and other gases — 1" },
     number_compare: { title: "The siege of Constantinople, 1453", label_a: "Ottoman army", value_a: "80,000", label_b: "Defenders of the city", value_b: "7,000" },
     stat_counter: { value: "50,000", caption: "people were left in the city when the siege began" },
+    family_tree: {
+      title: "The last Palaiologoi",
+      people:
+        "Manuel II — 1350–1425\n  John VIII — 1392–1448\n  Theodore II — 1396–1448\n  * Constantine XI — 1405–1453\n  Thomas — 1409–1465\n    Andreas — 1453–1502\n    Sophia Palaiologina — wife of Ivan III",
+    },
+    hierarchy: {
+      title: "The Ottoman army at Constantinople, 1453",
+      outline:
+        "Sultan Mehmed II\n  Grand vizier — Çandarlı Halil Pasha\n  Janissaries — the sultan's guard\n  Rumelian army — Karaca Pasha\n  Anatolian army — Ishak Pasha\n  Fleet — Baltaoğlu Süleyman",
+    },
+    cause_effect: {
+      title: "Why Constantinople fell",
+      steps: "The Ottomans close the Bosporus\nUrban's great cannon + No help from the West\nThe city falls — 29 May 1453\nThe end of Byzantium",
+    },
   },
   ru: {
     chapter_title: { kicker: "Глава 1", title: "Падение города" },
@@ -58,6 +72,20 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     pie_chart: { title: "Из чего состоит воздух", items: "Азот — 78\nКислород — 21\nАргон и другие газы — 1" },
     number_compare: { title: "Осада Константинополя, 1453", label_a: "Османская армия", value_a: "80 000", label_b: "Защитники города", value_b: "7 000" },
     stat_counter: { value: "50 000", caption: "жителей оставалось в городе к началу осады" },
+    family_tree: {
+      title: "Последние Палеологи",
+      people:
+        "Мануил II — 1350–1425\n  Иоанн VIII — 1392–1448\n  Феодор II — 1396–1448\n  * Константин XI — 1405–1453\n  Фома — 1409–1465\n    Андрей — 1453–1502\n    Софья Палеолог — жена Ивана III",
+    },
+    hierarchy: {
+      title: "Османская армия под Константинополем, 1453",
+      outline:
+        "Султан Мехмед II\n  Великий визирь — Чандарлы Халил-паша\n  Янычары — гвардия султана\n  Румелийское войско — Караджа-паша\n  Анатолийское войско — Исхак-паша\n  Флот — Балтаоглу Сулейман",
+    },
+    cause_effect: {
+      title: "Почему пал Константинополь",
+      steps: "Османы перекрывают Босфор\nПушки Урбана + Запад не прислал помощи\nГород пал — 29 мая 1453\nКонец Византии",
+    },
   },
   es: {
     chapter_title: { kicker: "Capítulo 1", title: "La caída de la ciudad" },
@@ -85,6 +113,20 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     pie_chart: { title: "De qué está hecho el aire", items: "Nitrógeno — 78\nOxígeno — 21\nArgón y otros gases — 1" },
     number_compare: { title: "El asedio de Constantinopla, 1453", label_a: "Ejército otomano", value_a: "80 000", label_b: "Defensores de la ciudad", value_b: "7000" },
     stat_counter: { value: "50 000", caption: "habitantes quedaban en la ciudad al comenzar el asedio" },
+    family_tree: {
+      title: "Los últimos Paleólogos",
+      people:
+        "Manuel II — 1350–1425\n  Juan VIII — 1392–1448\n  Teodoro II — 1396–1448\n  * Constantino XI — 1405–1453\n  Tomás — 1409–1465\n    Andrés — 1453–1502\n    Sofía Paleóloga — esposa de Iván III",
+    },
+    hierarchy: {
+      title: "El ejército otomano ante Constantinopla, 1453",
+      outline:
+        "Sultán Mehmed II\n  Gran visir — Çandarlı Halil Pachá\n  Jenízaros — la guardia del sultán\n  Ejército de Rumelia — Karaca Pachá\n  Ejército de Anatolia — Ishak Pachá\n  Flota — Baltaoğlu Süleyman",
+    },
+    cause_effect: {
+      title: "Por qué cayó Constantinopla",
+      steps: "Los otomanos cierran el Bósforo\nLos cañones de Urbano + Occidente no envía ayuda\nCae la ciudad — 29 de mayo de 1453\nEl fin de Bizancio",
+    },
   },
   de: {
     chapter_title: { kicker: "Kapitel 1", title: "Der Fall der Stadt" },
@@ -112,6 +154,20 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     pie_chart: { title: "Woraus die Luft besteht", items: "Stickstoff — 78\nSauerstoff — 21\nArgon und andere Gase — 1" },
     number_compare: { title: "Die Belagerung Konstantinopels, 1453", label_a: "Osmanisches Heer", value_a: "80.000", label_b: "Verteidiger der Stadt", value_b: "7.000" },
     stat_counter: { value: "50.000", caption: "Einwohner waren zu Beginn der Belagerung noch in der Stadt" },
+    family_tree: {
+      title: "Die letzten Palaiologen",
+      people:
+        "Manuel II. — 1350–1425\n  Johannes VIII. — 1392–1448\n  Theodor II. — 1396–1448\n  * Konstantin XI. — 1405–1453\n  Thomas — 1409–1465\n    Andreas — 1453–1502\n    Sophia Palaiologina — Ehefrau Iwans III.",
+    },
+    hierarchy: {
+      title: "Das osmanische Heer vor Konstantinopel, 1453",
+      outline:
+        "Sultan Mehmed II.\n  Großwesir — Çandarlı Halil Pascha\n  Janitscharen — Garde des Sultans\n  Rumelisches Heer — Karaca Pascha\n  Anatolisches Heer — İshak Pascha\n  Flotte — Baltaoğlu Süleyman",
+    },
+    cause_effect: {
+      title: "Warum Konstantinopel fiel",
+      steps: "Die Osmanen sperren den Bosporus\nUrbans Kanonen + Keine Hilfe aus dem Westen\nDie Stadt fällt — 29. Mai 1453\nDas Ende von Byzanz",
+    },
   },
 };
 
