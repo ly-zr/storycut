@@ -39,6 +39,7 @@ from .compositor import MainTrackRenderer, RenderError, asset_path, frame_count,
 from .encode import PRESETS, Encoder, Preset, pick_encoder, video_args
 from .filters import look_of
 from .geometry import clip_end
+from .graphics import GraphicsError, GraphicsRenderer, keep_only
 from .subtitles import SubtitleRenderer, to_srt
 
 log = logging.getLogger(__name__)
@@ -60,6 +61,8 @@ class ExportParams(BaseModel):
     preset: str = Field("youtube_1080p", pattern=r"^(youtube_1080p|draft_720p)$")
     encoder: str = Field("auto", pattern=r"^(auto|h264_nvenc|libx264)$")
     name: str | None = Field(None, max_length=120)
+    # Clip id -> key of the graphics frames the interface drew for this render (ADR 0018).
+    graphics: dict[str, str] = Field(default_factory=dict)
 
 
 _RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(10))}
@@ -98,6 +101,22 @@ def timeline_duration(project: Project) -> int:
 def _hash(data: Any) -> str:
     text = json.dumps(data, sort_keys=True, ensure_ascii=False, default=str)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:24]
+
+
+def graphics_of(
+    project: Project,
+    folder: Path,
+    size: tuple[int, int],
+    keys: dict[str, str],
+    t0: int | None = None,
+    t1: int | None = None,
+) -> GraphicsRenderer | None:
+    """Graphics of the render (between t0 and t1 when given); RenderError when not prepared."""
+    window = (t0, t1) if t0 is not None and t1 is not None else None
+    try:
+        return GraphicsRenderer.of(project, folder, size, keys, window)
+    except GraphicsError as exc:
+        raise RenderError(str(exc)) from exc
 
 
 @dataclass
@@ -141,6 +160,7 @@ def plan_parts(
     duration_us: int,
     cache: Path,
     subtitles: SubtitleRenderer | None = None,
+    graphics: GraphicsRenderer | None = None,
 ) -> list[Part]:
     fps = project.settings.fps
     frames = frame_count(duration_us, fps)
@@ -160,6 +180,9 @@ def plan_parts(
         shown_subtitles = subtitles.key(t0, t1) if subtitles is not None else None
         if shown_subtitles is not None:
             what["subtitles"] = shown_subtitles
+        shown_graphics = graphics.key(t0, t1) if graphics is not None else None
+        if shown_graphics is not None:
+            what["graphics"] = shown_graphics
         key = drawing_key(folder, project, shown, what)
         parts.append(Part(index, first, last, cache / f"part_{key}.mp4"))
     return parts
@@ -294,9 +317,11 @@ def export(
 
     size = (preset.width, preset.height)
     subtitles = SubtitleRenderer.of(project, size)
+    graphics = graphics_of(project, folder, size, params.graphics)
     renderer = MainTrackRenderer(
-        folder, clips, project.assets, size, fps, ffmpeg, ffprobe, subtitles=subtitles
-    )
+        folder, clips, project.assets, size, fps, ffmpeg, ffprobe,
+        subtitles=subtitles, graphics=graphics,
+    )  # fmt: skip
     renderer.check_sources()
 
     # 1. Sound.
@@ -321,7 +346,9 @@ def export(
     # 2. Picture, part by part.
     encoder, encoder_note = pick_encoder(ffmpeg, params.encoder)
     while True:
-        parts = plan_parts(folder, project, clips, preset, encoder, duration, cache, subtitles)
+        parts = plan_parts(
+            folder, project, clips, preset, encoder, duration, cache, subtitles, graphics
+        )
         total = parts[-1].last
         reused = 0
         try:
@@ -370,6 +397,7 @@ def export(
     for old in cache.iterdir():
         if old.is_file() and old.name not in keep:
             old.unlink(missing_ok=True)
+    keep_only(folder, set(graphics.keys.values()) if graphics is not None else set())
 
     return {
         "path": out.relative_to(folder).as_posix(),

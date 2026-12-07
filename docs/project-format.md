@@ -147,7 +147,8 @@ Timeline {
 Track {
   "id", "kind": "graphics|overlay_video|main_video|voice|music|sfx|subtitles",
   "muted": false, "locked": false, "volume_db": 0,
-  "params": {},                 // у дорожки субтитров: { "style": SubtitleStyle } (ADR 0016)
+  "params": {},                 // у дорожки субтитров: { "style": SubtitleStyle } (ADR 0016);
+                                // у дорожки графики: { "theme": "cinematic" } (ADR 0018)
   "clips": [ Clip ]
 }
 Clip {
@@ -170,7 +171,9 @@ Clip {
   "params": {}                  // параметры шаблона графики; автосборка пишет сюда
                                 // scene_ids (основное видео) и paragraph_id (озвучка);
                                 // у субтитра (template_id "subtitle"): text (строки через
-                                // \n) и words [{text, start_us, end_us}] от начала клипа
+                                // \n) и words [{text, start_us, end_us}] от начала клипа;
+                                // у графики (template_id шаблона, ADR 0018): тексты шаблона,
+                                // например { "date": "29 мая 1453", "caption": "…" }
 }
 MotionKenBurns {
   "type": "ken_burns", "pattern": "zoom_in|zoom_out|pan_left|pan_right|pan_up|pan_down|drift",
@@ -195,7 +198,8 @@ SubtitleStyle: `preset`, `font` (`sans|serif`), `size` (доля высоты к
   проекта, не кэш);
 - `proxies/` — лёгкие копии для превью (картинки 1280 px, видео 540p all-intra);
 - `cache/thumbs/`, `cache/waves/` — миниатюры и волны таймлайна, `cache/render/` — части
-  экспорта. Всё это можно удалить: оно создаётся заново ([ADR 0010](decisions/0010-timeline-proxies-cache.md)).
+  экспорта, `cache/graphics/` — кадры графики, нарисованные интерфейсом для рендера
+  ([ADR 0018](decisions/0018-motion-graphics-engine.md)). Всё это можно удалить: оно создаётся заново ([ADR 0010](decisions/0010-timeline-proxies-cache.md)).
 
 ## Сохранение
 

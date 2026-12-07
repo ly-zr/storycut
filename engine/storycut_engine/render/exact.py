@@ -27,6 +27,7 @@ from .export import (
     Report,
     Stop,
     drawing_key,
+    graphics_of,
     load_project,
     main_clips,
     render_part,
@@ -47,6 +48,7 @@ class ExactParams(BaseModel):
     directory: str
     start_us: int = Field(0, ge=0)
     duration_us: int = Field(6_000_000, gt=0, le=MAX_SECONDS * 1_000_000)
+    graphics: dict[str, str] = Field(default_factory=dict)
 
 
 def exact_preview(
@@ -75,6 +77,10 @@ def exact_preview(
     shown_subtitles = subtitles.key(t0, t1) if subtitles is not None else None
     if shown_subtitles is not None:
         what["subtitles"] = shown_subtitles
+    graphics = graphics_of(project, folder, (width, height), params.graphics, t0, t1)
+    shown_graphics = graphics.key(t0, t1) if graphics is not None else None
+    if shown_graphics is not None:
+        what["graphics"] = shown_graphics
     out_dir = folder / EXACT_DIR
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / f"exact_{drawing_key(folder, project, shown, what)}.mp4"
@@ -88,6 +94,7 @@ def exact_preview(
             ffmpeg,
             find_tool("ffprobe", ffmpeg_dir),
             subtitles=subtitles,
+            graphics=graphics,
         )
         renderer.check_sources()
         count = last - first

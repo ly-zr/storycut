@@ -438,6 +438,13 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
 .library-search { display: flex; align-items: center; gap: 6px; color: var(--text-3); }
 .library-search .input { flex: 1; min-width: 0; }
 .library-note { white-space: pre-line; margin: 0; }
+.graphics-library { display: flex; flex-direction: column; gap: 8px; padding: 10px; overflow: auto; min-height: 0; }
+.graphics-library p { margin: 0; }
+.graphics-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.graphics-card { display: flex; flex-direction: column; gap: 4px; padding: 0; border: none; background: none; color: var(--text-1); font: inherit; text-align: left; cursor: pointer; min-width: 0; }
+.graphics-thumb { width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: var(--radius); outline: 1px solid var(--border, transparent); display: block; }
+.graphics-card:hover .graphics-thumb, .graphics-card:focus-visible .graphics-thumb { outline-color: var(--accent); }
+.graphics-card-name { display: flex; align-items: center; gap: 4px; color: var(--text-2); }
 .library-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; align-content: start; }
 .library-item { display: flex; flex-direction: column; gap: 3px; min-width: 0; cursor: grab; user-select: none; }
 .library-thumb { position: relative; border-radius: var(--radius); outline: 1px solid transparent; }

@@ -12,6 +12,7 @@ import { clipEnd, clipsAt, Compositor, sourceTime, type FrameSource } from "../.
 import { LutCache, lutPaths } from "../../lib/filters";
 import { GlCompositor, type PictureCompositor } from "../../lib/glCompositor";
 import { drawSubtitles, hasSubtitles, loadSubtitleFonts, subtitleTrack, toSrt } from "../../lib/subtitles";
+import { drawGraphics, graphicClips, loadThemeFonts, themeOf } from "../../motion/graphics";
 import { CancelledError, type JobHandler } from "../jobQueue";
 import { mediaKey } from "../pipeline/media";
 import type { KeyValueStore } from "../storage";
@@ -405,12 +406,14 @@ export function exportHandler(
       canvas = makeCanvas(); // a canvas that tried WebGL cannot give a 2D context
       compositor = new Compositor(canvas.getContext("2d", { alpha: false, willReadFrequently: true })!);
     }
-    // Subtitles are drawn over the composed frame on a 2D canvas (the picture may be WebGL).
+    // Graphics and subtitles are drawn over the composed frame on a 2D canvas (the picture may
+    // be WebGL), with the preview's own code (ADR 0016, 0018).
     const subtitled = hasSubtitles(project.timeline);
     const subtitleClips = subtitled ? subtitleTrack(project.timeline)!.clips : [];
+    const graphics = graphicClips(project.timeline);
     let overlay: CanvasRenderingContext2D | null = null;
-    if (subtitled) {
-      await loadSubtitleFonts();
+    if (subtitled || graphics.length) {
+      await Promise.all([loadSubtitleFonts(), loadThemeFonts(themeOf(project.timeline))]);
       overlay = makeCanvas().getContext("2d", { alpha: false })!;
     }
     const luts = new LutCache(async (path) => {
@@ -457,8 +460,9 @@ export function exportHandler(
           for (const clip of active) decoded.set(clip, await sources.frame(clip, t));
           compositor.draw(clips, t, (clip) => decoded.get(clip) ?? null, (path) => luts.get(path));
           let picture: HTMLCanvasElement = canvas;
-          if (overlay && clipsAt(subtitleClips, t).length) {
+          if (overlay && (clipsAt(subtitleClips, t).length || clipsAt(graphics, t).length)) {
             overlay.drawImage(canvas, 0, 0);
+            drawGraphics(overlay, project.timeline, project.language, t, fps, preset.width, preset.height);
             drawSubtitles(overlay, project.timeline, t, preset.width, preset.height);
             picture = overlay.canvas;
           }

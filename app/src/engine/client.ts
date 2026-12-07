@@ -1,3 +1,4 @@
+import type { GraphicsManifest } from "../motion/bake";
 import type { EngineApi, EngineCapabilities, EngineEvents, ImportSource } from "./api";
 import { EventStream } from "./events";
 import type {
@@ -62,13 +63,14 @@ export class EngineClient implements EngineApi {
   }
 
   private async send(method: string, path: string, body?: unknown): Promise<Response> {
+    const raw = body instanceof Blob;
     const response = await this.fetchFn(new URL(path, this.baseUrl).toString(), {
       method,
       headers: {
         Authorization: `Bearer ${this.token}`,
-        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...(body === undefined ? {} : { "Content-Type": raw ? body.type || "application/octet-stream" : "application/json" }),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
     });
     if (!response.ok) {
       let detail = response.statusText;
@@ -198,6 +200,17 @@ export class EngineClient implements EngineApi {
   }
   addLut(directory: string, name: string, text: string) {
     return this.request<{ path: string }>("POST", "/api/projects/lut", { directory, name, text });
+  }
+  async graphicsMissing(directory: string, keys: string[]): Promise<string[]> {
+    const body = await this.request<{ missing: string[] }>("POST", "/api/projects/graphics/missing", { directory, keys });
+    return body.missing;
+  }
+  async putGraphicsFrame(directory: string, key: string, index: number, png: Blob): Promise<void> {
+    const query = new URLSearchParams({ directory, key, index: String(index) });
+    await this.send("PUT", `/api/projects/graphics/frame?${query.toString()}`, png);
+  }
+  async commitGraphics(directory: string, key: string, manifest: GraphicsManifest): Promise<void> {
+    await this.send("POST", "/api/projects/graphics/commit", { directory, key, manifest });
   }
   async waveform(directory: string, path: string): Promise<Waveform> {
     const query = new URLSearchParams({ directory, path });

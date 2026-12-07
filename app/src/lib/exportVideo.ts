@@ -5,6 +5,8 @@ import type { Job, Project } from "../engine/types";
 
 export type ExportPreset = "youtube_1080p" | "draft_720p";
 export const EXPORT_PRESETS: ExportPreset[] = ["youtube_1080p", "draft_720p"];
+/** Frame size of each preset (render/encode.py PRESETS). */
+export const PRESET_SIZE: Record<ExportPreset, [number, number]> = { youtube_1080p: [1920, 1080], draft_720p: [1280, 720] };
 
 export interface RenderResult {
   /** Relative to the project folder. */

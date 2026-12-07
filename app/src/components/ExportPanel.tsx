@@ -1,11 +1,12 @@
 import { Clapperboard, Download, FolderOpen, X } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isAssembled } from "../lib/assembly";
-import { EXPORT_PRESETS, exportStage, formatSize, renderOf, withRender, type ExportPreset } from "../lib/exportVideo";
+import { EXPORT_PRESETS, exportStage, formatSize, PRESET_SIZE, renderOf, withRender, type ExportPreset } from "../lib/exportVideo";
 import { submitProjectJob, useJob } from "../lib/jobs";
 import { isTauri, revealPath } from "../lib/platform";
 import { formatDuration } from "../lib/time";
+import { bakeGraphics, type BakeProgress, type GraphicsKeys } from "../motion/bake";
 import { JobLine } from "../screens/wizard/JobLine";
 import { requireClient, useEngine } from "../state/engineStore";
 import { useProject } from "../state/projectStore";
@@ -22,6 +23,8 @@ export function ExportPanel() {
   const [preset, setPreset] = useState<ExportPreset>(state.preset ?? "youtube_1080p");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [baking, setBaking] = useState<BakeProgress | null>(null);
+  const bakeAbort = useRef<AbortController | null>(null);
 
   if (!canRender) return <p className="faint small">{t("export.webLater")}</p>;
 
@@ -33,10 +36,21 @@ export function ExportPanel() {
     setSubmitError(null);
     try {
       await save(); // the engine renders the project as saved on disk
-      const submitted = await submitProjectJob("render.export", { directory, preset });
+      // Graphics are drawn here, with the preview's code; the engine lays their frames over
+      // the picture (ADR 0018). Frames already drawn are kept by the engine.
+      const abort = new AbortController();
+      bakeAbort.current = abort;
+      let graphics: GraphicsKeys;
+      try {
+        graphics = await bakeGraphics(requireClient(), directory, useProject.getState().project!, PRESET_SIZE[preset], setBaking, abort.signal);
+      } finally {
+        bakeAbort.current = null;
+        setBaking(null);
+      }
+      const submitted = await submitProjectJob("render.export", { directory, preset, graphics });
       update((p) => withRender(p, (r) => ({ ...r, job_id: submitted.id, preset, error: null })));
     } catch (e) {
-      setSubmitError(e instanceof Error ? e.message : String(e));
+      if (!(e instanceof DOMException && e.name === "AbortError")) setSubmitError(e instanceof Error ? e.message : String(e));
     } finally {
       setSubmitting(false);
     }
@@ -84,6 +98,22 @@ export function ExportPanel() {
           {t("export.start")}
         </button>
       </div>
+      {baking && (
+        <div className="job-line">
+          <span className="spinner small" />
+          <div className="grow">
+            <div className="small">
+              {t("export.stages.graphics")} · {baking.total ? Math.round((baking.done / baking.total) * 100) : 0}%
+            </div>
+            <div className="progress">
+              <div style={{ width: `${baking.total ? Math.round((baking.done / baking.total) * 100) : 0}%` }} />
+            </div>
+          </div>
+          <button className="btn ghost icon" title={t("jobs.cancel")} onClick={() => bakeAbort.current?.abort()}>
+            <X size={14} />
+          </button>
+        </div>
+      )}
       {running && (
         <div className="job-line">
           <span className="spinner small" />

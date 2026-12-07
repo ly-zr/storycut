@@ -1,6 +1,7 @@
 import { Eye, EyeOff, Lock, LockOpen, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { paramsOf } from "../motion/graphics";
 import type { AudioAsset, Clip, MediaAsset, Project, Track } from "../engine/types";
 import { clipEnd, clipLength } from "../lib/compositor";
 import {
@@ -144,6 +145,7 @@ function readPalette(el: Element): Palette {
 function clipLabel(project: Project, clip: Clip): string {
   const text = clip.params?.text;
   if (typeof text === "string") return text;
+  if (clip.template_id) return Object.values(paramsOf(clip)).filter(Boolean).join(" · ");
   const asset = clip.asset_id ? (project.assets[clip.asset_id] as AudioAsset | MediaAsset | undefined) : undefined;
   if (asset?.kind === "audio") return asset.origin.prompt ?? "";
   return "";

@@ -10,6 +10,7 @@ import { clipEnd, clipsAt, Compositor, sourceTime, type FrameSource } from "../l
 import { LutCache } from "../lib/filters";
 import { GlCompositor, type PictureCompositor } from "../lib/glCompositor";
 import { drawSubtitles, hasSubtitles, loadSubtitleFonts } from "../lib/subtitles";
+import { drawGraphics, hasGraphics, loadThemeFonts, themeOf } from "../motion/graphics";
 import { formatTimecode } from "../lib/time";
 import { useEngine } from "../state/engineStore";
 import { usePlayhead } from "../state/playhead";
@@ -20,7 +21,7 @@ import { TransformFrame } from "./TransformFrame";
 /** Preview size: a quarter of 1080p keeps 60 fps on a laptop. */
 const PREVIEW_W = 960;
 const PREVIEW_H = 540;
-/** Subtitles are drawn over the picture at the render's size, so letters stay sharp. */
+/** Graphics and subtitles are drawn over the picture at the render's size, so letters stay sharp. */
 const SUBS_W = 1920;
 const SUBS_H = 1080;
 /** Media loaded ahead of the playhead, and how many decoded pictures are kept. */
@@ -177,25 +178,29 @@ export function PreviewPlayer({ inline = false }: { inline?: boolean }) {
       (clip) => media.frame(p.assets[clip.asset_id ?? ""] as MediaAsset | undefined),
       lutCache ? (path) => lutCache.get(path) : undefined,
     );
-    // Subtitles: a transparent canvas over the picture, cleared only when it held something.
+    // Graphics and subtitles: a transparent canvas over the picture, cleared only when it held
+    // something. Graphics lie under the subtitles, as in the render.
     const subs = subsRef.current?.getContext("2d");
-    if (subs && (subsDrawn.current || hasSubtitles(p.timeline))) {
+    const overlays = hasSubtitles(p.timeline) || hasGraphics(p.timeline);
+    if (subs && (subsDrawn.current || overlays)) {
       subs.clearRect(0, 0, SUBS_W, SUBS_H);
+      drawGraphics(subs, p.timeline, p.language, at, p.settings.fps, SUBS_W, SUBS_H);
       drawSubtitles(subs, p.timeline, at, SUBS_W, SUBS_H);
-      subsDrawn.current = hasSubtitles(p.timeline);
+      subsDrawn.current = overlays;
     }
   }, []);
 
-  // The subtitle fonts arrive once; the frame is drawn again with them.
+  // The fonts of the subtitles and of the graphics theme arrive once; the frame is drawn again.
+  const theme = themeOf(project.timeline);
   useEffect(() => {
     let alive = true;
-    void loadSubtitleFonts().then(() => {
+    void Promise.all([loadSubtitleFonts(), loadThemeFonts(theme)]).then(() => {
       if (alive && !usePlayhead.getState().playing) draw(clock.current);
     });
     return () => {
       alive = false;
     };
-  }, [draw]);
+  }, [draw, theme]);
 
   // Media cache and compositor live as long as the project and engine.
   useEffect(() => {

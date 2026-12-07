@@ -10,6 +10,7 @@ import { fromClipType, toClipType, TRANSITION_TYPES } from "../lib/transitions";
 import { useEditor } from "../state/editor";
 import { useProject } from "../state/projectStore";
 import { FilterPanel } from "./FilterPanel";
+import { GraphicsFields } from "./GraphicsFields";
 import { NumberField } from "./NumberField";
 import { SubtitleTextField } from "./SubtitlePanel";
 import { TransformPanel } from "./TransformPanel";
@@ -35,6 +36,7 @@ export function ClipInspector({ clips, fps }: { clips: { clip: Clip; track: Trac
   const transition = fromClipType(clip.transition_in?.type);
   const single = clips.length === 1;
   const subtitles = clips.every((c) => c.track.kind === "subtitles");
+  const graphics = clips.every((c) => c.track.kind === "graphics");
   const canTransition = single && PICTURE_KINDS.has(track.kind) && maxTransition(project.timeline, clip.id, limit) > 0;
 
   const info: [string, string][] = [];
@@ -65,6 +67,7 @@ export function ClipInspector({ clips, fps }: { clips: { clip: Clip; track: Trac
         </button>
       )}
       {subtitles && single && <SubtitleTextField clip={clip} locked={locked} />}
+      {graphics && single && <GraphicsFields clip={clip} locked={locked} />}
       {subtitles && (
         <button className="btn small" onClick={() => useEditor.getState().setSubtitlesOpen(true)}>
           <Captions size={13} />
@@ -75,7 +78,7 @@ export function ClipInspector({ clips, fps }: { clips: { clip: Clip; track: Trac
         <p className="faint small">{t("inspector.locked")}</p>
       ) : (
         <div className="inspector-fields">
-          {!subtitles && (
+          {!subtitles && !graphics && (
           <label className="inspector-field">
             <span className="faint small">{t("inspector.speed")}</span>
             <NumberField value={clip.speed} step={0.05} min={MIN_SPEED} max={MAX_SPEED} suffix="×" onCommit={(v) => edit("history.speed", (tl) => setSpeed(tl, ids, v))} />

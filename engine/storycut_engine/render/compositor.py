@@ -41,6 +41,7 @@ from .geometry import (
     normalize_transform,
     source_time,
 )
+from .graphics import GraphicsRenderer
 from .subtitles import SubtitleRenderer
 from .transitions import from_clip_type, mask_shape, mix_weights, slide_offsets
 
@@ -213,9 +214,11 @@ class MainTrackRenderer:
         ffprobe: Path | None = None,
         workers: int | None = None,
         subtitles: SubtitleRenderer | None = None,
+        graphics: GraphicsRenderer | None = None,
     ) -> None:
         self.folder = folder
         self.subtitles = subtitles
+        self.graphics = graphics
         self.clips = sorted(clips, key=lambda c: c.start_us)
         self._by_id = {c.id: c for c in self.clips}
         self.assets = assets
@@ -405,6 +408,8 @@ class MainTrackRenderer:
             frame = self._draw(layers[-1])
         else:
             frame = self._mix(kind, progress, self._draw(layers[0]), self._draw(layers[1]))
+        if self.graphics is not None:
+            frame = self.graphics.draw(frame, t)
         if self.subtitles is not None:
             frame = self.subtitles.draw(frame, t)
         return frame.tobytes()

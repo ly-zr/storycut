@@ -4,7 +4,7 @@ import asyncio
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -12,7 +12,7 @@ from ..project import Project, ProjectStoreError, ProjectTooNewError
 from ..project.history import SnapshotRequest
 from ..project.schema import Language
 from ..project.store import PROJECT_FILE, project_dir
-from ..render import preview_media
+from ..render import graphics, preview_media
 from ..render.filters import LutError, parse_cube
 from .app_deps import Ctx
 
@@ -66,6 +66,17 @@ class LabelSnapshot(SnapshotRef):
 
 class ForgetRecent(BaseModel):
     path: str
+
+
+class GraphicsKeys(BaseModel):
+    directory: str
+    keys: list[str] = Field(max_length=5000)
+
+
+class CommitGraphics(BaseModel):
+    directory: str
+    key: str
+    manifest: graphics.GraphicsManifest
 
 
 def _fail(exc: Exception) -> HTTPException:
@@ -237,4 +248,49 @@ async def delete_snapshot(body: SnapshotRef, ctx: Ctx) -> dict[str, bool]:
         await asyncio.to_thread(ctx.projects.delete_snapshot, Path(body.directory), body.name)
     except (ProjectStoreError, OSError) as exc:
         raise _fail(exc) from exc
+    return {"ok": True}
+
+
+# -- graphics frames for the render (ADR 0018) ---------------------------------------------------
+
+
+def _project_folder(directory: str) -> Path:
+    folder = project_dir(Path(directory).expanduser().resolve())
+    if not (folder / PROJECT_FILE).is_file():
+        raise HTTPException(404, "no project in this folder")
+    return folder
+
+
+@router.post("/graphics/missing")
+async def graphics_missing(body: GraphicsKeys, ctx: Ctx) -> dict[str, list[str]]:
+    """The keys whose graphics frames the engine does not have yet."""
+    folder = _project_folder(body.directory)
+    try:
+        return {"missing": graphics.missing(folder, body.keys)}
+    except graphics.GraphicsError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@router.put("/graphics/frame")
+async def graphics_frame(
+    directory: str, key: str, index: int, request: Request, ctx: Ctx
+) -> dict[str, bool]:
+    """One picture (PNG) of a graphics clip's frames, drawn by the interface."""
+    folder = _project_folder(directory)
+    data = await request.body()
+    try:
+        await asyncio.to_thread(graphics.save_picture, folder, key, index, data)
+    except graphics.GraphicsError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"ok": True}
+
+
+@router.post("/graphics/commit")
+async def graphics_commit(body: CommitGraphics, ctx: Ctx) -> dict[str, bool]:
+    """Completes the frames of a key once all its pictures arrived."""
+    folder = _project_folder(body.directory)
+    try:
+        await asyncio.to_thread(graphics.commit, folder, body.key, body.manifest)
+    except graphics.GraphicsError as exc:
+        raise HTTPException(400, str(exc)) from exc
     return {"ok": True}

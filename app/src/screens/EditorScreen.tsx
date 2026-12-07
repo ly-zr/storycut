@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { ClipInspector } from "../components/ClipInspector";
 import { ContextMenu } from "../components/ContextMenu";
 import { ExportPanel } from "../components/ExportPanel";
+import { GraphicsLibrary } from "../components/GraphicsLibrary";
 import { HotkeysDialog } from "../components/HotkeysDialog";
 import { MediaLibrary } from "../components/MediaLibrary";
 import { Modal } from "../components/Modal";
@@ -46,6 +47,7 @@ export function EditorScreen() {
   const closeMenu = useCallback(() => setMenu(null), []);
   const [zoom, setZoom] = useState(8); // pixels per second
   const [exporting, setExporting] = useState(false);
+  const [libraryTab, setLibraryTab] = useState<"media" | "graphics">("media");
   const [keymap, setKeymap] = useState<Keymap>(loadKeymap);
   const [showKeys, setShowKeys] = useState(false);
   useProxies();
@@ -106,10 +108,16 @@ export function EditorScreen() {
   return (
     <div className="editor">
       <section className="panel">
-        <div className="panel-header">{t("editor.media")}</div>
-        <div className="panel-body library-body">
-          <MediaLibrary />
+        <div className="panel-header">
+          <span className="seg" role="tablist">
+            {(["media", "graphics"] as const).map((tab) => (
+              <button key={tab} role="tab" aria-selected={libraryTab === tab} className={`seg-btn ${libraryTab === tab ? "on" : ""}`} onClick={() => setLibraryTab(tab)}>
+                {t(`editor.${tab}`)}
+              </button>
+            ))}
+          </span>
         </div>
+        <div className="panel-body library-body">{libraryTab === "media" ? <MediaLibrary /> : <GraphicsLibrary />}</div>
       </section>
       <section className="panel preview">
         <div className="panel-header">

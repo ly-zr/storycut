@@ -1,0 +1,121 @@
+// Templates and themes of motion graphics (ADR 0018, docs/motion-design.md). A template knows
+// *what* to show and *when*; a theme decides *how it looks*: palette, fonts, textures, the
+// shape of every element and the character of motion. No element shape repeats across themes.
+
+import type { Key } from "./keys";
+import type { Ctx2D, FrameEnv, Scene, TextStyle } from "./scene";
+
+export type ThemeId = "cinematic";
+
+/** A font file a theme draws with (OFL, with Cyrillic). */
+export interface ThemeFont {
+  family: string;
+  url: string;
+  weight: string;
+  style?: string;
+}
+
+/** A rectangle in design units. */
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** How the theme brings an element in and takes it out. */
+export interface ThemeMotion {
+  /** Seconds an element takes to appear and to leave. */
+  in: number;
+  out: number;
+  /** Delay between elements that appear one after another. */
+  stagger: number;
+  /** Offset an element travels while it appears (design px, + = from below). */
+  rise: number;
+  /** Opacity keys of an element shown from `start` to `end`. */
+  opacity(start: number, end: number): Key[];
+  /** Offset keys (y) of an element shown from `start` to `end`. */
+  offset(start: number, end: number): Key[];
+  /** How a title appears: letter by letter, or as a whole. */
+  titleReveal: "type" | "fade";
+}
+
+export interface Theme {
+  id: ThemeId;
+  /** Bump when the drawing changes, so baked frames are drawn again. */
+  version: number;
+  fonts: ThemeFont[];
+  palette: {
+    text: string;
+    muted: string;
+    accent: string;
+    ally: string;
+    enemy: string;
+    land: string;
+    sea: string;
+  };
+  text: {
+    /** Huge words: chapter titles, years. */
+    display: TextStyle;
+    /** Small line above a title ("Chapter 2"). */
+    kicker: TextStyle;
+    /** Dates and numbers. */
+    number: TextStyle;
+    /** Second line under a title or date. */
+    caption: TextStyle;
+    /** Names of places, labels. */
+    label: TextStyle;
+  };
+  motion: ThemeMotion;
+
+  // -- element shapes -----------------------------------------------------------------------
+  /** Darkens the frame behind a full-frame title (`amount` 0..1). */
+  backdrop(ctx: Ctx2D, amount: number): void;
+  /** Accent line from (x, y), `w` long; `reveal` 0..1 draws it. `vertical` turns it down. */
+  rule(ctx: Ctx2D, x: number, y: number, w: number, reveal: number, vertical?: boolean): void;
+  /** Ground under a caption (may be nothing but a soft shade); `reveal` 0..1. */
+  plate(ctx: Ctx2D, box: Box, reveal: number): void;
+  /** Place marker (dot, square...) at a point; `reveal` 0..1. */
+  marker(ctx: Ctx2D, x: number, y: number, reveal: number): void;
+  /** Texture over full-frame graphics (grain, vignette); per frame. */
+  finish(ctx: Ctx2D, env: FrameEnv): void;
+  /** A theme's own layout of a template, where the shared one does not suit it. */
+  overrides?: Partial<Record<string, Template["build"]>>;
+}
+
+export type TemplateCategory = "dates" | "text" | "maps" | "data" | "schemes" | "accents";
+
+export type ParamKind = "text" | "multiline";
+
+export interface ParamSpec {
+  key: string;
+  kind: ParamKind;
+  /** Longest text accepted. */
+  max: number;
+}
+
+export type TemplateParams = Readonly<Record<string, string>>;
+
+export interface BuildEnv {
+  theme: Theme;
+  /** Language of the project (upper case and wrapping follow it). */
+  lang: string;
+  /** Length of the template, seconds. */
+  duration: number;
+  /** A context for measuring text (its state is not kept). */
+  ctx: Ctx2D;
+}
+
+export interface Template {
+  id: string;
+  /** Bump when the drawing changes, so baked frames are drawn again. */
+  version: number;
+  category: TemplateCategory;
+  /** Length of a new clip, microseconds. */
+  durationUs: number;
+  params: ParamSpec[];
+  /** Covers the whole frame (the theme's texture is drawn over it). */
+  fullFrame?: boolean;
+  /** Values of a new clip; texts come from i18n (`motion.defaults.<id>.<key>`). */
+  build(params: TemplateParams, env: BuildEnv): Scene;
+}

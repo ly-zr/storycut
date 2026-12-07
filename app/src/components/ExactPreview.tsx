@@ -1,7 +1,9 @@
 import { ScanEye, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { clipEnd } from "../lib/compositor";
 import { submitProjectJob, useJob } from "../lib/jobs";
+import { bakeGraphics, type GraphicsKeys } from "../motion/bake";
 import { formatTimecode } from "../lib/time";
 import { requireClient, useEngine } from "../state/engineStore";
 import { usePlayhead } from "../state/playhead";
@@ -30,6 +32,7 @@ export function ExactPreview({ fps }: { fps: number }) {
   const [rendered, setRendered] = useState<Rendered | null>(null);
   const [showRender, setShowRender] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [baking, setBaking] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
 
   // A finished job: fetch the file.
@@ -68,7 +71,19 @@ export function ExactPreview({ fps }: { fps: number }) {
     usePlayhead.getState().setPlaying(false);
     try {
       await save(); // the engine renders the project as saved on disk
-      const submitted = await submitProjectJob("render.exact", { directory, start_us: Math.round(usePlayhead.getState().time_us), duration_us: EXACT_US });
+      const project = useProject.getState().project!;
+      const startUs = Math.round(usePlayhead.getState().time_us);
+      // Graphics in the piece are drawn here first; the engine lays their frames over the picture.
+      setBaking(true);
+      let graphics: GraphicsKeys;
+      try {
+        graphics = await bakeGraphics(requireClient(), directory, project, project.settings.resolution, undefined, undefined, (c) =>
+          c.start_us < startUs + EXACT_US && clipEnd(c) > startUs,
+        );
+      } finally {
+        setBaking(false);
+      }
+      const submitted = await submitProjectJob("render.exact", { directory, start_us: startUs, duration_us: EXACT_US, graphics });
       setJobId(submitted.id);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -102,7 +117,7 @@ export function ExactPreview({ fps }: { fps: number }) {
     setError(null);
   };
 
-  const running = !!jobId;
+  const running = !!jobId || baking;
   return (
     <>
       <button className="btn ghost small" title={t("exact.hint")} disabled={running} onClick={() => void start()}>

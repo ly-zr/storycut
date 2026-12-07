@@ -1,3 +1,4 @@
+import type { GraphicsManifest } from "../motion/bake";
 import type {
   EngineEvent,
   HealthStatus,
@@ -117,6 +118,16 @@ export interface EngineApi {
    * media.import job, whose result lists each file's path, size and length (ADR 0015).
    */
   importMedia?(directory: string, files: ImportSource[], projectId?: string): Promise<Job>;
+  /**
+   * Graphics for the desktop render (ADR 0018): the engine keeps frames of graphics clips that
+   * the interface drew. Engines that draw graphics themselves (web) do not have these.
+   * Returns the keys whose frames the engine does not have.
+   */
+  graphicsMissing?(directory: string, keys: string[]): Promise<string[]>;
+  /** One picture (PNG with alpha) of a graphics clip's frames. */
+  putGraphicsFrame?(directory: string, key: string, index: number, png: Blob): Promise<void>;
+  /** Completes the frames of a key: after this the render can use them. */
+  commitGraphics?(directory: string, key: string, manifest: GraphicsManifest): Promise<void>;
   /** Cached peaks of an audio file for the timeline. */
   waveform?(directory: string, path: string): Promise<Waveform>;
 

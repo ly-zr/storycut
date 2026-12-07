@@ -121,7 +121,8 @@
     "delete": "Delete",
     "shuttle": "Shuttle {{speed}}×",
     "trimHint": "Clip edge: drag to trim, Shift to ripple, Alt to roll",
-    "markerLabel": "Marker {{n}}"
+    "markerLabel": "Marker {{n}}",
+    "graphics": "Graphics"
   },
   "jobs": {
     "title": "Job queue",
@@ -162,7 +163,9 @@
     "insert": "Add from library",
     "subtitles": "Subtitles",
     "subtitleStyle": "Subtitle style",
-    "subtitleText": "Subtitle text"
+    "subtitleText": "Subtitle text",
+    "theme": "Graphics theme",
+    "graphicText": "Graphics text"
   },
   "settings": {
     "title": "Settings",
@@ -500,7 +503,8 @@
       "audio": "Mixing the sound",
       "loudness": "Normalising loudness",
       "part": "Rendering part {{part}}",
-      "joining": "Joining the parts"
+      "joining": "Joining the parts",
+      "graphics": "Preparing graphics"
     },
     "ready": "Ready:",
     "took": "{{seconds}} s",
@@ -828,5 +832,31 @@
       "tracks": "tracks and markers",
       "language": "language"
     }
+  },
+  "motion": {
+    "theme": "Theme",
+    "themes": {
+      "cinematic": "Cinematic"
+    },
+    "themeHints": {
+      "cinematic": "Dark cinematic look: glow, vignette, large letter-spaced type (Oswald, Inter). One theme for the whole video."
+    },
+    "templates": {
+      "chapter_title": "Chapter title",
+      "big_date": "Big date",
+      "place_caption": "Place and year"
+    },
+    "params": {
+      "kicker": "Line above the title",
+      "title": "Title",
+      "date": "Date",
+      "caption": "Caption",
+      "place": "Place",
+      "year": "Year"
+    },
+    "addHint": "Add to the \"Text and graphics\" track at the playhead",
+    "libraryHint": "Click a template to put it at the playhead. Edit its texts in the inspector; length and fades work as for any clip.",
+    "textHint": "Lines wrap by themselves; Enter starts a line of your own, Ctrl+Enter finishes.",
+    "unknown": "Unknown template \"{{id}}\": it was made by a newer StoryCut."
   }
 }
