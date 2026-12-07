@@ -10,7 +10,7 @@ import type { Key } from "../keys";
 import { rng } from "../keys";
 import { DESIGN_H, DESIGN_W, type Ctx2D, type TextStyle } from "../scene";
 import type { Box, Theme } from "../types";
-import { clamp, grain, oriented, polylineShare, seedOf, strokePath, texture, vignette, wedge } from "./shared";
+import { atHead, clamp, grain, oriented, pathHead, polylineShare, seedOf, strokePath, texture, vignette, wedge } from "./shared";
 
 const HEAD = `"SC Playfair", "StoryCut Serif", serif`;
 const MONO = `"SC Plex Mono", monospace`;
@@ -22,13 +22,13 @@ const BLACK = "#141414";
 const CHART = [RED, NEWSPRINT, "#8a8680", "#4a4844", "#c9c4b8", "#2a2a2a"];
 
 /** A push pin seen from above: a round head with a shadow and a glint. */
-function pin(ctx: Ctx2D, x: number, y: number): void {
+function pin(ctx: Ctx2D, x: number, y: number, color = "#d9d4c8"): void {
   ctx.save();
   ctx.shadowColor = "rgba(0,0,0,.7)";
   ctx.shadowBlur = 6;
   ctx.shadowOffsetX = 2;
   ctx.shadowOffsetY = 3;
-  ctx.fillStyle = "#d9d4c8";
+  ctx.fillStyle = color;
   ctx.beginPath();
   ctx.arc(x, y, 8, 0, Math.PI * 2);
   ctx.fill();
@@ -337,6 +337,92 @@ export const noir: Theme = {
         ctx.fillRect(x, y - (base ? 1.25 : 0.5), Math.max(0.5, w * reveal), base ? 2.5 : 1);
         ctx.restore();
       });
+    },
+  },
+
+  scheme: {
+    // A case card pinned to the board, a little askew, with a red line ruled under its top edge;
+    // the main card is circled with red marker and pinned with a red pin. It is there at once.
+    node(ctx, box: Box, reveal, emphasis) {
+      if (reveal <= 0) return;
+      const seed = seedOf(box.x, box.y);
+      const land = clamp(reveal * 5);
+      const cx = box.x + box.w / 2;
+      const cy = box.y + box.h / 2;
+      ctx.save();
+      ctx.globalAlpha *= land;
+      ctx.translate(cx, cy);
+      ctx.rotate((rng(seed)() - 0.5) * 0.03);
+      const s = 1.04 - 0.04 * land;
+      ctx.scale(s, s);
+      ctx.translate(-cx, -cy);
+      ctx.shadowColor = "rgba(0,0,0,.6)";
+      ctx.shadowBlur = 14;
+      ctx.shadowOffsetX = 3;
+      ctx.shadowOffsetY = 5;
+      ctx.fillStyle = "#f1ede4";
+      ctx.fillRect(box.x, box.y, box.w, box.h);
+      ctx.shadowColor = "transparent";
+      ctx.fillStyle = "rgba(200,16,46,.55)";
+      ctx.fillRect(box.x + 6, box.y + 7, box.w - 12, 1.5);
+      pin(ctx, cx, box.y + 2, emphasis ? RED : undefined);
+      ctx.restore();
+      if (emphasis) {
+        // Two loose passes of a marker round the card, drawn as the card lands.
+        const r = rng(seed + 1);
+        const sweep = clamp(reveal * 1.6) * Math.PI * 2.2;
+        ctx.save();
+        ctx.strokeStyle = RED;
+        ctx.lineWidth = 3.5;
+        ctx.lineCap = "round";
+        ctx.globalAlpha *= 0.9;
+        ctx.beginPath();
+        const rx = box.w / 2 + 26 + r() * 6;
+        const ry = box.h / 2 + 22 + r() * 6;
+        const tilt = -0.05 + r() * 0.1;
+        for (let a = 0; a <= sweep; a += 0.05) {
+          const k = 1 + 0.05 * (a / (Math.PI * 2));
+          const px = cx + Math.cos(a + tilt - 2.4) * rx * k;
+          const py = cy + Math.sin(a + tilt - 2.4) * ry * k;
+          if (a === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+    },
+
+    // Cards of a tree are tied with red thread; an arrow is a thick red marker stroke with an
+    // open head of two quick strokes.
+    link(ctx, pts, share, arrow) {
+      const { path } = polylineShare(pts, share);
+      const head = pathHead(path);
+      if (!head) return;
+      ctx.save();
+      ctx.strokeStyle = RED;
+      if (!arrow) {
+        ctx.lineWidth = 2.4;
+        ctx.shadowColor = "rgba(0,0,0,.7)";
+        ctx.shadowBlur = 4;
+        ctx.shadowOffsetY = 3;
+        strokePath(ctx, path);
+        ctx.restore();
+        return;
+      }
+      ctx.globalAlpha *= 0.92;
+      ctx.lineWidth = 6;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      strokePath(ctx, path);
+      atHead(ctx, head, () => {
+        ctx.beginPath();
+        ctx.moveTo(-22, -13);
+        ctx.lineTo(1, 0);
+        ctx.moveTo(-19, 15);
+        ctx.lineTo(1, 0);
+        ctx.stroke();
+      });
+      ctx.restore();
     },
   },
 

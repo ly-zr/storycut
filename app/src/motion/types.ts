@@ -78,6 +78,23 @@ export interface ThemeChart {
   grid(ctx: Ctx2D, x: number, y: number, w: number, reveal: number, base: boolean, vertical?: boolean): void;
 }
 
+/**
+ * The shapes of schemes in a theme (ADR 0022): the card of a node and the link between nodes
+ * with its arrowhead. Like every element shape, none of them repeats in another theme.
+ */
+export interface ThemeScheme {
+  /**
+   * The card of a node filling `box` (its text is drawn over it in the plate styles `label` and
+   * `caption`); `emphasis` marks the main node; `reveal` 0..1 brings it in the theme's way.
+   */
+  node(ctx: Ctx2D, box: Box, reveal: number, emphasis: boolean): void;
+  /**
+   * A link along `pts` (a straight line or an elbow), drawn up to `share` 0..1 of its length;
+   * `arrow` puts the theme's arrowhead at its leading end.
+   */
+  link(ctx: Ctx2D, pts: readonly ChartPoint[], share: number, arrow: boolean): void;
+}
+
 export interface Theme {
   id: ThemeId;
   /** Bump when the drawing changes, so baked frames are drawn again. */
@@ -124,6 +141,8 @@ export interface Theme {
   quote(ctx: Ctx2D, box: Box, reveal: number): void;
   /** Shapes of charts and diagrams. */
   chart: ThemeChart;
+  /** Shapes of schemes: nodes, links and arrows. */
+  scheme: ThemeScheme;
   /** Texture over full-frame graphics (grain, vignette, paper); per frame. */
   finish(ctx: Ctx2D, env: FrameEnv): void;
   /** A theme's own layout of a template, where the shared one does not suit it. */

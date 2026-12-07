@@ -141,6 +141,29 @@ export function polylineShare(pts: readonly (readonly [number, number])[], share
   return { path, passed };
 }
 
+/**
+ * The leading end of a path and the direction it travels there (a unit vector), or null for a
+ * path too short to have one. Arrowheads are drawn in this frame.
+ */
+export function pathHead(path: readonly (readonly [number, number])[]): { x: number; y: number; dx: number; dy: number } | null {
+  for (let i = path.length - 1; i > 0; i--) {
+    const [x, y] = path[path.length - 1]!;
+    const [px, py] = path[i - 1]!;
+    const l = Math.hypot(x - px, y - py);
+    if (l > 0.01) return { x, y, dx: (x - px) / l, dy: (y - py) / l };
+  }
+  return null;
+}
+
+/** Runs `draw` in the frame of an arrowhead: origin at the tip, +x pointing forward. */
+export function atHead(ctx: Ctx2D, head: { x: number; y: number; dx: number; dy: number }, draw: () => void): void {
+  ctx.save();
+  ctx.translate(head.x, head.y);
+  ctx.rotate(Math.atan2(head.dy, head.dx));
+  draw();
+  ctx.restore();
+}
+
 /** Strokes a path of points (a no-op for fewer than two). */
 export function strokePath(ctx: Ctx2D, path: readonly (readonly [number, number])[]): void {
   if (path.length < 2) return;

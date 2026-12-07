@@ -11,6 +11,7 @@ import { lineStarts, revealSpan } from "./reveal";
 import { drawScene, fitText, wrapLines, type Ctx2D, type Scene } from "./scene";
 import { axisNumber, formatQuantity, formatShare, niceTicks, parseItems, parseQuantity, stepDecimals } from "./templates/data";
 import { parseEvents, yearOf } from "./templates/dates";
+import { parseEntry, parseOutline, parseSteps, placeTree } from "./templates/schemes";
 import { polylineShare } from "./themes/shared";
 
 const clip = (over: Partial<Clip> = {}): Clip => ({
@@ -152,6 +153,9 @@ describe("graphics clips", () => {
       "pie_chart",
       "number_compare",
       "stat_counter",
+      "family_tree",
+      "hierarchy",
+      "cause_effect",
     ]);
     for (const id of TEMPLATE_IDS) {
       for (const dict of [en, ru]) {
@@ -318,6 +322,9 @@ describe("themes", () => {
       theme.chart.grid(ctx, 0, 0, 100, 0.5, false, true);
       for (const share of [0, 0.4, 1]) theme.chart.line(ctx, [[0, 0], [10, 10], [20, 0]], share, 50);
       for (const reveal of [0, 0.3, 1]) theme.quote(ctx, { x: 300, y: 300, w: 800, h: 200 }, reveal);
+      for (const reveal of [0, 0.3, 1]) for (const emphasis of [false, true]) theme.scheme.node(ctx, { x: 300, y: 300, w: 300, h: 90 }, reveal, emphasis);
+      for (const share of [0, 0.5, 1]) for (const arrow of [false, true]) theme.scheme.link(ctx, [[0, 0], [0, 40], [90, 40]], share, arrow);
+      theme.scheme.link(ctx, [[5, 5], [5, 5]], 1, true);
     }
   });
 
@@ -439,5 +446,57 @@ describe("data templates", () => {
     const forB = seen.map(Number);
     expect(Math.max(...forB)).toBe(40);
     expect(forB).toContain(10);
+  });
+});
+
+describe("scheme templates", () => {
+  it("read a node: the main mark, bullets and a note after a dash or in brackets", () => {
+    expect(parseEntry("Constantine XI — 1405–1453")).toEqual({ text: "Constantine XI", note: "1405–1453", emphasis: false });
+    expect(parseEntry("  * Ivan IV (1530–1584)")).toEqual({ text: "Ivan IV", note: "1530–1584", emphasis: true });
+    expect(parseEntry("- Austria-Hungary - empire")).toEqual({ text: "Austria-Hungary", note: "empire", emphasis: false });
+    expect(parseEntry("Fleet")).toEqual({ text: "Fleet", note: "", emphasis: false });
+  });
+
+  it("read an outline by its indents, within the limits", () => {
+    const roots = parseOutline("A\n  B\n    C\n  D\n\tE\nF");
+    expect(roots.map((r) => r.text)).toEqual(["A", "F"]);
+    expect(roots[0]!.children.map((r) => r.text)).toEqual(["B", "D"]);
+    expect(roots[0]!.children[0]!.children.map((r) => r.text)).toEqual(["C"]);
+    // A tab is four spaces: deeper than "D".
+    expect(roots[0]!.children[1]!.children.map((r) => r.text)).toEqual(["E"]);
+    // Too deep: the fifth level and below are left out, the next shallower line is kept.
+    const deep = parseOutline("1\n 2\n  3\n   4\n    5\n     6\n   7", 15, 4);
+    expect(placeTree(deep).depths).toBe(4);
+    expect(placeTree(deep).placed.map((p) => p.node.text)).toEqual(["1", "2", "3", "4", "7"]);
+    expect(placeTree(parseOutline(Array.from({ length: 20 }, (_, i) => `n${i}`).join("\n"))).placed).toHaveLength(15);
+  });
+
+  it("place parents over the middle of their children", () => {
+    const { placed, leaves, depths } = placeTree(parseOutline("A\n B\n  C\n  D\n E"));
+    expect({ leaves, depths }).toEqual({ leaves: 3, depths: 3 });
+    const pos = Object.fromEntries(placed.map((p) => [p.node.text, p.pos]));
+    expect(pos).toEqual({ A: 1.25, B: 0.5, C: 0, D: 1, E: 2 });
+    expect(placed.find((p) => p.node.text === "C")!.parent).toBe(1);
+  });
+
+  it("read a chain by lines or arrows, causes joined by a plus", () => {
+    expect(parseSteps("Drought + War → Famine -> Revolt").map((s) => s.map((e) => e.text))).toEqual([["Drought", "War"], ["Famine"], ["Revolt"]]);
+    expect(parseSteps("A\n\nB — note\nC").map((s) => s.map((e) => e.text))).toEqual([["A"], ["B"], ["C"]]);
+    expect(parseSteps("1\n2\n3\n4\n5\n6")).toHaveLength(5);
+    expect(parseSteps("a + b + c + d")[0]).toHaveLength(3);
+  });
+
+  it("bring every card of a tree in after the link that leads to it", () => {
+    const c = clip({ template_id: "family_tree", out_us: 10_000_000, params: { title: "", people: "Parent\n  Child" } });
+    const first = (name: string): number => {
+      for (let n = 0; n < 100; n++) {
+        const texts: string[] = [];
+        drawTemplateFrame(anyCtx(texts), c, THEMES.analytic, "en", n, 10, 1920, 1080);
+        if (texts.includes(name)) return n;
+      }
+      return -1;
+    };
+    expect(first("Parent")).toBeGreaterThanOrEqual(0);
+    expect(first("Child")).toBeGreaterThan(first("Parent") + 5);
   });
 });

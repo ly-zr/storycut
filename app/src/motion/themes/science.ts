@@ -9,7 +9,7 @@ import type { Key } from "../keys";
 import { eased } from "../keys";
 import { DESIGN_H, DESIGN_W, type Ctx2D, type TextStyle } from "../scene";
 import type { Box, Theme } from "../types";
-import { clamp, oriented, polylineShare, strokePath, texture, vignette } from "./shared";
+import { atHead, clamp, oriented, pathHead, polylineShare, strokePath, texture, vignette } from "./shared";
 
 const TITLE = `"SC Exo 2", "StoryCut Sans", sans-serif`;
 const MONO = `"SC JetBrains Mono", monospace`;
@@ -351,6 +351,78 @@ export const science: Theme = {
         }
         ctx.restore();
       });
+    },
+  },
+
+  scheme: {
+    // A panel with cut corners, its outline running open from the middle; the main node glows
+    // and carries a lit tab over its top edge.
+    node(ctx, box: Box, reveal, emphasis) {
+      if (reveal <= 0) return;
+      const open = eased("expoOut", clamp(reveal * 1.4));
+      const w = box.w * (0.3 + 0.7 * open);
+      const x = box.x + (box.w - w) / 2;
+      const cut = Math.min(12, box.h / 4);
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(x + cut, box.y);
+      ctx.lineTo(x + w - cut, box.y);
+      ctx.lineTo(x + w, box.y + cut);
+      ctx.lineTo(x + w, box.y + box.h - cut);
+      ctx.lineTo(x + w - cut, box.y + box.h);
+      ctx.lineTo(x + cut, box.y + box.h);
+      ctx.lineTo(x, box.y + box.h - cut);
+      ctx.lineTo(x, box.y + cut);
+      ctx.closePath();
+      ctx.fillStyle = "rgba(4,14,26,.8)";
+      ctx.fill();
+      ctx.strokeStyle = emphasis ? CYAN : "rgba(79,209,255,.5)";
+      ctx.lineWidth = emphasis ? 2 : 1.4;
+      if (emphasis) {
+        ctx.shadowColor = CYAN;
+        ctx.shadowBlur = 14;
+      }
+      ctx.stroke();
+      if (emphasis) {
+        ctx.fillStyle = CYAN;
+        ctx.fillRect(x + cut + 6, box.y - 5, Math.min(56, w / 3), 4);
+      }
+      ctx.restore();
+    },
+
+    // A thin data line, dash-dotted, from a small source dot; an arrow is solid and ends in a
+    // hollow triangle.
+    link(ctx, pts, share, arrow) {
+      const { path } = polylineShare(pts, share);
+      const head = pathHead(path);
+      if (!head) return;
+      ctx.save();
+      ctx.strokeStyle = CYAN;
+      ctx.fillStyle = CYAN;
+      ctx.shadowColor = CYAN;
+      ctx.shadowBlur = 8;
+      ctx.lineWidth = arrow ? 2 : 1.5;
+      if (!arrow) ctx.setLineDash([10, 4, 2, 4]);
+      strokePath(ctx, path);
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(path[0]![0], path[0]![1], 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      if (arrow) {
+        ctx.strokeStyle = ICE;
+        ctx.fillStyle = "rgba(2,8,18,.9)";
+        ctx.lineWidth = 1.6;
+        atHead(ctx, head, () => {
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(-15, -8);
+          ctx.lineTo(-15, 8);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        });
+      }
+      ctx.restore();
     },
   },
 

@@ -7,7 +7,7 @@ import interUrl from "../../assets/fonts/Inter.ttf";
 import { inOut } from "../keys";
 import { DESIGN_H, DESIGN_W, type TextStyle } from "../scene";
 import type { Box, Theme } from "../types";
-import { clamp, oriented, polylineShare, strokePath } from "./shared";
+import { atHead, clamp, oriented, pathHead, polylineShare, strokePath } from "./shared";
 
 const SANS = `"SC Inter", "StoryCut Sans", sans-serif`;
 
@@ -212,6 +212,55 @@ export const analytic: Theme = {
         ctx.fillRect(x, y - (base ? 1 : 0.75), Math.max(0.5, w * reveal), base ? 2 : 1.5);
         ctx.restore();
       });
+    },
+  },
+
+  scheme: {
+    // A white card with a dark bar down its left edge, opening from the bar; the main node has a
+    // wider blue bar and a blue outline.
+    node(ctx, box: Box, reveal, emphasis) {
+      if (reveal <= 0) return;
+      const w = box.w * (0.15 + 0.85 * clamp(reveal));
+      ctx.save();
+      ctx.globalAlpha *= clamp(reveal * 2);
+      ctx.shadowColor = "rgba(20,30,45,.16)";
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 2;
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(box.x, box.y, w, box.h);
+      ctx.shadowColor = "transparent";
+      if (emphasis) {
+        ctx.strokeStyle = BLUE;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(box.x + 1, box.y + 1, w - 2, box.h - 2);
+      }
+      ctx.fillStyle = emphasis ? BLUE : INK;
+      ctx.fillRect(box.x, box.y, emphasis ? 10 : 6, box.h);
+      ctx.restore();
+    },
+
+    // A firm grey connector; an arrow is blue with a small flat triangular head.
+    link(ctx, pts, share, arrow) {
+      const { path } = polylineShare(pts, share);
+      const head = pathHead(path);
+      if (!head) return;
+      ctx.save();
+      ctx.strokeStyle = arrow ? BLUE : "rgba(27,31,36,.42)";
+      ctx.lineWidth = arrow ? 3 : 2.5;
+      ctx.lineCap = "butt";
+      strokePath(ctx, path);
+      if (arrow) {
+        ctx.fillStyle = BLUE;
+        atHead(ctx, head, () => {
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(-16, -8);
+          ctx.lineTo(-16, 8);
+          ctx.closePath();
+          ctx.fill();
+        });
+      }
+      ctx.restore();
     },
   },
 
