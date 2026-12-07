@@ -9,11 +9,13 @@ import { useProject } from "../state/projectStore";
 import { defaultParams } from "../motion/defaults";
 import { insertGraphic, setTheme } from "../motion/edit";
 import { drawTemplateFrame, loadThemeFonts, TEMPLATE_IDS, TEMPLATES, THEME_IDS, themeOf } from "../motion/graphics";
-import type { Theme, ThemeId } from "../motion/types";
+import type { TemplateCategory, Theme, ThemeId } from "../motion/types";
+
+const CATEGORIES: TemplateCategory[] = ["text", "dates", "maps", "data", "schemes", "accents"];
 
 const THUMB_W = 320;
 const THUMB_H = 180;
-/** Template time shown on a card: everything has appeared, nothing has left yet. */
+/** Template time shown on a card when the template names none: everything is in, nothing has left. */
 const THUMB_T = 2.6;
 
 /** A card's picture: the template over a dark frame, drawn with the project's theme. */
@@ -56,7 +58,7 @@ function TemplateThumb({ templateId, theme, lang }: { templateId: string; theme:
     g.addColorStop(1, "#0b0f16");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, THUMB_W, THUMB_H);
-    drawTemplateFrame(ctx, clip, theme, lang, Math.round(THUMB_T * fps), fps, THUMB_W, THUMB_H);
+    drawTemplateFrame(ctx, clip, theme, lang, Math.round((tpl.thumbAt ?? THUMB_T) * fps), fps, THUMB_W, THUMB_H);
   }, [templateId, theme, lang, fontsReady]);
   return <canvas ref={ref} width={THUMB_W} height={THUMB_H} className="graphics-thumb" />;
 }
@@ -96,17 +98,26 @@ export function GraphicsLibrary() {
         </select>
       </label>
       <p className="faint small">{t(`motion.themeHints.${theme.id}`)}</p>
-      <div className="graphics-grid">
-        {TEMPLATE_IDS.map((id) => (
-          <button key={id} className="graphics-card" title={t("motion.addHint")} onClick={() => add(id)}>
-            <TemplateThumb templateId={id} theme={theme} lang={lang} />
-            <span className="graphics-card-name small">
-              <Plus size={12} />
-              {t(`motion.templates.${id}`)}
-            </span>
-          </button>
-        ))}
-      </div>
+      {CATEGORIES.map((category) => {
+        const ids = TEMPLATE_IDS.filter((id) => TEMPLATES[id]!.category === category);
+        if (!ids.length) return null;
+        return (
+          <section key={category} className="graphics-category">
+            <h4 className="faint small">{t(`motion.categories.${category}`)}</h4>
+            <div className="graphics-grid">
+              {ids.map((id) => (
+                <button key={id} className="graphics-card" title={t("motion.addHint")} onClick={() => add(id)}>
+                  <TemplateThumb templateId={id} theme={theme} lang={lang} />
+                  <span className="graphics-card-name small">
+                    <Plus size={12} />
+                    {t(`motion.templates.${id}`)}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </section>
+        );
+      })}
       <p className="faint small">{t("motion.libraryHint")}</p>
     </div>
   );

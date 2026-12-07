@@ -19,6 +19,7 @@ const kicker: TextStyle = { family: SANS, weight: 600, color: BLUE, tracking: 0.
 const number: TextStyle = { family: SANS, weight: 700, color: INK, tracking: -0.02, uppercase: false };
 const caption: TextStyle = { family: SANS, weight: 400, color: "#4a525c", tracking: 0, uppercase: false };
 const label: TextStyle = { family: SANS, weight: 700, color: INK, tracking: 0, uppercase: false };
+const quote: TextStyle = { family: SANS, weight: 500, color: INK, tracking: -0.01, uppercase: false };
 
 export const analytic: Theme = {
   id: "analytic",
@@ -33,7 +34,7 @@ export const analytic: Theme = {
     land: "#f3f1ec",
     sea: "#cdd8e0",
   },
-  text: { display, kicker, number, caption, label },
+  text: { display, kicker, number, caption, label, quote },
   motion: {
     in: 0.5,
     out: 0.35,
@@ -110,6 +111,31 @@ export const analytic: Theme = {
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.stroke();
     ctx.fill();
+    ctx.restore();
+  },
+
+  // Two blue blocks with slanted tails (a geometric quote mark) and a hairline under the text.
+  quote(ctx, box: Box, reveal) {
+    if (reveal <= 0) return;
+    const e = clamp(reveal);
+    const x = box.x - 78;
+    const y = box.y - 6;
+    ctx.save();
+    ctx.globalAlpha *= clamp(reveal * 2);
+    ctx.fillStyle = BLUE;
+    for (const dx of [0, 30]) {
+      ctx.beginPath();
+      ctx.moveTo(x + dx, y);
+      ctx.lineTo(x + dx + 22, y);
+      ctx.lineTo(x + dx + 22, y + 22);
+      ctx.lineTo(x + dx + 8, y + 38);
+      ctx.lineTo(x + dx + 8, y + 22);
+      ctx.lineTo(x + dx, y + 22);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = "rgba(27,31,36,.35)";
+    ctx.fillRect(box.x, box.y + box.h + 22, box.w * e, 1.5);
     ctx.restore();
   },
 

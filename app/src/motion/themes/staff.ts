@@ -24,6 +24,7 @@ const display: TextStyle = { family: SERIF, weight: 700, color: INK, tracking: 0
 const kicker: TextStyle = { family: MONO, weight: 400, color: "#4a4236", tracking: 0.2, uppercase: true };
 const number: TextStyle = { family: SERIF, weight: 700, color: RED, tracking: 0.04, uppercase: true };
 const caption: TextStyle = { family: SERIF, weight: 400, italic: true, color: "#3a3226", tracking: 0, uppercase: false };
+const quote: TextStyle = { family: SERIF, weight: 400, italic: true, color: INK, tracking: 0, uppercase: false };
 const label: TextStyle = {
   family: SERIF,
   weight: 700,
@@ -101,7 +102,7 @@ export const staff: Theme = {
     land: "#ece2c6",
     sea: "#cfd6cf",
   },
-  text: { display, kicker, number, caption, label },
+  text: { display, kicker, number, caption, label, quote },
   motion: {
     in: 0.18,
     out: 0.4,
@@ -179,6 +180,19 @@ export const staff: Theme = {
     ctx.fillRect(x - s, y - s, s * 2, s * 2);
     ctx.fillStyle = PAPER;
     ctx.fillRect(x - s / 2, y - s / 2, s, s);
+    ctx.restore();
+  },
+
+  // A ledger margin: a double red line down the left of the text, ruled at once from the top.
+  quote(ctx, box: Box, reveal) {
+    if (reveal <= 0) return;
+    const x = box.x - 40;
+    const top = box.y - 14;
+    const h = (box.h + 28) * clamp(reveal * 2.5);
+    ctx.save();
+    ctx.fillStyle = RED;
+    ctx.fillRect(x, top, 3, h);
+    ctx.fillRect(x + 7, top, 1.2, h);
     ctx.restore();
   },
 

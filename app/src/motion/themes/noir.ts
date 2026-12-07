@@ -38,6 +38,14 @@ const kicker: TextStyle = {
 const number: TextStyle = { family: HEAD, weight: 900, color: BLACK, tracking: 0, uppercase: false };
 const caption: TextStyle = { family: MONO, weight: 400, color: "#2b2b2b", tracking: 0, uppercase: false };
 const label: TextStyle = { family: MONO, weight: 600, color: BLACK, tracking: 0.06, uppercase: true };
+const quote: TextStyle = {
+  family: MONO,
+  weight: 400,
+  color: "#f4f1ea",
+  tracking: 0,
+  uppercase: false,
+  shadow: { color: "rgba(0,0,0,.9)", blur: 12 },
+};
 
 /** Hard cut in, short fade out: the keys of an element shown from start to end. */
 function cutIn(start: number, end: number): Key[] {
@@ -87,7 +95,7 @@ export const noir: Theme = {
     land: "#2a2a2a",
     sea: "#0d0d0d",
   },
-  text: { display, kicker, number, caption, label },
+  text: { display, kicker, number, caption, label, quote },
   motion: {
     in: 0,
     out: 0.25,
@@ -198,6 +206,33 @@ export const noir: Theme = {
     ctx.beginPath();
     ctx.arc(x, y, 3, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
+  },
+
+  // Red marker ticks scrawled by hand: a pair before the text, a pair after it.
+  quote(ctx, box: Box, reveal) {
+    if (reveal <= 0) return;
+    const strokes: [number, number][] = [
+      [box.x - 70, box.y + 2],
+      [box.x - 48, box.y + 2],
+      [box.x + box.w + 26, box.y + box.h - 30],
+      [box.x + box.w + 48, box.y + box.h - 30],
+    ];
+    const r = rng(seedOf(box.w, box.h, 7));
+    ctx.save();
+    ctx.strokeStyle = RED;
+    ctx.lineCap = "round";
+    ctx.lineWidth = 6;
+    strokes.forEach(([x, y], i) => {
+      const p = clamp(reveal * 4 - i * 0.6);
+      if (p <= 0) return;
+      const dx = 9 + r() * 3;
+      const dy = 30 + r() * 4;
+      ctx.beginPath();
+      ctx.moveTo(x + dx, y);
+      ctx.lineTo(x + dx - dx * p, y + dy * p);
+      ctx.stroke();
+    });
     ctx.restore();
   },
 

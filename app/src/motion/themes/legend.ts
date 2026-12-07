@@ -21,6 +21,7 @@ const display: TextStyle = { family: SERIF, weight: 600, color: PARCHMENT, track
 const kicker: TextStyle = { family: SERIF, weight: 600, italic: true, color: "#e6c47e", tracking: 0.02, uppercase: false, shadow: WARM_SHADOW };
 const number: TextStyle = { family: SERIF, weight: 600, color: PARCHMENT, tracking: 0.06, uppercase: false, shadow: WARM_SHADOW };
 const caption: TextStyle = { family: SERIF, weight: 500, italic: true, color: "#eadcbc", tracking: 0, uppercase: false, shadow: WARM_SHADOW };
+const quote: TextStyle = { family: SERIF, weight: 500, italic: true, color: PARCHMENT, tracking: 0, uppercase: false, shadow: WARM_SHADOW };
 const label: TextStyle = { family: SERIF, weight: 700, color: PARCHMENT, tracking: 0.12, uppercase: true, shadow: WARM_SHADOW };
 
 /** A rectangle with quarter-circle notches cut into its corners. */
@@ -48,6 +49,39 @@ function lozenge(ctx: Ctx2D, x: number, y: number, rx: number, ry: number): void
   ctx.closePath();
 }
 
+/** A corner flourish at (x, y): arms of a bracket that end in small spirals; `dir` turns it. */
+function flourish(ctx: Ctx2D, x: number, y: number, dir: 1 | -1, reveal: number): void {
+  const pts: [number, number][] = [];
+  const arm = (dx: number, dy: number, len: number) => {
+    for (let i = 0; i <= 20; i++) pts.push([x + dx * len * (i / 20), y + dy * len * (i / 20)]);
+    const ex = x + dx * len;
+    const ey = y + dy * len;
+    // The curl turns inwards, towards the text.
+    for (let i = 1; i <= 24; i++) {
+      const a = (i / 24) * Math.PI * 1.7;
+      const rad = 11 * (1 - i / 30);
+      const ox = dx ? ex + dx * Math.sin(a) * rad : ex + dir * (rad - Math.cos(a) * rad);
+      const oy = dy ? ey + dy * Math.sin(a) * rad : ey + dir * (rad - Math.cos(a) * rad);
+      pts.push([ox, oy]);
+    }
+  };
+  ctx.beginPath();
+  arm(dir, 0, 130);
+  const first = pts.length;
+  arm(0, dir, 56);
+  const draw = (from: number, to: number) => {
+    const n = Math.round((to - from) * clamp(reveal));
+    for (let i = from; i < from + n; i++) (i === from ? ctx.moveTo : ctx.lineTo).call(ctx, pts[i]![0], pts[i]![1]);
+  };
+  draw(0, first);
+  draw(first, pts.length);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.fillStyle = GOLD;
+  lozenge(ctx, x, y, 5 * clamp(reveal * 2), 5 * clamp(reveal * 2));
+  ctx.fill();
+}
+
 export const legend: Theme = {
   id: "legend",
   version: 1,
@@ -64,7 +98,7 @@ export const legend: Theme = {
     land: "#3a2a18",
     sea: "#140d07",
   },
-  text: { display, kicker, number, caption, label },
+  text: { display, kicker, number, caption, label, quote },
   motion: {
     in: 1.4,
     out: 1.0,
@@ -173,6 +207,21 @@ export const legend: Theme = {
     }
     ctx.closePath();
     ctx.fill();
+    ctx.restore();
+  },
+
+  // Gold corner flourishes: an arm along the top and the side that ends in a curl, at the
+  // top-left and (turned round) the bottom-right corner; they are drawn as by a pen.
+  quote(ctx, box: Box, reveal) {
+    if (reveal <= 0) return;
+    ctx.save();
+    ctx.strokeStyle = GOLD;
+    ctx.lineWidth = 1.6;
+    ctx.lineCap = "round";
+    ctx.shadowColor = "rgba(20,10,0,.8)";
+    ctx.shadowBlur = 8;
+    flourish(ctx, box.x - 46, box.y - 30, 1, reveal);
+    flourish(ctx, box.x + box.w + 46, box.y + box.h + 26, -1, reveal);
     ctx.restore();
   },
 
