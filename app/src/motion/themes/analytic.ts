@@ -5,7 +5,7 @@
 
 import interUrl from "../../assets/fonts/Inter.ttf";
 import { inOut } from "../keys";
-import { DESIGN_H, DESIGN_W, type TextStyle } from "../scene";
+import { DESIGN_H, DESIGN_W, type Ctx2D, type TextStyle } from "../scene";
 import type { Box, Theme } from "../types";
 import { atHead, clamp, oriented, pathHead, polylineShare, strokePath } from "./shared";
 
@@ -15,6 +15,17 @@ const INK = "#1b1f24";
 const BLUE = "#1f5fbf";
 /** Colours of sectors and series: the blue first, then calm report tones. */
 const CHART = [BLUE, "#8a97a6", "#cd2d28", "#2a8c7e", "#d9982b", "#c3ccd6"];
+
+/** A box with rounded corners. */
+function rounded(ctx: Ctx2D, b: Box, r: number): void {
+  ctx.beginPath();
+  ctx.moveTo(b.x + r, b.y);
+  ctx.arcTo(b.x + b.w, b.y, b.x + b.w, b.y + b.h, r);
+  ctx.arcTo(b.x + b.w, b.y + b.h, b.x, b.y + b.h, r);
+  ctx.arcTo(b.x, b.y + b.h, b.x, b.y, r);
+  ctx.arcTo(b.x, b.y, b.x + b.w, b.y, r);
+  ctx.closePath();
+}
 
 const display: TextStyle = { family: SANS, weight: 700, color: INK, tracking: -0.015, uppercase: false };
 const kicker: TextStyle = { family: SANS, weight: 600, color: BLUE, tracking: 0.12, uppercase: true };
@@ -265,5 +276,91 @@ export const analytic: Theme = {
   },
 
   // A clean picture: no texture at all.
+  accent: {
+    dim: { color: "18,24,32", alpha: 0.5 },
+
+    // A selection box: a blue rounded rectangle over a faint blue tint, with white handles on
+    // its corners, as in a design tool. It opens from its middle.
+    ring(ctx, box: Box, reveal) {
+      if (reveal <= 0) return;
+      const e = clamp(reveal * 1.4);
+      const cx = box.x + box.w / 2;
+      const cy = box.y + box.h / 2;
+      const b = { x: box.x - 10, y: box.y - 10, w: box.w + 20, h: box.h + 20 };
+      ctx.save();
+      ctx.globalAlpha *= e;
+      ctx.translate(cx, cy);
+      ctx.scale(0.96 + 0.04 * e, 0.96 + 0.04 * e);
+      ctx.translate(-cx, -cy);
+      rounded(ctx, b, 10);
+      ctx.fillStyle = "rgba(31,95,191,.08)";
+      ctx.fill();
+      ctx.strokeStyle = BLUE;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      const handles = clamp((reveal - 0.55) / 0.3);
+      if (handles > 0) {
+        ctx.globalAlpha *= handles;
+        ctx.fillStyle = "#fff";
+        ctx.lineWidth = 2;
+        for (const [x, y] of [
+          [b.x, b.y],
+          [b.x + b.w, b.y],
+          [b.x + b.w, b.y + b.h],
+          [b.x, b.y + b.h],
+        ] as const) {
+          ctx.fillRect(x - 6, y - 6, 12, 12);
+          ctx.strokeRect(x - 6, y - 6, 12, 12);
+        }
+      }
+      ctx.restore();
+    },
+
+    // A clean white rim with a soft shadow and a blue hairline inside; it grows from its centre.
+    lens(ctx, cx, cy, r, reveal) {
+      if (reveal <= 0) return;
+      const e = clamp(reveal);
+      const s = 0.85 + 0.15 * (1 - (1 - e) ** 3);
+      ctx.save();
+      ctx.globalAlpha *= clamp(e * 2);
+      ctx.translate(cx, cy);
+      ctx.scale(s, s);
+      ctx.shadowColor = "rgba(0,0,0,.35)";
+      ctx.shadowBlur = 24;
+      ctx.shadowOffsetY = 6;
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.shadowColor = "transparent";
+      ctx.strokeStyle = BLUE;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 1, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    },
+
+    // A white hairline frame with a shadow; a blue bar runs along its top from the left.
+    frame(ctx, box: Box, reveal) {
+      if (reveal <= 0) return;
+      const e = clamp(reveal * 1.6);
+      const bar = 1 - (1 - clamp(reveal)) ** 3;
+      const b = { x: box.x - 6, y: box.y - 6, w: box.w + 12, h: box.h + 12 };
+      ctx.save();
+      ctx.globalAlpha *= e;
+      ctx.shadowColor = "rgba(0,0,0,.4)";
+      ctx.shadowBlur = 20;
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(b.x, b.y, b.w, b.h);
+      ctx.shadowColor = "transparent";
+      ctx.fillStyle = BLUE;
+      ctx.fillRect(b.x - 1.5, b.y - 10, (b.w + 3) * bar, 8);
+      ctx.restore();
+    },
+  },
+
   finish() {},
 };

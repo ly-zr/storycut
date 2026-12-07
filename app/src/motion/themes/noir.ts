@@ -10,7 +10,7 @@ import type { Key } from "../keys";
 import { rng } from "../keys";
 import { DESIGN_H, DESIGN_W, type Ctx2D, type TextStyle } from "../scene";
 import type { Box, Theme } from "../types";
-import { atHead, clamp, grain, oriented, pathHead, polylineShare, seedOf, strokePath, texture, vignette, wedge } from "./shared";
+import { atHead, clamp, ellipsePoints, grain, oriented, pathHead, polylineShare, seedOf, strokePath, texture, vignette, wedge } from "./shared";
 
 const HEAD = `"SC Playfair", "StoryCut Serif", serif`;
 const MONO = `"SC Plex Mono", monospace`;
@@ -427,6 +427,133 @@ export const noir: Theme = {
   },
 
   // Heavy grain, deep vignette and a few dust specks that change every frame.
+  accent: {
+    dim: { color: "8,8,8", alpha: 0.62 },
+
+    // Two quick, loose passes of red marker round the detail.
+    ring(ctx, box: Box, reveal) {
+      if (reveal <= 0) return;
+      const seed = seedOf(box.x, box.y, box.h);
+      const cx = box.x + box.w / 2;
+      const cy = box.y + box.h / 2;
+      const rx = box.w * 0.6 + 20;
+      const ry = box.h * 0.6 + 18;
+      const sweep = Math.PI * 4.2 * clamp(reveal);
+      const first = Math.min(sweep, Math.PI * 2.1);
+      ctx.save();
+      ctx.strokeStyle = RED;
+      ctx.lineWidth = 4;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.globalAlpha *= 0.9;
+      strokePath(ctx, ellipsePoints(cx, cy, rx, ry, -2.4, first, 0.035, seed));
+      if (sweep > first) strokePath(ctx, ellipsePoints(cx, cy, rx * 1.05, ry * 1.07, -2.4 + first, sweep - first, 0.04, seed + 3));
+      ctx.restore();
+    },
+
+    // A detective's magnifying glass laid over the detail: a black rim with a glint and a turned
+    // handle; it slides in from the lower right.
+    lens(ctx, cx, cy, r, reveal) {
+      if (reveal <= 0) return;
+      const e = clamp(reveal * 1.4);
+      const off = (1 - e) ** 2 * 90;
+      // The handle goes out to the right, clear of a label under the lens.
+      const a = Math.PI / 6;
+      const h0 = r + 10;
+      const h1 = h0 + clamp(r * 0.9, 80, 260);
+      ctx.save();
+      ctx.globalAlpha *= clamp(e * 2);
+      ctx.translate(cx + off, cy + off);
+      ctx.shadowColor = "rgba(0,0,0,.7)";
+      ctx.shadowBlur = 18;
+      ctx.shadowOffsetY = 6;
+      ctx.strokeStyle = BLACK;
+      ctx.lineCap = "round";
+      ctx.lineWidth = 22;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * (h0 + 22), Math.sin(a) * (h0 + 22));
+      ctx.lineTo(Math.cos(a) * h1, Math.sin(a) * h1);
+      ctx.stroke();
+      ctx.lineCap = "butt";
+      ctx.lineWidth = 28;
+      ctx.strokeStyle = "#2c2c2c";
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * h0, Math.sin(a) * h0);
+      ctx.lineTo(Math.cos(a) * (h0 + 24), Math.sin(a) * (h0 + 24));
+      ctx.stroke();
+      ctx.strokeStyle = BLACK;
+      ctx.lineWidth = 12;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 6, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.shadowColor = "transparent";
+      ctx.strokeStyle = "rgba(255,255,255,.4)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 2, Math.PI * 1.15, Math.PI * 1.45);
+      ctx.stroke();
+      // Grooves of the grip.
+      ctx.strokeStyle = "#3a3a3a";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      for (let d = h0 + 50; d < h1 - 12; d += 16) {
+        const x = Math.cos(a) * d;
+        const y = Math.sin(a) * d;
+        ctx.moveTo(x - Math.sin(a) * 9, y + Math.cos(a) * 9);
+        ctx.lineTo(x + Math.sin(a) * 9, y - Math.cos(a) * 9);
+      }
+      ctx.stroke();
+      ctx.restore();
+    },
+
+    // The document is pinned up like a photo: a white border, then strips of tape slapped on
+    // its corners one after another.
+    frame(ctx, box: Box, reveal) {
+      if (reveal <= 0) return;
+      const seed = seedOf(box.x, box.y, box.w);
+      const r = rng(seed);
+      ctx.save();
+      ctx.globalAlpha *= clamp(reveal * 4);
+      ctx.shadowColor = "rgba(0,0,0,.6)";
+      ctx.shadowBlur = 16;
+      ctx.shadowOffsetY = 5;
+      ctx.strokeStyle = "#f1ede4";
+      ctx.lineWidth = 12;
+      ctx.strokeRect(box.x - 6, box.y - 6, box.w + 12, box.h + 12);
+      ctx.restore();
+      const corners: [number, number, number][] = [
+        [box.x, box.y, -0.7],
+        [box.x + box.w, box.y, 0.7],
+        [box.x + box.w, box.y + box.h, -0.7],
+        [box.x, box.y + box.h, 0.7],
+      ];
+      corners.forEach(([x, y, turn], i) => {
+        const tilt = (r() - 0.5) * 0.3;
+        const land = clamp((reveal - 0.15 - i * 0.14) * 6);
+        if (land <= 0) return;
+        ctx.save();
+        ctx.globalAlpha *= land;
+        ctx.translate(x, y);
+        ctx.rotate(turn + tilt);
+        const s = 1.1 - 0.1 * land;
+        ctx.scale(s, s);
+        ctx.fillStyle = "rgba(224,214,182,.82)";
+        ctx.shadowColor = "rgba(0,0,0,.35)";
+        ctx.shadowBlur = 6;
+        ctx.beginPath();
+        // A strip with torn, zigzag ends.
+        ctx.moveTo(-58, -17);
+        ctx.lineTo(58, -17);
+        for (let k = 0; k <= 4; k++) ctx.lineTo(58 + (k % 2 ? -5 : 0), -17 + (34 * k) / 4);
+        ctx.lineTo(-58, 17);
+        for (let k = 4; k >= 0; k--) ctx.lineTo(-58 + (k % 2 ? 5 : 0), -17 + (34 * k) / 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      });
+    },
+  },
+
   finish(ctx, env) {
     ctx.save();
     vignette(ctx, 0.85, "0,0,0", 260, 1100);

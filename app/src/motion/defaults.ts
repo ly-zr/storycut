@@ -45,6 +45,10 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
       title: "Why Constantinople fell",
       steps: "The Ottomans close the Bosporus\nUrban's great cannon + No help from the West\nThe city falls — 29 May 1453\nThe end of Byzantium",
     },
+    detail_outline: { area: "40 30 20 30", label: "The chain across the Golden Horn" },
+    magnifier: { area: "55 30 16 28", label: "The sultan's tughra" },
+    pointer: { point: "30 62", label: "The Theodosian Walls" },
+    document_frame: { area: "32 12 36 60", caption: "Mehmed II's charter to Galata", source: "1 June 1453" },
   },
   ru: {
     chapter_title: { kicker: "Глава 1", title: "Падение города" },
@@ -86,6 +90,10 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
       title: "Почему пал Константинополь",
       steps: "Османы перекрывают Босфор\nПушки Урбана + Запад не прислал помощи\nГород пал — 29 мая 1453\nКонец Византии",
     },
+    detail_outline: { area: "40 30 20 30", label: "Цепь через Золотой Рог" },
+    magnifier: { area: "55 30 16 28", label: "Тугра султана" },
+    pointer: { point: "30 62", label: "Феодосиевы стены" },
+    document_frame: { area: "32 12 36 60", caption: "Грамота Мехмеда II генуэзцам Галаты", source: "1 июня 1453" },
   },
   es: {
     chapter_title: { kicker: "Capítulo 1", title: "La caída de la ciudad" },
@@ -127,6 +135,10 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
       title: "Por qué cayó Constantinopla",
       steps: "Los otomanos cierran el Bósforo\nLos cañones de Urbano + Occidente no envía ayuda\nCae la ciudad — 29 de mayo de 1453\nEl fin de Bizancio",
     },
+    detail_outline: { area: "40 30 20 30", label: "La cadena del Cuerno de Oro" },
+    magnifier: { area: "55 30 16 28", label: "La tughra del sultán" },
+    pointer: { point: "30 62", label: "Las murallas de Teodosio" },
+    document_frame: { area: "32 12 36 60", caption: "La carta de Mehmed II a Gálata", source: "1 de junio de 1453" },
   },
   de: {
     chapter_title: { kicker: "Kapitel 1", title: "Der Fall der Stadt" },
@@ -168,6 +180,10 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
       title: "Warum Konstantinopel fiel",
       steps: "Die Osmanen sperren den Bosporus\nUrbans Kanonen + Keine Hilfe aus dem Westen\nDie Stadt fällt — 29. Mai 1453\nDas Ende von Byzanz",
     },
+    detail_outline: { area: "40 30 20 30", label: "Die Kette über dem Goldenen Horn" },
+    magnifier: { area: "55 30 16 28", label: "Die Tughra des Sultans" },
+    pointer: { point: "30 62", label: "Die Theodosianische Mauer" },
+    document_frame: { area: "32 12 36 60", caption: "Mehmeds II. Schutzbrief für Galata", source: "1. Juni 1453" },
   },
 };
 

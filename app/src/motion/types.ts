@@ -95,6 +95,21 @@ export interface ThemeScheme {
   link(ctx: Ctx2D, pts: readonly ChartPoint[], share: number, arrow: boolean): void;
 }
 
+/**
+ * The shapes of accents in a theme (ADR 0023): what marks a detail of the picture under the
+ * graphics. Like every element shape, none of them repeats in another theme.
+ */
+export interface ThemeAccent {
+  /** Encircles the detail inside `box`; `reveal` 0..1 draws it in the theme's way. */
+  ring(ctx: Ctx2D, box: Box, reveal: number): void;
+  /** The rim of a lens of radius `r` centred at (cx, cy); `reveal` 0..1. */
+  lens(ctx: Ctx2D, cx: number, cy: number, r: number, reveal: number): void;
+  /** The frame laid round a document of the picture filling `box`; `reveal` 0..1. */
+  frame(ctx: Ctx2D, box: Box, reveal: number): void;
+  /** What dims the picture outside a lens or a document: colour "r,g,b" and its full opacity. */
+  dim: { color: string; alpha: number };
+}
+
 export interface Theme {
   id: ThemeId;
   /** Bump when the drawing changes, so baked frames are drawn again. */
@@ -143,6 +158,8 @@ export interface Theme {
   chart: ThemeChart;
   /** Shapes of schemes: nodes, links and arrows. */
   scheme: ThemeScheme;
+  /** Shapes of accents: rings, lenses, document frames (pointers use `scheme.link`). */
+  accent: ThemeAccent;
   /** Texture over full-frame graphics (grain, vignette, paper); per frame. */
   finish(ctx: Ctx2D, env: FrameEnv): void;
   /** A theme's own layout of a template, where the shared one does not suit it. */
@@ -151,7 +168,11 @@ export interface Theme {
 
 export type TemplateCategory = "dates" | "text" | "maps" | "data" | "schemes" | "accents";
 
-export type ParamKind = "text" | "multiline";
+/**
+ * text and multiline are texts; point is a place on the frame, "x y" in per cent of its width
+ * and height; area is a box on the frame, "x y w h" in per cent.
+ */
+export type ParamKind = "text" | "multiline" | "point" | "area";
 
 export interface ParamSpec {
   key: string;

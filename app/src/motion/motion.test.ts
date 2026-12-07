@@ -12,6 +12,7 @@ import { drawScene, fitText, wrapLines, type Ctx2D, type Scene } from "./scene";
 import { axisNumber, formatQuantity, formatShare, niceTicks, parseItems, parseQuantity, stepDecimals } from "./templates/data";
 import { parseEvents, yearOf } from "./templates/dates";
 import { parseEntry, parseOutline, parseSteps, placeTree } from "./templates/schemes";
+import { boxExit, formatPosition, parseArea, parsePoint, pointerLayout, positionValues } from "./templates/accents";
 import { polylineShare } from "./themes/shared";
 
 const clip = (over: Partial<Clip> = {}): Clip => ({
@@ -156,6 +157,10 @@ describe("graphics clips", () => {
       "family_tree",
       "hierarchy",
       "cause_effect",
+      "detail_outline",
+      "magnifier",
+      "pointer",
+      "document_frame",
     ]);
     for (const id of TEMPLATE_IDS) {
       for (const dict of [en, ru]) {
@@ -306,8 +311,9 @@ describe("themes", () => {
           drawTemplateFrame(anyCtx(texts), c, theme, "ru", n, fps, 1920, 1080);
           texts.forEach((t) => shown.add(t));
         }
-        // Every text of the clip is shown in full at some point.
-        for (const value of Object.values(defaultParams(id, "ru"))) {
+        // Every text of the clip is shown in full at some point (places on the frame are not texts).
+        const texts = TEMPLATES[id]!.params.filter((p) => p.kind === "text" || p.kind === "multiline");
+        for (const value of texts.map((p) => defaultParams(id, "ru")[p.key]!)) {
           const words = value
             .toLocaleUpperCase("ru")
             .split(/\s+/)
@@ -325,6 +331,12 @@ describe("themes", () => {
       for (const reveal of [0, 0.3, 1]) for (const emphasis of [false, true]) theme.scheme.node(ctx, { x: 300, y: 300, w: 300, h: 90 }, reveal, emphasis);
       for (const share of [0, 0.5, 1]) for (const arrow of [false, true]) theme.scheme.link(ctx, [[0, 0], [0, 40], [90, 40]], share, arrow);
       theme.scheme.link(ctx, [[5, 5], [5, 5]], 1, true);
+      for (const reveal of [0, 0.3, 0.8, 1]) {
+        theme.accent.ring(ctx, { x: 300, y: 300, w: 200, h: 120 }, reveal);
+        theme.accent.lens(ctx, 900, 500, 150, reveal);
+        theme.accent.frame(ctx, { x: 600, y: 100, w: 500, h: 700 }, reveal);
+      }
+      expect(theme.accent.dim.alpha).toBeGreaterThan(0);
     }
   });
 
@@ -498,5 +510,42 @@ describe("scheme templates", () => {
     };
     expect(first("Parent")).toBeGreaterThanOrEqual(0);
     expect(first("Child")).toBeGreaterThan(first("Parent") + 5);
+  });
+});
+
+describe("accent templates", () => {
+  it("read places on the frame in per cent, kept inside it", () => {
+    expect(parsePoint("25 50")).toEqual({ x: 480, y: 540 });
+    expect(parsePoint("25,5%; 150")).toEqual({ x: 489.6, y: 1080 });
+    expect(parsePoint("")).toEqual({ x: 960, y: 540 });
+    expect(parseArea("10 20 30 40")).toEqual({ x: 192, y: 216, w: 576, h: 432 });
+    // Off the edge: moved back in; too small: 2 %.
+    expect(parseArea("90 90 30 0")).toEqual({ x: 1344, y: 972, w: 576, h: 21.6 });
+    expect(parseArea("1 2")).toEqual({ x: 576, y: 324, w: 768, h: 432 });
+    expect(formatPosition(positionValues("area", "90 90 30 0"))).toBe("70 90 30 2");
+    expect(formatPosition(positionValues("point", "12.345 7"))).toBe("12.3 7");
+  });
+
+  it("put a pointer's label towards the middle, inside the frame", () => {
+    for (const [x, y] of [
+      [0, 0],
+      [1920, 1080],
+      [960, 540],
+      [100, 900],
+    ] as const) {
+      const at = pointerLayout({ x, y }, 400, 90);
+      expect(at.x).toBeGreaterThanOrEqual(56);
+      expect(at.x + 400).toBeLessThanOrEqual(1920 - 56);
+      expect(at.y).toBeGreaterThanOrEqual(56);
+      expect(at.y + 90).toBeLessThanOrEqual(1080 - 56);
+    }
+    const left = pointerLayout({ x: 200, y: 540 }, 400, 90);
+    expect(left.x + 200).toBeGreaterThan(200);
+  });
+
+  it("start an arrow on the edge of its label", () => {
+    const box = { x: 100, y: 100, w: 200, h: 100 };
+    expect(boxExit(box, 500, 150, 0)).toEqual([300, 150]);
+    expect(boxExit(box, 200, 400, 10)).toEqual([200, 210]);
   });
 });

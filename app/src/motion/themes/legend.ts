@@ -9,7 +9,7 @@ import romanUrl from "../../assets/fonts/Cormorant.ttf";
 import { eased, inOut } from "../keys";
 import { DESIGN_H, DESIGN_W, type Ctx2D, type TextStyle } from "../scene";
 import type { Box, Theme } from "../types";
-import { atHead, clamp, grain, oriented, pathHead, polylineShare, strokePath, vignette } from "./shared";
+import { atHead, clamp, ellipsePoints, grain, oriented, pathHead, polylineShare, strokePath, vignette } from "./shared";
 
 const SERIF = `"SC Cormorant", "StoryCut Serif", serif`;
 
@@ -428,6 +428,102 @@ export const legend: Theme = {
   },
 
   // A warm, brown vignette and a slow, fine grain like old paper under candlelight.
+  accent: {
+    dim: { color: "18,9,2", alpha: 0.6 },
+
+    // A double ellipse of gold ink that spreads from the top both ways and closes below; a
+    // four-pointed star settles at its top.
+    ring(ctx, box: Box, reveal) {
+      if (reveal <= 0) return;
+      const e = eased("inOut", clamp(reveal / 0.8));
+      const cx = box.x + box.w / 2;
+      const cy = box.y + box.h / 2;
+      const rx = box.w * 0.62 + 18;
+      const ry = box.h * 0.62 + 18;
+      ctx.save();
+      ctx.strokeStyle = GOLD;
+      ctx.lineCap = "round";
+      // A warm dark shade under the ink keeps it readable over light pictures.
+      ctx.shadowColor = WARM_SHADOW.color;
+      ctx.shadowBlur = 7;
+      for (const [k, width, alpha] of [
+        [0, 3.2, 1],
+        [-8, 1, 0.7],
+      ] as const) {
+        const halves = [ellipsePoints(cx, cy, rx + k, ry + k, -Math.PI / 2, Math.PI * e), ellipsePoints(cx, cy, rx + k, ry + k, -Math.PI / 2, -Math.PI * e)];
+        ctx.globalAlpha = alpha;
+        // A dark bed under the gold, as under engraved gilding.
+        ctx.strokeStyle = "rgba(30,15,0,.6)";
+        ctx.lineWidth = width + 3;
+        halves.forEach((h) => strokePath(ctx, h));
+        ctx.strokeStyle = GOLD;
+        ctx.lineWidth = width;
+        halves.forEach((h) => strokePath(ctx, h));
+      }
+      ctx.restore();
+      const star = clamp((reveal - 0.75) / 0.25);
+      if (star > 0) legend.marker(ctx, cx, cy - ry, star);
+    },
+
+    // An old gilt lens frame: a gold ring, a thin outer ring and a row of beads between them,
+    // set bead by bead.
+    lens(ctx, cx, cy, r, reveal) {
+      if (reveal <= 0) return;
+      const e = clamp(reveal);
+      ctx.save();
+      ctx.globalAlpha *= clamp(e * 1.6);
+      ctx.strokeStyle = GOLD;
+      ctx.fillStyle = GOLD;
+      ctx.shadowColor = "rgba(255,190,100,.5)";
+      ctx.shadowBlur = 10;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 3, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 21, 0, Math.PI * 2);
+      ctx.stroke();
+      const n = Math.max(12, Math.round((Math.PI * 2 * (r + 12)) / 22));
+      const shown = Math.round(n * e);
+      for (let i = 0; i < shown; i++) {
+        const a = -Math.PI / 2 + (i * Math.PI * 2) / n;
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(a) * (r + 12), cy + Math.sin(a) * (r + 12), 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    },
+
+    // A gilt frame that soaks in like ink: a gold rule, a thin inner line and gold lozenges on
+    // the corners.
+    frame(ctx, box: Box, reveal) {
+      if (reveal <= 0) return;
+      const e = eased("inOut", clamp(reveal));
+      const o = { x: box.x - 14, y: box.y - 14, w: box.w + 28, h: box.h + 28 };
+      ctx.save();
+      ctx.globalAlpha *= e;
+      ctx.strokeStyle = GOLD;
+      ctx.fillStyle = GOLD;
+      ctx.shadowColor = "rgba(255,190,100,.45)";
+      ctx.shadowBlur = 10;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(o.x, o.y, o.w, o.h);
+      ctx.lineWidth = 1;
+      ctx.strokeRect(box.x - 6, box.y - 6, box.w + 12, box.h + 12);
+      for (const [x, y] of [
+        [o.x, o.y],
+        [o.x + o.w, o.y],
+        [o.x + o.w, o.y + o.h],
+        [o.x, o.y + o.h],
+      ] as const) {
+        lozenge(ctx, x, y, 9 * (0.5 + 0.5 * e), 14 * (0.5 + 0.5 * e));
+        ctx.fill();
+      }
+      ctx.restore();
+    },
+  },
+
   finish(ctx, env) {
     ctx.save();
     vignette(ctx, 0.7, "30,16,4", 300, 1100);
