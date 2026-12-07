@@ -875,7 +875,8 @@
       "document_frame": "Document frame",
       "map_region": "Region map",
       "map_places": "Places on a map",
-      "map_zoom": "Zoom to a place"
+      "map_zoom": "Zoom to a place",
+      "map_borders": "Border changes"
     },
     "params": {
       "kicker": "Line above the title",
@@ -911,7 +912,10 @@
       "source": "Source or date",
       "regions": "Countries",
       "places": "Places",
-      "target": "Place on the map"
+      "target": "Place on the map",
+      "map_date": "Borders of the date",
+      "date_before": "Before: date",
+      "date_after": "After: date"
     },
     "addHint": "Add to the \"Text and graphics\" track at the playhead",
     "libraryHint": "Click a template to put it at the playhead. Edit its texts in the inspector; length and fades work as for any clip.",
@@ -938,7 +942,10 @@
       "point": "Where the arrow points: left and top, in per cent of the frame. The label places itself, towards the middle.",
       "regions": "One a line: a name or a code (FRA). \"Label — country\" to write it differently.",
       "places": "One a line: \"City\", \"Label — city\" or \"Label — latitude, longitude\".",
-      "target": "A city or a country; \"latitude, longitude\" works too."
+      "target": "A city or a country; \"latitude, longitude\" works too.",
+      "map_date": "Empty: present-day borders. A year or a date (1812, 24.06.1812, 44 BC): the states of that date, from OpenHistoricalMap.",
+      "date_before": "A year or a date (1801, 24.06.1812, 44 BC); written under the title.",
+      "date_after": "The borders change to this date. Countries in the list: names of that time or present-day ones (France in 1812 is the French Empire)."
     },
     "position": {
       "x": "Left, %",
@@ -946,7 +953,12 @@
       "w": "Width, %",
       "h": "Height, %"
     },
-    "mapHint": "Map: Natural Earth (public domain), present-day borders. Historical borders come in the next part of the stage.",
+    "mapHint": "Map: Natural Earth (public domain), present-day borders.",
+    "mapHintHistoric": "Land: Natural Earth (public domain). Borders: OpenHistoricalMap (CC0), fetched once and kept in the project (maps folder). Countries are names of that time or present-day ones.",
+    "statesUnknown": "No state of that time found: {{names}}. Try its name of that time, or a city it held: \"Label — city\".",
+    "bordersLoading": "Historical borders are being fetched from OpenHistoricalMap…",
+    "bordersReady": "Historical borders: {{count}} states in the area.",
+    "bordersFailed": "Historical borders did not load: {{error}}. Present-day borders are shown; the export waits for them.",
     "mapUnknown": "Not found on the map: {{names}}. Give coordinates: \"Label — latitude, longitude\"."
   }
 }

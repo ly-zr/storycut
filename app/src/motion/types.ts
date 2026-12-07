@@ -129,6 +129,11 @@ export interface MapFrame {
   land: Path2D;
   coast: Path2D;
   borders: Path2D;
+  /** Historical borders (ADR 0025): drawn on the land only. */
+  historic?: boolean;
+  /** Borders of the next date, while the map changes to them; `borderMix` 0..1 goes there. */
+  bordersTo?: Path2D;
+  borderMix?: number;
   lakes: Path2D;
   rivers: Path2D;
   /** Meridians and parallels at a step that suits the view. */
@@ -239,6 +244,8 @@ export interface BuildEnv {
   duration: number;
   /** A context for measuring text (its state is not kept). */
   ctx: Ctx2D;
+  /** A library card: nothing is fetched (maps keep present-day borders). */
+  thumbnail?: boolean;
 }
 
 export interface Template {

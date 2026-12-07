@@ -6,11 +6,12 @@
 import type { Clip, Timeline, Track } from "../engine/types";
 import { clipsAt, fadeAt, sourceTime } from "../lib/compositor";
 import { loadMapData, mapData } from "./map/data";
+import { forgetFailedBorders, onBordersChange, settleBorders } from "./map/history";
 import { DESIGN_H, DESIGN_W, drawScene, type Ctx2D, type Scene } from "./scene";
 import { detailOutline, documentFrame, magnifier, pointer } from "./templates/accents";
 import { barChart, lineChart, numberCompare, pieChart, statCounter } from "./templates/data";
 import { timelineEvents, yearCounter, yearsLater } from "./templates/dates";
-import { mapPlaces, mapRegion, mapZoom } from "./templates/maps";
+import { mapBorders, mapPlaces, mapRegion, mapZoom } from "./templates/maps";
 import { causeEffect, familyTree, hierarchy } from "./templates/schemes";
 import { bigDate, chapterTitle, keyTerm, lowerThird, placeCaption, quote } from "./templates/text";
 import { analytic } from "./themes/analytic";
@@ -47,6 +48,7 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
     mapRegion,
     mapPlaces,
     mapZoom,
+    mapBorders,
   ].map((tpl) => [tpl.id, tpl]),
 );
 export const TEMPLATE_IDS = Object.keys(TEMPLATES);
@@ -103,16 +105,16 @@ export const templateDuration = (clip: Clip): number => clip.out_us / 1e6;
 const SCENES = new Map<string, Scene>();
 const MAX_SCENES = 48;
 
-export function sceneKey(clip: Clip, theme: Theme, lang: string): string {
+export function sceneKey(clip: Clip, theme: Theme, lang: string, thumbnail = false): string {
   const tpl = TEMPLATES[clip.template_id ?? ""]!;
-  return JSON.stringify([tpl.id, tpl.version, theme.id, theme.version, lang, templateDuration(clip), paramsOf(clip)]);
+  return JSON.stringify([tpl.id, tpl.version, theme.id, theme.version, lang, templateDuration(clip), paramsOf(clip), thumbnail]);
 }
 
 /** The scene of a clip (built once and kept while it is drawn). */
-export function sceneOf(clip: Clip, theme: Theme, lang: string, ctx: Ctx2D): Scene | null {
+export function sceneOf(clip: Clip, theme: Theme, lang: string, ctx: Ctx2D, thumbnail = false): Scene | null {
   const tpl = TEMPLATES[clip.template_id ?? ""];
   if (!tpl) return null;
-  const key = sceneKey(clip, theme, lang);
+  const key = sceneKey(clip, theme, lang, thumbnail);
   let scene = SCENES.get(key);
   if (scene) {
     SCENES.delete(key);
@@ -121,7 +123,7 @@ export function sceneOf(clip: Clip, theme: Theme, lang: string, ctx: Ctx2D): Sce
   }
   ctx.save();
   const build = theme.overrides?.[tpl.id] ?? tpl.build;
-  scene = build(paramsOf(clip), { theme, lang, duration: templateDuration(clip), ctx });
+  scene = build(paramsOf(clip), { theme, lang, duration: templateDuration(clip), ctx, thumbnail });
   ctx.restore();
   SCENES.set(key, scene);
   while (SCENES.size > MAX_SCENES) SCENES.delete(SCENES.keys().next().value!);
@@ -131,12 +133,25 @@ export function sceneOf(clip: Clip, theme: Theme, lang: string, ctx: Ctx2D): Sce
 /** Forgets built scenes (after the fonts arrive, text has to be measured again). */
 export const clearScenes = (): void => SCENES.clear();
 
+// Historical borders arrive later than the scene that asked for them.
+onBordersChange(clearScenes);
+
 /**
  * Draws template frame `frame` of a clip on a transparent W×H context (cleared by the caller),
  * at full strength: the clip's fade and opacity are applied when it is laid over the picture.
  */
-export function drawTemplateFrame(ctx: Ctx2D, clip: Clip, theme: Theme, lang: string, frame: number, fps: number, W: number, H: number): void {
-  const scene = sceneOf(clip, theme, lang, ctx);
+export function drawTemplateFrame(
+  ctx: Ctx2D,
+  clip: Clip,
+  theme: Theme,
+  lang: string,
+  frame: number,
+  fps: number,
+  W: number,
+  H: number,
+  thumbnail = false,
+): void {
+  const scene = sceneOf(clip, theme, lang, ctx, thumbnail);
   if (!scene) return;
   const tpl = TEMPLATES[clip.template_id!]!;
   ctx.save();
@@ -234,8 +249,19 @@ export function loadMaps(): Promise<void> {
  * Everything graphics clips need before they are rendered: the theme's fonts and, for maps, the
  * map data. A render must not go on without the map data (its frames are cached), so that fails.
  */
-export async function loadGraphicsAssets(theme: Theme, clips: readonly Clip[]): Promise<void> {
+export async function loadGraphicsAssets(theme: Theme, clips: readonly Clip[], lang: string): Promise<void> {
   const maps = usesMaps(clips);
   await Promise.all([loadThemeFonts(theme), maps ? loadMaps() : null]);
   if (maps && !mapData()) throw new Error("The map data did not load");
+  if (!maps) return;
+  // Maps with a date need their historical borders: the scenes ask for them (again, after a
+  // failure), the render waits.
+  forgetFailedBorders();
+  clearScenes();
+  const { ctx } = scratchOf(8, 8);
+  const paths = new Set<string>();
+  for (const clip of clips) if (usesMaps([clip])) for (const p of sceneOf(clip, theme, lang, ctx)?.borders ?? []) paths.add(p);
+  const failed = await settleBorders([...paths]);
+  if (failed.length) throw new Error(`Historical borders did not load: ${failed[0]}`);
+  clearScenes();
 }

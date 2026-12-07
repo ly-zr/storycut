@@ -413,7 +413,7 @@ export function exportHandler(
     const graphics = graphicClips(project.timeline);
     let overlay: CanvasRenderingContext2D | null = null;
     if (subtitled || graphics.length) {
-      await Promise.all([loadSubtitleFonts(), loadGraphicsAssets(themeOf(project.timeline), graphics)]);
+      await Promise.all([loadSubtitleFonts(), loadGraphicsAssets(themeOf(project.timeline), graphics, project.language)]);
       overlay = makeCanvas().getContext("2d", { alpha: false })!;
     }
     const luts = new LutCache(async (path) => {

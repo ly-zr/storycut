@@ -20,6 +20,18 @@ import {
   type RegionShape,
 } from "../map/data";
 import {
+  bordersPath,
+  bordersRequest,
+  decimalDate,
+  eventDate,
+  findState,
+  requestBorders,
+  stateName,
+  stateShape,
+  type Borders,
+  type HistoricState,
+} from "../map/history";
+import {
   emptyBounds,
   extend,
   fitView,
@@ -74,6 +86,16 @@ function graticule(step: number, region: Bounds): Path2D {
 
 const EMPTY: MapShapes = { land: newPath(), coast: newPath(), borders: newPath(), lakes: newPath(), rivers: newPath() };
 
+/**
+ * Historical borders under a map (ADR 0025): those of the first date, and when there is a
+ * second one, `mix` (0..1 over time) takes the map to it.
+ */
+interface StageHistory {
+  borders: Borders;
+  when: number[];
+  mix?: (t: number) => number;
+}
+
 /** The parts of the map a camera passes over, per level of detail. */
 interface MapStage {
   frameAt(t: number): MapFrame;
@@ -83,7 +105,7 @@ interface MapStage {
   bounds: Record<"coarse" | "fine", Bounds>;
 }
 
-function stage(d: MapData | null, camera: Camera, end: number, lang: string): MapStage {
+function stage(d: MapData | null, camera: Camera, end: number, lang: string, history?: StageHistory | null): MapStage {
   const bounds = { coarse: emptyBounds(), fine: emptyBounds() };
   const steps = new Set<number>();
   const level = (v: View) => (v.w < FINE_BELOW ? "fine" : "coarse");
@@ -102,6 +124,7 @@ function stage(d: MapData | null, camera: Camera, end: number, lang: string): Ma
   };
   const all = union(bounds.coarse, bounds.fine);
   const grids = new Map([...steps].map((s) => [s, graticule(s, all)]));
+  const past = history ? history.when.map((w) => bordersPath(history.borders, w, all, d?.coarse ?? null)) : [];
   return {
     level,
     bounds,
@@ -121,6 +144,7 @@ function stage(d: MapData | null, camera: Camera, end: number, lang: string): Ma
         km: kmPerPixel(view),
         lang,
         ...s,
+        ...(past.length ? { borders: past[0]!, historic: true, bordersTo: past[1], borderMix: past[1] ? (history?.mix?.(t) ?? 0) : 0 } : {}),
         graticule: grids.get(graticuleStep(view.w)) ?? newPath(),
         inMap(ctx, draw) {
           ctx.save();
@@ -156,8 +180,18 @@ const easeInOut = (u: number): number => (u < 0.5 ? 4 * u * u * u : 1 - (-2 * u 
 
 // -- labels -------------------------------------------------------------------------------------------
 
-/** The title of a map in the top left corner, on the theme's plate: a title and a line under it. */
-function titleLayers(env: BuildEnv, title: string, sub: string, end: number): Layer[] {
+/** A line under a map's title that changes to another one between t0 and t1 (dates). */
+interface NextLine {
+  text: string;
+  t0: number;
+  t1: number;
+}
+
+/**
+ * The title of a map in the top left corner, on the theme's plate: a title and a line under it;
+ * with `next`, the line cross-fades to another one.
+ */
+function titleLayers(env: BuildEnv, title: string, sub: string, end: number, next?: NextLine): Layer[] {
   const { theme, lang, ctx } = env;
   const m = theme.motion;
   if (!title && !sub) return [];
@@ -165,9 +199,10 @@ function titleLayers(env: BuildEnv, title: string, sub: string, end: number): La
   const top = 92;
   const main = title ? fitText(ctx, title, theme.text.label, lang, 1000, 1, 44, 28) : null;
   const second = sub ? fitText(ctx, sub, theme.text.kicker, lang, 800, 1, 26, 20) : null;
+  const third = next?.text ? fitText(ctx, next.text, theme.text.kicker, lang, 800, 1, second?.px ?? 26, 20) : null;
   const mainBaseline = top + (main?.px ?? 0);
   const subBaseline = mainBaseline + (second ? second.px * (main ? 1.7 : 1) : 0);
-  const width = Math.max(main?.widths[0] ?? 0, second?.widths[0] ?? 0);
+  const width = Math.max(main?.widths[0] ?? 0, second?.widths[0] ?? 0, third?.widths[0] ?? 0);
   const t0 = 0.4;
   const layers: Layer[] = [
     {
@@ -175,8 +210,28 @@ function titleLayers(env: BuildEnv, title: string, sub: string, end: number): La
       draw: (c, p) => theme.plate(c, { x: x - 30, y: top - 8, w: width + 60, h: subBaseline - top + 22 }, p.reveal!),
     },
   ];
+  // How far the line has changed to the next one at time t.
+  const change = (t: number) => (next ? easeInOut(clamp01((t - next.t0) / Math.max(0.01, next.t1 - next.t0))) : 0);
+  // Two plain years count from one to the other; other dates go out, then the next comes in.
+  const years = next && /^-?\d{1,4}$/.test(sub.trim()) && /^-?\d{1,4}$/.test(next.text.trim()) ? [Number(sub), Number(next.text)] : null;
   if (main) layers.push({ props: appear(m, t0, end), draw: (c) => drawText(c, main.lines[0] ?? "", x, mainBaseline, theme.text.label, main.px) });
-  if (second) layers.push({ props: appear(m, t0 + m.stagger, end), draw: (c) => drawText(c, second.lines[0] ?? "", x, subBaseline, theme.text.kicker, second.px) });
+  const lineAt = (c: Ctx2D, line: string, fitted: FittedText, alpha: number) => {
+    if (alpha <= 0) return;
+    c.save();
+    c.globalAlpha *= Math.min(1, alpha);
+    drawText(c, line, x, subBaseline, theme.text.kicker, fitted.px);
+    c.restore();
+  };
+  if (second)
+    layers.push({
+      props: appear(m, t0 + m.stagger, end),
+      draw: (c, _p, f) => {
+        const k = change(f.t);
+        if (years) return lineAt(c, String(Math.round(years[0]! + (years[1]! - years[0]!) * k)), second, 1);
+        lineAt(c, second.lines[0] ?? "", second, 1 - 2 * k);
+        if (third) lineAt(c, third.lines[0] ?? "", third, 2 * k - 1);
+      },
+    });
   return layers;
 }
 
@@ -215,8 +270,6 @@ function placeLayer(env: BuildEnv, st: MapStage, at: [number, number], name: Fit
   return layers;
 }
 
-// -- templates ------------------------------------------------------------------------------------------
-
 /** Lines of a list parameter. */
 const linesOf = (s: string): string[] =>
   s
@@ -227,9 +280,62 @@ const linesOf = (s: string): string[] =>
 /** A view over Europe and the Mediterranean, for maps whose places are not known. */
 const FALLBACK: View = keepInside({ x: 18, y: mercY(46), w: 64 });
 
+// -- historical borders ------------------------------------------------------------------------------
+
+/** The date of a map: what the engine is asked for, and as a decimal year. */
+interface MapDate {
+  date: string;
+  when: number;
+}
+
+const mapDate = (s: string): MapDate | null => {
+  const date = eventDate(s);
+  return date ? { date, when: decimalDate(date)! } : null;
+};
+
+/**
+ * Historical borders for a view at some dates: the snapshot when it is here (null while it is
+ * fetched, and on library cards), and its path for the scene.
+ */
+function historyFor(env: BuildEnv, view: View, dates: readonly MapDate[]): { borders: Borders | null; path: string } | null {
+  if (!dates.length) return null;
+  const req = bordersRequest(viewBounds(view), dates.map((d) => d.date));
+  return { borders: env.thumbnail ? null : requestBorders(req), path: req.path };
+}
+
+/** The label a line gives itself ("Label — lookup"); "" when the line is only a name. */
+const ownLabel = (label: string, query: string): string => (label !== query ? label : "");
+
+/** The name a historical state is written with: its own in the project's language, else the user's. */
+const nameOf = (s: HistoricState, lang: string, written: string): string => s.display[lang] || written || stateName(s, lang);
+
+/** The fill and outer edge of one state (or present-day country) over the parts a map shows. */
+const shapeOf = (level: Level | undefined, key: string, region: Bounds): RegionShape =>
+  level && key && !isEmpty(region) ? regionIn(level, [key], region) : { fill: newPath(), outline: newPath() };
+
+const noShape = (): RegionShape => ({ fill: newPath(), outline: newPath() });
+
+/** Draws a lit region; historical ones stay on the land (their coasts are not Natural Earth's). */
+function litRegion(c: Ctx2D, theme: Theme, frame: MapFrame, shape: RegionShape, reveal: number, i: number, onLand: boolean): void {
+  if (!onLand) return theme.map.region(c, frame, shape.fill, shape.outline, reveal, i);
+  c.save();
+  frame.clip(c, frame.land);
+  theme.map.region(c, frame, shape.fill, shape.outline, reveal, i);
+  c.restore();
+}
+
+/** A highlighted country or historical state: its name, where the name goes, its shapes. */
+interface Lit {
+  label: string;
+  at: [number, number];
+  shapes: Record<"coarse" | "fine", RegionShape>;
+}
+
+// -- templates ------------------------------------------------------------------------------------------
+
 export const mapRegion: Template = {
   id: "map_region",
-  version: 1,
+  version: 2,
   category: "maps",
   durationUs: 7_000_000,
   thumbAt: 3.2,
@@ -238,61 +344,91 @@ export const mapRegion: Template = {
     { key: "title", kind: "text", max: 80 },
     { key: "caption", kind: "text", max: 60 },
     { key: "regions", kind: "regions", max: 600 },
+    { key: "map_date", kind: "text", max: 40 },
   ],
   build(params: TemplateParams, env: BuildEnv) {
     const { theme, duration: end } = env;
     const d = mapData();
-    const found = linesOf(text(params, "regions"))
-      .map((line) => {
-        const { label, query } = parsePlaceLine(line);
+    const lines = linesOf(text(params, "regions")).map(parsePlaceLine);
+    // Present-day countries frame the map, and say which area historical borders are needed for.
+    const modern = lines
+      .map(({ label, query }) => {
         const country = d ? findCountry(d, query) : null;
         return country ? { label: label || query, country } : null;
       })
       .filter((r) => r !== null);
     let frame = emptyBounds();
-    for (const r of found) {
+    for (const r of modern) {
       const b = d && countryFrame(d.coarse, r.country.id);
       if (b) frame = union(frame, b);
     }
-    const view = isEmpty(frame) ? FALLBACK : fitView(frame, 0.16, 8);
-    const st = stage(d, pushIn(view, 1.22, end), end, env.lang);
+    let view = isEmpty(frame) ? FALLBACK : fitView(frame, 0.16, 8);
+    const date = mapDate(text(params, "map_date"));
+    const history = date ? historyFor(env, widened(view, 1.22), [date]) : null;
+    const past = history?.borders;
+    // With historical borders, the lines name states of that date ("France" in 1812 is the
+    // French Empire), and the map frames them.
+    const states: { label: string; state: HistoricState }[] = [];
+    if (past && date) {
+      for (const { label, query } of lines) {
+        const state = findState(past, query, date.when, d);
+        if (state && !states.some((s) => s.state === state)) states.push({ label: ownLabel(label, query) || nameOf(state, env.lang, query), state });
+      }
+      const historic = states.reduce((b, s) => {
+        const f = countryFrame(past.level, s.state.key);
+        return f ? union(b, f) : b;
+      }, emptyBounds());
+      if (!isEmpty(historic)) view = fitView(historic, 0.16, 8);
+    }
+    const st = stage(d, pushIn(view, 1.22, end), end, env.lang, past && date ? { borders: past, when: [date.when] } : null);
     const layers: Layer[] = [baseLayer(theme, st, end)];
-    const shapesOf = (lv: "coarse" | "fine", id: string): RegionShape =>
-      d && !isEmpty(st.bounds[lv]) ? regionIn(d[lv] as Level, [id], st.bounds[lv]) : { fill: newPath(), outline: newPath() };
+    const lit: Lit[] =
+      past && date
+        ? states.map(({ label, state }) => ({
+            label,
+            at: state.label,
+            shapes: {
+              coarse: stateShape(past, state.key, date.when, st.bounds.coarse, d?.coarse ?? null),
+              fine: stateShape(past, state.key, date.when, st.bounds.fine, d?.coarse ?? null),
+            },
+          }))
+        : modern.map((r) => ({
+            label: r.label,
+            at: r.country.label,
+            shapes: { coarse: shapeOf(d?.coarse, r.country.id, st.bounds.coarse), fine: shapeOf(d?.fine, r.country.id, st.bounds.fine) },
+          }));
     const m = theme.motion;
-    found.forEach((r, i) => {
+    lit.forEach((r, i) => {
       const start = 0.7 + i * m.stagger * 1.6;
-      const shapes = { coarse: shapesOf("coarse", r.country.id), fine: shapesOf("fine", r.country.id) };
       layers.push({
         props: { opacity: inOut(start, end, 0.05, m.out, 0, 1, "linear", "in"), reveal: tween(start, start + 1.0, 0, 1, "inOut") },
         draw: (c, p, f) => {
           const frameNow = st.frameAt(f.t);
-          const s = shapes[st.level(frameNow.view)];
-          theme.map.region(c, frameNow, s.fill, s.outline, p.reveal!, i);
+          litRegion(c, theme, frameNow, r.shapes[st.level(frameNow.view)], p.reveal!, i, !!past);
         },
       });
     });
     // Names over the regions come after the regions, in the same order.
-    found.forEach((r, i) => {
+    lit.forEach((r, i) => {
       const start = 1.3 + i * m.stagger * 1.6;
       const name = fitName(env, r.label, theme.map.regionLabel, 30);
       const line = name.lines[0] ?? "";
       layers.push({
         props: appear(m, start, end),
         draw: (c, _p, f) => {
-          const [x, y] = toScreen(st.frameAt(f.t).view, r.country.label[0], r.country.label[1]);
+          const [x, y] = toScreen(st.frameAt(f.t).view, r.at[0], r.at[1]);
           drawText(c, line, x, y + name.px * 0.34, theme.map.regionLabel, name.px, { align: "center" });
         },
       });
     });
     layers.push(...titleLayers(env, text(params, "title"), text(params, "caption"), end));
-    return { layers };
+    return { layers, borders: history ? [history.path] : undefined };
   },
 };
 
 export const mapPlaces: Template = {
   id: "map_places",
-  version: 1,
+  version: 2,
   category: "maps",
   durationUs: 8_000_000,
   thumbAt: 4.5,
@@ -300,6 +436,7 @@ export const mapPlaces: Template = {
   params: [
     { key: "title", kind: "text", max: 80 },
     { key: "places", kind: "places", max: 600 },
+    { key: "map_date", kind: "text", max: 40 },
   ],
   build(params, env) {
     const { theme, duration: end } = env;
@@ -316,7 +453,9 @@ export const mapPlaces: Template = {
     const b = emptyBounds();
     for (const p of found) extend(b, p.at[0], p.at[1]);
     const view = isEmpty(b) ? FALLBACK : fitView(b, 0.2, 7);
-    const st = stage(d, pushIn(view, 1.18, end), end, env.lang);
+    const date = mapDate(text(params, "map_date"));
+    const history = date ? historyFor(env, widened(view, 1.18), [date]) : null;
+    const st = stage(d, pushIn(view, 1.18, end), end, env.lang, history?.borders && date ? { borders: history.borders, when: [date.when] } : null);
     const layers: Layer[] = [baseLayer(theme, st, end)];
     const gap = Math.min(0.6, Math.max(0.25, (end - 3) / Math.max(1, found.length)));
     found.forEach((p, i) => {
@@ -324,7 +463,139 @@ export const mapPlaces: Template = {
       layers.push(...placeLayer(env, st, p.at, name, 0.9 + i * gap, end));
     });
     layers.push(...titleLayers(env, text(params, "title"), "", end));
-    return { layers };
+    return { layers, borders: history ? [history.path] : undefined };
+  },
+};
+
+/**
+ * Borders at one date change to those of another (ADR 0025): every border cross-fades, and the
+ * states of the list keep what they hold at both dates, fill what they gain and let go of what
+ * they lose; their names and the date under the title change with them.
+ */
+export const mapBorders: Template = {
+  id: "map_borders",
+  version: 1,
+  category: "maps",
+  durationUs: 9_000_000,
+  thumbAt: 2.4,
+  fullFrame: true,
+  params: [
+    { key: "title", kind: "text", max: 80 },
+    { key: "date_before", kind: "text", max: 40 },
+    { key: "date_after", kind: "text", max: 40 },
+    { key: "regions", kind: "regions", max: 600 },
+  ],
+  build(params, env) {
+    const { theme, duration: end } = env;
+    const m = theme.motion;
+    const d = mapData();
+    const fromText = text(params, "date_before");
+    const toText = text(params, "date_after");
+    const dates = [mapDate(fromText), mapDate(toText)];
+    const lines = linesOf(text(params, "regions")).map(parsePlaceLine);
+    let frame = emptyBounds();
+    for (const { query } of lines) {
+      const country = d ? findCountry(d, query) : null;
+      const at = !country && d ? findPlace(d, query) : null;
+      const b = country && d ? countryFrame(d.coarse, country.id) : at ? { x0: at[0] - 4, y0: at[1] - 4, x1: at[0] + 4, y1: at[1] + 4 } : null;
+      if (b) frame = union(frame, b);
+    }
+    let view = isEmpty(frame) ? FALLBACK : fitView(frame, 0.22, 10);
+    const [a, b] = dates;
+    const history = a && b ? historyFor(env, widened(view, 1.15), [a, b]) : null;
+    const past = history?.borders ?? null;
+    // When the change happens: after the first borders have been seen, before the end.
+    const c0 = Math.max(1.8, end * 0.34);
+    const c1 = Math.min(end - 1.2, c0 + Math.max(1.2, end * 0.3));
+    const mix = (t: number) => easeInOut(clamp01((t - c0) / Math.max(0.01, c1 - c0)));
+    // Each line is a state at the first date and one at the second (the same, or its successor).
+    const pairs: { label: [string, string]; state: [HistoricState | null, HistoricState | null] }[] = [];
+    if (past && a && b) {
+      for (const { label, query } of lines) {
+        const before = findState(past, query, a.when, d);
+        const after = findState(past, query, b.when, d);
+        if (!before && !after) continue;
+        pairs.push({
+          label: [before ? ownLabel(label, query) || nameOf(before, env.lang, query) : "", after ? ownLabel(label, query) || nameOf(after, env.lang, query) : ""],
+          state: [before, after],
+        });
+      }
+      const historic = pairs.reduce((box, p) => {
+        for (const s of p.state) {
+          const f = s && countryFrame(past.level, s.key);
+          if (f) box = union(box, f);
+        }
+        return box;
+      }, emptyBounds());
+      if (!isEmpty(historic)) view = fitView(historic, 0.16, 8);
+    }
+    const st = stage(d, pushIn(view, 1.12, end), end, env.lang, past && a && b ? { borders: past, when: [a.when, b.when], mix } : null);
+    const layers: Layer[] = [baseLayer(theme, st, end)];
+    if (past) {
+      // Shapes of each state at both dates, over the whole area the camera passes over.
+      const all = union(st.bounds.coarse, st.bounds.fine);
+      const shapes = pairs.map(
+        (p) => p.state.map((s, side) => (s ? stateShape(past, s.key, [a!, b!][side]!.when, all, d?.coarse ?? null) : noShape())) as [RegionShape, RegionShape],
+      );
+      // Outside a shape: the shape cut out of a box far wider than any map.
+      const outside = (shape: RegionShape): Path2D => {
+        const path = newPath();
+        path.addPath(shape.fill);
+        path.rect(-2000, -1000, 4000, 2000);
+        return path;
+      };
+      const empty = newPath();
+      pairs.forEach((_, i) => {
+        const [before, after] = shapes[i]!;
+        const notBefore = outside(before);
+        const notAfter = outside(after);
+        const start = 0.6 + i * m.stagger * 1.6;
+        const clipped = (c: Ctx2D, frameNow: MapFrame, clip: Path2D | null, draw: () => void) => {
+          c.save();
+          frameNow.clip(c, frameNow.land);
+          if (clip) frameNow.clip(c, clip);
+          draw();
+          c.restore();
+        };
+        layers.push({
+          props: { opacity: inOut(start, end, 0.05, m.out, 0, 1, "linear", "in"), reveal: tween(start, start + 1.0, 0, 1, "inOut") },
+          draw: (c, p, f) => {
+            const frameNow = st.frameAt(f.t);
+            const u = mix(f.t);
+            const reveal = p.reveal!;
+            if (u <= 0) return litRegion(c, theme, frameNow, before, reveal, i, true);
+            if (u >= 1) return litRegion(c, theme, frameNow, after, reveal, i, true);
+            // Kept: the land held at both dates stays lit.
+            clipped(c, frameNow, before.fill, () => theme.map.region(c, frameNow, after.fill, empty, reveal, i));
+            // Gained: comes in; lost: goes out.
+            clipped(c, frameNow, notBefore, () => theme.map.region(c, frameNow, after.fill, empty, reveal * u, i));
+            clipped(c, frameNow, notAfter, () => theme.map.region(c, frameNow, before.fill, empty, reveal * (1 - u), i));
+            // The edge moves from the old line to the new one.
+            clipped(c, frameNow, null, () => theme.map.region(c, frameNow, empty, before.outline, reveal * (1 - u), i));
+            clipped(c, frameNow, null, () => theme.map.region(c, frameNow, empty, after.outline, reveal * u, i));
+          },
+        });
+      });
+      // Names: those of the first date go out with the change, those of the second come in.
+      pairs.forEach((p, i) => {
+        const start = 1.2 + i * m.stagger * 1.6;
+        p.state.forEach((s, side) => {
+          const label = p.label[side];
+          if (!s || !label) return;
+          const name = fitName(env, label, theme.map.regionLabel, 30);
+          const line = name.lines[0] ?? "";
+          layers.push({
+            props: side === 0 ? appear(m, start, c0 + (c1 - c0) * 0.5) : appear(m, c0 + (c1 - c0) * 0.5, end),
+            draw: (c, _p, f) => {
+              const [x, y] = toScreen(st.frameAt(f.t).view, s.label[0], s.label[1]);
+              drawText(c, line, x, y + name.px * 0.34, theme.map.regionLabel, name.px, { align: "center" });
+            },
+          });
+        });
+      });
+    }
+    layers.push(...titleLayers(env, text(params, "title"), fromText, end, toText ? { text: toText, t0: c0, t1: c1 } : undefined));
+    return { layers, borders: history ? [history.path] : undefined };
   },
 };
 

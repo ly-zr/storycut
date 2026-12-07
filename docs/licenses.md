@@ -42,6 +42,7 @@
 | DDColor | Apache 2.0 | — |
 | Natural Earth (страны, озёра, реки 1:50m и 1:10m, населённые пункты) | Public Domain | Данные карт графики; собираются `app/scripts/build-maps.mjs` в `app/src/assets/maps/` ([ADR 0024](decisions/0024-maps-base.md)); атрибуция не требуется |
 | topojson-server, topojson-simplify, topojson-client | ISC | Только для сборки данных карт (devDependencies), в приложение не входят |
+| OpenHistoricalMap (границы государств на дату, через Overpass API OHM) | CC0 1.0 | Исторические границы карт; снимки хранятся в проекте (`maps/`) ([ADR 0025](decisions/0025-historical-borders.md)); атрибуция не требуется, монетизация разрешена |
 | OpenStreetMap | ODbL | Атрибуция обязательна |
 | Wikimedia Commons API | Условия Wikimedia, лицензия каждого файла | Политика User-Agent; берутся только PD, CC0, CC BY, CC BY-SA |
 | Pexels / Pixabay | Собственные лицензии; API — бесплатный ключ | Нельзя продавать файлы как есть; Pexels — 200 запросов в час, Pixabay — кэш на 24 ч |

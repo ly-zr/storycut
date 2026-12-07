@@ -34,6 +34,8 @@ export interface Layer {
 
 export interface Scene {
   layers: Layer[];
+  /** Border snapshots the scene asked for (map/history.ts); it is built again when they arrive. */
+  borders?: string[];
 }
 
 /** Draws a scene at template time `t` on a context already scaled to design units. */

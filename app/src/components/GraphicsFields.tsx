@@ -1,15 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import type { Clip } from "../engine/types";
 import { setGraphicParams } from "../motion/edit";
-import { loadMaps, paramsOf, TEMPLATES } from "../motion/graphics";
-import { unknownLines } from "../motion/map/data";
+import { loadMaps, paramsOf, sceneOf, TEMPLATES, themeOf } from "../motion/graphics";
+import { mapData, unknownLines } from "../motion/map/data";
+import { bordersStatus, decimalDate, eventDate, onBordersChange, unknownStates } from "../motion/map/history";
+import type { Ctx2D } from "../motion/scene";
 import { formatPosition, positionValues } from "../motion/templates/accents";
 import type { ParamSpec } from "../motion/types";
 import { useProject } from "../state/projectStore";
 
 /** One text of a graphics clip; the change is one undo step, made when the field is left. */
-function ParamField({ clip, spec, value, locked }: { clip: Clip; spec: ParamSpec; value: string; locked: boolean }) {
+function ParamField({ clip, spec, value, locked, historic }: { clip: Clip; spec: ParamSpec; value: string; locked: boolean; historic: boolean }) {
   const { t } = useTranslation();
   const edit = useProject((s) => s.edit);
   const [draft, setDraft] = useState(value);
@@ -58,7 +60,7 @@ function ParamField({ clip, spec, value, locked }: { clip: Clip; spec: ParamSpec
           onKeyDown={keys}
         />
       )}
-      {(spec.kind === "place" || spec.kind === "places" || spec.kind === "regions") && <MapLookup kind={spec.kind} value={value} />}
+      {(spec.kind === "place" || spec.kind === "places" || (spec.kind === "regions" && !historic)) && <MapLookup kind={spec.kind} value={value} />}
     </label>
   );
 }
@@ -77,6 +79,45 @@ function MapLookup({ kind, value }: { kind: "place" | "places" | "regions"; valu
   const unknown = unknownLines(kind, value);
   if (!unknown?.length) return null;
   return <span className="note small warn">{t("motion.mapUnknown", { names: unknown.join(", ") })}</span>;
+}
+
+/** Parameters that give a map a date: it shows the borders of that date (ADR 0025). */
+const DATE_KEYS = ["map_date", "date_before", "date_after"];
+
+/** Whether a map clip shows historical borders. */
+const isHistoric = (values: Record<string, string>): boolean => DATE_KEYS.some((k) => !!values[k] && eventDate(values[k]!) !== null);
+
+let measureCtx: Ctx2D | null = null;
+const measuring = (): Ctx2D | null => (measureCtx ??= (document.createElement("canvas").getContext("2d") as Ctx2D | null));
+
+/** Where the historical borders of a map clip are: fetched, here, or failed (and why). */
+function BordersState({ clip }: { clip: Clip }) {
+  const { t } = useTranslation();
+  const project = useProject((s) => s.project);
+  useSyncExternalStore(onBordersChange, () => {
+    const ctx = measuring();
+    if (!project || !ctx) return "";
+    const paths = sceneOf(clip, themeOf(project.timeline), project.language, ctx)?.borders ?? [];
+    return paths.map((p) => JSON.stringify(bordersStatus(p))).join("|");
+  });
+  const ctx = measuring();
+  if (!project || !ctx) return null;
+  const path = sceneOf(clip, themeOf(project.timeline), project.language, ctx)?.borders?.[0];
+  if (!path) return null;
+  const state = bordersStatus(path);
+  if (state.status === "ready") {
+    const values = paramsOf(clip);
+    const whens = DATE_KEYS.map((k) => eventDate(values[k] ?? "")).flatMap((d) => (d ? [decimalDate(d)!] : []));
+    const unknown = values.regions ? unknownStates(path, values.regions, whens, mapData()) : null;
+    return (
+      <>
+        <span className="faint small">{t("motion.bordersReady", { count: state.states })}</span>
+        {!!unknown?.length && <span className="note small warn">{t("motion.statesUnknown", { names: unknown.join(", ") })}</span>}
+      </>
+    );
+  }
+  if (state.status === "failed") return <span className="note small warn">{t("motion.bordersFailed", { error: state.error })}</span>;
+  return <span className="faint small">{t("motion.bordersLoading")}</span>;
 }
 
 const POSITION_KEYS = ["x", "y", "w", "h"] as const;
@@ -134,6 +175,7 @@ export function GraphicsFields({ clip, locked }: { clip: Clip; locked: boolean }
   const tpl = TEMPLATES[clip.template_id ?? ""];
   if (!tpl) return <p className="faint small">{t("motion.unknown", { id: clip.template_id })}</p>;
   const values = paramsOf(clip);
+  const historic = tpl.category === "maps" && isHistoric(values);
   return (
     <>
       <div className="small">{t(`motion.templates.${tpl.id}`)}</div>
@@ -141,11 +183,12 @@ export function GraphicsFields({ clip, locked }: { clip: Clip; locked: boolean }
         spec.kind === "point" || spec.kind === "area" ? (
           <PositionField key={`${clip.id}:${spec.key}`} clip={clip} spec={spec} value={values[spec.key] ?? ""} locked={locked} />
         ) : (
-          <ParamField key={`${clip.id}:${spec.key}`} clip={clip} spec={spec} value={values[spec.key] ?? ""} locked={locked} />
+          <ParamField key={`${clip.id}:${spec.key}`} clip={clip} spec={spec} value={values[spec.key] ?? ""} locked={locked} historic={historic} />
         ),
       )}
       {tpl.params.some((p) => p.kind === "multiline") && <span className="faint small">{t("motion.textHint")}</span>}
-      {tpl.category === "maps" && <span className="faint small">{t("motion.mapHint")}</span>}
+      {historic && <BordersState clip={clip} />}
+      {tpl.category === "maps" && <span className="faint small">{t(historic ? "motion.mapHintHistoric" : "motion.mapHint")}</span>}
     </>
   );
 }

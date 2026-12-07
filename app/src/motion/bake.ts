@@ -140,6 +140,7 @@ export async function bakeGraphics(
   await loadGraphicsAssets(
     theme,
     todo.map(([, c]) => c),
+    project.language,
   );
   const [W, H] = size;
   const canvas = canvasOf(W, H);
