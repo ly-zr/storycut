@@ -27,6 +27,7 @@ import { BrowserJobQueue, debugCountdown } from "./jobQueue";
 import { bordersHandlers } from "./pipeline/borders";
 import { ImportStaging, libraryHandlers } from "./pipeline/library";
 import { mediaHandlers, mediaKey, SearchCache, type MediaSourceList } from "./pipeline/media";
+import { musicHandlers } from "./pipeline/music";
 import { overlaysHandlers } from "./pipeline/overlays";
 import { storyboardHandlers } from "./pipeline/storyboard";
 import { alignHandler, voiceHandlers } from "./pipeline/voice";
@@ -172,6 +173,7 @@ export class BrowserEngine implements EngineApi {
       ...storyboardHandlers(this.llm),
       ...overlaysHandlers(this.llm),
       ...mediaHandlers(sources, this.cache, store, (...args) => env.fetch(...args), projectIdOf),
+      ...musicHandlers(this.llm, sources, this.cache, store, (...args) => env.fetch(...args), projectIdOf),
       ...voiceHandlers(this.tts, store, projectIdOf),
       ...libraryHandlers(store, this.pictures, this.staging, projectIdOf),
       ...bordersHandlers(store, (...args) => env.fetch(...args), projectIdOf),

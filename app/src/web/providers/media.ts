@@ -1,6 +1,7 @@
 // Media sources of the web version: the TypeScript twin of
 // engine/storycut_engine/providers/media. Same ids, candidate fields, licenses and ranks.
-// Wikimedia Commons, Pexels and Pixabay all answer cross-origin requests from the browser.
+// Wikimedia Commons, Pexels and Pixabay all answer cross-origin requests from the browser;
+// Incompetech does not, so the web version has no such music source.
 
 import type { HealthStatus, MediaCandidate, ProviderInfo } from "../../engine/types";
 import { classify, ProviderError } from "./llm";
@@ -90,6 +91,13 @@ export function licenseAllowed(license: string): boolean {
 
 export const needsAttribution = (license: string) => license.startsWith("CC-BY");
 
+/**
+ * Licenses usable for music: PD, CC0 and CC-BY without SA, NC or ND. Music set to a moving
+ * image is adapted material under CC 4.0: share-alike would bind the whole video.
+ */
+export const musicLicenseAllowed = (license: string): boolean =>
+  license === "PD" || license === "CC0" || (license.startsWith("CC-BY") && licenseAllowed(license) && !license.includes("-SA"));
+
 // -- HTTP -----------------------------------------------------------------------------------
 async function getJson(
   fetchFn: FetchFn,
@@ -133,19 +141,10 @@ const IMAGE_EXT = [".jpg", ".jpeg", ".png", ".webp"];
 /** Browsers do not let a page set User-Agent; Wikimedia reads this header instead. */
 export const API_USER_AGENT = "StoryCut-web (documentary video editor in the browser)";
 
-export function wikimediaCandidate(page: Obj, rank: number): MediaCandidate | null {
-  const first = Array.isArray(page.imageinfo) ? page.imageinfo[0] : undefined;
-  if (!isObj(first) || !str(first.mime).startsWith("image/")) return null;
+/** Title, author, license, license URL, page URL and attribution of a Commons file. */
+function described(page: Obj, first: Obj) {
   const meta = isObj(first.extmetadata) ? first.extmetadata : {};
   const field = (name: string) => plainText(str(isObj(meta[name]) ? (meta[name] as Obj).value : ""));
-  const download = str(first.thumburl || first.url);
-  if (!IMAGE_EXT.some((ext) => download.toLowerCase().split("?")[0]!.endsWith(ext))) return null;
-  const width = int(first.thumbwidth || first.width);
-  const height = int(first.thumbheight || first.height);
-  if (!width || !height) return null;
-  const thumb = download.includes("/thumb/")
-    ? download.replace(`/${WIKIMEDIA_WIDTH}px-`, `/${WIKIMEDIA_THUMB}px-`)
-    : download;
   let title = field("ObjectName") || str(page.title).replace(/^File:/, "");
   title = title.replace(/\.\w{3,4}$/, "");
   const author = field("Artist").slice(0, 200) || field("Credit").slice(0, 200);
@@ -156,32 +155,109 @@ export function wikimediaCandidate(page: Obj, rank: number): MediaCandidate | nu
     const by = author ? ` by ${author}` : "";
     attribution = `"${title}"${by}, ${license}, via Wikimedia Commons, ${pageUrl}`;
   }
+  return { title, author, license, licenseUrl: field("LicenseUrl") || null, pageUrl, attribution };
+}
+
+export function wikimediaCandidate(page: Obj, rank: number): MediaCandidate | null {
+  const first = Array.isArray(page.imageinfo) ? page.imageinfo[0] : undefined;
+  if (!isObj(first) || !str(first.mime).startsWith("image/")) return null;
+  const download = str(first.thumburl || first.url);
+  if (!IMAGE_EXT.some((ext) => download.toLowerCase().split("?")[0]!.endsWith(ext))) return null;
+  const width = int(first.thumbwidth || first.width);
+  const height = int(first.thumbheight || first.height);
+  if (!width || !height) return null;
+  const thumb = download.includes("/thumb/")
+    ? download.replace(`/${WIKIMEDIA_WIDTH}px-`, `/${WIKIMEDIA_THUMB}px-`)
+    : download;
+  const d = described(page, first);
   return {
     id: `wikimedia:${str(page.pageid)}`,
     provider: "wikimedia",
     kind: "image",
-    title,
-    page_url: pageUrl,
+    title: d.title,
+    page_url: d.pageUrl,
     thumb_url: thumb,
     download_url: download,
     width,
     height,
     duration_us: null,
-    author,
-    license,
-    license_url: field("LicenseUrl") || null,
-    attribution,
+    author: d.author,
+    license: d.license,
+    license_url: d.licenseUrl,
+    attribution: d.attribution,
     rank,
+    tags: [],
+  };
+}
+
+const AUDIO_EXT = [".mp3", ".ogg", ".oga"];
+/** Shorter recordings are fragments, signals and spoken word, not a bed for a chapter. */
+const MIN_MUSIC_S = 60;
+
+/** The MP3 copy of a recording, else the original when it is MP3 or Ogg. */
+function audioFile(first: Obj): string {
+  for (const d of Array.isArray(first.derivatives) ? first.derivatives : []) {
+    if (isObj(d) && str(d.type).startsWith("audio/mpeg")) return str(d.src);
+  }
+  const original = str(first.url);
+  return AUDIO_EXT.some((ext) => original.toLowerCase().split("?")[0]!.endsWith(ext)) ? original : "";
+}
+
+/** A piece of music of Commons (mirrors wikimedia.audio_candidate). */
+export function wikimediaAudioCandidate(page: Obj, rank: number): MediaCandidate | null {
+  const list = Array.isArray(page.videoinfo) ? page.videoinfo : Array.isArray(page.imageinfo) ? page.imageinfo : [];
+  const first: unknown = list[0];
+  if (!isObj(first)) return null;
+  const mime = str(first.mime);
+  if (!mime.startsWith("audio/") && !mime.startsWith("application/ogg")) return null;
+  const download = audioFile(first);
+  const seconds = Number(first.duration ?? 0) || 0;
+  if (!download || seconds < MIN_MUSIC_S) return null;
+  const d = described(page, first);
+  if (!musicLicenseAllowed(d.license)) return null;
+  return {
+    id: `wikimedia:${str(page.pageid)}`,
+    provider: "wikimedia",
+    kind: "audio",
+    title: d.title,
+    page_url: d.pageUrl,
+    thumb_url: "",
+    download_url: download,
+    width: 0,
+    height: 0,
+    duration_us: pyRound(seconds * 1_000_000),
+    author: d.author,
+    license: d.license,
+    license_url: d.licenseUrl,
+    attribution: d.attribution,
+    rank,
+    tags: [],
   };
 }
 
 export function wikimedia(fetchFn: FetchFn): MediaProvider {
   const self: MediaProvider = {
     info: info({ id: "wikimedia", name: "Wikimedia Commons", needs_key: false, key_url: null }),
-    kinds: ["image"],
+    kinds: ["image", "audio"],
     async search(request, _key, signal) {
-      if (request.kind !== "image") return [];
-      const params = {
+      if (request.kind !== "image" && request.kind !== "audio") return [];
+      const audio = request.kind === "audio";
+      const params: Record<string, string> = audio
+        ? {
+            action: "query",
+            format: "json",
+            formatversion: "2",
+            origin: "*",
+            generator: "search",
+            gsrsearch: `${request.query} filetype:audio`,
+            gsrnamespace: "6",
+            gsrlimit: String(Math.min(50, request.limit)),
+            // videoinfo is imageinfo plus the transcoded copies (derivatives).
+            prop: "videoinfo",
+            viprop: "url|size|mime|extmetadata|derivatives",
+            viextmetadatafilter: "LicenseShortName|LicenseUrl|Artist|ObjectName|Credit",
+          }
+        : {
         action: "query",
         format: "json",
         formatversion: "2",
@@ -195,7 +271,7 @@ export function wikimedia(fetchFn: FetchFn): MediaProvider {
         iiprop: "url|size|mime|extmetadata",
         iiurlwidth: String(WIKIMEDIA_WIDTH),
         iiextmetadatafilter: "LicenseShortName|LicenseUrl|Artist|ObjectName|Credit",
-      };
+          };
       const data = await getJson(fetchFn, "wikimedia", `${WIKIMEDIA_API}?${query(params)}`, { "Api-User-Agent": API_USER_AGENT }, signal);
       if ("error" in data) throw new ProviderError("wikimedia", "bad_request", JSON.stringify(data.error).slice(0, 300));
       const pages = (isObj(data.query) && Array.isArray(data.query.pages) ? data.query.pages : [])
@@ -203,7 +279,7 @@ export function wikimedia(fetchFn: FetchFn): MediaProvider {
         .sort((a, b) => int(a.index) - int(b.index));
       const out: MediaCandidate[] = [];
       for (const page of pages) {
-        const candidate = wikimediaCandidate(page, out.length);
+        const candidate = audio ? wikimediaAudioCandidate(page, out.length) : wikimediaCandidate(page, out.length);
         if (candidate) out.push(candidate);
       }
       return out;

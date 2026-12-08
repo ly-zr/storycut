@@ -20,6 +20,9 @@ import { useProject } from "../../state/projectStore";
 import { JobLine } from "./JobLine";
 import { sceneSeconds } from "./StoryboardStep";
 
+/** Music libraries share the list of sources but give no pictures (ADR 0033). */
+const MUSIC_ONLY = new Set(["incompetech"]);
+
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function VisualsStep({
@@ -81,7 +84,7 @@ export function VisualsStep({
     for (const id of ids) await requireClient().cancelJob(id).catch(() => undefined);
   };
 
-  const media = (sources?.settings.media ?? []).filter((e) => e.enabled);
+  const media = (sources?.settings.media ?? []).filter((e) => e.enabled && !MUSIC_ONLY.has(e.id));
   const sourceLine = media
     .map((e) => {
       const info = sources?.providers.find((p) => p.id === e.id);

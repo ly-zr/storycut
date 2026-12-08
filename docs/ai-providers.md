@@ -118,7 +118,7 @@ faster-whisper (large-v3-turbo int8_float16 на GPU ≈ 1,8 ГБ VRAM или sm
 
 | Провайдер | Режим | Примечание |
 |---|---|---|
-| Бесплатные библиотеки | media | См. [audio.md](audio.md#музыка) |
+| Бесплатные библиотеки | media | Commons (PD-записи) и Incompetech (CC BY), подбор по настроению главы → [ADR 0033](decisions/0033-music-by-chapters.md) |
 | ACE-Step | local | Apache 2.0; проверить на 6 ГБ |
 | Stable Audio Open | local | Community-лицензия Stability |
 | MusicGen (small/medium) | local | Веса CC-BY-NC — только некоммерческое использование |

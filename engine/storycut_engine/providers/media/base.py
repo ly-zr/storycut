@@ -7,12 +7,12 @@ import re
 from html import unescape
 from typing import Literal, Protocol
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ... import __version__
 from ..base import HealthStatus, ProviderInfo
 
-MediaKind = Literal["image", "video"]
+MediaKind = Literal["image", "video", "audio"]
 
 
 def user_agent(contact: str | None = None) -> str:
@@ -53,6 +53,8 @@ class MediaCandidate(BaseModel):
     attribution: str = ""
     # Position in the provider's own relevance order for the query (0 = best).
     rank: int = 0
+    # Words describing a piece of music (moods, instruments, genre), shown when choosing one.
+    tags: list[str] = Field(default_factory=list)
 
 
 class SearchRequest(BaseModel):
@@ -106,6 +108,21 @@ def license_allowed(license_name: str) -> bool:
     if not license_name.startswith("CC-BY"):
         return False
     return "-NC" not in license_name and "-ND" not in license_name
+
+
+def music_license_allowed(license_name: str) -> bool:
+    """Licenses usable for music: PD, CC0 and CC-BY without SA, NC or ND.
+
+    Music set in timed relation with a moving image is adapted material under CC 4.0, so a
+    share-alike track would put the whole video under its license (docs/audio.md).
+    """
+    if license_name in ("PD", "CC0"):
+        return True
+    return (
+        license_name.startswith("CC-BY")
+        and license_allowed(license_name)
+        and "-SA" not in license_name
+    )
 
 
 def needs_attribution(license_name: str) -> bool:

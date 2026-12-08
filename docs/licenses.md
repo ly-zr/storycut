@@ -45,6 +45,8 @@
 | OpenHistoricalMap (границы государств на дату, через Overpass API OHM) | CC0 1.0 | Исторические границы карт; снимки хранятся в проекте (`maps/`) ([ADR 0025](decisions/0025-historical-borders.md)); атрибуция не требуется, монетизация разрешена |
 | OpenStreetMap | ODbL | Атрибуция обязательна |
 | Wikimedia Commons API | Условия Wikimedia, лицензия каждого файла | Политика User-Agent; берутся только PD, CC0, CC BY, CC BY-SA |
+| Wikimedia Commons, аудио (записи Musopen и др.) | Лицензия каждого файла | Для музыки только PD, CC0, CC BY (без SA); скачивается MP3-копия Commons ([ADR 0033](decisions/0033-music-by-chapters.md)) |
+| Incompetech (Kevin MacLeod), каталог `pieces.json` и MP3 | CC BY 4.0 | Атрибуция обязательна (строка «"Название" Kevin MacLeod (incompetech.com), Licensed under Creative Commons: By Attribution 4.0» попадает в описание); монетизация разрешена; заявки Content ID на его музыку оспариваются по инструкции сайта |
 | Pexels / Pixabay | Собственные лицензии; API — бесплатный ключ | Нельзя продавать файлы как есть; Pexels — 200 запросов в час, Pixabay — кэш на 24 ч |
 | Freesound | Зависит от звука | Фильтр CC0 / CC-BY |
 

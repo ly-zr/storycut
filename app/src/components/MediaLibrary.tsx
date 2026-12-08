@@ -12,6 +12,7 @@ import { useEngine } from "../state/engineStore";
 import { useEditor } from "../state/editor";
 import { useProject } from "../state/projectStore";
 import { AssetThumb } from "./AssetThumb";
+import { AutoMusic } from "./AutoMusic";
 
 const FILTERS: LibraryFilter[] = ["all", "image", "video", "audio"];
 
@@ -120,6 +121,7 @@ export function MediaLibrary() {
         <input className="input small" placeholder={t("library.search")} value={query} onChange={(e) => setQuery(e.target.value)} />
       </label>
       {notice && <p className={`note small library-note ${notice.warn ? "warn" : ""}`}>{notice.text}</p>}
+      {filter === "audio" && <AutoMusic />}
       {items.length ? (
         <div className="library-grid">
           {items.map((asset) => (
