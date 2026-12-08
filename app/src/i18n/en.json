@@ -171,7 +171,9 @@
     "autoGraphics": "Graphics from the script",
     "autoGraphicsGap": "Graphics interval",
     "acceptGraphics": "Accept graphics",
-    "clearGraphics": "Remove graphics suggestions"
+    "clearGraphics": "Remove graphics suggestions",
+    "autoMusic": "Music by chapters",
+    "clearMusic": "Remove music"
   },
   "settings": {
     "title": "Settings",
@@ -461,7 +463,8 @@
     "providers": {
       "wikimedia": "Wikimedia Commons",
       "pexels": "Pexels",
-      "pixabay": "Pixabay"
+      "pixabay": "Pixabay",
+      "incompetech": "Incompetech"
     },
     "openPage": "Open the file page",
     "ownQuery": "Your own query",
@@ -1061,6 +1064,46 @@
         "kinship": "kinship",
         "cause": "causes and effects"
       }
+    }
+  },
+  "music": {
+    "title": "Music by chapters",
+    "hint": "AI chooses the mood of every chapter; pieces are found in free libraries (public-domain classical recordings on Wikimedia Commons first, then Incompetech under CC BY) and laid on the Music track with crossfades between chapters. The level is evened out and the music goes down under the voice. Click a music clip to pick another piece.",
+    "needAssembly": "Assemble the video first: the music follows the chapters on the timeline.",
+    "choose": "Choose music",
+    "again": "Choose again",
+    "againHint": "Forget the moods and the pieces found, and choose everything anew",
+    "clear": "Remove music",
+    "working": "Choosing music…",
+    "placing": "Laying the music…",
+    "report": "Chapters with music: {{placed}}, left alone: {{skipped}}.",
+    "failed_one": "No music for {{count}} chapter — check the music sources in Settings or press “Choose music” again.",
+    "failed_other": "No music for {{count}} chapters — check the music sources in Settings or press “Choose music” again.",
+    "showChapters": "Moods of the chapters",
+    "hideChapters": "Hide the chapters",
+    "mood": "Mood",
+    "style": "Style",
+    "searching": "Searching…",
+    "none": "no music yet",
+    "chapterOf": "Music of the chapter “{{title}}” · {{mood}}",
+    "use": "Use this piece",
+    "moods": {
+      "epic": "Epic",
+      "tense": "Tense",
+      "dark": "Dark",
+      "somber": "Somber",
+      "mysterious": "Mysterious",
+      "majestic": "Majestic",
+      "heroic": "Heroic",
+      "adventurous": "Adventurous",
+      "calm": "Calm",
+      "light": "Light"
+    },
+    "styles": {
+      "orchestral": "Orchestral",
+      "period": "Early music",
+      "world": "World",
+      "electronic": "Electronic"
     }
   }
 }

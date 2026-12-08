@@ -15,7 +15,7 @@ export const PER_SCENE = 6;
 const SEARCH_LIMIT = 20;
 const MIN_WIDTH = 640;
 const MAX_SCENES = 50;
-export const MAX_BYTES: Record<MediaKind, number> = { image: 40 * 1024 * 1024, video: 400 * 1024 * 1024 };
+export const MAX_BYTES: Record<MediaKind, number> = { image: 40 * 1024 * 1024, video: 400 * 1024 * 1024, audio: 80 * 1024 * 1024 };
 export const EXTENSIONS: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
@@ -23,7 +23,18 @@ export const EXTENSIONS: Record<string, string> = {
   "video/mp4": "mp4",
   "video/webm": "webm",
   "video/quicktime": "mov",
+  "audio/mpeg": "mp3",
+  "audio/ogg": "ogg",
 };
+/** Some servers send files as "application/octet-stream": the name tells then. */
+const URL_EXTENSIONS: Partial<Record<MediaKind, string[]>> = { audio: ["mp3", "ogg"], video: ["mp4"] };
+
+/** The extension of the download URL, if it is a known one for the candidate's kind. */
+export function urlExtension(candidate: MediaCandidate): string | null {
+  const name = candidate.download_url.split("?")[0]!.split("/").pop()!.toLowerCase();
+  const ext = name.includes(".") ? name.split(".").pop()! : "";
+  return (URL_EXTENSIONS[candidate.kind] ?? []).includes(ext) ? ext : null;
+}
 /** Kinds of media to look for, in order, by kind of shot. */
 const KINDS_FOR_SHOT: Record<string, MediaKind[]> = { footage: ["video", "image"] };
 
@@ -159,8 +170,12 @@ export async function download(
     if (response.status !== 200) {
       throw new ProviderError(candidate.provider, "unavailable", `download failed: HTTP ${response.status}`);
     }
-    const mediaType = (response.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
-    const ext = EXTENSIONS[mediaType];
+    let mediaType = (response.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+    let ext = EXTENSIONS[mediaType];
+    if (!ext && (mediaType === "application/octet-stream" || mediaType === "")) {
+      ext = urlExtension(candidate) ?? undefined;
+      if (ext) mediaType = `${candidate.kind}/${ext === "mp3" ? "mpeg" : ext}`;
+    }
     if (!ext || !mediaType.startsWith(candidate.kind)) {
       throw new ProviderError(candidate.provider, "bad_response", `unexpected file type: ${mediaType}`);
     }
@@ -198,12 +213,12 @@ function toScene(value: unknown): SceneQuery {
   return { id, queries, shot_type: typeof s.shot_type === "string" ? s.shot_type : "archive_photo", avoid };
 }
 
-function toCandidate(value: unknown): MediaCandidate {
+export function toCandidate(value: unknown): MediaCandidate {
   if (!isObj(value)) throw new Error("candidate: object expected");
   for (const field of ["id", "provider", "page_url", "thumb_url", "download_url", "license"]) {
     if (typeof value[field] !== "string") throw new Error(`candidate ${field}: string expected`);
   }
-  if (value.kind !== "image" && value.kind !== "video") throw new Error("candidate kind: image or video");
+  if (value.kind !== "image" && value.kind !== "video" && value.kind !== "audio") throw new Error("candidate kind: image, video or audio");
   if (!Number.isInteger(value.width) || !Number.isInteger(value.height)) throw new Error("candidate size: integers expected");
   return {
     title: "",
@@ -212,8 +227,9 @@ function toCandidate(value: unknown): MediaCandidate {
     license_url: null,
     attribution: "",
     rank: 0,
+    tags: [],
     ...value,
-  } as MediaCandidate;
+  } as unknown as MediaCandidate;
 }
 
 // -- search ---------------------------------------------------------------------------------
@@ -233,7 +249,7 @@ export class SceneSearch {
     this.skipped = skipped;
   }
 
-  private async ask(provider: MediaProvider, key: string | null, request: SearchRequest): Promise<MediaCandidate[]> {
+  async ask(provider: MediaProvider, key: string | null, request: SearchRequest): Promise<MediaCandidate[]> {
     const id = provider.info.id;
     const cached = await this.cache.get(id, request);
     if (cached) return cached;

@@ -404,6 +404,32 @@ export interface ScriptChapter {
   /** A running script.chapter job writing this chapter. */
   job_id?: string | null;
   error?: string | null;
+  /** Background music of the chapter (step 9, ADR 0033). */
+  music?: ChapterMusic;
+}
+
+/** A downloaded piece of music laid in a chapter. */
+export interface MusicTrack {
+  asset_id: string;
+  candidate_id: string;
+  /** Integrated loudness (LUFS); null when it could not be measured. */
+  loudness_lufs: number | null;
+}
+
+/** Background music of a chapter (lib/music.ts, ADR 0033). */
+export interface ChapterMusic {
+  /** Mood id from engine/storycut_engine/prompts/music_moods.json; "" — not chosen yet. */
+  mood: string;
+  style: string;
+  /** Pieces found for the mood, best first. */
+  candidates: MediaCandidate[];
+  /** Pieces laid one after another to cover the chapter. */
+  tracks: MusicTrack[];
+  /** A running music.plan job choosing the mood. */
+  plan_job_id?: string | null;
+  /** A running music.search or music.download job. */
+  job_id?: string | null;
+  error?: string | null;
 }
 
 export interface Script {
@@ -420,7 +446,7 @@ export type MotionType = "ken_burns" | "parallax" | "static";
 export interface MediaCandidate {
   id: string;
   provider: string;
-  kind: "image" | "video";
+  kind: "image" | "video" | "audio";
   title: string;
   page_url: string;
   thumb_url: string;
@@ -433,6 +459,8 @@ export interface MediaCandidate {
   license_url: string | null;
   attribution: string;
   rank: number;
+  /** Words describing a piece of music (moods, genre, instruments). */
+  tags?: string[];
 }
 
 /** A motion graphic the text model suggests for a scene: a template, its texts, the words it appears at. */

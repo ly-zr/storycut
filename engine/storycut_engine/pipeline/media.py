@@ -44,7 +44,11 @@ CACHE_TTL_S = 24 * 3600
 PER_SCENE = 6
 SEARCH_LIMIT = 20
 MIN_WIDTH = 640
-MAX_BYTES: dict[MediaKind, int] = {"image": 40 * 1024 * 1024, "video": 400 * 1024 * 1024}
+MAX_BYTES: dict[MediaKind, int] = {
+    "image": 40 * 1024 * 1024,
+    "video": 400 * 1024 * 1024,
+    "audio": 80 * 1024 * 1024,
+}
 EXTENSIONS = {
     "image/jpeg": "jpg",
     "image/png": "png",
@@ -52,7 +56,11 @@ EXTENSIONS = {
     "video/mp4": "mp4",
     "video/webm": "webm",
     "video/quicktime": "mov",
+    "audio/mpeg": "mp3",
+    "audio/ogg": "ogg",
 }
+# Some servers send files as "application/octet-stream" (Incompetech): the name tells then.
+URL_EXTENSIONS: dict[MediaKind, tuple[str, ...]] = {"audio": ("mp3", "ogg"), "video": ("mp4",)}
 # Kinds of media to look for, in order, by kind of shot.
 KINDS_FOR_SHOT: dict[str, tuple[MediaKind, ...]] = {"footage": ("video", "image")}
 
@@ -153,6 +161,13 @@ async def download(
     }
 
 
+def url_extension(candidate: MediaCandidate) -> str | None:
+    """The extension of the download URL, if it is a known one for the candidate's kind."""
+    name = candidate.download_url.split("?")[0].rsplit("/", 1)[-1].lower()
+    ext = name.rsplit(".", 1)[-1] if "." in name else ""
+    return ext if ext in URL_EXTENSIONS.get(candidate.kind, ()) else None
+
+
 async def _fetch(http: httpx.AsyncClient, out: Path, stem: str, candidate: MediaCandidate) -> Path:
     limit = MAX_BYTES[candidate.kind]
     part = out / f"{stem}.part"
@@ -168,6 +183,9 @@ async def _fetch(http: httpx.AsyncClient, out: Path, stem: str, candidate: Media
                 )
             media_type = response.headers.get("content-type", "").split(";")[0].strip().lower()
             ext = EXTENSIONS.get(media_type)
+            if ext is None and media_type in ("application/octet-stream", ""):
+                ext = url_extension(candidate)
+                media_type = f"{candidate.kind}/{ext}" if ext else media_type
             if ext is None or not media_type.startswith(candidate.kind):
                 raise ProviderError(
                     candidate.provider, "bad_response", f"unexpected file type: {media_type}"
@@ -231,7 +249,7 @@ class SceneSearch:
         self.cache = cache
         self.failed: dict[str, str] = {}
 
-    async def _ask(
+    async def ask(
         self, provider: MediaProvider, key: str | None, request: SearchRequest
     ) -> list[MediaCandidate]:
         pid = provider.info.id
@@ -268,7 +286,7 @@ class SceneSearch:
                         continue
                     request = SearchRequest(query=query.strip(), kind=kind, limit=SEARCH_LIMIT)
                     try:
-                        found = await self._ask(provider, key, request)
+                        found = await self.ask(provider, key, request)
                     except ProviderError as exc:
                         errors.append(f"{pid}: {exc.kind} ({exc.message[:120]})")
                         continue

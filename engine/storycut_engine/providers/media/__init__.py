@@ -13,8 +13,10 @@ from .base import (
     MediaProvider,
     SearchRequest,
     license_allowed,
+    music_license_allowed,
     normalize_license,
 )
+from .incompetech import IncompetechProvider
 from .pexels import PexelsProvider
 from .pixabay import PixabayProvider
 from .wikimedia import WikimediaProvider
@@ -25,6 +27,7 @@ def build_media_providers(http: httpx.AsyncClient) -> dict[str, MediaProvider]:
         WikimediaProvider(http),
         PexelsProvider(http),
         PixabayProvider(http),
+        IncompetechProvider(http),
     ]
     return {p.info.id: p for p in providers}
 
@@ -63,6 +66,7 @@ class MediaSources:
 
 __all__ = [
     "USER_AGENT",
+    "IncompetechProvider",
     "MediaCandidate",
     "MediaKind",
     "MediaProvider",
@@ -73,5 +77,6 @@ __all__ = [
     "WikimediaProvider",
     "build_media_providers",
     "license_allowed",
+    "music_license_allowed",
     "normalize_license",
 ]

@@ -5,6 +5,7 @@ import { clipLength } from "../lib/compositor";
 import { duckSettings, MAX_DEPTH_DB, MIN_DEPTH_DB } from "../lib/ducking";
 import { MAX_SPEED, MIN_SPEED, maxTransition, muteVideoSound, setDucking, setFades, setSpeed, setTrackDuck, setTransition, setVolume, sourceLimit } from "../lib/edit";
 import { isKenBurns } from "../lib/kenBurns";
+import { musicMarkOf } from "../lib/music";
 import { replaceable } from "../lib/library";
 import { formatTimecode } from "../lib/time";
 import { fromClipType, toClipType, TRANSITION_TYPES } from "../lib/transitions";
@@ -13,6 +14,7 @@ import { useEditor } from "../state/editor";
 import { useProject } from "../state/projectStore";
 import { FilterPanel } from "./FilterPanel";
 import { GraphicsFields } from "./GraphicsFields";
+import { MusicChoice } from "./MusicChoice";
 import { NumberField } from "./NumberField";
 import { SubtitleTextField } from "./SubtitlePanel";
 import { TransformPanel } from "./TransformPanel";
@@ -116,6 +118,7 @@ export function ClipInspector({ clips, fps }: { clips: { clip: Clip; track: Trac
             </label>
           )}
           {clips.every((c) => DUCK_KINDS.has(c.track.kind) && c.clip.asset_id) && <DuckingFields clips={clips} />}
+          {clips.length === 1 && musicMarkOf(clips[0]!.clip) && <MusicChoice clip={clips[0]!.clip} />}
           {(canTransition || transition) && (
             <>
               <label className="inspector-field">

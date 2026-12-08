@@ -483,10 +483,10 @@ export const markSceneJob = (project: Project, ids: string[], jobId: string, fie
     field === "describe" ? { ...s, describe_job_id: jobId, describe_error: null } : { ...s, media_job_id: jobId, media_error: null },
   );
 
-interface Downloaded {
+export interface Downloaded {
   candidate_id: string;
   path: string;
-  kind: "image" | "video";
+  kind: MediaCandidate["kind"];
   width: number;
   height: number;
   duration_us: number | null;
@@ -499,7 +499,8 @@ export function assetFor(assets: Record<string, unknown>, candidate: MediaCandid
   }
   const asset: MediaAsset = {
     id: newId(),
-    kind: file.kind,
+    // Music of the chapters is an "audio" asset too (lib/music.ts), as an imported sound is.
+    kind: file.kind as MediaAsset["kind"],
     path: file.path,
     proxy_path: null,
     width: file.width,
@@ -591,6 +592,16 @@ export function attributionLines(project: Project): string[] {
     seen.add(scene.chosen);
     const asset = project.assets[scene.chosen] as MediaAsset | undefined;
     if (asset?.origin.attribution) lines.push(asset.origin.attribution);
+  }
+  // Music of the chapters (lib/music.ts) that is on the timeline.
+  const onTimeline = new Set((project.timeline?.tracks ?? []).flatMap((t) => t.clips.map((c) => c.asset_id)));
+  for (const chapter of scriptOf(project).chapters) {
+    for (const track of chapter.music?.tracks ?? []) {
+      if (seen.has(track.asset_id) || !onTimeline.has(track.asset_id)) continue;
+      seen.add(track.asset_id);
+      const asset = project.assets[track.asset_id] as MediaAsset | undefined;
+      if (asset?.origin.attribution) lines.push(asset.origin.attribution);
+    }
   }
   return lines;
 }

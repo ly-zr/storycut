@@ -1,0 +1,88 @@
+{
+  "moods": [
+    {
+      "id": "epic",
+      "use": "battles, sieges, decisive clashes, great turning points",
+      "incompetech": "epic action intense aggressive driving",
+      "wikimedia": ["Musopen symphony allegro", "Musopen overture", "Musopen allegro minor"]
+    },
+    {
+      "id": "tense",
+      "use": "danger approaching, intrigue, conspiracies, a chase, the eve of a catastrophe",
+      "incompetech": "suspenseful unnerving intense dark",
+      "wikimedia": ["Musopen allegro minor", "Musopen scherzo", "Musopen symphony minor"]
+    },
+    {
+      "id": "dark",
+      "use": "tragedy, death, massacres, plague, defeat",
+      "incompetech": "dark somber eerie",
+      "wikimedia": ["funeral march", "Musopen adagio minor", "Musopen largo"]
+    },
+    {
+      "id": "somber",
+      "use": "loss, mourning, exile, reflection on what was lost",
+      "incompetech": "somber calming dark",
+      "wikimedia": ["Musopen adagio", "Musopen largo", "Musopen nocturne"]
+    },
+    {
+      "id": "mysterious",
+      "use": "legends, secrets, unknown origins, riddles of the past",
+      "incompetech": "mysterious mystical eerie",
+      "wikimedia": ["Musopen nocturne", "Musopen prelude", "Debussy"]
+    },
+    {
+      "id": "majestic",
+      "use": "empires, courts, coronations, great buildings, the height of power",
+      "incompetech": "epic uplifting bright classical -humorous -bouncy",
+      "wikimedia": ["Musopen overture", "Musopen symphony maestoso", "Handel"]
+    },
+    {
+      "id": "heroic",
+      "use": "victory, hope, a rise, a hero's deed",
+      "incompetech": "uplifting epic bright -humorous -bouncy",
+      "wikimedia": ["United States Marine Band march", "Musopen symphony finale", "Musopen allegro major"]
+    },
+    {
+      "id": "adventurous",
+      "use": "journeys, expeditions, discoveries, campaigns on the move",
+      "incompetech": "driving uplifting action -humorous",
+      "wikimedia": ["Musopen allegro vivace", "Musopen symphony allegro major", "Musopen overture"]
+    },
+    {
+      "id": "calm",
+      "use": "introductions, everyday life, landscapes, explanations",
+      "incompetech": "calming relaxed -grooving",
+      "wikimedia": ["Musopen andante", "Musopen pastoral", "Musopen minuet"]
+    },
+    {
+      "id": "light",
+      "use": "curious facts, humour, lighter stories",
+      "incompetech": "bouncy humorous bright",
+      "wikimedia": ["Musopen scherzo major", "Musopen rondo", "Joplin rag"]
+    }
+  ],
+  "styles": [
+    {
+      "id": "orchestral",
+      "use": "most documentaries and history: strings, brass, piano, choir",
+      "incompetech": "orchestra strings brass piano cellos timpani -synths -electronica -holiday -polka -disco"
+    },
+    {
+      "id": "period",
+      "use": "Antiquity, the Middle Ages and the Renaissance: lute, harp, recorder, drums",
+      "incompetech": "lute harp recorder flute medieval drums -synths -electronica -holiday -polka -disco",
+      "wikimedia": ["medieval music", "renaissance lute", "Hildegard von Bingen"]
+    },
+    {
+      "id": "world",
+      "use": "stories set in Asia, Africa or the Americas: ethnic instruments and percussion",
+      "incompetech": "world percussion drums flute -synths -holiday"
+    },
+    {
+      "id": "electronic",
+      "use": "science, technology, space, the near past and the future",
+      "incompetech": "synths electronica modern",
+      "wikimedia": []
+    }
+  ]
+}
