@@ -1,12 +1,15 @@
-"""Step 9: ambience beds under the voice-over (docs/audio.md, ADR 0036).
+"""Step 9: ambience beds and spot effects under the voice-over (docs/audio.md, ADR 0036, 0037).
 
 `sfx.ambience` — the text model reads the scenes of a chapter and marks stretches of scenes
 that get a background ambience from the catalogue (prompts/ambience.json): wind, rain, a
 distant battle… `sfx.search` finds a recording for each kind of ambience in the sound
 sources (Freesound), downloads the best one and measures its loudness; `sfx.download`
-downloads another recording the user picked. Jobs return results; the interface keeps them in
-the project and lays the beds on their own effects track (app/src/lib/ambience.ts). The web
-engine mirrors this module in app/src/web/pipeline/sfx.ts.
+downloads another recording the user picked. `sfx.spots` marks the words that get a short
+sound effect from the second catalogue (prompts/spots.json): a cannon shot, a quill, a bell;
+`sfx.search` with `set: "spots"` finds short recordings for them. Jobs return results; the
+interface keeps them in the project and lays them on effects tracks of their own
+(app/src/lib/ambience.ts, app/src/lib/spots.ts). The web engine mirrors this module in
+app/src/web/pipeline/sfx.ts.
 """
 
 from __future__ import annotations
@@ -15,7 +18,7 @@ import json
 import logging
 from functools import cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
@@ -36,6 +39,7 @@ from .writing import Topic, messages, topic_block
 log = logging.getLogger(__name__)
 
 CATALOG_PATH = Path(__file__).parent.parent / "prompts" / "ambience.json"
+SPOTS_PATH = Path(__file__).parent.parent / "prompts" / "spots.json"
 _ID = r"^[A-Za-z0-9_-]{1,64}$"
 # Scenes of one chapter read by sfx.ambience (a 20-minute chapter).
 MAX_SCENES = 200
@@ -48,6 +52,12 @@ MIN_SOUND_S = 20
 MAX_SOUND_S = 900
 # A broken file falls back to the next recording, this many times.
 DOWNLOAD_TRIES = 3
+# Spot effects: at most this many per chapter, recordings this long.
+MAX_SPOTS = 24
+MIN_SPOT_S = 0.3
+MAX_SPOT_S = 12
+MAX_ANCHOR = 80
+SoundSet = Literal["ambience", "spots"]
 
 
 @cache
@@ -56,8 +66,18 @@ def kinds() -> dict[str, dict[str, Any]]:
     return {item["id"]: item for item in data["kinds"]}
 
 
-def queries_for(source: str, kind: str) -> list[str]:
-    value = (kinds().get(kind) or {}).get(source)
+@cache
+def spot_kinds() -> dict[str, dict[str, Any]]:
+    data = json.loads(SPOTS_PATH.read_text("utf-8"))
+    return {item["id"]: item for item in data["kinds"]}
+
+
+def catalog(sound_set: SoundSet) -> dict[str, dict[str, Any]]:
+    return spot_kinds() if sound_set == "spots" else kinds()
+
+
+def queries_for(source: str, kind: str, sound_set: SoundSet = "ambience") -> list[str]:
+    value = (catalog(sound_set).get(kind) or {}).get(source)
     return [str(q) for q in value] if isinstance(value, list) else []
 
 
@@ -77,9 +97,20 @@ def _number(value: Any) -> int:
     return 0
 
 
+def _key(value: Any) -> str:
+    return _clean(value).lower().replace(" ", "_").replace("-", "_")
+
+
 def _kind(value: Any) -> str:
-    key = _clean(value).lower().replace(" ", "_").replace("-", "_")
+    key = _key(value)
     return key if key in kinds() else ""
+
+
+def _spot_kind(value: Any) -> str:
+    """A spot kind the model may choose (the transition whoosh is placed without it)."""
+    key = _key(value)
+    item = spot_kinds().get(key)
+    return key if item and not item.get("transition") else ""
 
 
 # -- sfx.ambience -----------------------------------------------------------------------------
@@ -156,6 +187,60 @@ def ambience_prompt(params: dict[str, Any]) -> str:
     )
 
 
+# -- sfx.spots --------------------------------------------------------------------------------
+class SpotsAnswer(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    spots: list[Any] = Field(default_factory=list)
+
+
+def clean_spots(items: list[Any], scene_ids: list[str]) -> list[dict[str, Any]]:
+    """Effects on known kinds, one per scene (the strongest wins), at most MAX_SPOTS.
+
+    When there are too many, the weakest go; the rest stay in scene order.
+    """
+    count = len(scene_ids)
+    best: dict[int, tuple[int, str, str]] = {}
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        kind = _spot_kind(item.get("kind"))
+        number = _number(item.get("scene"))
+        if not kind or not 1 <= number <= count:
+            continue
+        strength = min(3, max(1, _number(item.get("strength")) or 2))
+        if number in best and best[number][0] >= strength:
+            continue
+        best[number] = (strength, kind, _clean(item.get("anchor"))[:MAX_ANCHOR])
+    strongest = sorted(best.items(), key=lambda kv: (-kv[1][0], kv[0]))[:MAX_SPOTS]
+    return [
+        {"scene_id": scene_ids[n - 1], "anchor": anchor, "kind": kind, "strength": strength}
+        for n, (strength, kind, anchor) in sorted(strongest)
+    ]
+
+
+def spots_prompt(params: dict[str, Any]) -> str:
+    p = AmbienceParams(**params)
+    scenes = "\n".join(f"{index + 1}. {_clean(s.text)}" for index, s in enumerate(p.scenes))
+    lines = "\n".join(
+        f"- {item['id']} — {item['use']}"
+        for item in spot_kinds().values()
+        if not item.get("transition")
+    )
+    return render(
+        "spots",
+        topic=topic_block(Topic(**p.topic)),
+        title=_clean(p.title) or "(untitled)",
+        genre=p.genre.replace("_", " "),
+        style=p.style.replace("_", " "),
+        chapter_title=_clean(p.chapter_title),
+        count=len(p.scenes),
+        scenes=scenes,
+        kinds=lines,
+        max_spots=MAX_SPOTS,
+    )
+
+
 # -- sfx.search -------------------------------------------------------------------------------
 class KindNeed(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -169,6 +254,8 @@ class SearchParams(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     directory: str
+    # The catalogue of the kinds: background beds or short spot effects.
+    set: SoundSet = "ambience"
     kinds: list[KindNeed] = Field(min_length=1, max_length=MAX_KINDS_PER_SEARCH)
     per_kind: int = Field(PER_KIND, ge=1, le=24)
 
@@ -180,13 +267,27 @@ class DownloadParams(BaseModel):
     candidate: MediaCandidate
 
 
-def score(candidate: MediaCandidate, *, query_index: int, source_index: int) -> float:
-    """Higher is better: relevance, then CC0 (no attribution needed) and length."""
+def score(
+    candidate: MediaCandidate,
+    *,
+    query_index: int,
+    source_index: int,
+    sound_set: SoundSet = "ambience",
+) -> float:
+    """Higher is better: relevance, then CC0 (no attribution needed) and length.
+
+    A bed should be long (it repeats less), a spot effect short and to the point.
+    """
     value = -0.5 * candidate.rank - 3.0 * query_index - 1.5 * source_index
     if candidate.license in ("PD", "CC0"):
         value += 2
     length = candidate.duration_us or 0
-    if length >= 60_000_000:
+    if sound_set == "spots":
+        if 400_000 <= length <= 5_000_000:
+            value += 2
+        elif length <= 8_000_000:
+            value += 1
+    elif length >= 60_000_000:
         value += 2
     elif length >= 30_000_000:
         value += 1
@@ -194,10 +295,11 @@ def score(candidate: MediaCandidate, *, query_index: int, source_index: int) -> 
 
 
 class SoundSearch:
-    """Finds and ranks recordings for a kind of ambience in the sound sources."""
+    """Finds and ranks recordings for a kind of ambience or spot effect in the sound sources."""
 
-    def __init__(self, search: SceneSearch) -> None:
+    def __init__(self, search: SceneSearch, sound_set: SoundSet = "ambience") -> None:
         self.search = search
+        self.set: SoundSet = sound_set
         self.sources = [(p, k) for p, k in search.sources if "sound" in p.kinds]
 
     async def find(self, kind: str, want: int) -> list[MediaCandidate]:
@@ -207,13 +309,14 @@ class SoundSearch:
             pid = provider.info.id
             if pid in self.search.failed:
                 continue
-            for query_index, query in enumerate(queries_for(pid, kind)):
+            spots = self.set == "spots"
+            for query_index, query in enumerate(queries_for(pid, kind, self.set)):
                 request = SearchRequest(
                     query=query,
                     kind="sound",
                     limit=SEARCH_LIMIT,
-                    min_duration_s=MIN_SOUND_S,
-                    max_duration_s=MAX_SOUND_S,
+                    min_duration_s=MIN_SPOT_S if spots else MIN_SOUND_S,
+                    max_duration_s=MAX_SPOT_S if spots else MAX_SOUND_S,
                 )
                 try:
                     found = await self.search.ask(provider, key, request)
@@ -223,7 +326,12 @@ class SoundSearch:
                 for candidate in found:
                     if candidate.id in scored or not sound_license_allowed(candidate.license):
                         continue
-                    value = score(candidate, query_index=query_index, source_index=source_index)
+                    value = score(
+                        candidate,
+                        query_index=query_index,
+                        source_index=source_index,
+                        sound_set=self.set,
+                    )
                     scored[candidate.id] = (value, candidate)
                 if len(scored) >= want * 2:
                     break
@@ -254,10 +362,23 @@ def make_handlers(
         items: list[Any] = answer.beds  # type: ignore[attr-defined]
         return {"beds": clean_beds(items, [s.id for s in params.scenes]), "provider": provider}
 
+    async def spots(ctx: JobContext) -> dict[str, Any]:
+        params = AmbienceParams(**ctx.params)
+        ctx.progress(0.05, f"reading {len(params.scenes)} scene(s)")
+        answer, provider = await generate_structured(
+            chain,
+            messages(params.language, spots_prompt(ctx.params)),
+            SpotsAnswer,
+            temperature=0.3,
+            max_tokens=2048,
+        )
+        items: list[Any] = answer.spots  # type: ignore[attr-defined]
+        return {"spots": clean_spots(items, [s.id for s in params.scenes]), "provider": provider}
+
     async def search(ctx: JobContext) -> dict[str, Any]:
         params = SearchParams(**ctx.params)
         folder = project_folder(params.directory)
-        finder = SoundSearch(SceneSearch(sources, cache_))
+        finder = SoundSearch(SceneSearch(sources, cache_), params.set)
         if not finder.sources:
             if "freesound" in finder.search.skipped:
                 raise ValueError(
@@ -311,7 +432,12 @@ def make_handlers(
         ctx.progress(0.1, params.candidate.provider)
         return await fetch_track(http, folder, params.candidate, ffmpeg_dir)
 
-    return {"sfx.ambience": ambience, "sfx.search": search, "sfx.download": download_one}
+    return {
+        "sfx.ambience": ambience,
+        "sfx.spots": spots,
+        "sfx.search": search,
+        "sfx.download": download_one,
+    }
 
 
 def register_sfx(

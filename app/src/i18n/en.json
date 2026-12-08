@@ -108,7 +108,8 @@
       "music": "Music",
       "sfx": "Sound effects",
       "subtitles": "Subtitles",
-      "ambience": "Ambience"
+      "ambience": "Ambience",
+      "spots": "Effects"
     },
     "mute": "Mute",
     "hide": "Hide",
@@ -178,7 +179,9 @@
     "autoAmbience": "Ambience",
     "clearAmbience": "Remove ambience",
     "musicAccents": "Swells and pauses of the music",
-    "musicGenerate": "Generated music"
+    "musicGenerate": "Generated music",
+    "autoSpots": "Effects",
+    "clearSpots": "Remove effects"
   },
   "settings": {
     "title": "Settings",
@@ -1168,6 +1171,62 @@
       "period": "Early music",
       "world": "World",
       "electronic": "Electronic"
+    }
+  },
+  "spots": {
+    "title": "Effects",
+    "hint": "The AI reads the scenes and marks the words that deserve a short sound: a cannon shot, a quill on a treaty, a bell over a fallen city; a whoosh goes on noticeable transitions. Recordings come from Freesound (CC0 and CC BY only, free key) and are laid quietly on their own \"Effects\" track.",
+    "needAssembly": "Assemble the video first: the effects follow the words on the timeline.",
+    "density": "Density",
+    "densities": {
+      "minimal": "Minimum",
+      "moderate": "Moderate",
+      "cinematic": "Cinematic"
+    },
+    "densityHints": {
+      "minimal": "Only the key moments of the chapters, at least 40 s apart; a whoosh only between chapters.",
+      "moderate": "Clear events, at least 15 s apart; a whoosh on moving transitions.",
+      "cinematic": "Every event, even small details, at least 6 s apart; a whoosh on every noticeable transition."
+    },
+    "choose": "Choose effects",
+    "again": "Choose again",
+    "againHint": "Forget the marked words and the recordings found and choose everything again",
+    "clear": "Remove effects",
+    "working": "Choosing effects…",
+    "placing": "Laying the effects…",
+    "report": "Effects: {{placed}}, skipped: {{skipped}}",
+    "failedChapters_one": "Could not read {{count}} chapter",
+    "failedChapters_other": "Could not read {{count}} chapters",
+    "showKinds": "Show recordings",
+    "hideKinds": "Hide recordings",
+    "recording": "Recording",
+    "kinds": {
+      "impact": "Impact",
+      "explosion": "Explosion",
+      "cannon": "Cannon shot",
+      "gunshot": "Gunshot",
+      "sword": "Swords",
+      "arrow": "Arrows",
+      "horses": "Galloping horses",
+      "march": "Marching",
+      "drums": "War drums",
+      "horn": "Horn, bugle",
+      "bell": "Church bell",
+      "cheer": "Cheering crowd",
+      "gasp": "Shocked crowd",
+      "thunder": "Thunderclap",
+      "door": "Heavy door",
+      "chains": "Chains",
+      "quill": "Quill writing",
+      "page": "Page turn",
+      "seal": "Stamp, seal",
+      "coins": "Coins",
+      "glass": "Breaking glass",
+      "clock": "Clock ticking",
+      "heartbeat": "Heartbeat",
+      "typewriter": "Typewriter",
+      "camera": "Camera shutter",
+      "whoosh": "Whoosh on transitions"
     }
   }
 }

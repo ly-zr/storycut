@@ -4,7 +4,7 @@ import type { LlmChain } from "../providers/llm";
 import { freesound, freesoundCandidate, freesoundLicense, freesoundLicenseUrl, freesoundParams, soundLicenseAllowed } from "../providers/media";
 import { MemoryStore } from "../storage";
 import { mediaKey, SearchCache } from "./media";
-import { cleanBeds, KINDS, MAX_BEDS, queriesFor, sfxHandlers } from "./sfx";
+import { cleanBeds, cleanSpots, KINDS, MAX_BEDS, MAX_SPOTS, queriesFor, sfxHandlers, soundScore, SPOT_KINDS } from "./sfx";
 
 const CC0 = "http://creativecommons.org/publicdomain/zero/1.0/";
 const BY4 = "https://creativecommons.org/licenses/by/4.0/";
@@ -154,5 +154,77 @@ describe("ambience beds", () => {
 
     const download = await handlers["sfx.download"]!(ctx({ directory: "/proj", candidate: rain!.candidates[2] }));
     expect(download).toMatchObject({ path: "media/freesound_4.mp3", loudness_lufs: -30 });
+  });
+});
+
+describe("spot effects", () => {
+  it("cleans the spots like the Python engine", () => {
+    const items = [
+      { scene: 2, anchor: "  the  cannons ", kind: "Cannon", strength: 2 },
+      { scene: 2, anchor: "fired", kind: "explosion", strength: 3 },
+      { scene: 2, anchor: "again", kind: "gunshot", strength: 3 },
+      { scene: "4", anchor: "signed", kind: "quill" },
+      { scene: 5, anchor: "x", kind: "whoosh", strength: 3 },
+      { scene: 6, anchor: "x", kind: "laser", strength: 3 },
+      { scene: 9, anchor: "x", kind: "bell", strength: 3 },
+      { scene: 1, anchor: "x".repeat(200), kind: "bell", strength: 7 },
+      "junk",
+    ];
+    const ids = ["s1", "s2", "s3", "s4", "s5", "s6"];
+    expect(cleanSpots(items, ids)).toEqual([
+      { scene_id: "s1", anchor: "x".repeat(80), kind: "bell", strength: 3 },
+      { scene_id: "s2", anchor: "fired", kind: "explosion", strength: 3 },
+      { scene_id: "s4", anchor: "signed", kind: "quill", strength: 2 },
+    ]);
+    const count = MAX_SPOTS + 6;
+    const many = Array.from({ length: count }, (_, i) => ({ scene: i + 1, anchor: "a", kind: "bell", strength: i < 6 ? 1 : 2 }));
+    const kept = cleanSpots(
+      many,
+      many.map((_, i) => `s${i + 1}`),
+    );
+    expect(kept).toHaveLength(MAX_SPOTS);
+    expect(kept[0]!.scene_id).toBe("s7");
+  });
+
+  it("has queries for every spot kind, and no id shared with the beds", () => {
+    expect(Object.keys(SPOT_KINDS).length).toBeGreaterThanOrEqual(20);
+    expect(SPOT_KINDS.whoosh!.transition).toBe(true);
+    for (const kind of Object.keys(SPOT_KINDS)) {
+      expect(queriesFor("freesound", kind, "spots").length).toBeGreaterThan(0);
+      expect(kind in KINDS).toBe(false);
+    }
+  });
+
+  it("prefers short recordings for spots", () => {
+    const c = (seconds: number) => ({ id: "x", license: "CC-BY-4.0", rank: 0, duration_us: seconds * 1e6 }) as MediaCandidate;
+    const spot = (seconds: number) => soundScore(c(seconds), { queryIndex: 0, sourceIndex: 0, set: "spots" });
+    expect(spot(2)).toBeGreaterThan(spot(7));
+    expect(spot(7)).toBeGreaterThan(spot(11));
+    expect(spot(0.2)).toBeLessThan(spot(2));
+  });
+
+  it("reads the spots with the model and searches short recordings", async () => {
+    const chain = { generate: async () => [JSON.stringify({ spots: [{ scene: 2, anchor: "Thunder", kind: "thunder" }] }), "fake"] } as unknown as LlmChain;
+    const store = new MemoryStore();
+    const urls: string[] = [];
+    const fetchFn = (async (url: string) => {
+      urls.push(url);
+      if (url.startsWith("https://freesound.org/")) {
+        const results = [sound(6, CC0, 11), sound(7, CC0, 1.5)];
+        return new Response(JSON.stringify({ results }), { headers: { "content-type": "application/json" } });
+      }
+      return new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "audio/mpeg" } });
+    }) as unknown as typeof fetch;
+    const handlers = sfxHandlers(chain, { usable: () => ({ sources: [[freesound(fetchFn), "k"]], skipped: {} }) }, new SearchCache(store), store, fetchFn, () => "p", async () => -20);
+    const scenes = [
+      { id: "s1", text: "Night." },
+      { id: "s2", text: "Thunder." },
+    ];
+    const read = await handlers["sfx.spots"]!(ctx({ language: "en", topic: { title: "Fall" }, chapter_title: "Siege", scenes }));
+    expect(read).toEqual({ spots: [{ scene_id: "s2", anchor: "Thunder", kind: "thunder", strength: 2 }], provider: "fake" });
+
+    const result = (await handlers["sfx.search"]!(ctx({ directory: "/proj", set: "spots", kinds: [{ kind: "cannon" }] }))) as { items: { file: { candidate_id: string } | null }[] };
+    expect(result.items[0]!.file?.candidate_id).toBe("freesound:7");
+    expect(new URL(urls[0]!).searchParams.get("filter")).toBe("duration:[0.3 TO 12]");
   });
 });

@@ -12,6 +12,7 @@ import { StartScreen } from "./screens/StartScreen";
 import { WizardScreen } from "./screens/WizardScreen";
 import { useAutoPlaceWhenRead } from "./components/AutoGraphics";
 import { useAutoAmbienceFlow } from "./components/AutoAmbience";
+import { useAutoSpotsFlow } from "./components/AutoSpots";
 import { useAutoMusicFlow } from "./components/AutoMusic";
 import { useEngine } from "./state/engineStore";
 import { useProject } from "./state/projectStore";
@@ -42,6 +43,7 @@ export function App() {
   useAutoPlaceWhenRead();
   useAutoMusicFlow();
   useAutoAmbienceFlow();
+  useAutoSpotsFlow();
   useBordersSource();
 
   if (phase !== "ready") return <EngineGate />;

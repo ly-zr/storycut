@@ -129,6 +129,21 @@ CASES: list[tuple[str, str, dict[str, Any]]] = [
             ],
         },
     ),
+    (
+        "spots",
+        "es",
+        {
+            "topic": TOPIC,
+            "title": "El último día",
+            "genre": "documentary",
+            "style": "dark_mood",
+            "chapter_title": "El asalto",
+            "scenes": [
+                {"id": "a", "text": "Al amanecer  sonaron\nlos cañones."},
+                {"id": "b", "text": "El emperador firmó la orden."},
+            ],
+        },
+    ),
 ]
 
 
@@ -154,6 +169,8 @@ def render_case(kind: str, language: str, params: dict[str, Any]) -> list[str]:
         prompt = music.moments_prompt(params)
     elif kind == "ambience":
         prompt = sfx.ambience_prompt(params)
+    elif kind == "spots":
+        prompt = sfx.spots_prompt(params)
     else:
         prompt = writing.rewrite_prompt(params)
     return [m["content"] for m in writing.messages(language, prompt)]

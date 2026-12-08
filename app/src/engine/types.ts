@@ -417,7 +417,32 @@ export interface ScriptChapter {
   music?: ChapterMusic;
   /** Ambience beds of the chapter (step 9, ADR 0036). */
   ambience?: ChapterAmbience;
+  /** Spot effects on words of the chapter (step 9, ADR 0037). */
+  spots?: ChapterSpots;
 }
+
+/** A short sound effect on words of a scene (lib/spots.ts, ADR 0037). */
+export interface SpotCue {
+  scene_id: string;
+  /** Words of the scene on which the effect is heard. */
+  anchor: string;
+  /** Kind id from engine/storycut_engine/prompts/spots.json. */
+  kind: string;
+  /** 3 — a key moment, 2 — a clear event, 1 — a detail for a rich soundtrack. */
+  strength: number;
+}
+
+export interface ChapterSpots {
+  cues: SpotCue[];
+  /** The scenes were read for spot effects (none may have been found). */
+  checked: boolean;
+  /** A running sfx.spots job. */
+  job_id?: string | null;
+  error?: string | null;
+}
+
+/** How many spot effects the video gets ("Minimum / Moderate / Cinematic"). */
+export type SfxDensity = "minimal" | "moderate" | "cinematic";
 
 /** A stretch of scenes under which an ambience sounds (lib/ambience.ts, ADR 0036). */
 export interface AmbienceBed {
@@ -436,7 +461,7 @@ export interface ChapterAmbience {
   error?: string | null;
 }
 
-/** The recording of a kind of ambience, shared by the whole video. */
+/** The recording of a kind of ambience or spot effect, shared by the whole video. */
 export interface AmbienceSound {
   /** Recordings found for the kind, best first. */
   candidates: MediaCandidate[];
@@ -491,6 +516,10 @@ export interface Script {
   chapters: ScriptChapter[];
   /** Recordings of the kinds of ambience, by kind id (ADR 0036). */
   ambience?: Record<string, AmbienceSound>;
+  /** Recordings of the kinds of spot effects, by kind id (ADR 0037). */
+  spot_sounds?: Record<string, AmbienceSound>;
+  /** Density of the spot effects; "moderate" when missing. */
+  sfx_density?: SfxDensity;
 }
 
 // -- Steps 6–7: storyboard and visuals (docs/project-format.md, ADR 0006) -------------------
