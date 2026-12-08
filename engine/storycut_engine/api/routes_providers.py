@@ -28,9 +28,10 @@ class SetKey(BaseModel):
 
 
 def _infos(ctx: EngineContext) -> dict[str, ProviderInfo]:
-    """Providers with settings in the AI providers screen: text models and media sources."""
+    """Providers with settings in the AI providers screen: text models, media, music."""
     infos = {pid: p.info for pid, p in ctx.llm.providers.items()}
     infos.update({pid: p.info for pid, p in ctx.media.providers.items()})
+    infos.update({pid: p.info for pid, p in ctx.music.providers.items()})
     return infos
 
 
@@ -75,6 +76,12 @@ async def test_provider(provider_id: str, ctx: Ctx) -> HealthStatus:
     if source is not None:
         try:
             return await source.health(key=_key_for(ctx, provider_id))
+        except ProviderError as exc:
+            return HealthStatus(ok=False, message=f"{exc.kind}: {exc.message}")
+    generator = ctx.music.providers.get(provider_id)
+    if generator is not None:
+        try:
+            return await generator.health(ctx.music.options(provider_id))
         except ProviderError as exc:
             return HealthStatus(ok=False, message=f"{exc.kind}: {exc.message}")
     provider = ctx.llm.providers.get(provider_id)

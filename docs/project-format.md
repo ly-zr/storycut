@@ -133,7 +133,7 @@ Asset {
     "type": "archive|stock|generated|user|manual_ai",
     "provider": "wikimedia", "url": "…", "author": "…",
     "license": "CC-BY-SA-4.0", "attribution": "готовая строка для описания",
-    "prompt": "…", "seed": 123, "model": "sdxl-turbo"   // для generated
+    "prompt": "…", "seed": 123, "model": "sdxl-turbo"   // для generated (в т. ч. музыка ACE-Step)
   }
 }
 ```
@@ -180,7 +180,8 @@ Clip {
                                 // ключевые точки громкости [{at_us, gain_db}] во времени
                                 // исходного файла, линейно между ними, ≤ −60 дБ — тишина
                                 // (нарастания и паузы музыки, ADR 0034); у дорожки «Музыка»
-                                // params.accents = false выключает нарастания и паузы
+                                // params.accents = false выключает нарастания и паузы,
+                                // params.generate = true — музыка глав генерируется (ADR 0035)
   "params": {}                  // параметры шаблона графики; автосборка пишет сюда
                                 // scene_ids (основное видео) и paragraph_id (озвучка);
                                 // у субтитра (template_id "subtitle"): text (строки через

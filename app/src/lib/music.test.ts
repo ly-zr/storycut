@@ -11,6 +11,8 @@ import {
   FADE_OUT_US,
   forgetMusic,
   gainFor,
+  generateOn,
+  generateRequest,
   isAutoMusic,
   markMusicJob,
   markPlanJob,
@@ -21,10 +23,12 @@ import {
   planRequests,
   searchRequests,
   setChapterMood,
+  setMusicGenerate,
   UNKNOWN_GAIN_DB,
   unplannedChapters,
   unsearchedChapters,
 } from "./music";
+import { libraryAssets } from "./library";
 import { attributionLines } from "./storyboard";
 import { applyJobs, pendingJobIds, scriptOf } from "./wizard";
 
@@ -275,5 +279,57 @@ describe("music jobs", () => {
     expect(unsearchedChapters(project).map((c) => c.id)).toEqual(["c2", "c3"]);
     project = forgetMusic(project);
     expect(scriptOf(project).chapters.every((c) => !musicOf(c).mood && !musicOf(c).error)).toBe(true);
+  });
+});
+
+describe("generated music", () => {
+  it("asks for a piece as long as the chapter and makes it the chapter's music", () => {
+    let project = withTracks(makeProject(), { c2: [["a2", -20]] });
+    const tl = setMusicGenerate(project.timeline, true)!;
+    expect(generateOn(musicTrackOf(tl))).toBe(true);
+    expect(generateOn(musicTrackOf(project.timeline))).toBe(false);
+    expect(generateOn(undefined)).toBe(false);
+
+    const chapter = scriptOf(project).chapters[1]!;
+    expect(generateRequest(project, chapter, "/proj", 7)).toEqual({
+      directory: "/proj",
+      chapter_id: "c2",
+      mood: "epic",
+      style: "orchestral",
+      duration_us: 200 * S,
+      seed: 7,
+    });
+
+    project = markMusicJob(project, ["c2"], "g1");
+    const made: MediaCandidate = {
+      ...candidate("ace_step:abc", 206),
+      provider: "ace_step",
+      page_url: "",
+      author: "",
+      license: "Generated",
+      attribution: "",
+      prompt: "orchestra, epic",
+      seed: 4242,
+      model: "acestep-v15-turbo",
+    };
+    const file = { candidate_id: made.id, path: "media/ace_step_abc.mp3", kind: "audio", width: 0, height: 0, duration_us: 206 * S, loudness_lufs: -16 };
+    project = applyMusicJob(project, job("g1", "music.generate", {}, { candidate: made, file }))!;
+    const m = musicOf(scriptOf(project).chapters[1]!);
+    expect(m.job_id).toBeNull();
+    expect(m.candidates.map((c) => c.id)).toEqual(["ace_step:abc", "wikimedia:a2"]);
+    expect(m.tracks.map((t) => [t.candidate_id, t.loudness_lufs])).toEqual([["ace_step:abc", -16]]);
+    const asset = project.assets[m.tracks[0]!.asset_id] as { origin: { type: string; prompt: string; seed: number; model: string; url: string | null } };
+    expect(asset.origin).toMatchObject({ type: "generated", prompt: "orchestra, epic", seed: 4242, model: "acestep-v15-turbo", url: null });
+    // Generated music is in the media library (voice-over is not), and needs no attribution.
+    expect(libraryAssets(project, "audio").some((a) => a.path === "media/ace_step_abc.mp3")).toBe(true);
+    const laid = { ...project, timeline: placeMusic(project, project.timeline, ids)!.timeline };
+    expect(attributionLines(laid)).toEqual([]);
+
+    // A failed generation leaves the music as it was.
+    project = markMusicJob(project, ["c2"], "g2");
+    project = applyMusicJob(project, job("g2", "music.generate", {}, null, "failed"))!;
+    const after = musicOf(scriptOf(project).chapters[1]!);
+    expect(after.error).toBe("boom");
+    expect(after.tracks.map((t) => t.candidate_id)).toEqual(["ace_step:abc"]);
   });
 });

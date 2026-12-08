@@ -36,7 +36,7 @@
 | FLUX.1-schnell | Apache 2.0 | — |
 | MusicGen | Код MIT, веса CC-BY-NC 4.0 | ⚠️ Только некоммерческое |
 | Stable Audio Open | Stability AI Community License | Ограничения при крупной выручке |
-| ACE-Step | Apache 2.0 | — |
+| ACE-Step 1.5 | Код MIT; веса на Hugging Face помечены MIT | Ставится пользователем отдельно (свой API-сервер, [ADR 0035](decisions/0035-ace-step-music.md)); карточка модели разрешает коммерческое использование результата |
 | Depth Anything V2 Small | Apache 2.0 | (Base/Large — CC-BY-NC) |
 | Real-ESRGAN | BSD-3 | — |
 | DDColor | Apache 2.0 | — |

@@ -2,60 +2,70 @@
   "moods": [
     {
       "id": "epic",
+      "ace_step": "epic cinematic battle music, pounding war drums, driving low strings, powerful brass, rising intensity",
       "use": "battles, sieges, decisive clashes, great turning points",
       "incompetech": "epic action intense aggressive driving",
       "wikimedia": ["Musopen symphony allegro", "Musopen overture", "Musopen allegro minor"]
     },
     {
       "id": "tense",
+      "ace_step": "tense suspenseful underscore, pulsing ostinato strings, low drones, ticking percussion, building unease",
       "use": "danger approaching, intrigue, conspiracies, a chase, the eve of a catastrophe",
       "incompetech": "suspenseful unnerving intense dark",
       "wikimedia": ["Musopen allegro minor", "Musopen scherzo", "Musopen symphony minor"]
     },
     {
       "id": "dark",
+      "ace_step": "dark tragic music, slow minor key, deep cellos and contrabass, distant timpani, grim and heavy",
       "use": "tragedy, death, massacres, plague, defeat",
       "incompetech": "dark somber eerie",
       "wikimedia": ["funeral march", "Musopen adagio minor", "Musopen largo"]
     },
     {
       "id": "somber",
+      "ace_step": "somber elegiac music, slow mournful strings, soft piano, melancholic and reflective",
       "use": "loss, mourning, exile, reflection on what was lost",
       "incompetech": "somber calming dark",
       "wikimedia": ["Musopen adagio", "Musopen largo", "Musopen nocturne"]
     },
     {
       "id": "mysterious",
+      "ace_step": "mysterious ambient music, ethereal pads, celesta, soft harp arpeggios, unresolved harmonies",
       "use": "legends, secrets, unknown origins, riddles of the past",
       "incompetech": "mysterious mystical eerie",
       "wikimedia": ["Musopen nocturne", "Musopen prelude", "Debussy"]
     },
     {
       "id": "majestic",
+      "ace_step": "majestic regal music, noble brass fanfare, full strings, stately tempo, grand and triumphant",
       "use": "empires, courts, coronations, great buildings, the height of power",
       "incompetech": "epic uplifting bright classical -humorous -bouncy",
       "wikimedia": ["Musopen overture", "Musopen symphony maestoso", "Handel"]
     },
     {
       "id": "heroic",
+      "ace_step": "heroic uplifting music, soaring horns, bold strings melody, hopeful major key, victorious",
       "use": "victory, hope, a rise, a hero's deed",
       "incompetech": "uplifting epic bright -humorous -bouncy",
       "wikimedia": ["United States Marine Band march", "Musopen symphony finale", "Musopen allegro major"]
     },
     {
       "id": "adventurous",
+      "ace_step": "adventurous journey music, energetic strings, galloping rhythm, bright horns, sense of discovery",
       "use": "journeys, expeditions, discoveries, campaigns on the move",
       "incompetech": "driving uplifting action -humorous",
       "wikimedia": ["Musopen allegro vivace", "Musopen symphony allegro major", "Musopen overture"]
     },
     {
       "id": "calm",
+      "ace_step": "calm gentle background music, soft strings, warm piano, peaceful and unobtrusive",
       "use": "introductions, everyday life, landscapes, explanations",
       "incompetech": "calming relaxed -grooving",
       "wikimedia": ["Musopen andante", "Musopen pastoral", "Musopen minuet"]
     },
     {
       "id": "light",
+      "ace_step": "light playful music, pizzicato strings, woodwinds, bouncy and curious",
       "use": "curious facts, humour, lighter stories",
       "incompetech": "bouncy humorous bright",
       "wikimedia": ["Musopen scherzo major", "Musopen rondo", "Joplin rag"]
@@ -64,22 +74,26 @@
   "styles": [
     {
       "id": "orchestral",
+      "ace_step": "full symphony orchestra, cinematic documentary score",
       "use": "most documentaries and history: strings, brass, piano, choir",
       "incompetech": "orchestra strings brass piano cellos timpani -synths -electronica -holiday -polka -disco"
     },
     {
       "id": "period",
+      "ace_step": "early music ensemble, lute, harp, recorder, frame drums, medieval and renaissance",
       "use": "Antiquity, the Middle Ages and the Renaissance: lute, harp, recorder, drums",
       "incompetech": "lute harp recorder flute medieval drums -synths -electronica -holiday -polka -disco",
       "wikimedia": ["medieval music", "renaissance lute", "Hildegard von Bingen"]
     },
     {
       "id": "world",
+      "ace_step": "world music, ethnic flutes, hand drums, traditional string instruments",
       "use": "stories set in Asia, Africa or the Americas: ethnic instruments and percussion",
       "incompetech": "world percussion drums flute -synths -holiday"
     },
     {
       "id": "electronic",
+      "ace_step": "electronic score, analog synthesizers, ambient textures, modern documentary",
       "use": "science, technology, space, the near past and the future",
       "incompetech": "synths electronica modern",
       "wikimedia": []

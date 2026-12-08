@@ -23,6 +23,7 @@ from ..pipeline.writing import register_writing
 from ..project import ProjectStore
 from ..providers.llm import LlmChain, build_llm_providers
 from ..providers.media import MediaSources, build_media_providers
+from ..providers.music import MusicGenerators, build_music_providers
 from ..providers.secrets import SecretStore, open_secret_store
 from ..providers.settings import ProviderSettings, SettingsStore
 from ..providers.stt import SttChain, build_stt_chain
@@ -47,6 +48,7 @@ class EngineContext:
     tts: dict[str, TtsProvider] = field(init=False)
     stt: SttChain = field(init=False)
     media: MediaSources = field(init=False)
+    music: MusicGenerators = field(init=False)
     _provider_settings: ProviderSettings | None = None
 
     def __post_init__(self) -> None:
@@ -54,6 +56,7 @@ class EngineContext:
         self.media = MediaSources(
             build_media_providers(self.http), self.provider_settings, self.secrets
         )
+        self.music = MusicGenerators(build_music_providers(self.http), self.provider_settings)
         self.tts = build_tts_providers(self.http, self.settings.data_dir / "models")
         self.stt = build_stt_chain(
             self.models, self.settings.data_dir / "models", self.http, self.secrets
@@ -63,11 +66,13 @@ class EngineContext:
         if self._provider_settings is None:
             self._provider_settings = self.settings_store.load()
         return self._provider_settings.normalized(
-            list(self.llm.providers), list(self.media.providers)
+            list(self.llm.providers), list(self.media.providers), list(self.music.providers)
         )
 
     def save_provider_settings(self, value: ProviderSettings) -> None:
-        normalized = value.normalized(list(self.llm.providers), list(self.media.providers))
+        normalized = value.normalized(
+            list(self.llm.providers), list(self.media.providers), list(self.music.providers)
+        )
         self.settings_store.save(normalized)
         self._provider_settings = normalized
 
@@ -106,6 +111,8 @@ class EngineContext:
             settings.data_dir / "cache" / "media_search",
             ctx.http,
             settings.ffmpeg_dir,
+            ctx.music,
+            ctx.models,
         )
         register_library(queue)
         register_borders(queue, ctx.http)

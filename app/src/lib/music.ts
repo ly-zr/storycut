@@ -6,7 +6,8 @@
 // neighbours crossfaded, the level evened out by loudness, ducking under the voice on. The
 // text model also marks each chapter's climax and the line to be heard in silence
 // (music.moments, ADR 0034): the music swells to the one and stops for the other, through the
-// volume envelope of its clips (lib/envelope.ts).
+// volume envelope of its clips (lib/envelope.ts). In the Windows app a local generator can make
+// a chapter's piece instead (music.generate, ACE-Step, ADR 0035).
 
 import type { ChapterMusic, Clip, Job, MediaCandidate, MusicMoment, MusicTrack, Project, ScriptChapter, Timeline, Track } from "../engine/types";
 import { anchorIndex } from "../motion/autoplace";
@@ -184,6 +185,20 @@ export function searchRequests(project: Project, targets: ScriptChapter[], direc
   return requests;
 }
 
+/** A music.generate request: a piece for the chapter's mood, as long as the chapter (ADR 0035). */
+export function generateRequest(project: Project, chapter: ScriptChapter, directory: string, seed: number | null = null): Record<string, unknown> {
+  const span = chapterSpans(project).find((s) => s.chapterId === chapter.id);
+  const m = musicOf(chapter);
+  return {
+    directory,
+    chapter_id: chapter.id,
+    mood: m.mood || "calm",
+    style: m.style || STYLES[0],
+    duration_us: span ? span.endUs - span.startUs : 0,
+    seed,
+  };
+}
+
 export const markMusicJob = (project: Project, ids: string[], jobId: string): Project =>
   patchChapters(project, ids, (m) => ({ ...m, job_id: jobId, error: null }));
 
@@ -316,6 +331,27 @@ export function applyMusicJob(project: Project, job: Job): Project | null {
     candidate_id: candidate.id,
     loudness_lufs: typeof file.loudness_lufs === "number" ? file.loudness_lufs : null,
   });
+
+  if (job.kind === "music.generate") {
+    const result = job.result as { candidate?: MediaCandidate; file?: MusicFile } | null;
+    const next = patchChapters(
+      project,
+      waiting.map((c) => c.id),
+      (m) => {
+        if (!ok || !result?.candidate || !result.file) return { ...m, job_id: null, error: failure(job) };
+        const made = result.candidate;
+        // The new piece covers the chapter alone; the pieces found or made before stay to choose from.
+        return {
+          ...m,
+          job_id: null,
+          error: null,
+          candidates: [made, ...m.candidates.filter((x) => x.id !== made.id)],
+          tracks: [track(made, result.file)],
+        };
+      },
+    );
+    return { ...next, assets };
+  }
 
   if (job.kind === "music.download") {
     const candidate = job.params.candidate as MediaCandidate;
@@ -462,6 +498,15 @@ export function clipEnvelope(clip: Clip, corners: readonly EnvelopeCorner[]): En
 
 /** Swells and pauses are on for the music track unless `params.accents` is false. */
 export const accentsOn = (track: Pick<Track, "params">): boolean => track.params?.accents !== false;
+
+/** The chapters' music is made by the generator instead of found in libraries (ADR 0035). */
+export const generateOn = (track: Pick<Track, "params"> | undefined): boolean => track?.params?.generate === true;
+
+export function setMusicGenerate(timeline: Timeline, on: boolean): Timeline | null {
+  const track = musicTrackOf(timeline);
+  if (!track) return null;
+  return { ...timeline, tracks: timeline.tracks.map((t) => (t === track ? { ...t, params: { ...t.params, generate: on } } : t)) };
+}
 
 /** Turns swells and pauses on or off for the music track (the music is laid again after). */
 export function setMusicAccents(timeline: Timeline, on: boolean): Timeline | null {

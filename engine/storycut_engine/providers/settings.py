@@ -18,6 +18,8 @@ DEFAULT_LLM_CHAIN = ("gemini", "groq", "openrouter", "ollama")
 # Search order of media sources: archives first (docs/pipeline.md, step 7). Music sources are
 # in the same list; each source is asked only for the kinds of media it has.
 DEFAULT_MEDIA_CHAIN = ("wikimedia", "pexels", "pixabay", "incompetech")
+# Music generators are local servers installed separately (ADR 0035), so they start disabled.
+DEFAULT_MUSIC_CHAIN = ("ace_step",)
 
 
 class ChainEntry(BaseModel):
@@ -36,6 +38,10 @@ def _default_media() -> list[ChainEntry]:
     return [ChainEntry(id=pid) for pid in DEFAULT_MEDIA_CHAIN]
 
 
+def _default_music() -> list[ChainEntry]:
+    return [ChainEntry(id=pid, enabled=False) for pid in DEFAULT_MUSIC_CHAIN]
+
+
 def _normalize_chain(
     chain: list[ChainEntry], known: list[str], new_enabled: bool
 ) -> list[ChainEntry]:
@@ -47,21 +53,33 @@ def _normalize_chain(
 class ProviderSettings(BaseModel):
     llm: list[ChainEntry] = Field(default_factory=_default_llm)
     media: list[ChainEntry] = Field(default_factory=_default_media)
+    music: list[ChainEntry] = Field(default_factory=_default_music)
 
     def normalized(
-        self, known_llm: list[str], known_media: list[str] | None = None
+        self,
+        known_llm: list[str],
+        known_media: list[str] | None = None,
+        known_music: list[str] | None = None,
     ) -> ProviderSettings:
         """Drops unknown providers and appends newly added ones at the end.
 
         A new text provider starts disabled (it may need a key or an install); a new media
-        source starts enabled, since sources without a key are skipped anyway.
+        source starts enabled, since sources without a key are skipped anyway; a new music
+        generator starts disabled (a separate install).
         """
         media = (
             _normalize_chain(self.media, known_media, True)
             if known_media is not None
             else list(self.media)
         )
-        return ProviderSettings(llm=_normalize_chain(self.llm, known_llm, False), media=media)
+        music = (
+            _normalize_chain(self.music, known_music, False)
+            if known_music is not None
+            else list(self.music)
+        )
+        return ProviderSettings(
+            llm=_normalize_chain(self.llm, known_llm, False), media=media, music=music
+        )
 
 
 class SettingsStore:

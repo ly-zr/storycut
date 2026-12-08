@@ -4,10 +4,12 @@
 catalogue (prompts/music_moods.json). `music.search` finds pieces for a chapter's mood in the
 music sources (Wikimedia Commons recordings, Incompetech), ranks them, downloads enough of them
 to cover the chapter and measures their loudness. `music.download` downloads another piece the
-user picked. `music.moments` reads the scenes of a chapter and marks its climax (the music
-swells to it) and the line to be heard in silence (ADR 0034). Jobs return results; the
-interface writes them into the chapters and lays the music on the timeline
-(app/src/lib/music.ts). The web engine mirrors this module in app/src/web/pipeline/music.ts.
+user picked. `music.generate` makes a piece for a chapter's mood with a local generator
+(ACE-Step, ADR 0035), downloads it and measures it. `music.moments` reads the scenes of a
+chapter and marks its climax (the music swells to it) and the line to be heard in silence
+(ADR 0034). Jobs return results; the interface writes them into the chapters and lays the
+music on the timeline (app/src/lib/music.ts). The web engine mirrors this module in
+app/src/web/pipeline/music.ts (without generation: it needs a local server).
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ import json
 import logging
 import re
 import subprocess
+import uuid
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -27,6 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..ffmpeg import find_tool
 from ..jobs.models import JobPool
 from ..jobs.queue import JobContext, JobQueue
+from ..models import ModelManager
 from ..proc import NO_WINDOW
 from ..prompts import render
 from ..providers.base import ProviderError
@@ -38,6 +42,7 @@ from ..providers.media import (
     SearchRequest,
     music_license_allowed,
 )
+from ..providers.music import GeneratedPiece, MusicGenerators
 from .media import SceneSearch, SearchCache, download
 from .storyboard import SceneText
 from .voice import project_folder
@@ -91,6 +96,14 @@ def queries_for(source: str, mood: str, style: str) -> list[str]:
     if isinstance(extra, list):
         return [str(q) for q in extra]
     return [str(q) for q in own] if isinstance(own, list) else []
+
+
+def caption_for(mood: str, style: str) -> str:
+    """The text a music generator gets for a mood in a style (`ace_step` of music_moods.json)."""
+    m = moods().get(mood) or moods()[DEFAULT_MOOD]
+    s = styles().get(style) or styles()[DEFAULT_STYLE]
+    parts = [s.get("ace_step"), m.get("ace_step"), "instrumental, no vocals"]
+    return ", ".join(str(p) for p in parts if p)
 
 
 # -- music.plan -------------------------------------------------------------------------------
@@ -304,6 +317,57 @@ class DownloadParams(BaseModel):
     candidate: MediaCandidate
 
 
+class GenerateParams(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    directory: str
+    chapter_id: str = Field(pattern=_ID)
+    mood: str = DEFAULT_MOOD
+    style: str = DEFAULT_STYLE
+    duration_us: int = Field(0, ge=0)
+    # The same seed makes the same piece again; none — a new one.
+    seed: int | None = Field(None, ge=0, le=2**31 - 1)
+
+
+# A generated piece covers its chapter, within these bounds; a longer chapter repeats it.
+MIN_GENERATED_US = 30_000_000
+MAX_GENERATED_US = 300_000_000
+GENERATED_FALLBACK_US = 120_000_000
+
+
+def generated_length_us(need_us: int) -> int:
+    """How long a piece for a chapter of `need_us` is made: the chapter and both crossfades."""
+    if need_us <= 0:
+        return GENERATED_FALLBACK_US
+    return max(MIN_GENERATED_US, min(MAX_GENERATED_US, need_us + 2 * CROSSFADE_US))
+
+
+def generated_candidate(
+    piece: GeneratedPiece, provider_id: str, mood: str, style: str
+) -> MediaCandidate:
+    """A generated piece as a candidate of the chapter: no author, free to use (ADR 0035)."""
+    return MediaCandidate(
+        id=f"{provider_id}:{uuid.uuid4().hex[:12]}",
+        provider=provider_id,
+        kind="audio",
+        title=" · ".join(["ACE-Step", mood, style, *([str(piece.seed)] if piece.seed else [])]),
+        page_url="",
+        thumb_url="",
+        download_url=piece.download_url,
+        width=0,
+        height=0,
+        duration_us=round(piece.duration_s * 1_000_000),
+        author="",
+        license="Generated",
+        license_url=None,
+        attribution="",
+        tags=[mood, style],
+        prompt=piece.caption,
+        seed=piece.seed,
+        model=piece.model,
+    )
+
+
 def score(candidate: MediaCandidate, *, query_index: int, source_index: int, need_us: int) -> float:
     """Higher is better: relevance, then public domain (fewer Content ID claims) and length."""
     value = -0.5 * candidate.rank - 3.0 * query_index - 1.5 * source_index
@@ -392,6 +456,8 @@ def make_handlers(
     cache_: SearchCache,
     http: httpx.AsyncClient,
     ffmpeg_dir: Path | None,
+    generators: MusicGenerators | None = None,
+    models: ModelManager | None = None,
 ) -> dict[str, Any]:
     async def plan(ctx: JobContext) -> dict[str, Any]:
         params = PlanParams(**ctx.params)
@@ -482,11 +548,44 @@ def make_handlers(
         ctx.progress(0.1, params.candidate.provider)
         return await fetch_track(http, folder, params.candidate, ffmpeg_dir)
 
+    async def generate(ctx: JobContext) -> dict[str, Any]:
+        params = GenerateParams(**ctx.params)
+        folder = project_folder(params.directory)
+        active = generators.active() if generators else None
+        if active is None:
+            raise ValueError(
+                "no music generator is enabled — open Settings → AI providers → Music generation"
+            )
+        provider, options = active
+        if models is not None:
+            # The generator runs in its own process: free the VRAM our idle models hold.
+            await models.unload_all()
+        caption = caption_for(params.mood, params.style)
+        ctx.progress(0.02, provider.info.name)
+
+        def progress(part: float, message: str) -> None:
+            ctx.check_cancelled()
+            ctx.progress(0.02 + 0.88 * part, message)
+
+        piece = await provider.generate(
+            caption,
+            generated_length_us(params.duration_us) / 1_000_000,
+            seed=params.seed,
+            options=options,
+            progress=progress,
+        )
+        ctx.check_cancelled()
+        ctx.progress(0.92, "download")
+        candidate = generated_candidate(piece, provider.info.id, params.mood, params.style)
+        file = await fetch_track(http, folder, candidate, ffmpeg_dir)
+        return {"candidate": candidate.model_dump(), "file": file}
+
     return {
         "music.plan": plan,
         "music.moments": find_moments,
         "music.search": search,
         "music.download": download_one,
+        "music.generate": generate,
     }
 
 
@@ -497,7 +596,13 @@ def register_music(
     cache_dir: Path,
     http: httpx.AsyncClient,
     ffmpeg_dir: Path | None,
+    generators: MusicGenerators | None = None,
+    models: ModelManager | None = None,
 ) -> None:
-    handlers = make_handlers(chain, sources, SearchCache(cache_dir), http, ffmpeg_dir)
+    handlers = make_handlers(
+        chain, sources, SearchCache(cache_dir), http, ffmpeg_dir, generators, models
+    )
     for kind, handler in handlers.items():
-        queue.register(kind, handler, JobPool.CPU)
+        # Generation holds the GPU: one job at a time, like the other heavy models.
+        pool = JobPool.GPU if kind == "music.generate" else JobPool.CPU
+        queue.register(kind, handler, pool)

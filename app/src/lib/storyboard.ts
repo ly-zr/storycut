@@ -507,15 +507,15 @@ export function assetFor(assets: Record<string, unknown>, candidate: MediaCandid
     height: file.height,
     duration_us: file.duration_us,
     origin: {
-      type: candidate.provider === "wikimedia" ? "archive" : "stock",
+      type: candidate.prompt ? "generated" : candidate.provider === "wikimedia" ? "archive" : "stock",
       provider: candidate.provider,
-      url: candidate.page_url,
+      url: candidate.page_url || null,
       author: candidate.author || null,
       license: candidate.license,
       attribution: candidate.attribution || null,
-      prompt: null,
-      seed: null,
-      model: null,
+      prompt: candidate.prompt ?? null,
+      seed: candidate.seed ?? null,
+      model: candidate.model ?? null,
     },
   };
   assets[asset.id] = asset;

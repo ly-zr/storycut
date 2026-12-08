@@ -55,6 +55,10 @@ class MediaCandidate(BaseModel):
     rank: int = 0
     # Words describing a piece of music (moods, instruments, genre), shown when choosing one.
     tags: list[str] = Field(default_factory=list)
+    # A generated piece (ADR 0035): what it was made from, to make it again.
+    prompt: str | None = None
+    seed: int | None = None
+    model: str | None = None
 
 
 class SearchRequest(BaseModel):
