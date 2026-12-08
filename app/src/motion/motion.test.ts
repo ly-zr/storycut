@@ -24,6 +24,7 @@ import { clearScenes, loadGraphicsAssets } from "./graphics";
 import { setBordersSource, type BordersSnapshot } from "./map/history";
 import { bowed, landGrid, MAX_ROUTES, parseRoutes, pointAt, routeLength, routeShapes, seaWay, smoothCurve, unknownStops } from "./map/route";
 import { routeWindows } from "./templates/maps";
+import { signsOf, signWorth } from "./templates/armies";
 import { silhouette } from "./army/silhouettes";
 import { taper } from "./themes/shared";
 import { readFileSync } from "node:fs";
@@ -166,6 +167,7 @@ describe("graphics clips", () => {
       "line_chart",
       "pie_chart",
       "number_compare",
+      "army_compare",
       "stat_counter",
       "family_tree",
       "hierarchy",
@@ -885,6 +887,50 @@ describe("maps", () => {
       expect(sils).toEqual(new Set([silhouette("infantry", "linear"), silhouette("fleet", "linear")]));
       expect(new Set(drawn.map((u) => u.color))).toEqual(new Set(theme.army.sides));
       expect(drawn.filter((u) => u.enemy).every((u) => u.color === theme.army.sides[1])).toBe(true);
+    }
+    vi.unstubAllGlobals();
+  });
+
+  it("count army strengths in signs of a round worth", () => {
+    expect(signWorth(86_000, 24)).toBe(5_000);
+    expect(signWorth(7, 24)).toBe(1);
+    expect(signWorth(240, 24)).toBe(10);
+    expect(signWorth(250, 24)).toBe(20);
+    expect(signsOf(86_000, 5_000)).toEqual({ whole: 17, part: expect.closeTo(0.2, 6) });
+    expect(signsOf(50_000, 5_000)).toEqual({ whole: 10, part: 0 });
+    // A small side still shows a sliver; nobody shows nothing.
+    expect(signsOf(100, 5_000)).toEqual({ whole: 0, part: 0.2 });
+    expect(signsOf(0, 5_000)).toEqual({ whole: 0, part: 0 });
+  });
+
+  it("draw army strengths in every theme: the sides' signs of the era, the names and numbers", () => {
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class {
+        constructor(
+          public width: number,
+          public height: number,
+        ) {}
+        getContext() {
+          return anyCtx();
+        }
+      },
+    );
+    for (const themeId of THEME_IDS) {
+      const theme = THEMES[themeId];
+      const drawn: { sil: unknown; color: string; enemy: boolean }[] = [];
+      const unit = vi.spyOn(theme.army, "unit").mockImplementation((_c, sil, _x, _y, _s, style) => void drawn.push({ sil, color: style.color, enemy: style.enemy }));
+      const c = clip({ id: `${themeId}_armies`, template_id: "army_compare", out_us: TEMPLATES.army_compare!.durationUs, params: defaultParams("army_compare", "ru") });
+      const texts: string[] = [];
+      drawTemplateFrame(anyCtx(texts), c, theme, "ru", 85, 10, 1920, 1080);
+      unit.mockRestore();
+      const shown = texts.map((t) => t.toLocaleUpperCase("ru").replace(/\s/g, " "));
+      for (const s of ["РИМЛЯНЕ", "КАРФАГЕНЯНЕ", "86 000", "50 000", "= 5 000"]) expect(shown.some((t) => t.includes(s)), `${themeId}: ${s}`).toBe(true);
+      // 17 whole Romans and a cut one (drawn twice: its ghost and itself), 10 Carthaginians, the key.
+      expect(drawn.length, themeId).toBe(17 + 2 + 10 + 1);
+      expect(new Set(drawn.map((u) => u.sil))).toEqual(new Set([silhouette("infantry", "ancient")]));
+      expect(drawn.filter((u) => u.enemy).every((u) => u.color === theme.army.sides[1])).toBe(true);
+      expect(drawn.filter((u) => u.enemy)).toHaveLength(10);
     }
     vi.unstubAllGlobals();
   });

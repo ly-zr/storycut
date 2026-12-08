@@ -865,6 +865,7 @@
       "line_chart": "Line chart",
       "pie_chart": "Pie chart",
       "number_compare": "Two numbers",
+      "army_compare": "Army strengths",
       "stat_counter": "Counter",
       "family_tree": "Family tree",
       "hierarchy": "Hierarchy",
@@ -920,7 +921,9 @@
       "routes": "Routes",
       "camera": "Camera",
       "order": "Order",
-      "era": "Era of units"
+      "era": "Era of units",
+      "forces": "Sides",
+      "arm": "Arm of service"
     },
     "addHint": "Add to the \"Text and graphics\" track at the playhead",
     "libraryHint": "Click a template to put it at the playhead. Edit its texts in the inspector; length and fades work as for any clip.",
@@ -953,6 +956,8 @@
       "date_after": "The borders change to this date. Countries in the list: names of that time or present-day ones (France in 1812 is the French Empire).",
       "routes": "Up to five, one route a line: \"Name: City > City ~ City\". > goes by land, ~ by sea (the line keeps off the coast). A bare \"latitude, longitude\" only bends the way. Routes of one name share a colour.",
       "unit": "An arrow or a unit sign of the era. A route all by sea is led by a fleet. The first name is our side (its colour), the second the enemy.",
+      "forces": "Up to four, one side a line: “side — strength” (80,000; 120 ships). The first is ours, the second the enemy. One sign stands for a round number, the last one is cut to the remainder.",
+      "arm": "What the signs show; from the First World War cavalry becomes armour.",
       "era": "Auto: by the date of the borders, else by a year in the caption or title (1202–1204 is the Middle Ages). Without a date: the 18th century and Napoleonic wars."
     },
     "position": {
@@ -968,6 +973,13 @@
     "bordersReady": "Historical borders: {{count}} states in the area.",
     "bordersFailed": "Historical borders did not load: {{error}}. Present-day borders are shown; the export waits for them.",
     "choices": {
+      "arm": {
+        "infantry": "Infantry",
+        "cavalry": "Cavalry / armour",
+        "artillery": "Artillery",
+        "fleet": "Fleet",
+        "air": "Aviation"
+      },
       "camera": {
         "whole": "Whole route in frame",
         "follow": "Follows the line"
