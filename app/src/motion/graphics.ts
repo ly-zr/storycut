@@ -8,6 +8,7 @@ import { clipsAt, fadeAt, sourceTime } from "../lib/compositor";
 import { loadMapData, mapData } from "./map/data";
 import { forgetFailedBorders, onBordersChange, settleBorders } from "./map/history";
 import { DESIGN_H, DESIGN_W, drawScene, type Ctx2D, type Scene } from "./scene";
+import { armyCompare } from "./templates/armies";
 import { detailOutline, documentFrame, magnifier, pointer } from "./templates/accents";
 import { barChart, lineChart, numberCompare, pieChart, statCounter } from "./templates/data";
 import { timelineEvents, yearCounter, yearsLater } from "./templates/dates";
@@ -37,6 +38,7 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
     lineChart,
     pieChart,
     numberCompare,
+    armyCompare,
     statCounter,
     familyTree,
     hierarchy,

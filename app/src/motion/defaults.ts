@@ -30,6 +30,7 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     },
     pie_chart: { title: "What the air is made of", items: "Nitrogen — 78\nOxygen — 21\nArgon and other gases — 1" },
     number_compare: { title: "The siege of Constantinople, 1453", label_a: "Ottoman army", value_a: "80,000", label_b: "Defenders of the city", value_b: "7,000" },
+    army_compare: { title: "Battle of Cannae, 216 BC", forces: "Romans — 86,000\nCarthaginians — 50,000", arm: "infantry", era: "auto" },
     stat_counter: { value: "50,000", caption: "people were left in the city when the siege began" },
     family_tree: {
       title: "The last Palaiologoi",
@@ -80,6 +81,7 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     },
     pie_chart: { title: "Из чего состоит воздух", items: "Азот — 78\nКислород — 21\nАргон и другие газы — 1" },
     number_compare: { title: "Осада Константинополя, 1453", label_a: "Османская армия", value_a: "80 000", label_b: "Защитники города", value_b: "7 000" },
+    army_compare: { title: "Битва при Каннах, 216 до н. э.", forces: "Римляне — 86 000\nКарфагеняне — 50 000", arm: "infantry", era: "auto" },
     stat_counter: { value: "50 000", caption: "жителей оставалось в городе к началу осады" },
     family_tree: {
       title: "Последние Палеологи",
@@ -130,6 +132,7 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     },
     pie_chart: { title: "De qué está hecho el aire", items: "Nitrógeno — 78\nOxígeno — 21\nArgón y otros gases — 1" },
     number_compare: { title: "El asedio de Constantinopla, 1453", label_a: "Ejército otomano", value_a: "80 000", label_b: "Defensores de la ciudad", value_b: "7000" },
+    army_compare: { title: "Batalla de Cannas, 216 a. C.", forces: "Romanos — 86 000\nCartagineses — 50 000", arm: "infantry", era: "auto" },
     stat_counter: { value: "50 000", caption: "habitantes quedaban en la ciudad al comenzar el asedio" },
     family_tree: {
       title: "Los últimos Paleólogos",
@@ -180,6 +183,7 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     },
     pie_chart: { title: "Woraus die Luft besteht", items: "Stickstoff — 78\nSauerstoff — 21\nArgon und andere Gase — 1" },
     number_compare: { title: "Die Belagerung Konstantinopels, 1453", label_a: "Osmanisches Heer", value_a: "80.000", label_b: "Verteidiger der Stadt", value_b: "7.000" },
+    army_compare: { title: "Schlacht bei Cannae, 216 v. Chr.", forces: "Römer — 86.000\nKarthager — 50.000", arm: "infantry", era: "auto" },
     stat_counter: { value: "50.000", caption: "Einwohner waren zu Beginn der Belagerung noch in der Stadt" },
     family_tree: {
       title: "Die letzten Palaiologen",
