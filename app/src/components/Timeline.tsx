@@ -668,7 +668,7 @@ export function Timeline({
         <div className="tl-heads-scroll">
           <div ref={headsRef}>
             {tracks.map((track) => (
-              <TrackHead key={track.id} track={track} label={t(`editor.tracks.${track.kind}`)} onToggle={toggle} />
+              <TrackHead key={track.id} track={track} label={t(track.params?.ambience === true ? "editor.tracks.ambience" : `editor.tracks.${track.kind}`)} onToggle={toggle} />
             ))}
           </div>
         </div>

@@ -17,6 +17,7 @@ from ..pipeline.library import register_library
 from ..pipeline.media import register_media
 from ..pipeline.music import register_music
 from ..pipeline.overlays import register_overlays
+from ..pipeline.sfx import register_sfx
 from ..pipeline.storyboard import register_storyboard
 from ..pipeline.voice import register_voice
 from ..pipeline.writing import register_writing
@@ -113,6 +114,14 @@ class EngineContext:
             settings.ffmpeg_dir,
             ctx.music,
             ctx.models,
+        )
+        register_sfx(
+            queue,
+            ctx.llm,
+            ctx.media,
+            settings.data_dir / "cache" / "media_search",
+            ctx.http,
+            settings.ffmpeg_dir,
         )
         register_library(queue)
         register_borders(queue, ctx.http)

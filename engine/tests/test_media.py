@@ -405,13 +405,14 @@ def test_storyboard_and_media_jobs(tmp_path: Path) -> None:
         client.headers["Authorization"] = f"Bearer {TOKEN}"
         state = client.get("/api/providers").json()
         media = {p["id"]: p for p in state["providers"] if p["category"] == "media"}
-        assert set(media) == {"wikimedia", "pexels", "pixabay", "incompetech"}
+        assert set(media) == {"wikimedia", "pexels", "pixabay", "incompetech", "freesound"}
         assert media["pexels"]["has_key"] and not media["pixabay"]["has_key"]
         assert [e["id"] for e in state["settings"]["media"]] == [
             "wikimedia",
             "pexels",
             "pixabay",
             "incompetech",
+            "freesound",
         ]
         assert client.put("/api/providers/pixabay/key", json={"key": "pb"}).status_code == 200
         assert client.post("/api/providers/wikimedia/test").json()["ok"] is True

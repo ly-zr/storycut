@@ -60,7 +60,11 @@ export class SearchCache {
   ) {}
 
   private key(provider: string, request: SearchRequest): string {
-    return `media:${provider}|${request.kind}|${request.limit}|${request.query.trim().toLowerCase()}`;
+    let key = `media:${provider}|${request.kind}|${request.limit}|${request.query.trim().toLowerCase()}`;
+    if (request.min_duration_s != null || request.max_duration_s != null) {
+      key += `|${request.min_duration_s ?? "None"}|${request.max_duration_s ?? "None"}`;
+    }
+    return key;
   }
 
   async get(provider: string, request: SearchRequest): Promise<MediaCandidate[] | null> {

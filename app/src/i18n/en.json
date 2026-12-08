@@ -107,7 +107,8 @@
       "voice": "Voice-over",
       "music": "Music",
       "sfx": "Sound effects",
-      "subtitles": "Subtitles"
+      "subtitles": "Subtitles",
+      "ambience": "Ambience"
     },
     "mute": "Mute",
     "hide": "Hide",
@@ -174,6 +175,8 @@
     "clearGraphics": "Remove graphics suggestions",
     "autoMusic": "Music by chapters",
     "clearMusic": "Remove music",
+    "autoAmbience": "Ambience",
+    "clearAmbience": "Remove ambience",
     "musicAccents": "Swells and pauses of the music",
     "musicGenerate": "Generated music"
   },
@@ -260,7 +263,7 @@
     "ollamaWeb": "For the web version to reach Ollama on your computer, start Ollama with OLLAMA_ORIGINS including this site's address.",
     "vram": "Needs about {{gb}} GB of video memory",
     "mediaTitle": "Archives and stock",
-    "mediaHint": "Where to look for pictures and clips for scenes, in order. Wikimedia Commons needs no key; Pexels and Pixabay need free keys. A source without a key is skipped."
+    "mediaHint": "Where to look for pictures and clips for scenes, in order. Wikimedia Commons needs no key; Pexels and Pixabay need free keys. Freesound (free key) gives ambience recordings. A source without a key is skipped."
   },
   "direction": {
     "placeholder": "For example: something about the Middle Ages",
@@ -470,6 +473,7 @@
       "pexels": "Pexels",
       "pixabay": "Pixabay",
       "incompetech": "Incompetech",
+      "freesound": "Freesound",
       "ace_step": "ACE-Step"
     },
     "openPage": "Open the file page",
@@ -1070,6 +1074,51 @@
         "kinship": "kinship",
         "cause": "causes and effects"
       }
+    }
+  },
+  "ambience": {
+    "title": "Ambience",
+    "hint": "The AI reads the scenes and marks where a quiet bed belongs under the voice: steppe wind, rain over a camp, a distant battle. Recordings are searched on Freesound (CC0 and CC BY only; a free key is needed: Settings → AI providers → Archives and stocks) and laid on their own \"Ambience\" track, quietly and with soft edges; they duck under the voice.",
+    "needAssembly": "Assemble the video first: the beds follow the scenes on the timeline.",
+    "choose": "Choose ambience",
+    "again": "Choose again",
+    "againHint": "Forget the marked places and the recordings found and choose everything again",
+    "clear": "Remove ambience",
+    "working": "Choosing ambience…",
+    "placing": "Laying the beds…",
+    "report": "Beds: {{placed}}, skipped: {{skipped}}",
+    "failedChapters_one": "Could not read {{count}} chapter",
+    "failedChapters_other": "Could not read {{count}} chapters",
+    "showKinds": "Show recordings",
+    "hideKinds": "Hide recordings",
+    "recording": "Recording",
+    "searching": "Searching…",
+    "none": "No recording found",
+    "seconds": "s",
+    "kinds": {
+      "wind": "Wind",
+      "rain": "Rain",
+      "storm": "Thunderstorm",
+      "sea": "Sea shore",
+      "ship": "Aboard a ship",
+      "river": "River",
+      "forest": "Forest",
+      "countryside": "Fields and village",
+      "night": "Night",
+      "jungle": "Jungle",
+      "desert": "Desert",
+      "snow": "Blizzard",
+      "crowd": "Crowd",
+      "town": "Old town",
+      "city": "Modern city",
+      "market": "Market",
+      "tavern": "Tavern",
+      "battle": "Battle (blades)",
+      "gunfire": "Battle (guns)",
+      "fire": "Fire",
+      "church": "Cathedral",
+      "factory": "Factory",
+      "room": "Quiet room"
     }
   },
   "music": {

@@ -15,11 +15,13 @@
 | **Pexels** | Современные фото и видео | Бесплатный ключ | Pexels License |
 | **Pixabay** | Фото, видео, иллюстрации | Бесплатный ключ | Pixabay Content License |
 | **Incompetech** | Музыка Kevin MacLeod (≈1400 треков с настроением и инструментами) | Каталог JSON без ключа; нет CORS — только в приложении | CC BY 4.0 |
+| **Freesound** | Записи атмосферы и звуковые эффекты | Бесплатный ключ (freesound.org/apiv2/apply) | Своя у каждого звука: берутся CC0 и CC BY |
 | **Свои файлы** | Картинки, видео, звук (импорт в медиатеку, [ADR 0015](decisions/0015-media-library-replace.md)) | — | Ответственность пользователя |
 
 Сейчас подключены Wikimedia Commons, Pexels и Pixabay
 ([ADR 0006](decisions/0006-storyboard-and-media-search.md)) и для музыки — Commons (аудио) и
-Incompetech ([ADR 0033](decisions/0033-music-by-chapters.md)); остальные — этап 4. Порядок и
+Incompetech ([ADR 0033](decisions/0033-music-by-chapters.md)), для атмосферы — Freesound
+([ADR 0036](decisions/0036-ambience-beds.md)); остальные — этап 4. Порядок и
 ключи — «Настройки → Архивы и стоки»; каждый источник спрашивают только о тех видах медиа, что у
 него есть.
 

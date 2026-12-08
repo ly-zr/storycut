@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from storycut_engine.pipeline import music, overlays, storyboard, writing
+from storycut_engine.pipeline import music, overlays, sfx, storyboard, writing
 
 FIXTURE = Path(__file__).parent / "fixtures" / "prompt_cases.json"
 
@@ -114,6 +114,21 @@ CASES: list[tuple[str, str, dict[str, Any]]] = [
             ],
         },
     ),
+    (
+        "ambience",
+        "ru",
+        {
+            "topic": TOPIC,
+            "title": "Последний день",
+            "genre": "documentary",
+            "style": "dark_mood",
+            "chapter_title": "Штурм",
+            "scenes": [
+                {"id": "a", "text": "Ночью  шёл\nдождь."},
+                {"id": "b", "text": "На рассвете ударили пушки."},
+            ],
+        },
+    ),
 ]
 
 
@@ -137,6 +152,8 @@ def render_case(kind: str, language: str, params: dict[str, Any]) -> list[str]:
         prompt = music.plan_prompt(params)
     elif kind == "music_moments":
         prompt = music.moments_prompt(params)
+    elif kind == "ambience":
+        prompt = sfx.ambience_prompt(params)
     else:
         prompt = writing.rewrite_prompt(params)
     return [m["content"] for m in writing.messages(language, prompt)]

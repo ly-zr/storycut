@@ -11,11 +11,14 @@ from .base import (
     MediaCandidate,
     MediaKind,
     MediaProvider,
+    SearchKind,
     SearchRequest,
     license_allowed,
     music_license_allowed,
     normalize_license,
+    sound_license_allowed,
 )
+from .freesound import FreesoundProvider
 from .incompetech import IncompetechProvider
 from .pexels import PexelsProvider
 from .pixabay import PixabayProvider
@@ -28,6 +31,7 @@ def build_media_providers(http: httpx.AsyncClient) -> dict[str, MediaProvider]:
         PexelsProvider(http),
         PixabayProvider(http),
         IncompetechProvider(http),
+        FreesoundProvider(http),
     ]
     return {p.info.id: p for p in providers}
 
@@ -66,6 +70,7 @@ class MediaSources:
 
 __all__ = [
     "USER_AGENT",
+    "FreesoundProvider",
     "IncompetechProvider",
     "MediaCandidate",
     "MediaKind",
@@ -73,10 +78,12 @@ __all__ = [
     "MediaSources",
     "PexelsProvider",
     "PixabayProvider",
+    "SearchKind",
     "SearchRequest",
     "WikimediaProvider",
     "build_media_providers",
     "license_allowed",
     "music_license_allowed",
     "normalize_license",
+    "sound_license_allowed",
 ]

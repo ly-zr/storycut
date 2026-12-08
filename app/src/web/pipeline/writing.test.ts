@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import cases from "../../../../engine/tests/fixtures/prompt_cases.json";
 import { momentsPrompt, planPrompt } from "./music";
+import { ambiencePrompt } from "./sfx";
 import { suggestPrompt } from "./overlays";
 import { describePrompt } from "./storyboard";
 import {
@@ -27,6 +28,7 @@ const builders: Record<string, (p: Record<string, unknown>) => string> = {
   overlays: suggestPrompt,
   music: planPrompt,
   music_moments: momentsPrompt,
+  ambience: ambiencePrompt,
 };
 
 describe("prompts", () => {

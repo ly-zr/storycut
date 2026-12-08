@@ -415,6 +415,38 @@ export interface ScriptChapter {
   error?: string | null;
   /** Background music of the chapter (step 9, ADR 0033). */
   music?: ChapterMusic;
+  /** Ambience beds of the chapter (step 9, ADR 0036). */
+  ambience?: ChapterAmbience;
+}
+
+/** A stretch of scenes under which an ambience sounds (lib/ambience.ts, ADR 0036). */
+export interface AmbienceBed {
+  from_scene_id: string;
+  to_scene_id: string;
+  /** Kind id from engine/storycut_engine/prompts/ambience.json. */
+  kind: string;
+}
+
+export interface ChapterAmbience {
+  beds: AmbienceBed[];
+  /** The scenes were read for ambience (none may have been found). */
+  checked: boolean;
+  /** A running sfx.ambience job. */
+  job_id?: string | null;
+  error?: string | null;
+}
+
+/** The recording of a kind of ambience, shared by the whole video. */
+export interface AmbienceSound {
+  /** Recordings found for the kind, best first. */
+  candidates: MediaCandidate[];
+  asset_id: string | null;
+  candidate_id: string | null;
+  /** Integrated loudness (LUFS); null when it could not be measured. */
+  loudness_lufs: number | null;
+  /** A running sfx.search or sfx.download job. */
+  job_id?: string | null;
+  error?: string | null;
 }
 
 /** A downloaded piece of music laid in a chapter. */
@@ -457,6 +489,8 @@ export interface MusicMoment {
 
 export interface Script {
   chapters: ScriptChapter[];
+  /** Recordings of the kinds of ambience, by kind id (ADR 0036). */
+  ambience?: Record<string, AmbienceSound>;
 }
 
 // -- Steps 6–7: storyboard and visuals (docs/project-format.md, ADR 0006) -------------------

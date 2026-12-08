@@ -21,7 +21,8 @@
   },
   "brief": { /* шаги 1–3: тема, параметры повествования, выбранная концепция */ },
   "style_bible": { /* эпоха, техника, палитра, lut, negative, characters[] */ },
-  "script": { "chapters": [ /* Chapter */ ] },
+  "script": { "chapters": [ /* Chapter */ ],
+              "ambience": { "<kind>": AmbienceSound } },  // записи атмосферы (ADR 0036)
   "facts": [ /* Claim: text, status, sources[] */ ],
   "pronunciation": { "ru": { "Константин XI": "Константи́н Оди́ннадцатый" } },
   "voices": { "narrator": { "provider": "piper", "voice": "ru_RU-denis-medium", "speed": 1.0 },
@@ -59,7 +60,12 @@ Concept { "title", "logline", "angle", "chapters": [ { "title", "beats": ["…"]
 
 ```jsonc
 Chapter   { "id", "title", "beats": ["…"], "paragraphs": [Paragraph],
-            "job_id": "задача script.chapter, пишущая главу" | null, "error": null }
+            "job_id": "задача script.chapter, пишущая главу" | null, "error": null,
+            "music": ChapterMusic,          // музыка главы (ADR 0033–0035)
+            "ambience": { "beds": [ { "from_scene_id", "to_scene_id", "kind": "rain" } ],
+                          "checked": false, "job_id": null, "error": null } }  // ADR 0036
+AmbienceSound { "candidates": [MediaCandidate], "asset_id", "candidate_id",
+                "loudness_lufs": -30.5 | null, "job_id": null, "error": null }
 Paragraph { "id", "text", "stale": false,
             "pending": { "job_id", "original": "переписываемый фрагмент" } | null, "error": null,
             "audio": ParagraphAudio | null }
@@ -155,7 +161,8 @@ Track {
   "muted": false, "locked": false, "volume_db": 0,
   "params": {},                 // у дорожки субтитров: { "style": SubtitleStyle } (ADR 0016);
                                 // у дорожки графики: { "theme": "cinematic" } — или staff,
-                                // analytic, noir, science, legend (ADR 0018, 0019)
+                                // analytic, noir, science, legend (ADR 0018, 0019);
+                                // дорожка эффектов «Атмосфера»: { "ambience": true } (ADR 0036)
   "clips": [ Clip ]
 }
 Clip {

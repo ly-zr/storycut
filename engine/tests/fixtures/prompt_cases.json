@@ -395,5 +395,34 @@
    "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in German, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
    "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\nThe video: \"Der letzte Tag\" — documentary, dark mood style.\nChapter: \"Der Sturm\"\n\nYou are the music editor of this documentary, in the manner of history channels with\norchestral scores. Read the voice-over of the chapter below, split into 2 numbered\nscenes, and find the moments where the background music should act:\n- \"swell\": the climax of the chapter, the moment the story has been building up to (the\n  decisive assault, the turn of fortune, the great discovery). The music grows during the\n  seconds before it and peaks on it.\n- \"pause\": the one line that must be heard in silence (a death, a betrayal, a shocking\n  number, a fateful decision). The music stops right before it and returns a few seconds later.\n\nScenes:\n1. Im Morgengrauen begann der Sturm.\n2. Der Kaiser fiel.\n\nRules:\n- At most one swell and at most one pause, in different scenes. Use them only for moments\n  that really are the strongest of the chapter; return an empty list for a calm chapter.\n- \"anchor\": 1–5 words copied exactly from the scene, the words on which the music peaks\n  or falls silent.\n\nAnswer in JSON:\n{\"moments\": [{\"scene\": 7, \"kind\": \"swell\", \"anchor\": \"...\"}]}"
   ]
+ },
+ {
+  "kind": "ambience",
+  "language": "ru",
+  "params": {
+   "topic": {
+    "title": "Падение Константинополя",
+    "summary": "1453",
+    "hook": "Конец империи"
+   },
+   "title": "Последний день",
+   "genre": "documentary",
+   "style": "dark_mood",
+   "chapter_title": "Штурм",
+   "scenes": [
+    {
+     "id": "a",
+     "text": "Ночью  шёл\nдождь."
+    },
+    {
+     "id": "b",
+     "text": "На рассвете ударили пушки."
+    }
+   ]
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in Russian, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\nThe video: \"Последний день\" — documentary, dark mood style.\nChapter: \"Штурм\"\n\nYou are the sound designer of this documentary. Under the voice-over a quiet background\nambience can place the viewer in the scene: the wind of the steppe, the rain on a camp, the\nnoise of a distant battle. Read the voice-over of the chapter below, split into 2\nnumbered scenes, and choose the stretches of scenes that get an ambience.\n\nScenes:\n1. Ночью шёл дождь.\n2. На рассвете ударили пушки.\n\nAmbiences (id — when to use):\n- wind — open land in the wind: plains, steppe, hills, mountain passes, a lonely outpost\n- rain — rain falling: a rainy march, a wet camp, rain over a town\n- storm — a thunderstorm on land, a tempest\n- sea — a seashore, a coast, a harbour, waves on rocks\n- ship — aboard a wooden ship at sea: a voyage, a fleet under sail\n- river — a river, a stream, a river crossing\n- forest — a forest by day: woods, a hunt, a march through trees\n- countryside — fields and villages by day, farms, a peaceful countryside\n- night — outdoors at night: a night camp, a night march, crickets\n- jungle — a jungle, a tropical forest\n- desert — a desert, dry hot wind, sand\n- snow — winter cold: a blizzard, a frozen retreat, snow\n- crowd — many people gathered: an assembly, a coronation crowd, a speech, a protest\n- town — a pre-industrial town street: horses, carts, footsteps, bells\n- city — a modern city street, 20th century traffic\n- market — a market, a bazaar, a busy square with traders\n- tavern — a tavern, an inn, a feast hall\n- battle — a battle with swords, spears and horses (before firearms), heard from nearby\n- gunfire — a battle with guns and cannons: musket volleys, artillery, war of the 18th–20th centuries\n- fire — fire: a campfire, a hearth, a burning city\n- church — inside a church, a cathedral, a great stone hall\n- factory — industry: factories, mills, workshops, railways, engines\n- room — a quiet room: a study, an office, a prison cell, a clock ticking\n\nRules:\n- Give an ambience only where the narration clearly takes the viewer to a place or an event\n  that can be heard. Analysis, dates, numbers, causes and consequences get none.\n- A stretch is consecutive scenes, from \"from\" to \"to\" (the same number for one scene).\n  Prefer few long stretches to many short ones; at most 6 stretches, not\n  overlapping.\n- Follow the era: no gunfire before firearms, no city traffic before cars.\n- A calm or abstract chapter may get an empty list.\n\nAnswer in JSON:\n{\"beds\": [{\"from\": 3, \"to\": 7, \"kind\": \"rain\"}]}"
+  ]
  }
 ]
