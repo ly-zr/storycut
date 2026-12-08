@@ -12,6 +12,7 @@ import { DESIGN_H, DESIGN_W, type Ctx2D, type TextStyle } from "../scene";
 import type { Box, Theme } from "../types";
 import { atHead, clamp, ellipsePoints, grain, oriented, pathHead, polylineShare, seedOf, strokePath, texture, vignette, wedge } from "./shared";
 import { noirMap } from "./maps";
+import { noirArmy } from "./army";
 import { noirRoute } from "./routes";
 
 const HEAD = `"SC Playfair", "StoryCut Serif", serif`;
@@ -430,6 +431,7 @@ export const noir: Theme = {
 
   // Heavy grain, deep vignette and a few dust specks that change every frame.
   map: { ...noirMap, route: noirRoute(CHART) },
+  army: noirArmy,
   accent: {
     dim: { color: "8,8,8", alpha: 0.62 },
 

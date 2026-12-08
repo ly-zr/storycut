@@ -11,6 +11,7 @@ import { DESIGN_H, DESIGN_W, type Ctx2D, type TextStyle } from "../scene";
 import type { Box, Theme } from "../types";
 import { atHead, clamp, ellipsePoints, oriented, pathHead, polylineShare, strokePath, texture, vignette } from "./shared";
 import { scienceMap } from "./maps";
+import { scienceArmy } from "./army";
 import { scienceRoute } from "./routes";
 
 const TITLE = `"SC Exo 2", "StoryCut Sans", sans-serif`;
@@ -430,6 +431,7 @@ export const science: Theme = {
 
   // Scan lines, a cold vignette and a soft sweep of light running down the screen.
   map: { ...scienceMap, route: scienceRoute(CHART) },
+  army: scienceArmy,
   accent: {
     dim: { color: "2,10,22", alpha: 0.58 },
 

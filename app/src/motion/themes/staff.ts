@@ -13,6 +13,7 @@ import { DESIGN_H, DESIGN_W, type Ctx2D, type TextStyle } from "../scene";
 import type { Box, Theme } from "../types";
 import { atHead, boxPoints, clamp, ellipsePoints, hatch, oriented, pathHead, polylineShare, seedOf, strokePath, texture, vignette, wedge } from "./shared";
 import { staffMap } from "./maps";
+import { staffArmy } from "./army";
 import { staffRoute } from "./routes";
 
 const SERIF = `"SC Old Standard", "StoryCut Serif", serif`;
@@ -366,6 +367,7 @@ export const staff: Theme = {
   // Paper toning over a full-frame map and a light sepia vignette; paper does not flicker,
   // so there is no moving grain.
   map: { ...staffMap, route: staffRoute(CHART) },
+  army: staffArmy,
   accent: {
     dim: { color: "40,32,18", alpha: 0.5 },
 

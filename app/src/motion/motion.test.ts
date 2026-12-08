@@ -24,6 +24,7 @@ import { clearScenes, loadGraphicsAssets } from "./graphics";
 import { setBordersSource, type BordersSnapshot } from "./map/history";
 import { bowed, landGrid, MAX_ROUTES, parseRoutes, pointAt, routeLength, routeShapes, seaWay, smoothCurve, unknownStops } from "./map/route";
 import { routeWindows } from "./templates/maps";
+import { silhouette } from "./army/silhouettes";
 import { taper } from "./themes/shared";
 import { readFileSync } from "node:fs";
 
@@ -850,6 +851,40 @@ describe("maps", () => {
         for (const name of ["ВЕНЕЦИЯ", "ЗАРА", "КОРФУ", "КОНСТАНТИНОПОЛЬ", "ЭДИРНЕ", "КРЕСТОНОСЦЫ", "ОСМАНЫ", "ЧЕТВЁРТЫЙ КРЕСТОВЫЙ ПОХОД"])
           expect(shown, `${themeId}/${camera}: ${name}`).toContain(name);
       }
+    }
+    vi.unstubAllGlobals();
+  });
+
+  it("lead routes with unit signs of the era, a fleet by sea", () => {
+    load();
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class {
+        constructor(
+          public width: number,
+          public height: number,
+        ) {}
+        getContext() {
+          return anyCtx();
+        }
+      },
+    );
+    const d = mapData()!;
+    expect(routeShapes(d, parseRoutes("Venice ~ Corfu ~ Istanbul\nParis > Lyon ~ Genoa"), d.coarse).map((r) => r.bySea)).toEqual([true, false]);
+    for (const themeId of THEME_IDS) {
+      const theme = THEMES[themeId];
+      const drawn: { sil: unknown; color: string; enemy: boolean }[] = [];
+      const unit = vi.spyOn(theme.army, "unit").mockImplementation((_c, sil, _x, _y, _s, style) => void drawn.push({ sil, color: style.color, enemy: style.enemy }));
+      const params = { ...defaultParams("map_route", "en"), unit: "infantry", era: "auto", routes: "French: Paris > Lyon > Turin\nBritish: Plymouth ~ Lisbon", caption: "1800" };
+      const c = clip({ id: `${themeId}_units`, template_id: "map_route", out_us: TEMPLATES.map_route!.durationUs, params });
+      const { first, last } = frameRange(c, 10);
+      for (let n = first; n <= last; n++) drawTemplateFrame(anyCtx(), c, theme, "en", n, 10, 1920, 1080);
+      unit.mockRestore();
+      expect(drawn.length, themeId).toBeGreaterThan(0);
+      const sils = new Set(drawn.map((u) => u.sil));
+      expect(sils).toEqual(new Set([silhouette("infantry", "linear"), silhouette("fleet", "linear")]));
+      expect(new Set(drawn.map((u) => u.color))).toEqual(new Set(theme.army.sides));
+      expect(drawn.filter((u) => u.enemy).every((u) => u.color === theme.army.sides[1])).toBe(true);
     }
     vi.unstubAllGlobals();
   });
