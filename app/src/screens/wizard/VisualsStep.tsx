@@ -20,8 +20,8 @@ import { useProject } from "../../state/projectStore";
 import { JobLine } from "./JobLine";
 import { sceneSeconds } from "./StoryboardStep";
 
-/** Music libraries share the list of sources but give no pictures (ADR 0033). */
-const MUSIC_ONLY = new Set(["incompetech"]);
+/** Music and sound libraries share the list of sources but give no pictures (ADR 0033, 0036). */
+const MUSIC_ONLY = new Set(["incompetech", "freesound"]);
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 

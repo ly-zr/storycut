@@ -48,6 +48,6 @@
 | Wikimedia Commons, аудио (записи Musopen и др.) | Лицензия каждого файла | Для музыки только PD, CC0, CC BY (без SA); скачивается MP3-копия Commons ([ADR 0033](decisions/0033-music-by-chapters.md)) |
 | Incompetech (Kevin MacLeod), каталог `pieces.json` и MP3 | CC BY 4.0 | Атрибуция обязательна (строка «"Название" Kevin MacLeod (incompetech.com), Licensed under Creative Commons: By Attribution 4.0» попадает в описание); монетизация разрешена; заявки Content ID на его музыку оспариваются по инструкции сайта |
 | Pexels / Pixabay | Собственные лицензии; API — бесплатный ключ | Нельзя продавать файлы как есть; Pexels — 200 запросов в час, Pixabay — кэш на 24 ч |
-| Freesound | Зависит от звука | Фильтр CC0 / CC-BY |
+| Freesound API | Условия API (бесплатный ключ); лицензия каждого звука | Берутся только CC0 и CC BY (без NC, SA и Sampling+), скачивается MP3-превью высокого качества; атрибуция CC BY попадает в описание ([ADR 0036](decisions/0036-ambience-beds.md)) |
 
 Медиаассеты проекта учитываются отдельно (см. [media-sources.md](media-sources.md#лицензии-и-атрибуция)).

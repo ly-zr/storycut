@@ -75,6 +75,8 @@ class SearchCache:
 
     def _path(self, provider: str, request: SearchRequest) -> Path:
         key = f"{provider}|{request.kind}|{request.limit}|{request.query.strip().lower()}"
+        if request.min_duration_s is not None or request.max_duration_s is not None:
+            key += f"|{request.min_duration_s}|{request.max_duration_s}"
         return self._folder / f"{hashlib.sha256(key.encode()).hexdigest()[:32]}.json"
 
     def get(self, provider: str, request: SearchRequest) -> list[MediaCandidate] | None:

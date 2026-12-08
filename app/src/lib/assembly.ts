@@ -185,8 +185,11 @@ export function assemble(project: Project, layout = narrationLayout(project)): A
   const main = mainClips(project, scenes, slots);
   const voice = voiceClips(project, layout);
 
-  const existing = new Map(project.timeline.tracks.map((t) => [t.kind, t]));
-  const tracks: Track[] = TRACK_KINDS.map((kind) => {
+  // The first track of each kind is the one the assembly fills; further tracks of a kind (the
+  // ambience effects track, ADR 0036) stay right after it.
+  const existing = new Map<TrackKind, Track>();
+  for (const track of project.timeline.tracks) if (!existing.has(track.kind)) existing.set(track.kind, track);
+  const known: Track[] = TRACK_KINDS.map((kind) => {
     const track: Track = existing.get(kind) ?? {
       id: `track_${kind}`,
       kind,
@@ -206,6 +209,7 @@ export function assemble(project: Project, layout = narrationLayout(project)): A
     }
     return track;
   });
+  const tracks = known.flatMap((track) => [track, ...project.timeline.tracks.filter((t) => t.kind === track.kind && t !== existing.get(t.kind))]);
   // Tracks of kinds this version does not know stay where they were, after the known ones.
   for (const track of project.timeline.tracks) if (!TRACK_KINDS.includes(track.kind)) tracks.push(track);
 

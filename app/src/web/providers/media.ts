@@ -1,24 +1,29 @@
 // Media sources of the web version: the TypeScript twin of
 // engine/storycut_engine/providers/media. Same ids, candidate fields, licenses and ranks.
-// Wikimedia Commons, Pexels and Pixabay all answer cross-origin requests from the browser;
-// Incompetech does not, so the web version has no such music source.
+// Wikimedia Commons, Pexels, Pixabay and Freesound all answer cross-origin requests from the
+// browser; Incompetech does not, so the web version has no such music source.
 
 import type { HealthStatus, MediaCandidate, ProviderInfo } from "../../engine/types";
 import { classify, ProviderError } from "./llm";
 
 export type MediaKind = MediaCandidate["kind"];
+/** What a source is asked for: a kind of media, or "sound" — effects and ambiences (Freesound, ADR 0036). */
+export type SearchKind = MediaKind | "sound";
 type FetchFn = typeof fetch;
 type Obj = Record<string, unknown>;
 
 export interface SearchRequest {
   query: string;
-  kind: MediaKind;
+  kind: SearchKind;
   limit: number;
+  /** Length bounds of sounds (seconds); sources that cannot filter by length ignore them. */
+  min_duration_s?: number | null;
+  max_duration_s?: number | null;
 }
 
 export interface MediaProvider {
   info: ProviderInfo;
-  kinds: MediaKind[];
+  kinds: SearchKind[];
   search(request: SearchRequest, key: string | null, signal?: AbortSignal): Promise<MediaCandidate[]>;
   health(key: string | null): Promise<HealthStatus>;
 }
@@ -477,7 +482,122 @@ export function pixabay(fetchFn: FetchFn): MediaProvider {
   return self;
 }
 
+// -- Freesound ------------------------------------------------------------------------------
+// Sound effects and ambiences (ADR 0036): only the "sound" kind; CC0 and CC BY kept. The file
+// is the high-quality MP3 preview; the key goes in the Authorization header, never the URL.
+const FREESOUND_SEARCH = "https://freesound.org/apiv2/search/text/";
+const FREESOUND_FIELDS = "id,name,username,license,duration,previews,url,tags,avg_rating,num_ratings,images";
+const FREESOUND_MAX_PAGE = 50;
+
+/** Sound effects and ambiences follow the music rule: PD, CC0 and CC-BY without SA. */
+export const soundLicenseAllowed = musicLicenseAllowed;
+
+/** The license of a sound, as a URL or a name, normalized: CC0, CC-BY-4.0, CC-BY-NC-3.0… */
+export function freesoundLicense(value: string): string {
+  const text = str(value).split(/\s+/).filter(Boolean).join(" ");
+  const lower = text.toLowerCase();
+  if (lower.includes("publicdomain/zero") || lower.startsWith("creative commons 0") || lower.startsWith("cc0")) return "CC0";
+  if (lower.includes("sampling+") || lower.includes("sampling plus")) return "Sampling+";
+  const match = /\/licenses\/([a-z-]+)/.exec(lower);
+  if (match) {
+    const version = /\/(\d+(?:\.\d+)?)\/?$/.exec(lower);
+    return ["CC", ...match[1]!.toUpperCase().split("-"), ...(version ? [version[1]!] : [])].join("-");
+  }
+  if (lower.startsWith("attribution")) {
+    const nc = lower.replace(/[ -]/g, "").includes("noncommercial");
+    const version = /(\d+\.\d+)/.exec(lower);
+    return ["CC-BY", ...(nc ? ["NC"] : []), ...(version ? [version[1]!] : [])].join("-");
+  }
+  return text || "unknown";
+}
+
+export function freesoundLicenseUrl(name: string): string | null {
+  if (name === "CC0") return "https://creativecommons.org/publicdomain/zero/1.0/";
+  if (!name.startsWith("CC-BY")) return null;
+  const parts = name.split("-");
+  const last = parts[parts.length - 1]!;
+  const version = /^\d/.test(last) ? last : "4.0";
+  const kind = parts
+    .slice(1)
+    .filter((p) => !/^\d/.test(p))
+    .map((p) => p.toLowerCase())
+    .join("-");
+  return `https://creativecommons.org/licenses/${kind}/${version}/`;
+}
+
+/** A sound of the search answer; null without a preview or under an unusable license. */
+export function freesoundCandidate(sound: Obj, rank: number): MediaCandidate | null {
+  const previews = isObj(sound.previews) ? sound.previews : {};
+  const download = str(previews["preview-hq-mp3"] || previews["preview-lq-mp3"]);
+  if (!download || sound.id == null) return null;
+  const license = freesoundLicense(str(sound.license));
+  if (!soundLicenseAllowed(license)) return null;
+  const name = str(sound.name).split(/\s+/).filter(Boolean).join(" ");
+  const author = str(sound.username);
+  const page = str(sound.url) || `https://freesound.org/s/${str(sound.id)}/`;
+  const images = isObj(sound.images) ? sound.images : {};
+  const tags = (Array.isArray(sound.tags) ? sound.tags : []).filter((t): t is string => typeof t === "string").slice(0, 10);
+  const seconds = Number(sound.duration ?? 0);
+  return {
+    id: `freesound:${str(sound.id)}`,
+    provider: "freesound",
+    kind: "audio",
+    title: name,
+    page_url: page,
+    thumb_url: str(images.waveform_m),
+    download_url: download,
+    width: 0,
+    height: 0,
+    duration_us: pyRound((Number.isFinite(seconds) ? seconds : 0) * 1_000_000),
+    author,
+    license,
+    license_url: freesoundLicenseUrl(license),
+    attribution: license.startsWith("CC-BY") ? `"${name}" by ${author} (${page}), ${license.replace("-", " ").replace("-", " ")}` : "",
+    rank,
+    tags,
+  };
+}
+
+/** Python's f"{x:g}" for the whole and simple numbers used here. */
+const g = (value: number) => String(value);
+
+export function freesoundParams(request: SearchRequest): Record<string, string> {
+  const params: Record<string, string> = {
+    query: request.query,
+    fields: FREESOUND_FIELDS,
+    page_size: String(Math.max(1, Math.min(FREESOUND_MAX_PAGE, request.limit))),
+  };
+  const low = request.min_duration_s ?? null;
+  const high = request.max_duration_s ?? null;
+  if (low !== null || high !== null) params.filter = `duration:[${low === null ? "*" : g(low)} TO ${high === null ? "*" : g(high)}]`;
+  return params;
+}
+
+export function freesound(fetchFn: FetchFn): MediaProvider {
+  const self: MediaProvider = {
+    info: info({ id: "freesound", name: "Freesound", needs_key: true, key_url: "https://freesound.org/apiv2/apply/" }),
+    kinds: ["sound"],
+    async search(request, key, signal) {
+      if (request.kind !== "sound") return [];
+      const apiKey = requireKey("freesound", key);
+      const url = `${FREESOUND_SEARCH}?${query(freesoundParams(request))}`;
+      const data = await getJson(fetchFn, "freesound", url, { Authorization: `Token ${apiKey}` }, signal, apiKey);
+      const out: MediaCandidate[] = [];
+      for (const sound of Array.isArray(data.results) ? data.results : []) {
+        const found = isObj(sound) ? freesoundCandidate(sound, out.length) : null;
+        if (found) out.push(found);
+      }
+      return out;
+    },
+    async health(key) {
+      const found = await self.search({ query: "rain", kind: "sound", limit: 3 }, key);
+      return { ok: true, message: `${found.length} result(s)`, models: [] };
+    },
+  };
+  return self;
+}
+
 // -- registry -------------------------------------------------------------------------------
 export function buildMediaProviders(fetchFn: FetchFn): Map<string, MediaProvider> {
-  return new Map([wikimedia(fetchFn), pexels(fetchFn), pixabay(fetchFn)].map((p) => [p.info.id, p]));
+  return new Map([wikimedia(fetchFn), pexels(fetchFn), pixabay(fetchFn), freesound(fetchFn)].map((p) => [p.info.id, p]));
 }

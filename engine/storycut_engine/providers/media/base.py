@@ -13,6 +13,9 @@ from ... import __version__
 from ..base import HealthStatus, ProviderInfo
 
 MediaKind = Literal["image", "video", "audio"]
+# What a source is asked for: a kind of media, or "sound" — sound effects and ambiences
+# (Freesound, ADR 0036), found as audio files but never mixed up with music.
+SearchKind = Literal["image", "video", "audio", "sound"]
 
 
 def user_agent(contact: str | None = None) -> str:
@@ -63,13 +66,16 @@ class MediaCandidate(BaseModel):
 
 class SearchRequest(BaseModel):
     query: str
-    kind: MediaKind = "image"
+    kind: SearchKind = "image"
     limit: int = 20
+    # Length bounds of sounds (seconds); sources that cannot filter by length ignore them.
+    min_duration_s: float | None = None
+    max_duration_s: float | None = None
 
 
 class MediaProvider(Protocol):
     info: ProviderInfo
-    kinds: tuple[MediaKind, ...]
+    kinds: tuple[SearchKind, ...]
 
     async def search(self, request: SearchRequest, *, key: str | None) -> list[MediaCandidate]: ...
 
@@ -127,6 +133,11 @@ def music_license_allowed(license_name: str) -> bool:
         and license_allowed(license_name)
         and "-SA" not in license_name
     )
+
+
+def sound_license_allowed(license_name: str) -> bool:
+    """Sound effects and ambiences follow the music rule: PD, CC0 and CC-BY without SA."""
+    return music_license_allowed(license_name)
 
 
 def needs_attribution(license_name: str) -> bool:

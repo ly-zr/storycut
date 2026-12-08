@@ -14,6 +14,7 @@ import type {
   Topic,
 } from "../engine/types";
 import { applyRenderJob, renderJobIds } from "./exportVideo";
+import { applyAmbienceJob, ambienceJobIds } from "./ambience";
 import { applyMusicJob, musicJobIds } from "./music";
 import { applyOverlaysJob, overlayJobIds } from "./overlays";
 import { applySceneJob, sceneJobIds } from "./storyboard";
@@ -43,7 +44,8 @@ export const newId = (): string => crypto.randomUUID().replace(/-/g, "");
 export const briefOf = (project: Project): Brief => project.brief as Brief;
 export const scriptOf = (project: Project): Script => {
   const script = project.script as Partial<Script>;
-  return { chapters: Array.isArray(script.chapters) ? script.chapters : [] };
+  const chapters = Array.isArray(script.chapters) ? script.chapters : [];
+  return script.ambience && typeof script.ambience === "object" ? { chapters, ambience: script.ambience } : { chapters };
 };
 export const narrationOf = (project: Project): Narration => ({
   ...DEFAULT_NARRATION,
@@ -55,10 +57,11 @@ export const withBrief = (project: Project, change: (brief: Brief) => Brief): Pr
   brief: change(briefOf(project)) as Record<string, unknown>,
 });
 
-export const withScript = (project: Project, change: (script: Script) => Script): Project => ({
-  ...project,
-  script: change(scriptOf(project)) as unknown as Record<string, unknown>,
-});
+/** The script changed by `change`; parts it leaves out (the ambience recordings) are kept. */
+export const withScript = (project: Project, change: (script: Script) => Script): Project => {
+  const before = scriptOf(project);
+  return { ...project, script: { ...before, ...change(before) } as unknown as Record<string, unknown> };
+};
 
 export const countWords = (text: string): number => text.split(/\s+/).filter(Boolean).length;
 
@@ -104,7 +107,7 @@ export function pendingJobIds(project: Project): string[] {
     if (chapter.job_id) ids.push(chapter.job_id);
     for (const p of chapter.paragraphs) if (p.pending) ids.push(p.pending.job_id);
   }
-  return [...ids, ...voiceJobIds(project), ...sceneJobIds(project), ...overlayJobIds(project), ...musicJobIds(project), ...renderJobIds(project)];
+  return [...ids, ...voiceJobIds(project), ...sceneJobIds(project), ...overlayJobIds(project), ...musicJobIds(project), ...ambienceJobIds(project), ...renderJobIds(project)];
 }
 
 const FINISHED = new Set<Job["status"]>(["done", "failed", "cancelled"]);
@@ -190,6 +193,7 @@ export function applyJob(project: Project, job: Job): Project | null {
     applySceneJob(project, job) ??
     applyOverlaysJob(project, job) ??
     (job.kind.startsWith("music.") ? applyMusicJob(project, job) : null) ??
+    (job.kind.startsWith("sfx.") ? applyAmbienceJob(project, job) : null) ??
     applyRenderJob(project, job)
   );
 }
