@@ -166,7 +166,11 @@
     "subtitleText": "Subtitle text",
     "theme": "Graphics theme",
     "graphicSounds": "Graphics sounds",
-    "graphicText": "Graphics text"
+    "graphicText": "Graphics text",
+    "autoGraphics": "Graphics from the script",
+    "autoGraphicsGap": "Graphics interval",
+    "acceptGraphics": "Accept graphics",
+    "clearGraphics": "Remove graphics suggestions"
   },
   "settings": {
     "title": "Settings",
@@ -1018,6 +1022,41 @@
       }
     },
     "unitsUnreadable": "These lines cannot be read: {{lines}}. Write \"Side | arm | name | x y > x y\".",
-    "mapUnknown": "Not found on the map: {{names}}. Give coordinates: \"Label — latitude, longitude\"."
+    "mapUnknown": "Not found on the map: {{names}}. Give coordinates: \"Label — latitude, longitude\".",
+    "auto": {
+      "title": "From the script",
+      "hint": "AI reads the script, finds dates, numbers, places, quotes, comparisons and family ties, and puts graphics at the moment these words are spoken. Suggestions have a dashed outline: accept, change or delete them.",
+      "gap": "At most once every",
+      "seconds": "s",
+      "needAssembly": "Assemble the video first: graphics follow the voice-over and the storyboard.",
+      "place": "Place graphics",
+      "reread": "Read the script again",
+      "rereadHint": "Read the whole script again and suggest graphics anew",
+      "reading_one": "AI is reading the script: {{count}} scene…",
+      "reading_other": "AI is reading the script: {{count}} scenes…",
+      "placing": "Placing graphics…",
+      "report": "Placed: {{placed}}, left out by the rules: {{skipped}}.",
+      "failed_one": "{{count}} scene could not be read — press “Place graphics” again.",
+      "failed_other": "{{count}} scenes could not be read — press “Place graphics” again.",
+      "acceptAll": "Accept all ({{count}})",
+      "clear": "Remove suggestions ({{count}})",
+      "accept": "Accept",
+      "suggested": "Suggested from the script: {{kind}} — “{{anchor}}”.",
+      "suggestedMany_one": "{{count}} suggestion from the script.",
+      "suggestedMany_other": "{{count}} suggestions from the script.",
+      "kinds": {
+        "date": "date",
+        "quote": "quote",
+        "number": "number",
+        "comparison": "comparison",
+        "list": "list",
+        "term": "term",
+        "person": "person",
+        "place": "place",
+        "route": "route",
+        "kinship": "kinship",
+        "cause": "causes and effects"
+      }
+    }
   }
 }

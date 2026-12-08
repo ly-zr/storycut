@@ -6,6 +6,7 @@ import { newId } from "../lib/editorActions";
 import { useEditor } from "../state/editor";
 import { usePlayhead } from "../state/playhead";
 import { useProject } from "../state/projectStore";
+import { AutoGraphics } from "./AutoGraphics";
 import { NumberField } from "./NumberField";
 import { defaultParams } from "../motion/defaults";
 import { insertGraphic, setSoundSettings, setTheme } from "../motion/edit";
@@ -116,6 +117,7 @@ export function GraphicsLibrary() {
           onCommit={(v) => edit("history.graphicSounds", (tl) => setSoundSettings(tl, { db: v }))}
         />
       </div>
+      <AutoGraphics />
       {CATEGORIES.map((category) => {
         const ids = TEMPLATE_IDS.filter((id) => TEMPLATES[id]!.category === category);
         if (!ids.length) return null;

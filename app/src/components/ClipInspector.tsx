@@ -1,4 +1,4 @@
-import { Captions, Replace } from "lucide-react";
+import { Captions, Check, Replace } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Clip, MediaAsset, Track } from "../engine/types";
 import { clipLength } from "../lib/compositor";
@@ -7,6 +7,7 @@ import { isKenBurns } from "../lib/kenBurns";
 import { replaceable } from "../lib/library";
 import { formatTimecode } from "../lib/time";
 import { fromClipType, toClipType, TRANSITION_TYPES } from "../lib/transitions";
+import { acceptSuggestions, suggestionOf } from "../motion/autoplace";
 import { useEditor } from "../state/editor";
 import { useProject } from "../state/projectStore";
 import { FilterPanel } from "./FilterPanel";
@@ -67,6 +68,7 @@ export function ClipInspector({ clips, fps }: { clips: { clip: Clip; track: Trac
         </button>
       )}
       {subtitles && single && <SubtitleTextField clip={clip} locked={locked} />}
+      {graphics && <SuggestionNote clips={clips.map((c) => c.clip)} locked={locked} />}
       {graphics && single && <GraphicsFields clip={clip} locked={locked} />}
       {subtitles && (
         <button className="btn small" onClick={() => useEditor.getState().setSubtitlesOpen(true)}>
@@ -155,6 +157,32 @@ export function ClipInspector({ clips, fps }: { clips: { clip: Clip; track: Trac
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/** A graphic placed from the script and not accepted yet: what it was made for, and "Accept". */
+function SuggestionNote({ clips, locked }: { clips: Clip[]; locked: boolean }) {
+  const { t } = useTranslation();
+  const edit = useProject((s) => s.edit);
+  const pending = clips.filter((c) => suggestionOf(c)?.pending);
+  if (!pending.length) return null;
+  const mark = suggestionOf(pending[0]!)!;
+  return (
+    <div className="inspector-field">
+      <p className="faint small">
+        {pending.length === 1
+          ? t("motion.auto.suggested", { kind: t(`motion.auto.kinds.${mark.kind}`, { defaultValue: mark.kind }), anchor: mark.anchor })
+          : t("motion.auto.suggestedMany", { count: pending.length })}
+      </p>
+      <button
+        className="btn small"
+        disabled={locked}
+        onClick={() => edit("history.acceptGraphics", (tl) => acceptSuggestions(tl, new Set(pending.map((c) => c.id))))}
+      >
+        <Check size={13} />
+        {t("motion.auto.accept")}
+      </button>
     </div>
   );
 }

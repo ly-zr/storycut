@@ -435,6 +435,17 @@ export interface MediaCandidate {
   rank: number;
 }
 
+/** A motion graphic the text model suggests for a scene: a template, its texts, the words it appears at. */
+export interface OverlaySuggestion {
+  id: string;
+  /** What was found: date, quote, number, comparison, list, term, person, place, route, kinship, cause. */
+  kind: string;
+  template_id: string;
+  /** Words of the scene at which the graphic appears. */
+  anchor: string;
+  params: Record<string, string>;
+}
+
 /** One shot of the video: 5–8 seconds of the voice-over and the picture that goes with it. */
 export interface Scene {
   id: string;
@@ -457,7 +468,13 @@ export interface Scene {
   /** The asset on screen, and the candidate it was downloaded from. */
   chosen: string | null;
   chosen_candidate: string | null;
-  overlays: unknown[];
+  /** Graphics suggested for the scene (overlays.suggest, ADR 0031): at most one. */
+  overlays: OverlaySuggestion[];
+  /** The script of the scene was read for graphics (an empty `overlays` then means none). */
+  overlays_checked?: boolean;
+  /** overlays.suggest job reading this scene. */
+  overlays_job_id?: string | null;
+  overlays_error?: string | null;
   /** storyboard.describe job planning this scene. */
   describe_job_id?: string | null;
   describe_error?: string | null;

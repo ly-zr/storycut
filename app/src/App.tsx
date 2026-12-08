@@ -10,6 +10,7 @@ import { EditorScreen } from "./screens/EditorScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { StartScreen } from "./screens/StartScreen";
 import { WizardScreen } from "./screens/WizardScreen";
+import { useAutoPlaceWhenRead } from "./components/AutoGraphics";
 import { useEngine } from "./state/engineStore";
 import { useProject } from "./state/projectStore";
 
@@ -36,6 +37,7 @@ export function App() {
   const onSnapshot = useCallback(() => setToast(t("save.snapshot")), [t]);
   useAutosave(onSnapshot);
   useApplyJobResults();
+  useAutoPlaceWhenRead();
   useBordersSource();
 
   if (phase !== "ready") return <EngineGate />;

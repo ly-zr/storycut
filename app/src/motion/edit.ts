@@ -31,6 +31,7 @@ export function insertGraphic(
   params: Record<string, string>,
   id: string,
   soundId: string = `${id}_sound`,
+  extra: Record<string, unknown> = {},
 ): { timeline: Timeline; clipId: string } | null {
   const tpl = TEMPLATES[templateId];
   const track = graphicsTrack(timeline);
@@ -51,7 +52,7 @@ export function insertGraphic(
     filters: [],
     transition_in: null,
     audio: null,
-    params: Object.fromEntries(tpl.params.map((p) => [p.key, (params[p.key] ?? "").slice(0, p.max)])),
+    params: { ...extra, ...Object.fromEntries(tpl.params.map((p) => [p.key, (params[p.key] ?? "").slice(0, p.max)])) },
   };
   const soundTrack = freeSoundTrack(timeline, clip.start_us, clip.start_us + tpl.durationUs);
   const sound = soundClipFor(clip, soundId);
@@ -77,6 +78,9 @@ export function setGraphicParams(timeline: Timeline, id: string, patch: Record<s
         found = true;
         const params = { ...c.params };
         for (const spec of tpl.params) if (spec.key in patch) params[spec.key] = (patch[spec.key] ?? "").slice(0, spec.max);
+        // Editing the texts of a suggested graphic accepts it (ADR 0031).
+        const mark = params.suggestion as { pending?: boolean } | undefined;
+        if (mark && typeof mark === "object" && mark.pending) params.suggestion = { ...mark, pending: false };
         return { ...c, params };
       }),
     };

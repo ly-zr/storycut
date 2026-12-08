@@ -102,10 +102,16 @@ Scene {
   "motion": { "type": "ken_burns|parallax|static", "params": {} },
   "candidates": [MediaCandidate],          // найденное, лучшее первым (файлы не скачаны)
   "chosen": "asset_id" | null, "chosen_candidate": "wikimedia:123" | null,
-  "overlays": [ /* ссылки на клипы дорожки графики */ ],
+  "overlays": [OverlaySuggestion],         // графика, предложенная по тексту сцены (не больше одной)
+  "overlays_checked": true,                // текст сцены прочитан (пустой список — ничего не нашлось)
+  "overlays_job_id", "overlays_error",     // overlays.suggest (ADR 0031)
   "describe_job_id", "describe_error",     // storyboard.describe
   "media_job_id", "media_error"            // media.search / media.download
 }
+OverlaySuggestion { "id", "kind": "date|quote|number|comparison|list|term|person|place|route|kinship|cause",
+                    "template_id", "anchor": "слова сцены", "params": { "текст шаблона": "…" } }
+Клип графики, поставленный из предложения, хранит в params.suggestion { "id", "kind", "anchor",
+"pending" }; pending — ещё не принят. Интервал расстановки — params.auto_gap_s дорожки графики.
 MediaCandidate { "id", "provider", "kind": "image|video", "title", "page_url", "thumb_url",
                  "download_url", "width", "height", "duration_us", "author",
                  "license": "PD|CC0|CC-BY-4.0|CC-BY-SA-3.0|Pexels|Pixabay", "license_url",

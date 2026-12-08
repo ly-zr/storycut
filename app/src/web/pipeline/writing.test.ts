@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import cases from "../../../../engine/tests/fixtures/prompt_cases.json";
+import { suggestPrompt } from "./overlays";
 import { describePrompt } from "./storyboard";
 import {
   chapterPrompt,
@@ -22,6 +23,7 @@ const builders: Record<string, (p: Record<string, unknown>) => string> = {
   chapter: (p) => chapterPrompt(p)[0],
   rewrite: rewritePrompt,
   storyboard: describePrompt,
+  overlays: suggestPrompt,
 };
 
 describe("prompts", () => {

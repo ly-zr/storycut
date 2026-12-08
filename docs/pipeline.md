@@ -95,7 +95,8 @@
 
 ## 8. Моушен-дизайн
 
-→ [motion-design.md](motion-design.md).
+→ [motion-design.md](motion-design.md). Графика по сценарию ставится в шаге «Сборка» и в панели
+«Графика» редактора → [ADR 0031](decisions/0031-auto-overlays.md).
 
 ## 9. Музыка и звук
 

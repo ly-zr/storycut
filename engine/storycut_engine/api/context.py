@@ -15,6 +15,7 @@ from ..pipeline.align import register_align
 from ..pipeline.borders import register_borders
 from ..pipeline.library import register_library
 from ..pipeline.media import register_media
+from ..pipeline.overlays import register_overlays
 from ..pipeline.storyboard import register_storyboard
 from ..pipeline.voice import register_voice
 from ..pipeline.writing import register_writing
@@ -95,6 +96,7 @@ class EngineContext:
         register_voice(queue, ctx.tts)
         register_align(queue, ctx.stt)
         register_storyboard(queue, ctx.llm)
+        register_overlays(queue, ctx.llm)
         register_media(queue, ctx.media, settings.data_dir / "cache" / "media_search", ctx.http)
         register_library(queue)
         register_borders(queue, ctx.http)
