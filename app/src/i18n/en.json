@@ -876,7 +876,8 @@
       "map_region": "Region map",
       "map_places": "Places on a map",
       "map_zoom": "Zoom to a place",
-      "map_borders": "Border changes"
+      "map_borders": "Border changes",
+      "map_route": "Route"
     },
     "params": {
       "kicker": "Line above the title",
@@ -915,7 +916,10 @@
       "target": "Place on the map",
       "map_date": "Borders of the date",
       "date_before": "Before: date",
-      "date_after": "After: date"
+      "date_after": "After: date",
+      "routes": "Routes",
+      "camera": "Camera",
+      "order": "Order"
     },
     "addHint": "Add to the \"Text and graphics\" track at the playhead",
     "libraryHint": "Click a template to put it at the playhead. Edit its texts in the inspector; length and fades work as for any clip.",
@@ -945,7 +949,8 @@
       "target": "A city or a country; \"latitude, longitude\" works too.",
       "map_date": "Empty: present-day borders. A year or a date (1812, 24.06.1812, 44 BC): the states of that date, from OpenHistoricalMap.",
       "date_before": "A year or a date (1801, 24.06.1812, 44 BC); written under the title.",
-      "date_after": "The borders change to this date. Countries in the list: names of that time or present-day ones (France in 1812 is the French Empire)."
+      "date_after": "The borders change to this date. Countries in the list: names of that time or present-day ones (France in 1812 is the French Empire).",
+      "routes": "Up to five, one route a line: \"Name: City > City ~ City\". > goes by land, ~ by sea (the line keeps off the coast). A bare \"latitude, longitude\" only bends the way. Routes of one name share a colour."
     },
     "position": {
       "x": "Left, %",
@@ -959,6 +964,16 @@
     "bordersLoading": "Historical borders are being fetched from OpenHistoricalMap…",
     "bordersReady": "Historical borders: {{count}} states in the area.",
     "bordersFailed": "Historical borders did not load: {{error}}. Present-day borders are shown; the export waits for them.",
+    "choices": {
+      "camera": {
+        "whole": "Whole route in frame",
+        "follow": "Follows the line"
+      },
+      "order": {
+        "sequence": "One after another",
+        "together": "All at once"
+      }
+    },
     "mapUnknown": "Not found on the map: {{names}}. Give coordinates: \"Label — latitude, longitude\"."
   }
 }

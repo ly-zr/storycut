@@ -11,7 +11,7 @@ import { DESIGN_H, DESIGN_W, drawScene, type Ctx2D, type Scene } from "./scene";
 import { detailOutline, documentFrame, magnifier, pointer } from "./templates/accents";
 import { barChart, lineChart, numberCompare, pieChart, statCounter } from "./templates/data";
 import { timelineEvents, yearCounter, yearsLater } from "./templates/dates";
-import { mapBorders, mapPlaces, mapRegion, mapZoom } from "./templates/maps";
+import { mapBorders, mapPlaces, mapRegion, mapRoute, mapZoom } from "./templates/maps";
 import { causeEffect, familyTree, hierarchy } from "./templates/schemes";
 import { bigDate, chapterTitle, keyTerm, lowerThird, placeCaption, quote } from "./templates/text";
 import { analytic } from "./themes/analytic";
@@ -49,6 +49,7 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
     mapPlaces,
     mapZoom,
     mapBorders,
+    mapRoute,
   ].map((tpl) => [tpl.id, tpl]),
 );
 export const TEMPLATE_IDS = Object.keys(TEMPLATES);

@@ -4,6 +4,7 @@ import type { Clip } from "../engine/types";
 import { setGraphicParams } from "../motion/edit";
 import { loadMaps, paramsOf, sceneOf, TEMPLATES, themeOf } from "../motion/graphics";
 import { mapData, unknownLines } from "../motion/map/data";
+import { unknownStops } from "../motion/map/route";
 import { bordersStatus, decimalDate, eventDate, onBordersChange, unknownStates } from "../motion/map/history";
 import type { Ctx2D } from "../motion/scene";
 import { formatPosition, positionValues } from "../motion/templates/accents";
@@ -33,7 +34,7 @@ function ParamField({ clip, spec, value, locked, historic }: { clip: Clip; spec:
   };
   const label = t(`motion.params.${spec.key}`);
   const hint = t(`motion.paramHints.${spec.key}`, { defaultValue: "" });
-  const lines = spec.kind === "multiline" || spec.kind === "places" || spec.kind === "regions";
+  const lines = spec.kind === "multiline" || spec.kind === "places" || spec.kind === "regions" || spec.kind === "routes";
   return (
     <label className="inspector-field">
       <span className="faint small">{label}</span>
@@ -60,13 +61,13 @@ function ParamField({ clip, spec, value, locked, historic }: { clip: Clip; spec:
           onKeyDown={keys}
         />
       )}
-      {(spec.kind === "place" || spec.kind === "places" || (spec.kind === "regions" && !historic)) && <MapLookup kind={spec.kind} value={value} />}
+      {(spec.kind === "place" || spec.kind === "places" || spec.kind === "routes" || (spec.kind === "regions" && !historic)) && <MapLookup kind={spec.kind} value={value} />}
     </label>
   );
 }
 
 /** Names a map cannot find (loads the map data first). */
-function MapLookup({ kind, value }: { kind: "place" | "places" | "regions"; value: string }) {
+function MapLookup({ kind, value }: { kind: "place" | "places" | "regions" | "routes"; value: string }) {
   const { t } = useTranslation();
   const [, setReady] = useState(false);
   useEffect(() => {
@@ -76,7 +77,8 @@ function MapLookup({ kind, value }: { kind: "place" | "places" | "regions"; valu
       alive = false;
     };
   }, []);
-  const unknown = unknownLines(kind, value);
+  const d = mapData();
+  const unknown = kind === "routes" ? (d ? unknownStops(d, value) : null) : unknownLines(kind, value);
   if (!unknown?.length) return null;
   return <span className="note small warn">{t("motion.mapUnknown", { names: unknown.join(", ") })}</span>;
 }
@@ -118,6 +120,34 @@ function BordersState({ clip }: { clip: Clip }) {
   }
   if (state.status === "failed") return <span className="note small warn">{t("motion.bordersFailed", { error: state.error })}</span>;
   return <span className="faint small">{t("motion.bordersLoading")}</span>;
+}
+
+/** One of the values a template offers (a select); the change is one undo step. */
+function ChoiceField({ clip, spec, value, locked }: { clip: Clip; spec: ParamSpec; value: string; locked: boolean }) {
+  const { t } = useTranslation();
+  const edit = useProject((s) => s.edit);
+  const options = spec.options ?? [];
+  const current = options.includes(value) ? value : (options[0] ?? "");
+  return (
+    <label className="inspector-field">
+      <span className="faint small">{t(`motion.params.${spec.key}`)}</span>
+      <select
+        className="select small"
+        value={current}
+        disabled={locked}
+        onChange={(e) => {
+          const next = e.currentTarget.value;
+          if (next !== current) edit("history.graphicText", (tl) => setGraphicParams(tl, clip.id, { [spec.key]: next }));
+        }}
+      >
+        {options.map((o) => (
+          <option key={o} value={o}>
+            {t(`motion.choices.${spec.key}.${o}`)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
 }
 
 const POSITION_KEYS = ["x", "y", "w", "h"] as const;
@@ -182,6 +212,8 @@ export function GraphicsFields({ clip, locked }: { clip: Clip; locked: boolean }
       {tpl.params.map((spec) =>
         spec.kind === "point" || spec.kind === "area" ? (
           <PositionField key={`${clip.id}:${spec.key}`} clip={clip} spec={spec} value={values[spec.key] ?? ""} locked={locked} />
+        ) : spec.kind === "choice" ? (
+          <ChoiceField key={`${clip.id}:${spec.key}`} clip={clip} spec={spec} value={values[spec.key] ?? ""} locked={locked} />
         ) : (
           <ParamField key={`${clip.id}:${spec.key}`} clip={clip} spec={spec} value={values[spec.key] ?? ""} locked={locked} historic={historic} />
         ),

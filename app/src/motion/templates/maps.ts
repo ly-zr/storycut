@@ -1,5 +1,6 @@
 // Templates of the "Maps" category (ADR 0024): a region with its countries lit, places marked
-// on the map, and a zoom from the whole world down to a place. The map itself (sea, land,
+// on the map, a zoom from the whole world down to a place, borders that change (ADR 0025) and
+// routes drawn across the map (ADR 0026). The map itself (sea, land,
 // coasts, borders, water, grid) is drawn by the theme (`Theme.map`) under a camera that the
 // template moves; data comes from map/data.ts (Natural Earth), and until it has arrived a map
 // shows only its sea.
@@ -31,6 +32,7 @@ import {
   type Borders,
   type HistoricState,
 } from "../map/history";
+import { parseRoutes, pointAt, routeLength, routeShapes, routesBounds, type RouteShape } from "../map/route";
 import {
   emptyBounds,
   extend,
@@ -656,3 +658,223 @@ export const mapZoom: Template = {
     return { layers };
   },
 };
+
+/** A choice parameter: its value when it is one of `options`, else the first (the default). */
+const choiceOf = (params: TemplateParams, key: string, options: readonly string[]): string => {
+  const v = (params[key] ?? "").trim();
+  return options.includes(v) ? v : options[0]!;
+};
+
+export const ROUTE_CAMERA = ["whole", "follow"] as const;
+export const ROUTE_ORDER = ["sequence", "together"] as const;
+
+/** Drawing eases in and out: smoothstep. */
+const drawEase = (u: number): number => u * u * (3 - 2 * u);
+
+/** The time 0..1 at which smoothstep reaches `s` (bisection; smoothstep rises steadily). */
+function easeInverse(s: number): number {
+  let lo = 0;
+  let hi = 1;
+  for (let k = 0; k < 30; k++) {
+    const mid = (lo + hi) / 2;
+    if (drawEase(mid) < s) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+/** When a route is drawn: from `start`, for `dur` seconds. */
+interface DrawWindow {
+  start: number;
+  dur: number;
+}
+
+/**
+ * Windows in which routes are drawn between t0 and t1: all at once, or one after another with
+ * a short pause, each for a time that grows with its length (a short one is not rushed).
+ */
+export function routeWindows(lengths: readonly number[], t0: number, t1: number, together: boolean): DrawWindow[] {
+  const n = lengths.length;
+  if (!n) return [];
+  if (together || n === 1) return lengths.map(() => ({ start: t0, dur: t1 - t0 }));
+  const gap = 0.35;
+  const avail = Math.max(0.6 * n, t1 - t0 - gap * (n - 1));
+  const mean = lengths.reduce((a, b) => a + b, 0) / n;
+  const weights = lengths.map((l) => l + mean * 0.35);
+  const sum = weights.reduce((a, b) => a + b, 0) || 1;
+  const out: DrawWindow[] = [];
+  let at = t0;
+  for (const w of weights) {
+    const dur = (avail * w) / sum;
+    out.push({ start: at, dur });
+    at += dur + gap;
+  }
+  return out;
+}
+
+/**
+ * One or more routes across a map (ADR 0026): each line of the list is a route through its
+ * stops, drawn as the theme's route; named stops are marked as the head reaches them. The
+ * camera shows the whole way, or follows the head and pulls back to the whole way at the end.
+ */
+export const mapRoute: Template = {
+  id: "map_route",
+  version: 1,
+  category: "maps",
+  durationUs: 10_000_000,
+  thumbAt: 7.5,
+  fullFrame: true,
+  params: [
+    { key: "title", kind: "text", max: 80 },
+    { key: "caption", kind: "text", max: 60 },
+    { key: "routes", kind: "routes", max: 1200 },
+    { key: "camera", kind: "choice", max: 20, options: ROUTE_CAMERA },
+    { key: "order", kind: "choice", max: 20, options: ROUTE_ORDER },
+    { key: "map_date", kind: "text", max: 40 },
+  ],
+  build(params, env) {
+    const { theme, duration: end } = env;
+    const m = theme.motion;
+    const d = mapData();
+    const lines = parseRoutes(text(params, "routes"));
+    const follow = choiceOf(params, "camera", ROUTE_CAMERA) === "follow";
+    const together = choiceOf(params, "order", ROUTE_ORDER) === "together";
+    // Stops either side of the 180th meridian stay together.
+    const xs = d ? lines.flatMap((l) => l.stops.flatMap((s) => findPlace(d, s.query)?.[0] ?? [])) : [];
+    const moved = unwrapLongitudes(xs);
+    const shiftOf = new Map(xs.map((x, i) => [x, moved[i]! - x]));
+    const routes: RouteShape[] = d ? routeShapes(d, lines, d.coarse, (x) => x + (shiftOf.get(x) ?? 0)) : [];
+    const box = routesBounds(routes);
+    // Room above for the title and below for the legend, which sit in the corners.
+    const tall = box.y1 - box.y0;
+    const whole = isEmpty(box) ? FALLBACK : fitView({ ...box, y0: box.y0 - tall * 0.2, y1: box.y1 + tall * 0.12 }, 0.13, 6);
+
+    const t0 = 1.0;
+    // The whole way stays on screen a while after it is drawn (and after the camera pulls back).
+    const t1 = Math.max(t0 + 1.5, end - (follow ? 2.8 : 2.0));
+    const windows = routeWindows(routes.map(routeLength), t0, t1, together);
+    const shareAt = (i: number, t: number) => drawEase(clamp01((t - windows[i]!.start) / Math.max(0.01, windows[i]!.dur)));
+    const timeAt = (i: number, share: number) => windows[i]!.start + windows[i]!.dur * easeInverse(share);
+
+    let camera: Camera = pushIn(whole, 1.15, end);
+    if (follow && routes.length) {
+      const near = Math.min(whole.w, Math.max(4, whole.w * 0.5));
+      // What the camera keeps in frame: the heads being drawn; between two routes, a point
+      // going from the end of one to the start of the next.
+      const focus = (t: number): View => {
+        const b = emptyBounds();
+        if (together) for (let i = 0; i < routes.length; i++) extend(b, ...pointAt(routes[i]!, shareAt(i, t)));
+        else {
+          let i = 0;
+          while (i + 1 < routes.length && t >= windows[i + 1]!.start) i++;
+          const w = windows[i]!;
+          const done = w.start + w.dur;
+          if (t > done && i + 1 < routes.length) {
+            const u = easeInOut(clamp01((t - done) / Math.max(0.01, windows[i + 1]!.start - done)));
+            const a = pointAt(routes[i]!, 1);
+            const c = pointAt(routes[i + 1]!, 0);
+            extend(b, a[0] + (c[0] - a[0]) * u, a[1] + (c[1] - a[1]) * u);
+          } else extend(b, ...pointAt(routes[i]!, shareAt(i, t)));
+        }
+        return fitView(b, 0.22, near);
+      };
+      // The camera keeps the head in the middle and rounds the corners: the mean of where the
+      // head is over 0.8 s around now.
+      const trail = (t: number): View => {
+        let x = 0;
+        let y = 0;
+        let lw = 0;
+        const n = 9;
+        for (let k = 0; k < n; k++) {
+          const v = focus(t + 0.4 - (0.8 * k) / (n - 1));
+          x += v.x;
+          y += v.y;
+          lw += Math.log(v.w);
+        }
+        return keepInside({ x: x / n, y: y / n, w: Math.exp(lw / n) });
+      };
+      const settled = trail(t1 - 0.4);
+      camera = (t) => (t <= t1 - 0.4 ? trail(t) : zoomBetween(settled, whole, easeInOut(clamp01((t - t1 + 0.4) / 2))));
+    }
+
+    const date = mapDate(text(params, "map_date"));
+    const history = date ? historyFor(env, widened(whole, 1.2), [date]) : null;
+    const st = stage(d, camera, end, env.lang, history?.borders && date ? { borders: history.borders, when: [date.when] } : null);
+    const layers: Layer[] = [baseLayer(theme, st, end)];
+
+    routes.forEach((r, i) => {
+      const w = windows[i]!;
+      layers.push({
+        props: { opacity: inOut(w.start, end, 0.05, m.out, 0, 1, "linear", "in") },
+        draw: (c, _p, f) => {
+          const view = st.frameAt(f.t).view;
+          theme.map.route(
+            c,
+            r.pts.map((p) => toScreen(view, p[0], p[1])),
+            shareAt(i, f.t),
+            r.color,
+          );
+        },
+      });
+    });
+    // Named stops are marked as the head reaches them; a place on several routes, once.
+    const marked: [number, number][] = [];
+    routes.forEach((r, i) => {
+      const total = routeLength(r) || 1;
+      for (const s of r.stops) {
+        if (!s.label || marked.some((p) => Math.hypot(p[0] - s.at[0], p[1] - s.at[1]) < 1e-3)) continue;
+        marked.push(s.at);
+        const when = Math.max(0.5, timeAt(i, r.lengths[s.index]! / total) - 0.1);
+        layers.push(...placeLayer(env, st, s.at, fitName(env, s.label, theme.map.placeLabel, 28), when, end));
+      }
+    });
+    layers.push(...titleLayers(env, text(params, "title"), text(params, "caption"), end));
+    layers.push(...legendLayers(env, routes, windows, end));
+    return { layers, borders: history ? [history.path] : undefined };
+  },
+};
+
+/** The legend of named routes in the bottom left corner: the theme's route as a key, the name. */
+function legendLayers(env: BuildEnv, routes: readonly RouteShape[], windows: readonly DrawWindow[], end: number): Layer[] {
+  const { theme, ctx, lang } = env;
+  const m = theme.motion;
+  const rows: { name: FittedText; color: number; start: number }[] = [];
+  routes.forEach((r, i) => {
+    if (!r.name || rows.some((row) => row.color === r.color)) return;
+    rows.push({ name: fitText(ctx, r.name, theme.text.caption, lang, 560, 1, 28, 18), color: r.color, start: windows[i]!.start });
+  });
+  if (!rows.length) return [];
+  const rowH = 50;
+  const x = 112;
+  const keyW = 72;
+  const bottom = DESIGN_H - 92;
+  const top = bottom - rows.length * rowH;
+  const width = keyW + 24 + Math.max(...rows.map((r) => r.name.widths[0] ?? 0));
+  const layers: Layer[] = [
+    {
+      props: { reveal: inOut(Math.max(0.3, rows[0]!.start - 0.3), end, 0.8, m.out, 0, 1, "out", "in") },
+      draw: (c, p) => theme.plate(c, { x: x - 30, y: top - 6, w: width + 60, h: rows.length * rowH + 12 }, p.reveal!),
+    },
+  ];
+  rows.forEach((row, k) => {
+    const y = top + rowH * (k + 0.5) + 3;
+    layers.push({
+      props: { opacity: m.opacity(row.start, end), reveal: tween(row.start, row.start + 0.6, 0, 1, "out") },
+      draw: (c, p) =>
+        theme.map.route(
+          c,
+          [
+            [x, y],
+            [x + keyW, y],
+          ],
+          p.reveal!,
+          row.color,
+        ),
+    });
+    layers.push({
+      props: appear(m, row.start + 0.15, end),
+      draw: (c) => drawText(c, row.name.lines[0] ?? "", x + keyW + 24, y + row.name.px * 0.35, theme.text.caption, row.name.px),
+    });
+  });
+  return layers;
+}

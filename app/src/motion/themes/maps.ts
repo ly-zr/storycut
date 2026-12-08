@@ -9,6 +9,9 @@
 import { clamp01 } from "../keys";
 import { DESIGN_H, DESIGN_W, drawText, type Ctx2D, type TextStyle } from "../scene";
 import type { MapFrame, ThemeMap } from "../types";
+
+/** A theme's map without its routes (they are drawn in routes.ts with the theme's colours). */
+export type MapLook = Omit<ThemeMap, "route">;
 import { hatch, texture } from "./shared";
 
 // -- helpers ----------------------------------------------------------------------------------------
@@ -77,7 +80,7 @@ const C_SEA = "#060a11";
 const C_LAND = "#18202c";
 const C_COAST = "127,211,255";
 
-export const cinematicMap: ThemeMap = {
+export const cinematicMap: MapLook = {
   base(ctx, m) {
     cover(ctx, C_SEA);
     stroke(ctx, m, m.graticule, 0.8, "rgba(120,170,220,.07)");
@@ -141,7 +144,7 @@ const S_LAND = "#ece2c6";
 const S_INK = "#2c261c";
 const S_RED = "#b02a1e";
 
-export const staffMap: ThemeMap = {
+export const staffMap: MapLook = {
   base(ctx, m) {
     cover(ctx, S_SEA);
     stroke(ctx, m, m.graticule, 0.8, "rgba(90,70,40,.22)");
@@ -202,7 +205,7 @@ export function scaleBarKm(km: number, px = 150): number {
   return nice.find((v) => v >= target) ?? 5000;
 }
 
-export const analyticMap: ThemeMap = {
+export const analyticMap: MapLook = {
   base(ctx, m) {
     cover(ctx, A_SEA);
     stroke(ctx, m, m.graticule, 1, "rgba(60,80,100,.1)");
@@ -270,7 +273,7 @@ const halftone = () =>
     g.fill();
   });
 
-export const noirMap: ThemeMap = {
+export const noirMap: MapLook = {
   base(ctx, m) {
     cover(ctx, N_SEA);
     fill(ctx, m, m.land, "#2a2a2a");
@@ -343,7 +346,7 @@ const scanRows = () =>
     g.fillRect(0, 0, 4, 1.4);
   });
 
-export const scienceMap: ThemeMap = {
+export const scienceMap: MapLook = {
   base(ctx, m) {
     cover(ctx, X_SEA);
     stroke(ctx, m, m.graticule, 1, `rgba(${X_CYAN},.14)`);
@@ -418,7 +421,7 @@ const ripples = () =>
     g.stroke();
   });
 
-export const legendMap: ThemeMap = {
+export const legendMap: MapLook = {
   base(ctx, m) {
     cover(ctx, L_SEA);
     tiled(ctx, ripples(), 0.07);

@@ -22,6 +22,9 @@ import { countryFrame, decodeMapData, findCountry, findPlace, installMapData, ma
 import { fitView, latOf, mercY, toScreen, unwrapLongitudes, viewBounds, zoomBetween } from "./map/geo";
 import { clearScenes, loadGraphicsAssets } from "./graphics";
 import { setBordersSource, type BordersSnapshot } from "./map/history";
+import { bowed, landGrid, MAX_ROUTES, parseRoutes, pointAt, routeLength, routeShapes, seaWay, smoothCurve, unknownStops } from "./map/route";
+import { routeWindows } from "./templates/maps";
+import { taper } from "./themes/shared";
 import { readFileSync } from "node:fs";
 
 const clip = (over: Partial<Clip> = {}): Clip => ({
@@ -174,12 +177,18 @@ describe("graphics clips", () => {
       "map_places",
       "map_zoom",
       "map_borders",
+      "map_route",
     ]);
     for (const id of TEMPLATE_IDS) {
       for (const dict of [en, ru]) {
         expect(dict.motion.templates[id as keyof typeof dict.motion.templates], id).toBeTruthy();
         expect(dict.motion.categories[TEMPLATES[id]!.category]).toBeTruthy();
-        for (const p of TEMPLATES[id]!.params) expect(dict.motion.params[p.key as keyof typeof dict.motion.params], p.key).toBeTruthy();
+        for (const p of TEMPLATES[id]!.params) {
+          expect(dict.motion.params[p.key as keyof typeof dict.motion.params], p.key).toBeTruthy();
+          // Every value of a choice is named in the interface.
+          const names = (dict.motion.choices as Record<string, Record<string, string>>)[p.key];
+          for (const o of p.options ?? []) expect(names?.[o], `${p.key}.${o}`).toBeTruthy();
+        }
       }
       for (const lang of ["en", "ru", "es", "de"] as const) {
         const params = defaultParams(id, lang);
@@ -711,6 +720,137 @@ describe("maps", () => {
     setBordersSource(async () => Promise.reject(new Error("no")));
     drawTemplateFrame(anyCtx(), clip({ ...c, id: "card", params: { ...params, date_before: "1700" } }), theme, "ru", 30, 10, 192, 108, true);
     setBordersSource(null);
+    vi.unstubAllGlobals();
+  });
+
+  it("read routes: names, stops, land and sea legs", () => {
+    const [a, b] = parseRoutes("Великая армия: Ковно — Каунас > Вильно → Москва\n\n  Флот: Лондон ~ Лиссабон ≈ 36.1, -5.35 > Кадис");
+    expect(a).toEqual({
+      name: "Великая армия",
+      stops: [
+        { label: "Ковно", query: "Каунас", sea: false },
+        { label: "Вильно", query: "Вильно", sea: false },
+        { label: "Москва", query: "Москва", sea: false },
+      ],
+    });
+    expect(b!.name).toBe("Флот");
+    expect(b!.stops.map((s) => s.sea)).toEqual([false, true, true, false]);
+    // Bare coordinates bend the route and are not written.
+    expect(b!.stops[2]).toEqual({ label: "", query: "36.1, -5.35", sea: true });
+    // A line without a name; a colon inside a stop is not a name.
+    expect(parseRoutes("Paris > Lyon")[0]!.name).toBe("");
+    expect(parseRoutes(Array.from({ length: 8 }, () => "A > B").join("\n"))).toHaveLength(MAX_ROUTES);
+  });
+
+  it("join stops with a smooth curve through every one of them", () => {
+    const pts: [number, number][] = [
+      [0, 0],
+      [10, 5],
+      [20, 0],
+      [30, 8],
+    ];
+    const c = smoothCurve(pts, 0.5);
+    expect(c.at).toHaveLength(4);
+    c.at.forEach((i, k) => expect(c.pts[i]).toEqual(pts[k]));
+    // It stays near the polyline (centripetal: no loops, no wild overshoot).
+    for (const [, y] of c.pts) expect(Math.abs(y)).toBeLessThan(11);
+    // Two stops bow to the left of the way: going east, the arc rises (north is -y).
+    expect(bowed([0, 0], [10, 0])[1]).toBeLessThan(0);
+  });
+
+  it("taper an arrow along a path and stop its body short of the head", () => {
+    const t = taper(
+      [
+        [0, 0],
+        [100, 0],
+      ],
+      6,
+      16,
+      30,
+    )!;
+    expect(t.tip).toEqual([100, 0]);
+    expect(t.base[0]).toBeCloseTo(70, 6);
+    expect(t.left[0]![1] - t.right[0]![1]).toBeCloseTo(6, 6);
+    expect(t.left.at(-1)![1] - t.right.at(-1)![1]).toBeCloseTo(16, 6);
+    expect(taper([[0, 0]], 6, 16, 30)).toBeNull();
+  });
+
+  it("send a sea leg round the land", () => {
+    load();
+    const d = mapData()!;
+    const venice = findPlace(d, "Venice")!;
+    const istanbul = findPlace(d, "Istanbul")!;
+    const grid = landGrid(d.coarse, { x0: 10, x1: 30, y0: mercY(47), y1: mercY(35) }, 0.25);
+    // Italy is land, the Ionian Sea is not.
+    const cellAt = (lon: number, lat: number) => grid.cells[Math.floor((mercY(lat) - grid.y0) / grid.cell) * grid.w + Math.floor((lon - grid.x0) / grid.cell)];
+    expect(cellAt(13, 42.5)).toBe(2);
+    expect(cellAt(18.5, 37)).toBe(0);
+    const way = seaWay(d.coarse, venice, istanbul);
+    expect(way.length).toBeGreaterThan(1);
+    // Down the Adriatic and round the Peloponnese: the way passes south of 37.5° N.
+    expect(Math.max(...way.map((p) => p[1]))).toBeGreaterThan(mercY(37.5));
+    // Open sea needs no detour.
+    expect(seaWay(d.coarse, [5, mercY(40)], [8, mercY(39)])).toEqual([]);
+    // The curve keeps off the land up to the Dardanelles (narrower than a cell of the grid:
+    // crossed over the least land there is); it may graze an island's corner.
+    const [r] = routeShapes(d, parseRoutes("Venice ~ Istanbul"), d.coarse);
+    const inland = r!.pts.filter((p, i) => i > 8 && p[0] < 25.5 && cellAt(p[0], latOf(p[1])) === 2);
+    expect(inland.length).toBeLessThanOrEqual(4);
+  });
+
+  it("shape routes: colours by name, stops on the curve, points along it", () => {
+    load();
+    const d = mapData()!;
+    const routes = routeShapes(d, parseRoutes("Army: Paris > Lyon\nArmy: Lyon > Turin\nFleet: Marseille ~ Genoa\nAtlantis > Paris"), d.coarse);
+    // The last line has one stop that is found: no route.
+    expect(routes.map((r) => r.color)).toEqual([0, 0, 1]);
+    const [first] = routes;
+    expect(first!.pts[first!.stops[1]!.index]).toEqual(findPlace(d, "Lyon"));
+    expect(pointAt(first!, 0)).toEqual(findPlace(d, "Paris"));
+    expect(pointAt(first!, 1)[0]).toBeCloseTo(findPlace(d, "Lyon")![0], 9);
+    expect(routeLength(first!)).toBeGreaterThan(3);
+    expect(unknownStops(d, "Paris > Atlantis > Китеж — 56.9, 44.6")).toEqual(["Atlantis"]);
+    for (const lang of ["en", "ru", "es", "de"] as const) expect(unknownStops(d, defaultParams("map_route", lang).routes!), lang).toEqual([]);
+  });
+
+  it("time routes one after another or together", () => {
+    const seq = routeWindows([10, 10, 30], 1, 9, false);
+    expect(seq[0]!.start).toBe(1);
+    expect(seq[2]!.dur).toBeGreaterThan(seq[0]!.dur);
+    const last = seq[2]!;
+    expect(last.start + last.dur).toBeCloseTo(9, 6);
+    for (const w of routeWindows([10, 30], 1, 9, true)) expect(w).toEqual({ start: 1, dur: 8 });
+  });
+
+  it("draw the route template in every theme, with either camera", () => {
+    load();
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class {
+        constructor(
+          public width: number,
+          public height: number,
+        ) {}
+        getContext() {
+          return anyCtx();
+        }
+      },
+    );
+    for (const themeId of THEME_IDS) {
+      for (const camera of ["whole", "follow"]) {
+        const params = { ...defaultParams("map_route", "ru"), camera, routes: `${defaultParams("map_route", "ru").routes}\nОсманы: Эдирне > Константинополь — Стамбул` };
+        const c = clip({ id: `${themeId}_route_${camera}`, template_id: "map_route", out_us: TEMPLATES.map_route!.durationUs, params });
+        const shown = new Set<string>();
+        const { first, last } = frameRange(c, 10);
+        for (let n = first; n <= last; n++) {
+          const texts: string[] = [];
+          drawTemplateFrame(anyCtx(texts), c, THEMES[themeId], "ru", n, 10, 1920, 1080);
+          texts.forEach((t) => shown.add(t.toLocaleUpperCase("ru")));
+        }
+        for (const name of ["ВЕНЕЦИЯ", "ЗАРА", "КОРФУ", "КОНСТАНТИНОПОЛЬ", "ЭДИРНЕ", "КРЕСТОНОСЦЫ", "ОСМАНЫ", "ЧЕТВЁРТЫЙ КРЕСТОВЫЙ ПОХОД"])
+          expect(shown, `${themeId}/${camera}: ${name}`).toContain(name);
+      }
+    }
     vi.unstubAllGlobals();
   });
 

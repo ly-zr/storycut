@@ -210,3 +210,60 @@ export function boxPoints(b: { x: number; y: number; w: number; h: number }): [n
     [mx, b.y],
   ];
 }
+
+/** The outline of a tapering arrow along a path (see `taper`). */
+export interface Taper {
+  /** The body: its left edge forwards, then its right edge back (a closed polygon). */
+  left: [number, number][];
+  right: [number, number][];
+  /** Where the body ends and the head begins, the tip, and the way the head points. */
+  base: [number, number];
+  tip: [number, number];
+  dx: number;
+  dy: number;
+}
+
+/**
+ * A body that widens from `w0` to `w1` along a path and stops `headL` short of its end, where
+ * a head is drawn; null for a path too short to show. Widths follow the length drawn, so the
+ * arrow keeps its look as it grows.
+ */
+export function taper(path: readonly (readonly [number, number])[], w0: number, w1: number, headL: number): Taper | null {
+  const head = pathHead(path);
+  if (!head) return null;
+  let total = 0;
+  for (let i = 1; i < path.length; i++) total += Math.hypot(path[i]![0] - path[i - 1]![0], path[i]![1] - path[i - 1]![1]);
+  if (total < 2) return null;
+  const hl = Math.min(headL, total * 0.7);
+  const body = polylineShare(path, (total - hl) / total).path;
+  const n = body.length;
+  const left: [number, number][] = [];
+  const right: [number, number][] = [];
+  let walked = 0;
+  for (let i = 0; i < n; i++) {
+    if (i) walked += Math.hypot(body[i]![0] - body[i - 1]![0], body[i]![1] - body[i - 1]![1]);
+    const a = body[Math.max(0, i - 1)]!;
+    const b = body[Math.min(n - 1, i + 1)]!;
+    let dx = b[0] - a[0];
+    let dy = b[1] - a[1];
+    const d = Math.hypot(dx, dy);
+    if (d < 1e-6) {
+      dx = head.dx;
+      dy = head.dy;
+    } else {
+      dx /= d;
+      dy /= d;
+    }
+    const w = (w0 + (w1 - w0) * (total > hl ? walked / (total - hl) : 1)) / 2;
+    left.push([body[i]![0] - dy * w, body[i]![1] + dx * w]);
+    right.push([body[i]![0] + dy * w, body[i]![1] - dx * w]);
+  }
+  return { left, right, base: body[n - 1]!, tip: [head.x, head.y], dx: head.dx, dy: head.dy };
+}
+
+/** A hex colour ("#rrggbb") at an opacity, as rgba(). */
+export function withAlpha(hex: string, alpha: number): string {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  if (!m) return hex;
+  return `rgba(${parseInt(m[1]!, 16)},${parseInt(m[2]!, 16)},${parseInt(m[3]!, 16)},${alpha})`;
+}
