@@ -829,7 +829,8 @@ export const mapRoute: Template = {
     routes.forEach((r, i) => {
       const w = windows[i]!;
       layers.push({
-        props: { opacity: inOut(w.start, end, 0.05, m.out, 0, 1, "linear", "in") },
+        // `share` is not read by the drawing: it tells the sound when the line is drawn (ADR 0030).
+        props: { opacity: inOut(w.start, end, 0.05, m.out, 0, 1, "linear", "in"), share: tween(w.start, w.start + w.dur, 0, 1, "linear") },
         draw: (c, _p, f) => {
           const view = st.frameAt(f.t).view;
           theme.map.route(

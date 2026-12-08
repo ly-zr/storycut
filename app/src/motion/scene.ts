@@ -20,6 +20,12 @@ export interface FrameEnv {
   duration: number;
 }
 
+/**
+ * The moments a graphic sounds at (ADR 0030): an element appears, a line is drawn, something
+ * lands, a full-frame graphic opens, the graphic leaves. Each theme voices them its own way.
+ */
+export type CueKind = "appear" | "draw" | "hit" | "swell" | "out";
+
 export interface Layer {
   /** Template time the layer exists in (default: the whole template). */
   from?: number;
@@ -30,6 +36,11 @@ export interface Layer {
    */
   props?: Record<string, Prop>;
   draw(ctx: Ctx2D, p: Readonly<Record<string, number>>, env: FrameEnv): void;
+  /**
+   * How the layer sounds when it comes in (sound/cues.ts guesses from its keys when not said);
+   * "none" keeps it silent.
+   */
+  sound?: CueKind | "none";
 }
 
 export interface Scene {

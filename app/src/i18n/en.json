@@ -165,6 +165,7 @@
     "subtitleStyle": "Subtitle style",
     "subtitleText": "Subtitle text",
     "theme": "Graphics theme",
+    "graphicSounds": "Graphics sounds",
     "graphicText": "Graphics text"
   },
   "settings": {
@@ -834,6 +835,10 @@
     }
   },
   "motion": {
+    "sound": {
+      "on": "Graphics sounds",
+      "hint": "Every graphic gets a quiet sound of its theme on the Sound effects track. The number is the level of all graphics sounds (dB); a single sound is edited like any clip."
+    },
     "theme": "Theme",
     "themes": {
       "cinematic": "Cinematic",

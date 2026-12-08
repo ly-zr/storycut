@@ -18,6 +18,7 @@ import { usePlayhead } from "../state/playhead";
 import { useProject } from "../state/projectStore";
 import { ExactPreview } from "./ExactPreview";
 import { TransformFrame } from "./TransformFrame";
+import { isSoundPath, soundFile } from "../motion/sound/sound";
 
 /** Preview size: a quarter of 1080p keeps 60 fps on a laptop. */
 const PREVIEW_W = 960;
@@ -234,7 +235,14 @@ export function PreviewPlayer({ inline = false }: { inline?: boolean }) {
       const ctx = gl ? null : canvas.getContext("2d");
       compositor.current = gl ?? (ctx ? new Compositor(ctx) : null);
     }
-    const sound = new AudioMixer((path) => client.readMedia ? client.readMedia(directory, path) : Promise.reject(new Error("no media in this engine")));
+    // Sounds of graphics are synthesized here; everything else is a file of the project.
+    const sound = new AudioMixer((path) =>
+      isSoundPath(path)
+        ? soundFile(path)
+        : client.readMedia
+          ? client.readMedia(directory, path)
+          : Promise.reject(new Error("no media in this engine")),
+    );
     mixer.current = sound;
     draw(clock.current);
     return () => {

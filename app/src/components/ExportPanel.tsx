@@ -10,6 +10,7 @@ import { bakeGraphics, type BakeProgress, type GraphicsKeys } from "../motion/ba
 import { JobLine } from "../screens/wizard/JobLine";
 import { requireClient, useEngine } from "../state/engineStore";
 import { useProject } from "../state/projectStore";
+import { bakeSounds, type SoundKeys } from "../motion/sound/sound";
 
 /** Export of the assembled video to MP4: preset, progress, and the finished file. */
 export function ExportPanel() {
@@ -41,13 +42,16 @@ export function ExportPanel() {
       const abort = new AbortController();
       bakeAbort.current = abort;
       let graphics: GraphicsKeys;
+      let sounds: SoundKeys;
       try {
         graphics = await bakeGraphics(requireClient(), directory, useProject.getState().project!, PRESET_SIZE[preset], setBaking, abort.signal);
+        // Sounds of graphics are synthesized here too and written to the engine's cache (ADR 0030).
+        sounds = await bakeSounds(requireClient(), directory, useProject.getState().project!, abort.signal);
       } finally {
         bakeAbort.current = null;
         setBaking(null);
       }
-      const submitted = await submitProjectJob("render.export", { directory, preset, graphics });
+      const submitted = await submitProjectJob("render.export", { directory, preset, graphics, sounds });
       update((p) => withRender(p, (r) => ({ ...r, job_id: submitted.id, preset, error: null })));
     } catch (e) {
       if (!(e instanceof DOMException && e.name === "AbortError")) setSubmitError(e instanceof Error ? e.message : String(e));

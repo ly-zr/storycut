@@ -189,7 +189,8 @@ export const battleScheme: Template = {
       if (first < 0 || !ph) continue;
       const color = unitColor(theme, tr.side);
       layers.push({
-        props: { opacity: inOut(ph.start, end, 0.05, m.out, 0, 1, "linear", "in") },
+        // `share` tells the sound when the first move is drawn (ADR 0030); the drawing reads `wayAt`.
+        props: { opacity: inOut(ph.start, end, 0.05, m.out, 0, 1, "linear", "in"), share: tween(ph.start, ph.start + ph.dur, 0, 1, "linear") },
         draw: (c, _p, f) => {
           const way = wayAt(tr, phases, gait, f.t);
           if (way.share > 0) theme.map.route(c, screen(tr, f.t), way.share, tr.side, { color, bare: true });
