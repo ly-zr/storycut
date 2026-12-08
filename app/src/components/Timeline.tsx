@@ -1,6 +1,7 @@
 import { Eye, EyeOff, Lock, LockOpen, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { isPendingSuggestion } from "../motion/autoplace";
 import { paramsOf } from "../motion/graphics";
 import type { AudioAsset, Clip, MediaAsset, Project, Track } from "../engine/types";
 import { clipEnd, clipLength } from "../lib/compositor";
@@ -764,6 +765,14 @@ function drawClip(
     ctx.strokeStyle = pal.text1;
     ctx.lineWidth = 2;
     ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+  } else if (isPendingSuggestion(clip)) {
+    // A suggested graphic not accepted yet (ADR 0031).
+    ctx.save();
+    ctx.strokeStyle = pal.text1;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 4]);
+    ctx.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
+    ctx.restore();
   }
 }
 

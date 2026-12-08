@@ -290,8 +290,12 @@ export const patchScenes = (project: Project, ids: Iterable<string>, change: (sc
   return withScenes(project, (scenes) => scenes.map((s) => (set.has(s.id) ? change(s) : s)));
 };
 
+/** Where each word of the layout is, by "paragraph|index". */
+export const wordStarts = (layout: NarrationLayout): Map<string, number> =>
+  new Map(layout.words.map((w, i) => [`${w.paragraph_id}|${w.index}`, i]));
+
 /** The script words a scene stands for, or null when the script no longer has them. */
-function sceneWords(scene: Scene, layout: NarrationLayout, starts: Map<string, number>): LayoutWord[] | null {
+export function sceneWords(scene: Scene, layout: NarrationLayout, starts: Map<string, number>): LayoutWord[] | null {
   const at = starts.get(`${scene.first_word.paragraph_id}|${scene.first_word.index}`);
   if (at === undefined) return null;
   const words = layout.words.slice(at, at + scene.word_count);
@@ -308,7 +312,7 @@ export interface Retimed {
 
 /** Updates scene times after the voice-over changed; scenes of edited text are reported stale. */
 export function retimeScenes(project: Project, layout = narrationLayout(project)): Retimed {
-  const starts = new Map(layout.words.map((w, i) => [`${w.paragraph_id}|${w.index}`, i]));
+  const starts = wordStarts(layout);
   const stale = new Set<string>();
   const current = scenesOf(project);
   const timed = current.map((scene) => {

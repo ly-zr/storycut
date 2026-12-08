@@ -14,6 +14,7 @@ import type {
   Topic,
 } from "../engine/types";
 import { applyRenderJob, renderJobIds } from "./exportVideo";
+import { applyOverlaysJob, overlayJobIds } from "./overlays";
 import { applySceneJob, sceneJobIds } from "./storyboard";
 import { applyVoiceJob, voiceJobIds } from "./voice";
 
@@ -102,7 +103,7 @@ export function pendingJobIds(project: Project): string[] {
     if (chapter.job_id) ids.push(chapter.job_id);
     for (const p of chapter.paragraphs) if (p.pending) ids.push(p.pending.job_id);
   }
-  return [...ids, ...voiceJobIds(project), ...sceneJobIds(project), ...renderJobIds(project)];
+  return [...ids, ...voiceJobIds(project), ...sceneJobIds(project), ...overlayJobIds(project), ...renderJobIds(project)];
 }
 
 const FINISHED = new Set<Job["status"]>(["done", "failed", "cancelled"]);
@@ -183,7 +184,7 @@ export function applyJob(project: Project, job: Job): Project | null {
       }));
     }
   }
-  return applyVoiceJob(project, job) ?? applySceneJob(project, job) ?? applyRenderJob(project, job);
+  return applyVoiceJob(project, job) ?? applySceneJob(project, job) ?? applyOverlaysJob(project, job) ?? applyRenderJob(project, job);
 }
 
 /** Applies every finished job; ids the engine no longer knows are reported as lost. */

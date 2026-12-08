@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from storycut_engine.pipeline import storyboard, writing
+from storycut_engine.pipeline import overlays, storyboard, writing
 
 FIXTURE = Path(__file__).parent / "fixtures" / "prompt_cases.json"
 
@@ -70,6 +70,21 @@ CASES: list[tuple[str, str, dict[str, Any]]] = [
         "en",
         {"topic": TOPIC, "scenes": [{"id": "a", "text": "One.", "duration_us": 0}]},
     ),
+    (
+        "overlays",
+        "ru",
+        {
+            "topic": TOPIC,
+            "title": "Последний день",
+            "genre": "documentary",
+            "style": "dark_mood",
+            "chapter_title": "Цепь",
+            "scenes": [
+                {"id": "a", "text": "29 мая  1453 года\nгород пал."},
+                {"id": "b", "text": "Султан привёл 80 000 воинов."},
+            ],
+        },
+    ),
 ]
 
 
@@ -87,6 +102,8 @@ def render_case(kind: str, language: str, params: dict[str, Any]) -> list[str]:
         prompt = writing.chapter_prompt(params)[0]
     elif kind == "storyboard":
         prompt = storyboard.describe_prompt(params)
+    elif kind == "overlays":
+        prompt = overlays.suggest_prompt(params)
     else:
         prompt = writing.rewrite_prompt(params)
     return [m["content"] for m in writing.messages(language, prompt)]

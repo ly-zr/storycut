@@ -27,6 +27,7 @@ import { BrowserJobQueue, debugCountdown } from "./jobQueue";
 import { bordersHandlers } from "./pipeline/borders";
 import { ImportStaging, libraryHandlers } from "./pipeline/library";
 import { mediaHandlers, mediaKey, SearchCache, type MediaSourceList } from "./pipeline/media";
+import { overlaysHandlers } from "./pipeline/overlays";
 import { storyboardHandlers } from "./pipeline/storyboard";
 import { alignHandler, voiceHandlers } from "./pipeline/voice";
 import { exportHandler, readRender, removeRenders, RENDERS_DIR } from "./render/export";
@@ -169,6 +170,7 @@ export class BrowserEngine implements EngineApi {
     const handlers = {
       ...writingHandlers(this.llm),
       ...storyboardHandlers(this.llm),
+      ...overlaysHandlers(this.llm),
       ...mediaHandlers(sources, this.cache, store, (...args) => env.fetch(...args), projectIdOf),
       ...voiceHandlers(this.tts, store, projectIdOf),
       ...libraryHandlers(store, this.pictures, this.staging, projectIdOf),
