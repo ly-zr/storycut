@@ -7,6 +7,7 @@
 // through an element too, whose playback keeps the pitch, as the export's atempo does.
 
 import { envelopeAt, type MixItem } from "./audioMix";
+import { duckGain, type DuckPoint } from "./ducking";
 
 /** Clips are started this far ahead of the playhead. */
 const SCHEDULE_AHEAD_US = 3_000_000;
@@ -46,10 +47,25 @@ export function envelopePoints(item: MixItem, fromUs: number): { at: number; gai
   return points.map((at) => ({ at, gain: envelopeAt(item, at) }));
 }
 
+/**
+ * Corners of the ducking gain of a clip from timeline time `fromUs` to its end: the curve's own
+ * corners in between, so Web Audio's linear ramps draw exactly the curve the export applies.
+ */
+export function duckRamp(item: MixItem, points: readonly DuckPoint[], fromUs: number): { at: number; gain: number }[] {
+  const end = item.startUs + item.lengthUs;
+  const out = [{ at: fromUs, gain: duckGain(points, item.duck, fromUs) }];
+  for (const p of points) {
+    if (p.at > fromUs && p.at < end) out.push({ at: p.at, gain: duckGain(points, item.duck, p.at) });
+  }
+  out.push({ at: end, gain: duckGain(points, item.duck, end) });
+  return out;
+}
+
 export class AudioMixer {
   private ctx: AudioContext | null = null;
   private output: AudioNode | null = null;
   private items: MixItem[] = [];
+  private duck: readonly DuckPoint[] = [];
   private files = new Map<string, FileEntry>();
   private playing = new Map<string, Playing>();
   private clock = 0;
@@ -80,11 +96,26 @@ export class AudioMixer {
     return this.ctx;
   }
 
-  /** The clips to play; a change while playing restarts what is scheduled. */
-  setItems(items: MixItem[]): void {
-    if (items === this.items) return;
+  /** The clips to play and the ducking curve; a change while playing restarts what is scheduled. */
+  setItems(items: MixItem[], duck: readonly DuckPoint[] = []): void {
+    if (items === this.items && duck === this.duck) return;
     this.items = items;
+    this.duck = duck;
     this.stopAll();
+  }
+
+  /**
+   * The node a clip plays into: the output, or a gain node that follows the ducking curve from
+   * timeline time `fromUs` (at context time `when`) on.
+   */
+  private ducked(ctx: AudioContext, item: MixItem, fromUs: number, when: number): { node: AudioNode; stop(): void } {
+    if (item.duck >= 1 || !this.duck.length) return { node: this.output!, stop: () => undefined };
+    const duck = ctx.createGain();
+    const ramp = duckRamp(item, this.duck, fromUs);
+    duck.gain.setValueAtTime(ramp[0]!.gain, when);
+    for (const point of ramp.slice(1)) duck.gain.linearRampToValueAtTime(point.gain, when + (point.at - fromUs) / 1e6);
+    duck.connect(this.output!);
+    return { node: duck, stop: () => duck.disconnect() };
   }
 
   /** Starts playing; the clock is anchored once the context really runs. */
@@ -183,7 +214,8 @@ export class AudioMixer {
     const points = envelopePoints(item, local);
     gain.gain.setValueAtTime(points[0]?.gain ?? 0, when);
     for (const point of points.slice(1)) gain.gain.linearRampToValueAtTime(point.gain, when + (point.at - local) / 1e6);
-    source.connect(gain).connect(this.output!);
+    const duck = this.ducked(ctx, item, item.startUs + local, when);
+    source.connect(gain).connect(duck.node);
     const seconds = ((item.lengthUs - local) * item.speed) / 1e6;
     source.start(when, offset, Math.min(seconds, buffer.duration - offset));
     return {
@@ -196,6 +228,7 @@ export class AudioMixer {
         }
         source.disconnect();
         gain.disconnect();
+        duck.stop();
       },
     };
   }
@@ -208,7 +241,9 @@ export class AudioMixer {
     el.preservesPitch = true; // the default, stated: the export's atempo keeps the pitch too
     const node = ctx.createMediaElementSource(el);
     const gain = ctx.createGain();
-    node.connect(gain).connect(this.output!);
+    const fromUs = Math.max(atUs, item.startUs);
+    const duck = this.ducked(ctx, item, fromUs, this.ctxTimeOf(fromUs));
+    node.connect(gain).connect(duck.node);
     const follow = (now: number) => {
       const local = now - item.startUs;
       gain.gain.value = local < 0 ? 0 : envelopeAt(item, local);
@@ -226,6 +261,7 @@ export class AudioMixer {
         el.removeAttribute("src");
         node.disconnect();
         gain.disconnect();
+        duck.stop();
       },
     };
   }

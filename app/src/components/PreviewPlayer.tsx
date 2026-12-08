@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { EngineApi } from "../engine/api";
 import type { MediaAsset, Project } from "../engine/types";
 import { mixItems } from "../lib/audioMix";
+import { timelineDuck } from "../lib/ducking";
 import { AudioMixer } from "../lib/audioMixer";
 import { stopPlayback } from "../lib/audioPlayer";
 import { clipEnd, clipsAt, Compositor, sourceTime, type FrameSource } from "../lib/compositor";
@@ -274,7 +275,7 @@ export function PreviewPlayer({ inline = false }: { inline?: boolean }) {
 
   // What sounds: rebuilt when the project changes (the mixer restarts what it scheduled).
   useEffect(() => {
-    mixer.current?.setItems(mixItems(project));
+    mixer.current?.setItems(mixItems(project), timelineDuck(project.timeline));
   }, [project, client, directory]);
 
   // Playback: the clock is the sound's (Web Audio) once it runs, performance.now() before

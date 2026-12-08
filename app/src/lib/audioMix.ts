@@ -5,6 +5,7 @@
 import type { Project } from "../engine/types";
 import { isMotionSound, soundSettings, soundSource } from "../motion/sound/sound";
 import { clipLength } from "./compositor";
+import { duckFloor, duckSettings } from "./ducking";
 
 export const AUDIO_TRACKS = new Set(["voice", "music", "sfx"]);
 /** The mix is made at -6 dB so that summed clips do not clip before normalisation. */
@@ -27,6 +28,11 @@ export interface MixItem {
   gain: number;
   fadeInUs: number;
   fadeOutUs: number;
+  /**
+   * Lowest gain under the voice (ADR 0032): the clip is multiplied by the timeline's ducking
+   * curve (`lib/ducking.ts`) between 1 and this; 1 — the clip does not duck.
+   */
+  duck: number;
 }
 
 interface AssetRef {
@@ -48,6 +54,7 @@ export function mixItems(project: Project): MixItem[] {
   const items: MixItem[] = [];
   for (const track of project.timeline.tracks) {
     if (track.muted) continue;
+    const floor = duckFloor(duckSettings(track));
     for (const clip of track.clips) {
       if (isMotionSound(clip)) {
         const source = track.kind === "sfx" && sounds.on ? soundSource(project.timeline, project.language, clip) : null;
@@ -64,6 +71,8 @@ export function mixItems(project: Project): MixItem[] {
           gain: dbToGain((clip.audio?.volume_db ?? 0) + track.volume_db + sounds.db),
           fadeInUs: clip.audio?.fade_in_us ?? 0,
           fadeOutUs: clip.audio?.fade_out_us ?? 0,
+          // Sounds of graphics fall on spoken words on purpose; their level is set for that.
+          duck: 1,
         });
         continue;
       }
@@ -84,6 +93,7 @@ export function mixItems(project: Project): MixItem[] {
         gain: dbToGain(volume),
         fadeInUs: clip.audio?.fade_in_us ?? 0,
         fadeOutUs: clip.audio?.fade_out_us ?? 0,
+        duck: clip.audio?.ducking ? floor : 1,
       });
     }
   }

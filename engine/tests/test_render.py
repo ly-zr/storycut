@@ -17,9 +17,13 @@ from storycut_engine.project.schema import (
     Filter,
     Marker,
     Project,
+    Timeline,
+    Track,
     Transform,
 )
 from storycut_engine.project.store import PROJECT_FILE
+from storycut_engine.render import audio as audio_module
+from storycut_engine.render import ducking
 from storycut_engine.render import export as export_module
 from storycut_engine.render.compositor import (
     MainTrackRenderer,
@@ -448,3 +452,52 @@ def test_exact_preview_renders_a_range_once(tmp_path: Path) -> None:
     again = exact_preview(tmp_path, params, ffmpeg_dir, lambda v, m: None, lambda: False)
     assert again["path"] == result["path"]
     assert out.stat().st_size > 0 and stamp <= out.stat().st_mtime_ns
+
+
+def test_ducking_matches_the_preview() -> None:
+    case = _parity()["ducking"]
+    voice = [
+        Clip(asset_id="v", start_us=c["start_us"], in_us=c["in_us"], out_us=c["out_us"],
+             speed=c["speed"])
+        for c in case["voice"]
+    ]  # fmt: skip
+    timeline = Timeline(tracks=[Track(kind="voice", clips=voice)])
+    spans = ducking.speech_spans(timeline)
+    assert [list(s) for s in spans] == case["spans"]
+    corners = ducking.points(spans)
+    assert [x for corner in corners for x in corner] == pytest.approx(
+        [x for p in case["points"] for x in (p["at"], p["amount"])]
+    )
+    for entry in case["settings"]:
+        track = Track(kind=entry["track"]["kind"], params=entry["track"]["params"])
+        assert ducking.settings(track) == (entry["on"], pytest.approx(entry["depth_db"]))
+        assert ducking.floor(track) == pytest.approx(entry["floor"])
+    c = case["curve"]
+    gain = ducking.curve(corners, c["floor"], c["start"], c["length"], c["rate"])
+    assert gain is not None
+    assert gain.tolist() == pytest.approx(c["gain"], abs=1e-6)
+
+
+def test_music_clips_that_ask_for_it_duck(tmp_path: Path) -> None:
+    project = Project(title="Ducking")
+    project.assets = {
+        "song": Asset(id="song", kind="audio", path="media/song.mp3", origin=_origin()),
+        "voice": Asset(id="voice", kind="audio", path="media/voice.wav", origin=_origin()),
+    }
+    tracks = {t.kind: t for t in project.timeline.tracks}
+    tracks["voice"].clips = [
+        Clip(id="v", asset_id="voice", start_us=0, out_us=1_000_000, audio={"ducking": True})
+    ]
+    tracks["music"].params = {"duck": {"on": True, "depth_db": 20}}
+    (tmp_path / "media").mkdir()
+    for name in ("song.mp3", "voice.wav"):
+        (tmp_path / "media" / name).write_bytes(b"")
+    tracks["music"].clips = [
+        Clip(id="m", asset_id="song", start_us=0, out_us=1_000_000, audio={"ducking": True}),
+        Clip(id="n", asset_id="song", start_us=1_000_000, out_us=1_000_000, audio={}),
+    ]
+    items = audio_module.audio_items(project, tmp_path)
+    duck = {i.path.name + str(i.start_us): i.duck for i in items}
+    assert duck["voice.wav0"] == 1
+    assert duck["song.mp30"] == pytest.approx(0.1)
+    assert duck["song.mp31000000"] == 1

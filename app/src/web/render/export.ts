@@ -8,6 +8,7 @@
 import { FileSystemWritableFileStreamTarget, Muxer } from "mp4-muxer";
 import type { Clip, Project } from "../../engine/types";
 import { HEADROOM, mixItems } from "../../lib/audioMix";
+import { duckCurve, timelineDuck, type DuckPoint } from "../../lib/ducking";
 import { clipEnd, clipsAt, Compositor, sourceTime, type FrameSource } from "../../lib/compositor";
 import { LutCache, lutPaths } from "../../lib/filters";
 import { GlCompositor, type PictureCompositor } from "../../lib/glCompositor";
@@ -110,6 +111,8 @@ interface AudioItem {
   gain: number;
   fadeIn: number; // samples
   fadeOut: number;
+  /** Lowest gain under the voice; 1 — no ducking (ADR 0032). */
+  duck: number;
 }
 
 export function audioItems(project: Project): AudioItem[] {
@@ -122,11 +125,12 @@ export function audioItems(project: Project): AudioItem[] {
     gain: item.gain,
     fadeIn: Math.round((item.fadeInUs * RATE) / 1e6),
     fadeOut: Math.round((item.fadeOutUs * RATE) / 1e6),
+    duck: item.duck,
   }));
 }
 
 /** The clip's samples on the timeline (stereo, 48 kHz) with gain and fades. */
-async function decodeItem(store: KeyValueStore, projectId: string, item: AudioItem): Promise<[Float32Array, Float32Array]> {
+async function decodeItem(store: KeyValueStore, projectId: string, item: AudioItem, duck: DuckPoint[]): Promise<[Float32Array, Float32Array]> {
   // Sounds of graphics are synthesized, not stored (ADR 0030).
   const blob = isSoundPath(item.path) ? await soundFile(item.path) : await store.get<Blob>("media", mediaKey(projectId, item.path));
   if (!blob) throw new Error(`audio file not found: ${item.path}`);
@@ -138,6 +142,7 @@ async function decodeItem(store: KeyValueStore, projectId: string, item: AudioIt
   const outL = new Float32Array(item.length);
   const outR = new Float32Array(item.length);
   const first = (item.inUs * RATE) / 1e6;
+  const ducking = duckCurve(duck, item.duck, item.start, item.length, RATE);
   for (let i = 0; i < item.length; i++) {
     // Speed by resampling (the desktop keeps the pitch with atempo; voice clips run at 1×).
     const at = Math.floor(first + i * item.speed);
@@ -146,6 +151,7 @@ async function decodeItem(store: KeyValueStore, projectId: string, item: AudioIt
     if (i < item.fadeIn) gain *= i / item.fadeIn;
     const fromEnd = item.length - i;
     if (fromEnd <= item.fadeOut) gain *= (fromEnd - 1) / item.fadeOut;
+    if (ducking) gain *= ducking[i]!;
     outL[i] = left[at]! * gain;
     outR[i] = right[at]! * gain;
   }
@@ -161,12 +167,13 @@ class Mixer {
     private readonly store: KeyValueStore,
     private readonly projectId: string,
     private readonly items: AudioItem[],
+    private readonly duck: DuckPoint[],
   ) {}
 
   async block(b0: number, b1: number): Promise<[Float32Array, Float32Array]> {
     while (this.next < this.items.length && this.items[this.next]!.start < b1) {
       const item = this.items[this.next++]!;
-      this.active.push({ start: item.start, samples: await decodeItem(this.store, this.projectId, item) });
+      this.active.push({ start: item.start, samples: await decodeItem(this.store, this.projectId, item, this.duck) });
     }
     const left = new Float32Array(b1 - b0);
     const right = new Float32Array(b1 - b0);
@@ -349,12 +356,13 @@ export function exportHandler(
 
     // 1. Loudness of the whole mix (the first pass, like loudnorm's).
     const items = audioItems(project);
+    const duck = timelineDuck(project.timeline);
     const totalSamples = Math.ceil((duration * RATE) / 1e6);
     const blockSamples = RATE * BLOCK_S;
     const meter = new LoudnessMeter(RATE);
     let peak = 0;
     {
-      const mixer = new Mixer(store, projectId, items);
+      const mixer = new Mixer(store, projectId, items, duck);
       for (let b0 = 0; b0 < totalSamples; b0 += blockSamples) {
         check();
         const b1 = Math.min(totalSamples, b0 + blockSamples);
@@ -427,7 +435,7 @@ export function exportHandler(
     const sources = new Sources(store, projectId, project, preset.width, preset.height);
     const frames = frameCount(duration, fps);
     const parts = Math.max(1, Math.ceil(frames / (PART_SECONDS * fps)));
-    const mixer = new Mixer(store, projectId, items);
+    const mixer = new Mixer(store, projectId, items, duck);
     let frame = 0;
     let finished = false;
     try {

@@ -209,7 +209,8 @@ export function soundClipFor(graphic: Clip, id: string): Clip {
     fade_out_us: 0,
     filters: [],
     transition_in: null,
-    audio: { volume_db: 0, fade_in_us: 0, fade_out_us: 0, ducking: true },
+    // Falls on spoken words on purpose: not ducked under the voice (ADR 0032).
+    audio: { volume_db: 0, fade_in_us: 0, fade_out_us: 0, ducking: false },
     params: { link: graphic.id },
   };
 }

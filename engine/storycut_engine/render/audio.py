@@ -20,6 +20,7 @@ import numpy as np
 
 from ..proc import NO_WINDOW
 from ..project.schema import Project
+from . import ducking
 from . import sounds as graphic_sounds
 from .compositor import RenderError, asset_path
 
@@ -45,6 +46,8 @@ class AudioItem:
     gain: float
     fade_in_us: int
     fade_out_us: int
+    # Lowest gain under the voice (ADR 0032); 1 — the clip does not duck.
+    duck: float = 1.0
 
     @property
     def length_us(self) -> int:
@@ -67,6 +70,7 @@ class AudioItem:
             "at": [self.start_us, self.in_us, self.out_us, self.speed],
             "gain": round(self.gain, 6),
             "fades": [self.fade_in_us, self.fade_out_us],
+            "duck": round(self.duck, 6),
         }
 
 
@@ -88,6 +92,7 @@ def audio_items(
     for track in project.timeline.tracks:
         if track.muted:
             continue
+        duck_floor = ducking.floor(track)
         for clip in track.clips:
             if clip.template_id == graphic_sounds.SOUND_TEMPLATE:
                 key = (sounds or {}).get(clip.id)
@@ -129,6 +134,7 @@ def audio_items(
                     gain=_db(volume),
                     fade_in_us=audio.fade_in_us if audio else 0,
                     fade_out_us=audio.fade_out_us if audio else 0,
+                    duck=duck_floor if audio is not None and audio.ducking else 1.0,
                 )
             )
     items.sort(key=lambda item: item.start_us)
@@ -271,8 +277,13 @@ def mix(
     out: Path,
     progress: Callable[[float], None],
     stop: Callable[[], bool],
+    duck: list[tuple[float, float]] | None = None,
 ) -> None:
-    """Mixes the items into a 24-bit FLAC file `duration_us` long."""
+    """Mixes the items into a 24-bit FLAC file `duration_us` long.
+
+    `duck` is the ducking curve of the timeline (`ducking.points`): clips that duck are
+    multiplied by it.
+    """
     total = math.ceil(duration_us * RATE / 1e6)
     cmd = [str(ffmpeg), "-v", "error", "-y", "-f", "f32le", "-ar", str(RATE)]
     cmd += ["-ac", str(CHANNELS), "-i", "-", "-c:a", "flac", "-sample_fmt", "s32", str(out)]
@@ -290,7 +301,13 @@ def mix(
             while upcoming and upcoming[0][0].start_samples < b1:
                 group = upcoming.pop(0)
                 decoded = decode_batch(ffmpeg, folder, group)
-                active += [(i.start_samples, a) for i, a in zip(group, decoded, strict=True)]
+                for item, samples in zip(group, decoded, strict=True):
+                    gain = ducking.curve(
+                        duck or [], item.duck, item.start_samples, len(samples), RATE
+                    )
+                    if gain is not None:
+                        samples *= gain[:, None]
+                    active.append((item.start_samples, samples))
             block = np.zeros((b1 - b0, CHANNELS), np.float32)
             for start, samples in active:
                 lo, hi = max(b0, start), min(b1, start + len(samples))

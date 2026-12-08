@@ -1,15 +1,16 @@
 // The render (engine/storycut_engine/render) re-implements the preview's formulas in Python.
 // This test writes down what the TypeScript code computes; the engine's tests check the
 // Python code against the same file. After changing kenBurns.ts, transform.ts, filters.ts or
-// transitions.ts, update it:
+// transitions.ts or ducking.ts, update it:
 //   UPDATE_RENDER_PARITY=1 npx vitest run src/lib/renderParity.test.ts
 import { readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { applyPixel, grainNoise, lookOf, parseCube, PRESETS, sampleLut, type Filter } from "./filters";
-import type { Clip, Transform } from "../engine/types";
+import type { Clip, Timeline, Track, Transform } from "../engine/types";
 import { motionRect, viewRect, type KenBurnsMotion } from "./kenBurns";
 import { clipWindow, forwardPlacement, inversePlacement, normalizeTransform, type Affine } from "./transform";
 import { mixAt, slideOffsets, TRANSITION_TYPES } from "./transitions";
+import { duckCurve, duckFloor, duckPoints, duckSettings, speechSpans } from "./ducking";
 
 const FIXTURE = new URL("../../../engine/tests/fixtures/render_parity.json", import.meta.url);
 const rect = (r: { x: number; y: number; w: number; h: number }) => [r.x, r.y, r.w, r.h];
@@ -135,7 +136,30 @@ function build() {
       ),
     ),
   );
+  const voice = (start: number, length: number, speed = 1) => ({ start_us: start, in_us: 0, out_us: Math.round(length * speed), speed });
+  const voiceClips = [voice(100_000, 2_000_000), voice(2_900_000, 1_000_000), voice(4_000_000, 500_000, 1.25), voice(7_000_000, 3_000_000), voice(9_500_000, 400_000)];
+  const spans = speechSpans({ duration_us: 0, markers: [], tracks: [{ kind: "voice", muted: false, clips: voiceClips }] } as unknown as Timeline);
+  const duckTracks: unknown[] = [
+    { kind: "music", params: {} },
+    { kind: "sfx", params: {} },
+    { kind: "voice", params: {} },
+    { kind: "music", params: { duck: { on: false, depth_db: 12 } } },
+    { kind: "music", params: { duck: { depth_db: 99 } } },
+    { kind: "music", params: { duck: { depth_db: "x" } } },
+  ];
+  const corners = duckPoints(spans);
+  const ducking = {
+    voice: voiceClips,
+    spans,
+    points: corners,
+    settings: duckTracks.map((track) => {
+      const s = duckSettings(track as Track);
+      return { track, on: s.on, depth_db: s.depthDb, floor: duckFloor(s) };
+    }),
+    curve: { floor: 0.2, start: 25, length: 600, rate: 50, gain: Array.from(duckCurve(corners, 0.2, 25, 600, 50) ?? []) },
+  };
   return {
+    ducking,
     transform: { cases: transformCases, windows: windowCases },
     viewRect: viewCases,
     motionRect: motionCases,
