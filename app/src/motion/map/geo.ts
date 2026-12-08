@@ -79,18 +79,21 @@ export function toScreen(v: View, x: number, y: number): [number, number] {
 
 /**
  * The view that shows a box with room around it: `pad` is the share of the frame left on
- * each side; the view is at least `minW` wide.
+ * each side; the view is at least `minW` wide (and never below MIN_VIEW unless `minW` is).
  */
 export function fitView(b: Bounds, pad = 0.12, minW = 6): View {
   if (isEmpty(b)) return { x: 0, y: mercY(20), w: MAX_VIEW };
   const usable = 1 - 2 * pad;
   const w = Math.max((b.x1 - b.x0) / usable, (b.y1 - b.y0) / ASPECT / usable, minW);
-  return keepInside({ x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, w: Math.min(MAX_VIEW, w) });
+  return keepInside({ x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, w: Math.min(MAX_VIEW, w) }, Math.min(MIN_VIEW, minW));
 }
 
-/** Keeps a view off the clamped poles (the map has nothing there). */
-export function keepInside(v: View): View {
-  const w = Math.max(MIN_VIEW, Math.min(MAX_VIEW, v.w));
+/**
+ * Keeps a view off the clamped poles (the map has nothing there), and no narrower than
+ * `narrowest` (a battlefield, ADR 0029, may be narrower than MIN_VIEW).
+ */
+export function keepInside(v: View, narrowest = MIN_VIEW): View {
+  const w = Math.max(narrowest, Math.min(MAX_VIEW, v.w));
   const half = (w * ASPECT) / 2;
   const top = mercY(MAX_LAT);
   const bottom = mercY(-MAX_LAT + 20); // Antarctica's coast is of no use to a story

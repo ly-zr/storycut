@@ -5,6 +5,7 @@ import { setGraphicParams } from "../motion/edit";
 import { loadMaps, paramsOf, sceneOf, TEMPLATES, themeOf } from "../motion/graphics";
 import { mapData, unknownLines } from "../motion/map/data";
 import { unknownStops } from "../motion/map/route";
+import { unreadableUnits } from "../motion/army/battle";
 import { bordersStatus, decimalDate, eventDate, onBordersChange, unknownStates } from "../motion/map/history";
 import type { Ctx2D } from "../motion/scene";
 import { formatPosition, positionValues } from "../motion/templates/accents";
@@ -34,7 +35,7 @@ function ParamField({ clip, spec, value, locked, historic }: { clip: Clip; spec:
   };
   const label = t(`motion.params.${spec.key}`);
   const hint = t(`motion.paramHints.${spec.key}`, { defaultValue: "" });
-  const lines = spec.kind === "multiline" || spec.kind === "places" || spec.kind === "regions" || spec.kind === "routes";
+  const lines = spec.kind === "multiline" || spec.kind === "places" || spec.kind === "regions" || spec.kind === "routes" || spec.kind === "battle";
   return (
     <label className="inspector-field">
       <span className="faint small">{label}</span>
@@ -62,6 +63,7 @@ function ParamField({ clip, spec, value, locked, historic }: { clip: Clip; spec:
         />
       )}
       {(spec.kind === "place" || spec.kind === "places" || spec.kind === "routes" || (spec.kind === "regions" && !historic)) && <MapLookup kind={spec.kind} value={value} />}
+      {spec.kind === "battle" && <UnreadableUnits value={value} />}
     </label>
   );
 }
@@ -81,6 +83,14 @@ function MapLookup({ kind, value }: { kind: "place" | "places" | "regions" | "ro
   const unknown = kind === "routes" ? (d ? unknownStops(d, value) : null) : unknownLines(kind, value);
   if (!unknown?.length) return null;
   return <span className="note small warn">{t("motion.mapUnknown", { names: unknown.join(", ") })}</span>;
+}
+
+/** Lines of a unit list that cannot be read (ADR 0029). */
+function UnreadableUnits({ value }: { value: string }) {
+  const { t } = useTranslation();
+  const bad = unreadableUnits(value);
+  if (!bad.length) return null;
+  return <span className="note small warn">{t("motion.unitsUnreadable", { lines: bad.join("; ") })}</span>;
 }
 
 /** Parameters that give a map a date: it shows the borders of that date (ADR 0025). */

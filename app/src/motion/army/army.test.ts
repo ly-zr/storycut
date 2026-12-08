@@ -3,6 +3,7 @@ import en from "../../i18n/en.json";
 import ru from "../../i18n/ru.json";
 import { THEME_IDS, THEMES } from "../graphics";
 import { ROUTE_UNIT } from "../templates/maps";
+import { armOf, kmPerUnit, kmToMap, parseBattle, phaseCount, phaseWindows, readKm, readUnitLine, sidesOf, unitLegs, unreadableUnits } from "./battle";
 import { DEFAULT_ERA, ERA_CHOICE, eraOfYear, resolveEra, yearIn } from "./era";
 import { ARMS, ERAS, fitSilhouette, hasSilhouette, silhouette } from "./silhouettes";
 
@@ -94,5 +95,77 @@ describe("unit signs of the themes", () => {
       for (const o of ROUTE_UNIT) expect(choices.unit?.[o], o).toBeTruthy();
       for (const o of ERA_CHOICE) expect(choices.era?.[o], o).toBeTruthy();
     }
+  });
+});
+
+describe("battle schemes", () => {
+  it("read arms in the four content languages", () => {
+    expect(armOf("пехота")).toBe("infantry");
+    expect(armOf("Конница")).toBe("cavalry");
+    expect(armOf("Panzer")).toBe("cavalry");
+    expect(armOf("caballería")).toBe("cavalry");
+    expect(armOf("Artillerie")).toBe("artillery");
+    expect(armOf("флот")).toBe("fleet");
+    expect(armOf("aviation")).toBe("air");
+    expect(armOf("Hannibal")).toBeNull();
+  });
+
+  it("read points in km, with decimal commas", () => {
+    expect(readKm("2 -1.5")).toEqual([2, -1.5]);
+    expect(readKm("2; -1,5")).toEqual([2, -1.5]);
+    expect(readKm("2, -1.5")).toEqual([2, -1.5]);
+    expect(readKm("2,-1")).toEqual([2, -1]);
+    expect(readKm("0,5 1,4")).toEqual([0.5, 1.4]);
+    expect(readKm("north")).toBeNull();
+    expect(readKm("1 2 3")).toBeNull();
+  });
+
+  it("read unit lines: side, arm, name, moves, holds and a rout", () => {
+    expect(readUnitLine("Рим | пехота | Легионы | 0 1 > 0 0.5 > . > 0 0 ×")).toEqual({
+      side: "Рим",
+      arm: "infantry",
+      label: "Легионы",
+      start: [0, 1],
+      moves: [[0, 0.5], null, [0, 0]],
+      routed: true,
+    });
+    expect(readUnitLine("Carthage | cavalry | -3 0")).toMatchObject({ arm: "cavalry", label: "", moves: [], routed: false });
+    expect(readUnitLine("Carthage | Hasdrubal | -3 0 → -3 2")).toMatchObject({ arm: "infantry", label: "Hasdrubal", moves: [[-3, 2]] });
+    expect(readUnitLine("Carthage | -3 0 > nowhere")).toBeNull();
+    expect(readUnitLine("just words")).toBeNull();
+    expect(unreadableUnits("A | 0 0\nB | here\n\nC | 1 1")).toEqual(["B | here"]);
+  });
+
+  it("name sides in order, and count phases", () => {
+    const units = parseBattle("Rome | 0 1 > 0 0\nCarthage | 0 -1 > . > 1 1\nrome | 2 1");
+    expect(sidesOf(units)).toEqual(["Rome", "Carthage"]);
+    expect(phaseCount(units)).toBe(2);
+    const w = phaseWindows(3, 2, 11);
+    expect(w).toHaveLength(3);
+    expect(w[0]!.start).toBe(2);
+    expect(w[2]!.start + w[2]!.dur).toBeCloseTo(11, 6);
+    expect(w[1]!.start).toBeGreaterThan(w[0]!.start + w[0]!.dur);
+  });
+
+  it("go through their moves, holds left out", () => {
+    const u = readUnitLine("A | 0 0 > . > 1 0 > 1 0 > 2 2")!;
+    expect(unitLegs(u)).toEqual({
+      stops: [
+        [0, 0],
+        [1, 0],
+        [2, 2],
+      ],
+      legs: [null, 0, null, 1],
+    });
+  });
+
+  it("lay kilometres on the map", () => {
+    // A degree of longitude is 111 km at the equator, half that at 60°.
+    expect(kmPerUnit(0)).toBeCloseTo(111.32, 2);
+    expect(kmPerUnit(60)).toBeCloseTo(55.66, 2);
+    const [x, y] = kmToMap([10, -40], 0, [111.32, 111.32]);
+    expect(x).toBeCloseTo(11, 6);
+    // North is up: map y grows southwards.
+    expect(y).toBeCloseTo(-41, 6);
   });
 });
