@@ -53,6 +53,7 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     map_places: { title: "The Ottoman capitals", places: "Bursa\nEdirne\nConstantinople — Istanbul" },
     map_zoom: { target: "Istanbul", label: "Constantinople", caption: "1453" },
     map_borders: { title: "Europe under Napoleon", date_before: "1801", date_after: "1812", regions: "France" },
+    map_route: { title: "The Fourth Crusade", caption: "1202–1204", routes: "Crusaders: Venice ~ Zara — Zadar ~ Corfu — 39.62, 19.92 ~ Constantinople — Istanbul" },
   },
   ru: {
     chapter_title: { kicker: "Глава 1", title: "Падение города" },
@@ -102,6 +103,7 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     map_places: { title: "Столицы османов", places: "Бурса\nЭдирне\nКонстантинополь — Стамбул" },
     map_zoom: { target: "Стамбул", label: "Константинополь", caption: "1453" },
     map_borders: { title: "Европа при Наполеоне", date_before: "1801", date_after: "1812", regions: "Франция" },
+    map_route: { title: "Четвёртый крестовый поход", caption: "1202–1204", routes: "Крестоносцы: Венеция ~ Зара — Задар ~ Корфу — 39.62, 19.92 ~ Константинополь — Стамбул" },
   },
   es: {
     chapter_title: { kicker: "Capítulo 1", title: "La caída de la ciudad" },
@@ -151,6 +153,7 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     map_places: { title: "Las capitales otomanas", places: "Bursa\nEdirne\nConstantinopla — Estambul" },
     map_zoom: { target: "Estambul", label: "Constantinopla", caption: "1453" },
     map_borders: { title: "Europa bajo Napoleón", date_before: "1801", date_after: "1812", regions: "Francia" },
+    map_route: { title: "La Cuarta Cruzada", caption: "1202–1204", routes: "Cruzados: Venecia ~ Zara — Zadar ~ Corfú — 39.62, 19.92 ~ Constantinopla — Estambul" },
   },
   de: {
     chapter_title: { kicker: "Kapitel 1", title: "Der Fall der Stadt" },
@@ -200,11 +203,12 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     map_places: { title: "Die osmanischen Hauptstädte", places: "Bursa\nEdirne\nKonstantinopel — Istanbul" },
     map_zoom: { target: "Istanbul", label: "Konstantinopel", caption: "1453" },
     map_borders: { title: "Europa unter Napoleon", date_before: "1801", date_after: "1812", regions: "Frankreich" },
+    map_route: { title: "Der Vierte Kreuzzug", caption: "1202–1204", routes: "Kreuzfahrer: Venedig ~ Zara — Zadar ~ Korfu — 39.62, 19.92 ~ Konstantinopel — Istanbul" },
   },
 };
 
 /** Texts of a new clip of a template. */
 export function defaultParams(templateId: string, lang: Language): Record<string, string> {
   const texts = TEXTS[lang]?.[templateId] ?? TEXTS.en[templateId] ?? {};
-  return Object.fromEntries((TEMPLATES[templateId]?.params ?? []).map((p) => [p.key, texts[p.key] ?? ""]));
+  return Object.fromEntries((TEMPLATES[templateId]?.params ?? []).map((p) => [p.key, texts[p.key] ?? p.options?.[0] ?? ""]));
 }

@@ -9,6 +9,7 @@ import { DESIGN_H, DESIGN_W, type Ctx2D, type FrameEnv, type TextStyle } from ".
 import type { Box, Theme } from "../types";
 import { atHead, boxPoints, ellipsePoints, grain, oriented, pathHead, polylineShare, strokePath, vignette } from "./shared";
 import { cinematicMap } from "./maps";
+import { cinematicRoute } from "./routes";
 
 const DISPLAY = `"SC Oswald", "StoryCut Sans", sans-serif`;
 const TEXT = `"SC Inter", "StoryCut Sans", sans-serif`;
@@ -361,7 +362,7 @@ export const cinematic: Theme = {
     },
   },
 
-  map: cinematicMap,
+  map: { ...cinematicMap, route: cinematicRoute(CHART) },
   accent: {
     dim: { color: "4,7,12", alpha: 0.55 },
 

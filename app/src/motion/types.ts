@@ -157,6 +157,12 @@ export interface ThemeMap {
   regionLabel: TextStyle;
   /** Names of places next to their markers (with a halo or shadow that keeps them readable). */
   placeLabel: TextStyle;
+  /**
+   * A route along `pts` (design px), drawn up to `share` 0..1 of its length and ending in the
+   * theme's head (ADR 0026); `i` picks its colour among `chart.colors`. Also the key of a
+   * route in a legend.
+   */
+  route(ctx: Ctx2D, pts: readonly ChartPoint[], share: number, i: number): void;
 }
 
 export interface Theme {
@@ -223,15 +229,18 @@ export type TemplateCategory = "dates" | "text" | "maps" | "data" | "schemes" | 
  * text and multiline are texts; point is a place on the frame, "x y" in per cent of its width
  * and height; area is a box on the frame, "x y w h" in per cent. place is a place on the map
  * (a name or "lat, lon"), places a list of them, one a line ("Name — lookup or lat, lon");
- * regions a list of countries by name or code.
+ * regions a list of countries by name or code; routes a list of routes, one a line ("Name: Stop >
+ * Stop ~ Stop", ADR 0026); choice one of `options` (the first is the default).
  */
-export type ParamKind = "text" | "multiline" | "point" | "area" | "place" | "places" | "regions";
+export type ParamKind = "text" | "multiline" | "point" | "area" | "place" | "places" | "regions" | "routes" | "choice";
 
 export interface ParamSpec {
   key: string;
   kind: ParamKind;
   /** Longest text accepted. */
   max: number;
+  /** Values of a choice; the first is the default. */
+  options?: readonly string[];
 }
 
 export type TemplateParams = Readonly<Record<string, string>>;
