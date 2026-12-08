@@ -33,6 +33,9 @@ import {
   type HistoricState,
 } from "../map/history";
 import { parseRoutes, pointAt, routeLength, routeShapes, routesBounds, type RouteShape } from "../map/route";
+import { ERA_CHOICE, resolveEra } from "../army/era";
+import { silhouette, type Arm } from "../army/silhouettes";
+import { pathHead, polylineShare } from "../themes/shared";
 import {
   emptyBounds,
   extend,
@@ -667,17 +670,29 @@ const choiceOf = (params: TemplateParams, key: string, options: readonly string[
 
 export const ROUTE_CAMERA = ["whole", "follow"] as const;
 export const ROUTE_ORDER = ["sequence", "together"] as const;
+/** What leads a route: the theme's arrowhead, or a unit sign of the era (routes by sea: a fleet). */
+export const ROUTE_UNIT = ["arrow", "infantry", "cavalry", "artillery", "air"] as const;
+
+/** Design px across a unit sign at the head of a route. */
+const UNIT_SIZE = 132;
+
+/**
+ * The colour of a route whose head is a unit: the first name is our side, the second theirs,
+ * the rest take the chart colours after them.
+ */
+export const unitColor = (theme: Theme, color: number): string =>
+  color < 2 ? theme.army.sides[color === 0 ? 0 : 1] : theme.chart.colors[color % theme.chart.colors.length]!;
 
 /** Drawing eases in and out: smoothstep. */
 const drawEase = (u: number): number => u * u * (3 - 2 * u);
 
-/** The time 0..1 at which smoothstep reaches `s` (bisection; smoothstep rises steadily). */
-function easeInverse(s: number): number {
+/** The first time 0..1 at which a rising `ease` reaches `s` (bisection). */
+function easeInverse(s: number, ease: (u: number) => number = drawEase): number {
   let lo = 0;
   let hi = 1;
   for (let k = 0; k < 30; k++) {
     const mid = (lo + hi) / 2;
-    if (drawEase(mid) < s) lo = mid;
+    if (ease(mid) < s) lo = mid;
     else hi = mid;
   }
   return (lo + hi) / 2;
@@ -731,12 +746,19 @@ export const mapRoute: Template = {
     { key: "camera", kind: "choice", max: 20, options: ROUTE_CAMERA },
     { key: "order", kind: "choice", max: 20, options: ROUTE_ORDER },
     { key: "map_date", kind: "text", max: 40 },
+    { key: "unit", kind: "choice", max: 20, options: ROUTE_UNIT },
+    { key: "era", kind: "choice", max: 20, options: ERA_CHOICE },
   ],
   build(params, env) {
     const { theme, duration: end } = env;
     const m = theme.motion;
     const d = mapData();
     const lines = parseRoutes(text(params, "routes"));
+    const unit = choiceOf(params, "unit", ROUTE_UNIT);
+    const units = unit !== "arrow";
+    const era = resolveEra(choiceOf(params, "era", ERA_CHOICE), [text(params, "map_date"), text(params, "caption"), text(params, "title")]);
+    // Units move in the theme's gait; arrows are drawn smoothly.
+    const ease = units ? (u: number) => theme.army.travel(u) : drawEase;
     const follow = choiceOf(params, "camera", ROUTE_CAMERA) === "follow";
     const together = choiceOf(params, "order", ROUTE_ORDER) === "together";
     // Stops either side of the 180th meridian stay together.
@@ -753,8 +775,9 @@ export const mapRoute: Template = {
     // The whole way stays on screen a while after it is drawn (and after the camera pulls back).
     const t1 = Math.max(t0 + 1.5, end - (follow ? 2.8 : 2.0));
     const windows = routeWindows(routes.map(routeLength), t0, t1, together);
-    const shareAt = (i: number, t: number) => drawEase(clamp01((t - windows[i]!.start) / Math.max(0.01, windows[i]!.dur)));
-    const timeAt = (i: number, share: number) => windows[i]!.start + windows[i]!.dur * easeInverse(share);
+    const progress = (i: number, t: number) => clamp01((t - windows[i]!.start) / Math.max(0.01, windows[i]!.dur));
+    const shareAt = (i: number, t: number) => ease(progress(i, t));
+    const timeAt = (i: number, share: number) => windows[i]!.start + windows[i]!.dur * easeInverse(share, ease);
 
     let camera: Camera = pushIn(whole, 1.15, end);
     if (follow && routes.length) {
@@ -802,6 +825,7 @@ export const mapRoute: Template = {
     const st = stage(d, camera, end, env.lang, history?.borders && date ? { borders: history.borders, when: [date.when] } : null);
     const layers: Layer[] = [baseLayer(theme, st, end)];
 
+    const styleOf = (r: RouteShape) => (units ? { color: unitColor(theme, r.color), bare: true } : undefined);
     routes.forEach((r, i) => {
       const w = windows[i]!;
       layers.push({
@@ -813,10 +837,37 @@ export const mapRoute: Template = {
             r.pts.map((p) => toScreen(view, p[0], p[1])),
             shareAt(i, f.t),
             r.color,
+            styleOf(r),
           );
         },
       });
     });
+    // Unit signs at the heads, over every line; a route by sea is led by a fleet.
+    if (units)
+      routes.forEach((r, i) => {
+        const w = windows[i]!;
+        const sil = silhouette(r.bySea ? "fleet" : (unit as Arm), era);
+        layers.push({
+          props: { opacity: inOut(w.start, end, 0.2, m.out, 0, 1, "out", "in") },
+          draw: (c, _p, f) => {
+            const view = st.frameAt(f.t).view;
+            const pts = r.pts.map((p) => toScreen(view, p[0], p[1]));
+            const share = shareAt(i, f.t);
+            // The way it faces: along the line just behind the head (the whole first stretch at the start).
+            const head = pathHead(polylineShare(pts, Math.max(share, 0.02)).path);
+            if (!head) return;
+            const u = progress(i, f.t);
+            theme.army.unit(c, sil, head.x, head.y, UNIT_SIZE, {
+              color: unitColor(theme, r.color),
+              enemy: r.color === 1,
+              flip: head.dx < 0,
+              t: f.t,
+              seed: i + 1,
+              lift: theme.army.lift(u),
+            });
+          },
+        });
+      });
     // Named stops are marked as the head reaches them; a place on several routes, once.
     const marked: [number, number][] = [];
     routes.forEach((r, i) => {
@@ -829,13 +880,13 @@ export const mapRoute: Template = {
       }
     });
     layers.push(...titleLayers(env, text(params, "title"), text(params, "caption"), end));
-    layers.push(...legendLayers(env, routes, windows, end));
+    layers.push(...legendLayers(env, routes, windows, end, units));
     return { layers, borders: history ? [history.path] : undefined };
   },
 };
 
 /** The legend of named routes in the bottom left corner: the theme's route as a key, the name. */
-function legendLayers(env: BuildEnv, routes: readonly RouteShape[], windows: readonly DrawWindow[], end: number): Layer[] {
+function legendLayers(env: BuildEnv, routes: readonly RouteShape[], windows: readonly DrawWindow[], end: number, units: boolean): Layer[] {
   const { theme, ctx, lang } = env;
   const m = theme.motion;
   const rows: { name: FittedText; color: number; start: number }[] = [];
@@ -869,6 +920,7 @@ function legendLayers(env: BuildEnv, routes: readonly RouteShape[], windows: rea
           ],
           p.reveal!,
           row.color,
+          units ? { color: unitColor(theme, row.color) } : undefined,
         ),
     });
     layers.push({

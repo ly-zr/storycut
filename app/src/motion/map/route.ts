@@ -360,6 +360,8 @@ export interface RouteShape {
   stops: RouteStop[];
   /** Its colour among the theme's colours: routes of one name share one. */
   color: number;
+  /** Every leg goes by sea (a fleet, when units are shown). */
+  bySea: boolean;
 }
 
 export const routeLength = (r: RouteShape): number => r.lengths[r.lengths.length - 1] ?? 0;
@@ -413,6 +415,7 @@ export function routeShapes(d: MapData, lines: readonly RouteLine[], level: Leve
       lengths,
       stops: stops.map((s, i) => ({ at: s.at, label: s.label, index: curve.at[stopAt[i]!]! })),
       color,
+      bySea: stops.slice(1).every((s) => s.sea),
     });
   }
   return out;

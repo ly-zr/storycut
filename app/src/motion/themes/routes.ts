@@ -6,7 +6,7 @@
 // (Legend). A route's colour is the theme's chart colour `i`, so its key in a legend matches.
 
 import type { Ctx2D } from "../scene";
-import type { ChartPoint, ThemeMap } from "../types";
+import type { ChartPoint, RouteStyle, ThemeMap } from "../types";
 import { rng } from "../keys";
 import { atHead, pathHead, polylineShare, strokePath, taper, withAlpha, type Taper } from "./shared";
 
@@ -29,16 +29,16 @@ const cut = (pts: readonly ChartPoint[], share: number) => polylineShare(pts, sh
 /** Cinematic: a tapering arrow of light with a plain triangular head and a bright tip. */
 export const cinematicRoute =
   (colors: readonly string[]): RouteDraw =>
-  (ctx, pts, share, i) => {
+  (ctx, pts, share, i, style?: RouteStyle) => {
     const t = taper(cut(pts, share), 7, 16, 30);
     if (!t) return;
-    const color = colorOf(colors, i);
+    const color = style?.color ?? colorOf(colors, i);
     const hw = 16 * 1.05;
     ctx.save();
     ctx.shadowColor = withAlpha(color, 0.9);
     ctx.shadowBlur = 24;
     ctx.fillStyle = withAlpha(color, 0.95);
-    arrowPath(ctx, t, ([bx, by], nx, ny) => [[bx + nx * hw, by + ny * hw], t.tip, [bx - nx * hw, by - ny * hw]]);
+    arrowPath(ctx, t, style?.bare ? () => [] : ([bx, by], nx, ny) => [[bx + nx * hw, by + ny * hw], t.tip, [bx - nx * hw, by - ny * hw]]);
     ctx.fill();
     ctx.restore();
     ctx.save();
@@ -55,17 +55,17 @@ export const cinematicRoute =
 /** Staff map: a tapering arrow of ink with a dark edge and a heavy head barbed backwards. */
 export const staffRoute =
   (colors: readonly string[]): RouteDraw =>
-  (ctx, pts, share, i) => {
+  (ctx, pts, share, i, style?: RouteStyle) => {
     const t = taper(cut(pts, share), 6, 15, 34);
     if (!t) return;
-    const color = colorOf(colors, i);
+    const color = style?.color ?? colorOf(colors, i);
     const hw = 19;
     ctx.save();
     ctx.fillStyle = color;
     ctx.strokeStyle = "rgba(40,14,8,.8)";
     ctx.lineWidth = 1.2;
     ctx.lineJoin = "miter";
-    arrowPath(ctx, t, ([bx, by], nx, ny) => {
+    arrowPath(ctx, t, style?.bare ? () => [] : ([bx, by], nx, ny) => {
       // The barbs reach back past the base; the head meets the body at a notch.
       const back = 9;
       return [
@@ -82,14 +82,14 @@ export const staffRoute =
 /** Analytic: an even band with a wide flat head, cased in white so it reads over any fill. */
 export const analyticRoute =
   (colors: readonly string[]): RouteDraw =>
-  (ctx, pts, share, i) => {
+  (ctx, pts, share, i, style?: RouteStyle) => {
     const t = taper(cut(pts, share), 10, 10, 24);
     if (!t) return;
-    const color = colorOf(colors, i);
+    const color = style?.color ?? colorOf(colors, i);
     const hw = 19;
     ctx.save();
     ctx.lineJoin = "round";
-    arrowPath(ctx, t, ([bx, by], nx, ny) => [
+    arrowPath(ctx, t, style?.bare ? () => [] : ([bx, by], nx, ny) => [
       [bx + nx * hw, by + ny * hw],
       t.tip,
       [bx - nx * hw, by - ny * hw],
@@ -124,11 +124,11 @@ function wobbled(path: readonly (readonly [number, number])[], amp: number, seed
 /** Noir: a broad, wobbling stroke of marker that ends in an open head of two strokes. */
 export const noirRoute =
   (colors: readonly string[]): RouteDraw =>
-  (ctx, pts, share, i) => {
+  (ctx, pts, share, i, style?: RouteStyle) => {
     const path = wobbled(cut(pts, share), 2.6, 11 + i * 7);
     const head = pathHead(path);
     if (!head) return;
-    const color = colorOf(colors, i);
+    const color = style?.color ?? colorOf(colors, i);
     ctx.save();
     ctx.strokeStyle = color;
     ctx.globalAlpha *= 0.9;
@@ -140,6 +140,8 @@ export const noirRoute =
     ctx.lineWidth = 9;
     strokePath(ctx, path);
     ctx.lineWidth = 7;
+    // A unit sign goes where the head would be.
+    if (style?.bare) return ctx.restore();
     atHead(ctx, head, () => {
       ctx.beginPath();
       ctx.moveTo(-30, -19);
@@ -154,11 +156,11 @@ export const noirRoute =
 /** Science: a thin glowing track with chevrons along it and a hollow triangle at its head. */
 export const scienceRoute =
   (colors: readonly string[]): RouteDraw =>
-  (ctx, pts, share, i) => {
+  (ctx, pts, share, i, style?: RouteStyle) => {
     const path = cut(pts, share);
     const head = pathHead(path);
     if (!head) return;
-    const color = colorOf(colors, i);
+    const color = style?.color ?? colorOf(colors, i);
     ctx.save();
     ctx.strokeStyle = color;
     ctx.fillStyle = color;
@@ -196,6 +198,8 @@ export const scienceRoute =
     ctx.globalAlpha /= 0.85;
     ctx.fillStyle = "rgba(2,8,18,.92)";
     ctx.lineWidth = 2;
+    // A unit sign goes where the head would be.
+    if (style?.bare) return ctx.restore();
     atHead(ctx, head, () => {
       ctx.beginPath();
       ctx.moveTo(2, 0);
@@ -211,11 +215,11 @@ export const scienceRoute =
 /** Legend: a trail of gold ink dots, as on an old map of a journey, ending in a slim leaf. */
 export const legendRoute =
   (colors: readonly string[]): RouteDraw =>
-  (ctx, pts, share, i) => {
+  (ctx, pts, share, i, style?: RouteStyle) => {
     const path = cut(pts, share);
     const head = pathHead(path);
     if (!head) return;
-    const color = colorOf(colors, i);
+    const color = style?.color ?? colorOf(colors, i);
     ctx.save();
     ctx.fillStyle = color;
     ctx.shadowColor = "rgba(20,10,0,.85)";
@@ -240,6 +244,8 @@ export const legendRoute =
       }
       walked += l;
     }
+    // A unit sign goes where the head would be.
+    if (style?.bare) return ctx.restore();
     atHead(ctx, head, () => {
       ctx.beginPath();
       ctx.moveTo(3, 0);

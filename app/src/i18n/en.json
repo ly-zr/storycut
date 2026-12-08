@@ -898,7 +898,7 @@
       "role": "Who it is",
       "items": "Values",
       "points": "Points",
-      "unit": "Units or source",
+      "unit": "Head of the route",
       "value": "Number",
       "label_a": "First: label",
       "value_a": "First: number",
@@ -919,7 +919,8 @@
       "date_after": "After: date",
       "routes": "Routes",
       "camera": "Camera",
-      "order": "Order"
+      "order": "Order",
+      "era": "Era of units"
     },
     "addHint": "Add to the \"Text and graphics\" track at the playhead",
     "libraryHint": "Click a template to put it at the playhead. Edit its texts in the inspector; length and fades work as for any clip.",
@@ -950,7 +951,9 @@
       "map_date": "Empty: present-day borders. A year or a date (1812, 24.06.1812, 44 BC): the states of that date, from OpenHistoricalMap.",
       "date_before": "A year or a date (1801, 24.06.1812, 44 BC); written under the title.",
       "date_after": "The borders change to this date. Countries in the list: names of that time or present-day ones (France in 1812 is the French Empire).",
-      "routes": "Up to five, one route a line: \"Name: City > City ~ City\". > goes by land, ~ by sea (the line keeps off the coast). A bare \"latitude, longitude\" only bends the way. Routes of one name share a colour."
+      "routes": "Up to five, one route a line: \"Name: City > City ~ City\". > goes by land, ~ by sea (the line keeps off the coast). A bare \"latitude, longitude\" only bends the way. Routes of one name share a colour.",
+      "unit": "An arrow or a unit sign of the era. A route all by sea is led by a fleet. The first name is our side (its colour), the second the enemy.",
+      "era": "Auto: by the date of the borders, else by a year in the caption or title (1202–1204 is the Middle Ages). Without a date: the 18th century and Napoleonic wars."
     },
     "position": {
       "x": "Left, %",
@@ -972,6 +975,24 @@
       "order": {
         "sequence": "One after another",
         "together": "All at once"
+      },
+      "unit": {
+        "arrow": "Arrow",
+        "infantry": "Infantry",
+        "cavalry": "Cavalry / armour",
+        "artillery": "Artillery",
+        "air": "Aviation"
+      },
+      "era": {
+        "auto": "Auto",
+        "ancient": "Antiquity",
+        "medieval": "Middle Ages",
+        "earlyModern": "Early modern",
+        "linear": "18th century and Napoleonic",
+        "midCentury": "Mid-19th century",
+        "ww1": "First World War",
+        "ww2": "Second World War",
+        "modern": "Present day"
       }
     },
     "mapUnknown": "Not found on the map: {{names}}. Give coordinates: \"Label — latitude, longitude\"."

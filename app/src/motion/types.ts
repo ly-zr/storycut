@@ -2,6 +2,7 @@
 // *what* to show and *when*; a theme decides *how it looks*: palette, fonts, textures, the
 // shape of every element and the character of motion. No element shape repeats across themes.
 
+import type { Silhouette } from "./army/silhouettes";
 import type { Key } from "./keys";
 import type { View } from "./map/geo";
 import type { Ctx2D, FrameEnv, Scene, TextStyle } from "./scene";
@@ -162,7 +163,47 @@ export interface ThemeMap {
    * theme's head (ADR 0026); `i` picks its colour among `chart.colors`. Also the key of a
    * route in a legend.
    */
-  route(ctx: Ctx2D, pts: readonly ChartPoint[], share: number, i: number): void;
+  route(ctx: Ctx2D, pts: readonly ChartPoint[], share: number, i: number, style?: RouteStyle): void;
+}
+
+/** How a route is drawn when not in its own colour or not with its own head. */
+export interface RouteStyle {
+  /** Its colour instead of `chart.colors[i]` (a "#rrggbb"). */
+  color?: string;
+  /** No head: a unit sign goes there instead (the line stops short of the tip). */
+  bare?: boolean;
+}
+
+/** How one unit sign is drawn (ThemeArmy.unit). */
+export interface UnitStyle {
+  /** The colour of its side (a "#rrggbb"). */
+  color: string;
+  /** The other side (some themes draw it in their own way, not only in its colour). */
+  enemy: boolean;
+  /** Faces left. */
+  flip: boolean;
+  /** Seconds of the clip (pulses, scan lines). */
+  t: number;
+  /** A number of its own, for the small differences between signs of one kind. */
+  seed: number;
+  /** 0..1: picked up off the map (Staff map: moved by hand). */
+  lift: number;
+}
+
+/**
+ * Unit signs of a theme (docs/motion-design.md#обозначения-армий): the silhouette of an arm of
+ * the event's era in the theme's own form of sign, and the theme's gait along a route. Like
+ * every element shape, no form repeats in another theme.
+ */
+export interface ThemeArmy {
+  /** Colours of the two sides: ours, then theirs. */
+  sides: readonly [string, string];
+  /** A sign of the outline `sil` centred at (x, y), `size` design px across. */
+  unit(ctx: Ctx2D, sil: Silhouette, x: number, y: number, size: number, style: UnitStyle): void;
+  /** How far along its way (0..1) a unit is at `u` 0..1 of its time: the theme's gait. */
+  travel(u: number): number;
+  /** How high a unit is picked up at `u` 0..1 of its time (0 when it is never lifted). */
+  lift(u: number): number;
 }
 
 export interface Theme {
@@ -217,6 +258,8 @@ export interface Theme {
   accent: ThemeAccent;
   /** How maps look. */
   map: ThemeMap;
+  /** Unit signs and how they move. */
+  army: ThemeArmy;
   /** Texture over full-frame graphics (grain, vignette, paper); per frame. */
   finish(ctx: Ctx2D, env: FrameEnv): void;
   /** A theme's own layout of a template, where the shared one does not suit it. */
