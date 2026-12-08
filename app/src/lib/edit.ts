@@ -485,6 +485,18 @@ export function setVolume(timeline: Timeline, ids: ReadonlySet<string>, db: numb
   );
 }
 
+/** Whether audio clips go down under the voice (ADR 0032). */
+export function setDucking(timeline: Timeline, ids: ReadonlySet<string>, on: boolean): Timeline | null {
+  return mapTracks(timeline, (clips, track) =>
+    clips.map((clip) => (ids.has(clip.id) && AUDIO_KINDS.has(track.kind) ? { ...clip, audio: { ...(clip.audio ?? defaultAudio), ducking: on } } : clip)),
+  );
+}
+
+/** Ducking of a whole track: on or off and how deep (`params.duck`, ADR 0032). */
+export function setTrackDuck(timeline: Timeline, trackId: string, duck: { on: boolean; depth_db: number }): Timeline {
+  return { ...timeline, tracks: timeline.tracks.map((tr) => (tr.id === trackId ? { ...tr, params: { ...tr.params, duck } } : tr)) };
+}
+
 /** Takes the sound away from video clips (they are silent without `audio`). */
 export function muteVideoSound(timeline: Timeline, ids: ReadonlySet<string>): Timeline | null {
   return mapTracks(timeline, (clips, track) =>

@@ -174,7 +174,9 @@ Clip {
                                 // параметры → timeline.md#фильтры-набор-этапа-2; у lut
                                 // params.path — файл в luts/ проекта
   "transition_in": { "type": "xfade:fade", "duration_us" } | null,  // перекрытие с предыдущим клипом
-  "audio": { "volume_db", "fade_in_us", "fade_out_us", "ducking": true },
+  "audio": { "volume_db", "fade_in_us", "fade_out_us", "ducking": true },  // ducking — тише под
+                                // голосом на глубину дорожки (params.duck = {on, depth_db}
+                                // у «Музыки» и «Эффектов», ADR 0032)
   "params": {}                  // параметры шаблона графики; автосборка пишет сюда
                                 // scene_ids (основное видео) и paragraph_id (озвучка);
                                 // у субтитра (template_id "subtitle"): text (строки через

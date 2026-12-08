@@ -166,6 +166,7 @@
     "subtitleText": "Subtitle text",
     "theme": "Graphics theme",
     "graphicSounds": "Graphics sounds",
+    "ducking": "Ducking",
     "graphicText": "Graphics text",
     "autoGraphics": "Graphics from the script",
     "autoGraphicsGap": "Graphics interval",
@@ -568,6 +569,9 @@
     "videoVolume": "Video sound",
     "db": "dB",
     "muteVideo": "Mute",
+    "ducking": "Lower under the voice",
+    "duckTrack": "Track ducking",
+    "duckTrackHint": "How much quieter the track is while the voice speaks. Applies to clips with “Lower under the voice”.",
     "cut": "None (cut)",
     "transitionLength": "Transition length"
   },

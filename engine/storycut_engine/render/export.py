@@ -34,7 +34,7 @@ from ..proc import NO_WINDOW
 from ..project.migrations import migrate
 from ..project.schema import Clip, Project
 from ..project.store import PROJECT_FILE
-from . import audio
+from . import audio, ducking
 from . import sounds as graphic_sounds
 from .compositor import MainTrackRenderer, RenderError, asset_path, frame_count, frame_time
 from .encode import PRESETS, Encoder, Preset, pick_encoder, video_args
@@ -329,14 +329,28 @@ def export(
 
     # 1. Sound.
     items = audio.audio_items(project, folder, params.sounds)
+    duck = ducking.points(ducking.speech_spans(project.timeline))
     sound_key = _hash(
-        {"items": [i.key() for i in items], "duration": duration, "kbps": preset.audio_kbps}
+        {
+            "items": [i.key() for i in items],
+            "duration": duration,
+            "kbps": preset.audio_kbps,
+            # The curve matters only when something ducks.
+            "duck": duck if any(i.duck < 1 for i in items) else [],
+        }
     )
     sound = cache / f"audio_{sound_key}.m4a"
     if not sound.is_file():
         mix_file = cache / f"mix_{sound_key}.flac"
         audio.mix(
-            ffmpeg, folder, items, duration, mix_file, lambda f: report(0.06 * f, "audio"), stop
+            ffmpeg,
+            folder,
+            items,
+            duration,
+            mix_file,
+            lambda f: report(0.06 * f, "audio"),
+            stop,
+            duck,
         )
         report(0.06, "loudness")
         measured = audio.measure_loudness(ffmpeg, mix_file)

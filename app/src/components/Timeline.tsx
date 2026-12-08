@@ -5,6 +5,7 @@ import { isPendingSuggestion } from "../motion/autoplace";
 import { paramsOf } from "../motion/graphics";
 import type { AudioAsset, Clip, MediaAsset, Project, Track } from "../engine/types";
 import { clipEnd, clipLength } from "../lib/compositor";
+import { duckFloor, duckGain, duckSettings, timelineDuck } from "../lib/ducking";
 import {
   clampDelta,
   clipEdges,
@@ -732,9 +733,13 @@ function drawClip(
       const mid = y + h / 2;
       const usPerPx = (1e6 / view.pxPerSecond) * (clip.speed || 1);
       const gain = clip.audio ? Math.pow(10, clip.audio.volume_db / 20) : 1;
+      // A clip that ducks shows its waveform lowered under the voice (ADR 0032).
+      const floor = clip.audio?.ducking ? duckFloor(duckSettings(track)) : 1;
+      const duck = floor < 1 ? timelineDuck(p.timeline) : null;
       for (let px = Math.floor(left); px < right; px += 2) {
         const src = clip.in_us + (px - x) * usPerPx;
-        const peak = Math.min(1, peakBetween(wave.peaks, wave.rate, src, src + usPerPx * 2) * gain);
+        const ducked = duck ? duckGain(duck, floor, clip.start_us + ((px - x) * 1e6) / view.pxPerSecond) : 1;
+        const peak = Math.min(1, peakBetween(wave.peaks, wave.rate, src, src + usPerPx * 2) * gain * ducked);
         const bar = Math.max(1, peak * (h - 6));
         ctx.fillRect(px, mid - bar / 2, 1.5, bar);
       }

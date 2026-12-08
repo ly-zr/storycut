@@ -2,7 +2,8 @@ import { Captions, Check, Replace } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Clip, MediaAsset, Track } from "../engine/types";
 import { clipLength } from "../lib/compositor";
-import { MAX_SPEED, MIN_SPEED, maxTransition, muteVideoSound, setFades, setSpeed, setTransition, setVolume, sourceLimit } from "../lib/edit";
+import { duckSettings, MAX_DEPTH_DB, MIN_DEPTH_DB } from "../lib/ducking";
+import { MAX_SPEED, MIN_SPEED, maxTransition, muteVideoSound, setDucking, setFades, setSpeed, setTrackDuck, setTransition, setVolume, sourceLimit } from "../lib/edit";
 import { isKenBurns } from "../lib/kenBurns";
 import { replaceable } from "../lib/library";
 import { formatTimecode } from "../lib/time";
@@ -17,6 +18,8 @@ import { SubtitleTextField } from "./SubtitlePanel";
 import { TransformPanel } from "./TransformPanel";
 
 const AUDIO_KINDS = new Set(["voice", "music", "sfx"]);
+/** Tracks whose clips may go down under the voice (ADR 0032). */
+const DUCK_KINDS = new Set(["music", "sfx"]);
 const PICTURE_KINDS = new Set(["main_video", "overlay_video"]);
 /** Length of a transition added in the inspector. */
 const DEFAULT_TRANSITION_US = 500_000;
@@ -112,6 +115,7 @@ export function ClipInspector({ clips, fps }: { clips: { clip: Clip; track: Trac
               )}
             </label>
           )}
+          {clips.every((c) => DUCK_KINDS.has(c.track.kind) && c.clip.asset_id) && <DuckingFields clips={clips} />}
           {(canTransition || transition) && (
             <>
               <label className="inspector-field">
@@ -183,6 +187,38 @@ function SuggestionNote({ clips, locked }: { clips: Clip[]; locked: boolean }) {
         <Check size={13} />
         {t("motion.auto.accept")}
       </button>
+    </div>
+  );
+}
+
+/** "Lower under the voice" for the clips, and how deep their track goes down (ADR 0032). */
+function DuckingFields({ clips }: { clips: { clip: Clip; track: Track }[] }) {
+  const { t } = useTranslation();
+  const edit = useProject((s) => s.edit);
+  const ids = new Set(clips.map((c) => c.clip.id));
+  const on = clips.every((c) => c.clip.audio?.ducking);
+  const track = clips[0]!.track;
+  const sameTrack = clips.every((c) => c.track.id === track.id);
+  const settings = duckSettings(track);
+  return (
+    <div className="inspector-field">
+      <label className="row small">
+        <input type="checkbox" checked={on} onChange={(e) => edit("history.ducking", (tl) => setDucking(tl, ids, e.target.checked))} />
+        <span>{t("inspector.ducking")}</span>
+      </label>
+      {sameTrack && (
+        <label className="inspector-field" title={t("inspector.duckTrackHint")}>
+          <span className="faint small">{t("inspector.duckTrack")}</span>
+          <NumberField
+            value={settings.depthDb}
+            step={1}
+            min={MIN_DEPTH_DB}
+            max={MAX_DEPTH_DB}
+            suffix={t("inspector.db")}
+            onCommit={(v) => edit("history.ducking", (tl) => setTrackDuck(tl, track.id, { on: true, depth_db: v }))}
+          />
+        </label>
+      )}
     </div>
   );
 }

@@ -65,6 +65,20 @@ describe("mix items", () => {
     expect(items[1]!.previewPath).toBe("proxies/v.mp4");
     expect(items[1]!.path).toBe("media/v.mp4");
   });
+
+  it("ducks music clips that ask for it, by their track's depth; voice and graphics sounds never", () => {
+    const audio = (ducking: boolean) => ({ audio: { volume_db: 0, fade_in_us: 0, fade_out_us: 0, ducking } });
+    const items = mixItems(
+      project([
+        track("voice", [clip("a", "voice", 0, audio(true))]),
+        track("music", [clip("m", "song", 0, audio(true)), clip("n", "song", 2_000_000, audio(false))], { params: { duck: { on: true, depth_db: 20 } } }),
+      ]),
+    );
+    const duck = Object.fromEntries(items.map((i) => [i.id, i.duck]));
+    expect(duck.a).toBe(1);
+    expect(duck.m).toBeCloseTo(0.1, 6);
+    expect(duck.n).toBe(1);
+  });
 });
 
 describe("envelope", () => {
@@ -78,6 +92,7 @@ describe("envelope", () => {
     lengthUs: 10_000_000,
     speed: 1,
     gain: 0.5,
+    duck: 1,
     fadeInUs: 1_000_000,
     fadeOutUs: 2_000_000,
   };

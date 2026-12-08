@@ -182,7 +182,8 @@ export function insertAsset(
     fade_out_us: 0,
     filters: [],
     transition_in: null,
-    audio: asset.kind === "audio" ? { volume_db: 0, fade_in_us: 0, fade_out_us: 0, ducking: false } : null,
+    // Music goes down under the voice by default (ADR 0032).
+    audio: asset.kind === "audio" ? { volume_db: 0, fade_in_us: 0, fade_out_us: 0, ducking: track.kind === "music" } : null,
     params: {},
   };
   const result = finish(
