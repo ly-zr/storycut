@@ -23,7 +23,7 @@ from typing import Any
 import httpx
 
 from ..base import HealthStatus, ProviderError, ProviderInfo, classify_status
-from .base import TTS_LANGUAGES, Audio, Progress, TtsVoice
+from .base import TTS_LANGUAGES, Audio, Progress, TtsVoice, VoiceStyle
 
 log = logging.getLogger(__name__)
 
@@ -279,7 +279,15 @@ class PiperProvider:
                 self._loaded.popitem(last=False)
             return model
 
-    async def synthesize(self, text: str, voice: str, *, speed: float = 1.0) -> Audio:
+    async def synthesize(
+        self,
+        text: str,
+        voice: str,
+        *,
+        speed: float = 1.0,
+        language: str | None = None,
+        style: VoiceStyle | None = None,
+    ) -> Audio:
         model = await self._voice(voice)
         try:
             data = await asyncio.to_thread(self._synthesizer, model, text, speed)

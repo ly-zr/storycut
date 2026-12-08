@@ -96,6 +96,8 @@
   (источник Freesound, подложки по разметке сцен на своей дорожке → [ADR 0036](decisions/0036-ambience-beds.md);
   точечные эффекты на словах-якорях, «вжух» на переходах, ползунок плотности → [ADR 0037](decisions/0037-spot-effects.md))
 - [ ] Chatterbox: несколько голосов, эмоции; словарь произношения, ударения для ru
+  (Chatterbox Multilingual через локальный сервер, эмоциональность, клонирование голоса
+  → [ADR 0038](decisions/0038-chatterbox.md))
 
 ## Этап 4 — Генерация и качество
 - [ ] Stable Diffusion локально (SDXL-Turbo / SDXL / FLUX-schnell GGUF), IP-Adapter

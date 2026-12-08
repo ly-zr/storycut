@@ -12,6 +12,7 @@ import type {
   Snapshot,
   SnapshotRequest,
   SystemInfo,
+  TtsVoice,
   VoiceCatalog,
   VoiceProviderId,
   VoiceSettings,
@@ -106,7 +107,9 @@ export interface EngineApi {
   /** Voices of a language from every voice provider (when capabilities.voice). */
   ttsVoices?(language: Language): Promise<VoiceCatalog>;
   /** A short sample of a voice, as audio. */
-  ttsPreview?(settings: Omit<VoiceSettings, "split">, text: string): Promise<Blob>;
+  ttsPreview?(settings: Omit<VoiceSettings, "split">, text: string, language?: Language): Promise<Blob>;
+  /** Sends a voice sample (a local .wav/.mp3 file) to Chatterbox for cloning (desktop only). */
+  ttsCloneVoice?(path: string, name: string): Promise<TtsVoice>;
   /** A media file of the project (path relative to the project folder). */
   readMedia?(directory: string, path: string): Promise<Blob>;
   /** A small cached JPEG frame of a picture or video for the timeline (ADR 0010). */

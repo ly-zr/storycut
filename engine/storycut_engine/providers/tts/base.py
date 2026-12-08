@@ -30,6 +30,20 @@ class TtsVoice(BaseModel):
     size_mb: float | None = None
     # Where the voice's own license is described (Piper voices each have one).
     license_url: str | None = None
+    # A voice cloned from the user's own sample (Chatterbox, ADR 0038).
+    cloned: bool = False
+
+
+@dataclass(frozen=True)
+class VoiceStyle:
+    """Expressiveness of models that have it (Chatterbox); other providers ignore it.
+
+    `exaggeration`: 0.25 calm … 0.5 neutral … 2.0 very emotional. `cfg_weight`: how closely the
+    model follows the voice sample and its pace (lower: slower, more deliberate speech).
+    """
+
+    exaggeration: float = 0.5
+    cfg_weight: float = 0.5
 
 
 @dataclass(frozen=True)
@@ -54,6 +68,16 @@ class TtsProvider(Protocol):
 
     async def download(self, voice: str, progress: Progress) -> None: ...
 
-    async def synthesize(self, text: str, voice: str, *, speed: float = 1.0) -> Audio: ...
+    async def synthesize(
+        self,
+        text: str,
+        voice: str,
+        *,
+        speed: float = 1.0,
+        language: str | None = None,
+        style: VoiceStyle | None = None,
+    ) -> Audio:
+        """`language` and `style` matter only to multilingual, expressive models."""
+        ...
 
     async def health(self) -> HealthStatus: ...

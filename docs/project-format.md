@@ -79,8 +79,9 @@ Paragraph { "id", "text", "stale": false,
 ## Озвучка (шаг 5)
 
 ```jsonc
-voices.narrator { "provider": "edge|piper", "voice": "ru-RU-DmitryNeural", "speed": 1.0,
-                  "split": "paragraph|sentence" }
+voices.narrator { "provider": "edge|piper|chatterbox", "voice": "ru-RU-DmitryNeural", "speed": 1.0,
+                  "split": "paragraph|sentence",
+                  "exaggeration": 0.5, "cfg_weight": 0.5 }   // последние два — только Chatterbox (ADR 0038)
 ParagraphAudio {
   "source_text": "текст абзаца на момент озвучки",
   "voice_key": "edge|ru-RU-DmitryNeural|1|paragraph",   // другой текст или голос → «устарело»

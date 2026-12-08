@@ -34,15 +34,27 @@ export const SAMPLE_TEXT: Record<Language, string> = {
 /** Fragments longer than this are split at sentence ends, so a TTS request stays reliable. */
 export const MAX_FRAGMENT_CHARS = 400;
 
+/** Chatterbox expressiveness defaults (ADR 0038): a neutral documentary narrator. */
+export const DEFAULT_EXAGGERATION = 0.5;
+export const DEFAULT_CFG_WEIGHT = 0.5;
+
+const clamp = (value: unknown, min: number, max: number, fallback: number) =>
+  typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
+
 export function voiceSettingsOf(project: Project): VoiceSettings {
   const saved = (project.voices.narrator ?? {}) as Partial<VoiceSettings>;
-  const provider = saved.provider === "piper" ? "piper" : "edge";
-  return {
+  const provider = saved.provider === "piper" || saved.provider === "chatterbox" ? saved.provider : "edge";
+  const settings: VoiceSettings = {
     provider,
     voice: saved.voice || DEFAULT_VOICES[project.language],
     speed: typeof saved.speed === "number" ? saved.speed : 1,
     split: saved.split === "sentence" ? "sentence" : "paragraph",
   };
+  if (provider === "chatterbox") {
+    settings.exaggeration = clamp(saved.exaggeration, 0.25, 2, DEFAULT_EXAGGERATION);
+    settings.cfg_weight = clamp(saved.cfg_weight, 0.2, 1, DEFAULT_CFG_WEIGHT);
+  }
+  return settings;
 }
 
 export const withVoiceSettings = (project: Project, settings: VoiceSettings): Project => ({
@@ -50,7 +62,10 @@ export const withVoiceSettings = (project: Project, settings: VoiceSettings): Pr
   voices: { ...project.voices, narrator: { ...settings } },
 });
 
-export const voiceKey = (s: VoiceSettings): string => `${s.provider}|${s.voice}|${s.speed}|${s.split}`;
+/** Fragments voiced with other settings are "stale"; expressiveness counts only for Chatterbox. */
+export const voiceKey = (s: VoiceSettings): string =>
+  `${s.provider}|${s.voice}|${s.speed}|${s.split}` +
+  (s.provider === "chatterbox" ? `|${s.exaggeration ?? DEFAULT_EXAGGERATION}|${s.cfg_weight ?? DEFAULT_CFG_WEIGHT}` : "");
 
 /** Removes script markup that is not spoken: [[voice:…]], [[/voice]], [[visual: …]]. */
 export function stripMarkup(text: string): string {
@@ -142,7 +157,14 @@ interface Context {
 const voiceParams = (ctx: Context) => ({
   directory: ctx.directory,
   language: ctx.language,
-  voice: { provider: ctx.settings.provider, voice: ctx.settings.voice, speed: ctx.settings.speed },
+  voice: {
+    provider: ctx.settings.provider,
+    voice: ctx.settings.voice,
+    speed: ctx.settings.speed,
+    ...(ctx.settings.provider === "chatterbox"
+      ? { exaggeration: ctx.settings.exaggeration, cfg_weight: ctx.settings.cfg_weight }
+      : {}),
+  },
   voice_key: voiceKey(ctx.settings),
   license_url: ctx.licenseUrl,
 });
@@ -219,6 +241,13 @@ export function voiceJobIds(project: Project): string[] {
   return ids;
 }
 
+const VOICE_LICENSES: Record<string, string> = {
+  edge: "Microsoft Edge TTS (unofficial access)",
+  piper: "Piper voice: see its model card",
+  // The generated speech belongs to the user; a cloned voice must be their own or licensed.
+  chatterbox: "Chatterbox (MIT), generated locally",
+};
+
 interface ResultItem {
   id: string;
   path: string;
@@ -241,7 +270,7 @@ function makeAsset(item: ResultItem, text: string, job: Job): AudioAsset {
       provider,
       url: (job.params.license_url as string | null | undefined) ?? null,
       author: null,
-      license: provider === "edge" ? "Microsoft Edge TTS (unofficial access)" : "Piper voice: see its model card",
+      license: VOICE_LICENSES[provider] ?? "Piper voice: see its model card",
       attribution: null,
       prompt: text,
       seed: null,

@@ -63,6 +63,10 @@ class Provider(Protocol):
   `%LOCALAPPDATA%\StoryCut\models\piper`.
 - Голос выбирается для проекта, а не цепочкой: при сбое провайдер не подменяется молча,
   чтобы голос ролика не менялся посередине.
+- Chatterbox Multilingual подключён через локальный сервер Chatterbox-TTS-Server
+  (`providers/tts/chatterbox.py`, по умолчанию `http://127.0.0.1:8000`, цепочка настроек `tts`,
+  выключен по умолчанию): эмоциональность и следование образцу, клонирование голоса по образцу
+  (`POST /api/tts/chatterbox/clone`) → [ADR 0038](decisions/0038-chatterbox.md).
 
 ## Распознавание речи
 

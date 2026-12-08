@@ -1,13 +1,16 @@
-import { AudioLines, ChevronDown, ChevronRight, Download, Mic, Play, RefreshCw, Square, X } from "lucide-react";
+import { AudioLines, ChevronDown, ChevronRight, Download, FileAudio, Mic, Play, RefreshCw, Square, UserPlus, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Paragraph, Project, TtsVoice, VoiceCatalog, VoiceSegment, VoiceSettings } from "../../engine/types";
 import { cachedUrl, play, stopPlayback, usePlayer } from "../../lib/audioPlayer";
 import { submitProjectJob, useJob } from "../../lib/jobs";
+import { isTauri, pickMediaFiles } from "../../lib/platform";
 import { formatDuration } from "../../lib/time";
 import {
   alignJob,
   audioDurationUs,
+  DEFAULT_CFG_WEIGHT,
+  DEFAULT_EXAGGERATION,
   markAlignJob,
   markVoiceJob,
   needsTimings,
@@ -277,7 +280,9 @@ function VoiceSettingsCard({
     setPreviewError(null);
     const sample = SAMPLE_TEXT[project.language];
     try {
-      await play("sample", [{ url: async () => URL.createObjectURL(await client.ttsPreview!(settings, sample)) }]);
+      await play("sample", [
+        { url: async () => URL.createObjectURL(await client.ttsPreview!(settings, sample, project.language)) },
+      ]);
     } catch (e) {
       setPreviewError(message(e));
       stopPlayback();
@@ -310,6 +315,7 @@ function VoiceSettingsCard({
               <option key={v.id} value={v.id}>
                 {v.name}
                 {v.gender ? ` · ${t(`voice.gender.${v.gender}`)}` : ""}
+                {v.cloned ? ` · ${t("voice.chatterbox.cloned")}` : ""}
                 {!v.installed && v.size_mb ? ` · ${t("voice.notDownloaded", { mb: Math.round(v.size_mb) })}` : ""}
               </option>
             ))}
@@ -333,6 +339,17 @@ function VoiceSettingsCard({
           </select>
         </label>
       </div>
+      {settings.provider === "chatterbox" && (
+        <ChatterboxControls
+          settings={settings}
+          off={!!catalog && !voices.length && !providerError}
+          onChange={onChange}
+          onCloned={(id) => {
+            onChange({ voice: id });
+            onReload();
+          }}
+        />
+      )}
       <div className="row">
         {voice && !voice.installed ? (
           <button className="btn" disabled={!!downloadId} onClick={() => void startDownload(voice)}>
@@ -356,6 +373,166 @@ function VoiceSettingsCard({
       {(previewError || providerError || catalogError) && (
         <JobLine error={previewError ?? providerError ?? catalogError} />
       )}
+    </div>
+  );
+}
+
+/** Chatterbox: expressiveness sliders and cloning a voice from the user's sample (ADR 0038). */
+function ChatterboxControls({
+  settings,
+  off,
+  onChange,
+  onCloned,
+}: {
+  settings: VoiceSettings;
+  off: boolean;
+  onChange: (change: Partial<VoiceSettings>) => void;
+  onCloned: (voiceId: string) => void;
+}) {
+  const { t } = useTranslation();
+  const client = useEngine((s) => s.client);
+  const [cloning, setCloning] = useState(false);
+  if (off) return <p className="note">{t("voice.chatterbox.off")}</p>;
+  const canClone = isTauri() && !!client?.ttsCloneVoice;
+  return (
+    <>
+      <div className="form-grid">
+        <StyleSlider
+          label={t("voice.chatterbox.exaggeration")}
+          hint={t("voice.chatterbox.exaggerationHint")}
+          min={0.25}
+          max={2}
+          value={settings.exaggeration ?? DEFAULT_EXAGGERATION}
+          onCommit={(exaggeration) => onChange({ exaggeration })}
+        />
+        <StyleSlider
+          label={t("voice.chatterbox.cfgWeight")}
+          hint={t("voice.chatterbox.cfgWeightHint")}
+          min={0.2}
+          max={1}
+          value={settings.cfg_weight ?? DEFAULT_CFG_WEIGHT}
+          onCommit={(cfg_weight) => onChange({ cfg_weight })}
+        />
+      </div>
+      {canClone &&
+        (cloning ? (
+          <CloneVoiceForm
+            onDone={(id) => {
+              setCloning(false);
+              onCloned(id);
+            }}
+            onCancel={() => setCloning(false)}
+          />
+        ) : (
+          <div className="row">
+            <button className="btn" onClick={() => setCloning(true)}>
+              <UserPlus size={15} />
+              {t("voice.chatterbox.clone")}
+            </button>
+          </div>
+        ))}
+    </>
+  );
+}
+
+/** A slider that saves its value to the project when released, not on every step. */
+function StyleSlider({
+  label,
+  hint,
+  min,
+  max,
+  value,
+  onCommit,
+}: {
+  label: string;
+  hint: string;
+  min: number;
+  max: number;
+  value: number;
+  onCommit: (value: number) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  const commit = () => draft !== value && onCommit(draft);
+  return (
+    <label className="field" title={hint}>
+      <span>
+        {label}: {draft.toFixed(2)}
+      </span>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={0.05}
+        value={draft}
+        onChange={(e) => setDraft(Number(e.target.value))}
+        onPointerUp={commit}
+        onKeyUp={commit}
+        onBlur={commit}
+      />
+      <span className="faint small">{hint}</span>
+    </label>
+  );
+}
+
+function CloneVoiceForm({ onDone, onCancel }: { onDone: (voiceId: string) => void; onCancel: () => void }) {
+  const { t } = useTranslation();
+  const [path, setPath] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const [rights, setRights] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const pick = async () => {
+    const [file] = await pickMediaFiles(t("voice.chatterbox.pickTitle"), t("voice.chatterbox.audioFiles"), ["wav", "mp3"]);
+    if (!file || !("path" in file)) return;
+    setPath(file.path);
+    if (!name) setName(file.name.replace(/\.[^.]+$/, ""));
+  };
+
+  const upload = async () => {
+    if (!path) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const voice = await requireClient().ttsCloneVoice!(path, name.trim());
+      onDone(voice.id);
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="card">
+      <strong>{t("voice.chatterbox.cloneTitle")}</strong>
+      <p className="muted small">{t("voice.chatterbox.cloneHint")}</p>
+      <div className="row">
+        <button className="btn" onClick={() => void pick()}>
+          <FileAudio size={15} />
+          {t("voice.chatterbox.pick")}
+        </button>
+        {path && <span className="faint small grow">{path}</span>}
+      </div>
+      <label className="field">
+        <span>{t("voice.chatterbox.name")}</span>
+        <input className="input" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={rights} onChange={(e) => setRights(e.target.checked)} />
+        <span>{t("voice.chatterbox.rights")}</span>
+      </label>
+      <div className="row">
+        <button className="btn primary" disabled={!path || !rights || busy} onClick={() => void upload()}>
+          <UserPlus size={15} />
+          {busy ? t("voice.chatterbox.uploading") : t("voice.chatterbox.upload")}
+        </button>
+        <button className="btn ghost" onClick={onCancel}>
+          {t("voice.chatterbox.cancel")}
+        </button>
+      </div>
+      {error && <JobLine error={error} />}
     </div>
   );
 }

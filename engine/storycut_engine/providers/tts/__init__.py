@@ -1,28 +1,51 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import httpx
 
-from .base import TTS_LANGUAGES, Audio, TtsProvider, TtsVoice
+from ..settings import ProviderSettings
+from .base import TTS_LANGUAGES, Audio, TtsProvider, TtsVoice, VoiceStyle
+from .chatterbox import ChatterboxProvider
 from .edge import EdgeTtsProvider
 from .piper import PiperProvider
 
 
-def build_tts_providers(http: httpx.AsyncClient, models_dir: Path) -> dict[str, TtsProvider]:
+def local_voice_options(
+    settings: Callable[[], ProviderSettings], provider_id: str
+) -> Callable[[], dict[str, str] | None]:
+    """Options of a local voice server from the `tts` chain; None while it is disabled."""
+
+    def options() -> dict[str, str] | None:
+        entry = next((e for e in settings().tts if e.id == provider_id), None)
+        return {"base_url": entry.base_url} if entry and entry.enabled else None
+
+    return options
+
+
+def build_tts_providers(
+    http: httpx.AsyncClient,
+    models_dir: Path,
+    settings: Callable[[], ProviderSettings] | None = None,
+) -> dict[str, TtsProvider]:
     providers: list[TtsProvider] = [
         EdgeTtsProvider(),
         PiperProvider(http, models_dir / "piper"),
     ]
+    if settings is not None:
+        providers.append(ChatterboxProvider(http, local_voice_options(settings, "chatterbox")))
     return {p.info.id: p for p in providers}
 
 
 __all__ = [
     "TTS_LANGUAGES",
     "Audio",
+    "ChatterboxProvider",
     "EdgeTtsProvider",
     "PiperProvider",
     "TtsProvider",
     "TtsVoice",
+    "VoiceStyle",
     "build_tts_providers",
 ]
