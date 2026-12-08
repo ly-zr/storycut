@@ -273,9 +273,10 @@ export type TemplateCategory = "dates" | "text" | "maps" | "data" | "schemes" | 
  * and height; area is a box on the frame, "x y w h" in per cent. place is a place on the map
  * (a name or "lat, lon"), places a list of them, one a line ("Name — lookup or lat, lon");
  * regions a list of countries by name or code; routes a list of routes, one a line ("Name: Stop >
- * Stop ~ Stop", ADR 0026); choice one of `options` (the first is the default).
+ * Stop ~ Stop", ADR 0026); battle a list of units, one a line ("Side | arm | name | x y > x y",
+ * ADR 0029); choice one of `options` (the first is the default).
  */
-export type ParamKind = "text" | "multiline" | "point" | "area" | "place" | "places" | "regions" | "routes" | "choice";
+export type ParamKind = "text" | "multiline" | "point" | "area" | "place" | "places" | "regions" | "routes" | "battle" | "choice";
 
 export interface ParamSpec {
   key: string;

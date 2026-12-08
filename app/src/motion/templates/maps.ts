@@ -102,7 +102,7 @@ interface StageHistory {
 }
 
 /** The parts of the map a camera passes over, per level of detail. */
-interface MapStage {
+export interface MapStage {
   frameAt(t: number): MapFrame;
   /** The level of detail a view is drawn from. */
   level(v: View): "coarse" | "fine";
@@ -110,7 +110,7 @@ interface MapStage {
   bounds: Record<"coarse" | "fine", Bounds>;
 }
 
-function stage(d: MapData | null, camera: Camera, end: number, lang: string, history?: StageHistory | null): MapStage {
+export function stage(d: MapData | null, camera: Camera, end: number, lang: string, history?: StageHistory | null): MapStage {
   const bounds = { coarse: emptyBounds(), fine: emptyBounds() };
   const steps = new Set<number>();
   const level = (v: View) => (v.w < FINE_BELOW ? "fine" : "coarse");
@@ -170,7 +170,7 @@ function stage(d: MapData | null, camera: Camera, end: number, lang: string, his
 }
 
 /** The map layer: it comes in over the picture and leaves with the clip. */
-const baseLayer = (theme: Theme, st: MapStage, end: number): Layer => ({
+export const baseLayer = (theme: Theme, st: MapStage, end: number): Layer => ({
   props: { opacity: inOut(0, end, 0.6, theme.motion.out, 0, 1, "out", "in") },
   draw: (c, _p, f) => theme.map.base(c, st.frameAt(f.t)),
 });
@@ -181,7 +181,7 @@ const pushIn = (view: View, factor: number, end: number): Camera => {
   return (t) => zoomBetween(from, view, easeInOut(clamp01(t / end)));
 };
 
-const easeInOut = (u: number): number => (u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2);
+export const easeInOut = (u: number): number => (u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2);
 
 // -- labels -------------------------------------------------------------------------------------------
 
@@ -196,7 +196,7 @@ interface NextLine {
  * The title of a map in the top left corner, on the theme's plate: a title and a line under it;
  * with `next`, the line cross-fades to another one.
  */
-function titleLayers(env: BuildEnv, title: string, sub: string, end: number, next?: NextLine): Layer[] {
+export function titleLayers(env: BuildEnv, title: string, sub: string, end: number, next?: NextLine): Layer[] {
   const { theme, lang, ctx } = env;
   const m = theme.motion;
   if (!title && !sub) return [];
@@ -241,14 +241,14 @@ function titleLayers(env: BuildEnv, title: string, sub: string, end: number, nex
 }
 
 /** A name fitted to one line in a style. */
-const fitName = (env: BuildEnv, name: string, style: Theme["text"]["label"], px: number): FittedText =>
+export const fitName = (env: BuildEnv, name: string, style: Theme["text"]["label"], px: number): FittedText =>
   fitText(env.ctx, name, style, env.lang, 640, 1, px, Math.max(16, px * 0.7));
 
 /**
  * A marked place: the theme's marker at a point of the map and its name beside it, on the side
  * where it fits the frame. Follows the camera.
  */
-function placeLayer(env: BuildEnv, st: MapStage, at: [number, number], name: FittedText | null, start: number, end: number): Layer[] {
+export function placeLayer(env: BuildEnv, st: MapStage, at: [number, number], name: FittedText | null, start: number, end: number): Layer[] {
   const { theme } = env;
   const m = theme.motion;
   const layers: Layer[] = [
@@ -283,7 +283,7 @@ const linesOf = (s: string): string[] =>
     .filter(Boolean);
 
 /** A view over Europe and the Mediterranean, for maps whose places are not known. */
-const FALLBACK: View = keepInside({ x: 18, y: mercY(46), w: 64 });
+export const FALLBACK: View = keepInside({ x: 18, y: mercY(46), w: 64 });
 
 // -- historical borders ------------------------------------------------------------------------------
 
@@ -663,7 +663,7 @@ export const mapZoom: Template = {
 };
 
 /** A choice parameter: its value when it is one of `options`, else the first (the default). */
-const choiceOf = (params: TemplateParams, key: string, options: readonly string[]): string => {
+export const choiceOf = (params: TemplateParams, key: string, options: readonly string[]): string => {
   const v = (params[key] ?? "").trim();
   return options.includes(v) ? v : options[0]!;
 };
@@ -880,20 +880,30 @@ export const mapRoute: Template = {
       }
     });
     layers.push(...titleLayers(env, text(params, "title"), text(params, "caption"), end));
-    layers.push(...legendLayers(env, routes, windows, end, units));
+    const keys: LegendRow[] = [];
+    routes.forEach((r, i) => {
+      if (r.name && !keys.some((k) => k.color === r.color)) keys.push({ name: r.name, color: r.color, start: windows[i]!.start });
+    });
+    layers.push(...legendLayers(env, keys, end, units));
     return { layers, borders: history ? [history.path] : undefined };
   },
 };
 
-/** The legend of named routes in the bottom left corner: the theme's route as a key, the name. */
-function legendLayers(env: BuildEnv, routes: readonly RouteShape[], windows: readonly DrawWindow[], end: number, units: boolean): Layer[] {
+/** A row of a map's legend: a name, its colour (`chart.colors` index or side) and when it comes in. */
+export interface LegendRow {
+  name: string;
+  color: number;
+  start: number;
+}
+
+/**
+ * The legend of a map in the bottom left corner: the theme's route as a key, the name. With
+ * `units`, the colours are those of the sides (ours, the enemy, then the chart colours).
+ */
+export function legendLayers(env: BuildEnv, keys: readonly LegendRow[], end: number, units: boolean): Layer[] {
   const { theme, ctx, lang } = env;
   const m = theme.motion;
-  const rows: { name: FittedText; color: number; start: number }[] = [];
-  routes.forEach((r, i) => {
-    if (!r.name || rows.some((row) => row.color === r.color)) return;
-    rows.push({ name: fitText(ctx, r.name, theme.text.caption, lang, 560, 1, 28, 18), color: r.color, start: windows[i]!.start });
-  });
+  const rows = keys.map((k) => ({ ...k, name: fitText(ctx, k.name, theme.text.caption, lang, 560, 1, 28, 18) }));
   if (!rows.length) return [];
   const rowH = 50;
   const x = 112;

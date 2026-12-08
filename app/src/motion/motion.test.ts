@@ -181,6 +181,7 @@ describe("graphics clips", () => {
       "map_zoom",
       "map_borders",
       "map_route",
+      "battle_scheme",
     ]);
     for (const id of TEMPLATE_IDS) {
       for (const dict of [en, ru]) {
@@ -931,6 +932,57 @@ describe("maps", () => {
       expect(new Set(drawn.map((u) => u.sil))).toEqual(new Set([silhouette("infantry", "ancient")]));
       expect(drawn.filter((u) => u.enemy).every((u) => u.color === theme.army.sides[1])).toBe(true);
       expect(drawn.filter((u) => u.enemy)).toHaveLength(10);
+    }
+    vi.unstubAllGlobals();
+  });
+
+  it("draw a battle scheme in every theme: units of both sides, attacks drawn behind them", () => {
+    load();
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class {
+        constructor(
+          public width: number,
+          public height: number,
+        ) {}
+        getContext() {
+          return anyCtx();
+        }
+      },
+    );
+    for (const themeId of THEME_IDS) {
+      const theme = THEMES[themeId];
+      const drawn: { sil: unknown; color: string; enemy: boolean; x: number; y: number; seed: number }[] = [];
+      const unit = vi
+        .spyOn(theme.army, "unit")
+        .mockImplementation((_c, sil, x, y, _s, style) => void drawn.push({ sil, color: style.color, enemy: style.enemy, x, y, seed: style.seed }));
+      const routes: { bare?: boolean; color?: string }[] = [];
+      const route = vi.spyOn(theme.map, "route").mockImplementation((_c, _pts, _share, _i, style) => void routes.push({ bare: style?.bare, color: style?.color }));
+      const c = clip({ id: `${themeId}_battle`, template_id: "battle_scheme", out_us: TEMPLATES.battle_scheme!.durationUs, params: defaultParams("battle_scheme", "ru") });
+      const texts: string[] = [];
+      const at = (n: number) => {
+        drawn.length = 0;
+        drawTemplateFrame(anyCtx(texts), c, theme, "ru", n, 10, 1920, 1080);
+        return [...drawn];
+      };
+      const early = at(25);
+      const late = at(110);
+      unit.mockRestore();
+      route.mockRestore();
+      expect(early, themeId).toHaveLength(6);
+      expect(new Set(early.map((u) => u.sil))).toEqual(new Set([silhouette("infantry", "ancient"), silhouette("cavalry", "ancient")]));
+      expect(new Set(early.map((u) => u.color))).toEqual(new Set(theme.army.sides));
+      expect(early.filter((u) => u.enemy)).toHaveLength(3);
+      // The Carthaginian horse has gone round to the rear of the legions (north is up the frame).
+      const hasdrubal = (list: typeof early) => list.find((u) => u.seed === 5)!;
+      expect(hasdrubal(late).y, themeId).toBeLessThan(hasdrubal(early).y - 100);
+      expect(hasdrubal(late).x, themeId).toBeGreaterThan(hasdrubal(early).x + 100);
+      // Attacks are the theme's routes without heads, in the colours of the sides.
+      // (the legend draws the same routes, short and with heads, as keys).
+      expect(routes.filter((r) => r.bare).length, themeId).toBeGreaterThan(0);
+      expect(routes.every((r) => theme.army.sides.includes(r.color!))).toBe(true);
+      const shown = texts.map((t) => t.toLocaleUpperCase("ru"));
+      for (const s of ["ГАННИБАЛ", "КАРФАГЕН", "РИМ", "КАННЫ"]) expect(shown.some((t) => t.includes(s)), `${themeId}: ${s}`).toBe(true);
     }
     vi.unstubAllGlobals();
   });

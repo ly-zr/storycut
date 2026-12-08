@@ -55,6 +55,13 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     map_zoom: { target: "Istanbul", label: "Constantinople", caption: "1453" },
     map_borders: { title: "Europe under Napoleon", date_before: "1801", date_after: "1812", regions: "France" },
     map_route: { title: "The Fourth Crusade", caption: "1202–1204", routes: "Crusaders: Venice ~ Zara — Zadar ~ Corfu — 39.62, 19.92 ~ Constantinople — Istanbul" },
+    battle_scheme: {
+      title: "Battle of Cannae",
+      caption: "216 BC",
+      battlefield: "Cannae — 41.306, 16.132",
+      units: "Rome | infantry | Legions | -4 1.6 > -4 0.9 > -4 0.6\nRome | cavalry | Roman horse | -7 1.6 > . > -7.6 3.2 ×\nRome | cavalry | Allied horse | -1 1.6 > . > -0.4 3.2 ×\nCarthage | infantry | Hannibal | -4 -0.8 > -4 -0.3 > -4 -0.6\nCarthage | cavalry | Hasdrubal | -7 -0.8 > -7 0.6 > -7 1.9 > -5 1.9\nCarthage | cavalry | Numidians | -1 -0.8 > -1 0.6 > -1 1.9 > -3 1.9",
+      era: "auto",
+    },
   },
   ru: {
     chapter_title: { kicker: "Глава 1", title: "Падение города" },
@@ -106,6 +113,13 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     map_zoom: { target: "Стамбул", label: "Константинополь", caption: "1453" },
     map_borders: { title: "Европа при Наполеоне", date_before: "1801", date_after: "1812", regions: "Франция" },
     map_route: { title: "Четвёртый крестовый поход", caption: "1202–1204", routes: "Крестоносцы: Венеция ~ Зара — Задар ~ Корфу — 39.62, 19.92 ~ Константинополь — Стамбул" },
+    battle_scheme: {
+      title: "Битва при Каннах",
+      caption: "216 до н. э.",
+      battlefield: "Канны — 41.306, 16.132",
+      units: "Рим | пехота | Легионы | -4 1.6 > -4 0.9 > -4 0.6\nРим | конница | Римские всадники | -7 1.6 > . > -7.6 3.2 ×\nРим | конница | Союзники | -1 1.6 > . > -0.4 3.2 ×\nКарфаген | пехота | Ганнибал | -4 -0.8 > -4 -0.3 > -4 -0.6\nКарфаген | конница | Гасдрубал | -7 -0.8 > -7 0.6 > -7 1.9 > -5 1.9\nКарфаген | конница | Нумидийцы | -1 -0.8 > -1 0.6 > -1 1.9 > -3 1.9",
+      era: "auto",
+    },
   },
   es: {
     chapter_title: { kicker: "Capítulo 1", title: "La caída de la ciudad" },
@@ -157,6 +171,13 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     map_zoom: { target: "Estambul", label: "Constantinopla", caption: "1453" },
     map_borders: { title: "Europa bajo Napoleón", date_before: "1801", date_after: "1812", regions: "Francia" },
     map_route: { title: "La Cuarta Cruzada", caption: "1202–1204", routes: "Cruzados: Venecia ~ Zara — Zadar ~ Corfú — 39.62, 19.92 ~ Constantinopla — Estambul" },
+    battle_scheme: {
+      title: "Batalla de Cannas",
+      caption: "216 a. C.",
+      battlefield: "Cannas — 41.306, 16.132",
+      units: "Roma | infantería | Legiones | -4 1.6 > -4 0.9 > -4 0.6\nRoma | caballería | Jinetes romanos | -7 1.6 > . > -7.6 3.2 ×\nRoma | caballería | Aliados | -1 1.6 > . > -0.4 3.2 ×\nCartago | infantería | Aníbal | -4 -0.8 > -4 -0.3 > -4 -0.6\nCartago | caballería | Asdrúbal | -7 -0.8 > -7 0.6 > -7 1.9 > -5 1.9\nCartago | caballería | Númidas | -1 -0.8 > -1 0.6 > -1 1.9 > -3 1.9",
+      era: "auto",
+    },
   },
   de: {
     chapter_title: { kicker: "Kapitel 1", title: "Der Fall der Stadt" },
@@ -208,6 +229,13 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     map_zoom: { target: "Istanbul", label: "Konstantinopel", caption: "1453" },
     map_borders: { title: "Europa unter Napoleon", date_before: "1801", date_after: "1812", regions: "Frankreich" },
     map_route: { title: "Der Vierte Kreuzzug", caption: "1202–1204", routes: "Kreuzfahrer: Venedig ~ Zara — Zadar ~ Korfu — 39.62, 19.92 ~ Konstantinopel — Istanbul" },
+    battle_scheme: {
+      title: "Schlacht bei Cannae",
+      caption: "216 v. Chr.",
+      battlefield: "Cannae — 41.306, 16.132",
+      units: "Rom | Infanterie | Legionen | -4 1.6 > -4 0.9 > -4 0.6\nRom | Reiterei | Römische Reiter | -7 1.6 > . > -7.6 3.2 ×\nRom | Reiterei | Verbündete | -1 1.6 > . > -0.4 3.2 ×\nKarthago | Infanterie | Hannibal | -4 -0.8 > -4 -0.3 > -4 -0.6\nKarthago | Reiterei | Hasdrubal | -7 -0.8 > -7 0.6 > -7 1.9 > -5 1.9\nKarthago | Reiterei | Numider | -1 -0.8 > -1 0.6 > -1 1.9 > -3 1.9",
+      era: "auto",
+    },
   },
 };
 

@@ -878,7 +878,8 @@
       "map_places": "Places on a map",
       "map_zoom": "Zoom to a place",
       "map_borders": "Border changes",
-      "map_route": "Route"
+      "map_route": "Route",
+      "battle_scheme": "Battle scheme"
     },
     "params": {
       "kicker": "Line above the title",
@@ -923,7 +924,9 @@
       "order": "Order",
       "era": "Era of units",
       "forces": "Sides",
-      "arm": "Arm of service"
+      "arm": "Arm of service",
+      "battlefield": "Battlefield",
+      "units": "Units"
     },
     "addHint": "Add to the \"Text and graphics\" track at the playhead",
     "libraryHint": "Click a template to put it at the playhead. Edit its texts in the inspector; length and fades work as for any clip.",
@@ -958,7 +961,9 @@
       "unit": "An arrow or a unit sign of the era. A route all by sea is led by a fleet. The first name is our side (its colour), the second the enemy.",
       "forces": "Up to four, one side a line: “side — strength” (80,000; 120 ships). The first is ours, the second the enemy. One sign stands for a round number, the last one is cut to the remainder.",
       "arm": "What the signs show; from the First World War cavalry becomes armour.",
-      "era": "Auto: by the date of the borders, else by a year in the caption or title (1202–1204 is the Middle Ages). Without a date: the 18th century and Napoleonic wars."
+      "era": "Auto: by the date of the borders, else by a year in the caption or title (1202–1204 is the Middle Ages). Without a date: the 18th century and Napoleonic wars.",
+      "battlefield": "A place or \"Label — latitude, longitude\": unit positions are counted from it. A label marks it on the map.",
+      "units": "Up to twelve, one unit a line: \"Side | arm | name | x y > x y > . > x y\". x y are km east and north of the battlefield: first where it stands, then where it goes in each phase; . holds it for a phase, × at the end routs it. The first side is ours, the second the enemy. Arms: infantry, cavalry (armour), artillery, fleet, aviation."
     },
     "position": {
       "x": "Left, %",
@@ -1007,6 +1012,7 @@
         "modern": "Present day"
       }
     },
+    "unitsUnreadable": "These lines cannot be read: {{lines}}. Write \"Side | arm | name | x y > x y\".",
     "mapUnknown": "Not found on the map: {{names}}. Give coordinates: \"Label — latitude, longitude\"."
   }
 }
