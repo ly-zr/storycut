@@ -28,7 +28,10 @@ export type LibraryFilter = "all" | "image" | "video" | "audio";
 const VISUAL_TRACKS = new Set<TrackKind>(["main_video"]);
 const SOUND_TRACKS = new Set<TrackKind>(["music", "sfx", "voice"]);
 
-const isVoice = (asset: LibraryAsset): boolean => asset.kind === "audio" && asset.origin?.type === "generated";
+/** Music generators (ADR 0035): what they make is music, not voice-over. */
+const MUSIC_GENERATORS = new Set(["ace_step"]);
+const isVoice = (asset: LibraryAsset): boolean =>
+  asset.kind === "audio" && asset.origin?.type === "generated" && !MUSIC_GENERATORS.has(asset.origin.provider ?? "");
 
 /** Assets of the library, in the order they came into the project. */
 export function libraryAssets(project: Project, filter: LibraryFilter = "all", query = ""): LibraryAsset[] {

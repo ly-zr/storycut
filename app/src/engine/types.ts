@@ -235,6 +235,8 @@ export interface ProviderSettings {
   llm: ChainEntry[];
   /** Media sources (archives, stocks) in search order; optional for older settings. */
   media?: ChainEntry[];
+  /** Music generators (local servers, ADR 0035); the first enabled one makes the music. */
+  music?: ChainEntry[];
 }
 
 export interface ProvidersState {
@@ -482,6 +484,10 @@ export interface MediaCandidate {
   rank: number;
   /** Words describing a piece of music (moods, genre, instruments). */
   tags?: string[];
+  /** A generated piece (ADR 0035): what it was made from, to make it again. */
+  prompt?: string | null;
+  seed?: number | null;
+  model?: string | null;
 }
 
 /** A motion graphic the text model suggests for a scene: a template, its texts, the words it appears at. */
@@ -541,17 +547,20 @@ export interface MediaAsset {
   width: number;
   height: number;
   duration_us: number | null;
-  /** Found in archives and stocks, or the user's own file ("user": no license known, ADR 0015). */
+  /**
+   * Found in archives and stocks, the user's own file ("user": no license known, ADR 0015), or
+   * music made by a generator ("generated": its prompt, seed and model, ADR 0035).
+   */
   origin: {
-    type: "archive" | "stock" | "user";
+    type: "archive" | "stock" | "user" | "generated";
     provider: string | null;
     url: string | null;
     author: string | null;
     license: string | null;
     attribution: string | null;
-    prompt: null;
-    seed: null;
-    model: null;
+    prompt: string | null;
+    seed: number | null;
+    model: string | null;
   };
 }
 

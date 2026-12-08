@@ -1,8 +1,8 @@
-import { Music, RefreshCw, Trash2 } from "lucide-react";
+import { Music, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { create } from "zustand";
-import type { Project } from "../engine/types";
+import type { Project, ScriptChapter } from "../engine/types";
 import { isAssembled } from "../lib/assembly";
 import { newId } from "../lib/editorActions";
 import { submitProjectJob } from "../lib/jobs";
@@ -12,6 +12,8 @@ import {
   clearMusic,
   clearMusicErrors,
   forgetMusic,
+  generateOn,
+  generateRequest,
   markMomentsJob,
   markMusicJob,
   markPlanJob,
@@ -25,6 +27,7 @@ import {
   searchRequests,
   setChapterMood,
   setMusicAccents,
+  setMusicGenerate,
   STYLES,
   unplannedChapters,
   unreadMomentChapters,
@@ -86,6 +89,22 @@ async function search(project: Project, directory: string): Promise<void> {
   }
 }
 
+/** Submits music.generate for one chapter: a new piece for its mood (ADR 0035). */
+export async function generateFor(chapter: ScriptChapter, directory: string): Promise<void> {
+  const { project, update } = useProject.getState();
+  if (!project) return;
+  const job = await submitProjectJob("music.generate", generateRequest(project, chapter, directory));
+  update((p) => markMusicJob(p, [chapter.id], job.id));
+}
+
+/** Submits music.generate for the chapters with a mood and without music, one job each. */
+async function generate(project: Project, directory: string): Promise<void> {
+  for (const chapter of unsearchedChapters(project)) await generateFor(chapter, directory);
+}
+
+/** The Windows app can make music with a local generator; the web version cannot. */
+export const canGenerateMusic = (): boolean => requireClient().capabilities.localModels;
+
 /** Submits music.moments for the chapters whose scenes were not read for moments. */
 async function readMoments(project: Project): Promise<void> {
   const { update } = useProject.getState();
@@ -126,7 +145,8 @@ export function useAutoMusicFlow(): void {
     const state = useAutoMusic.getState();
     if (toSearch > 0) {
       state.set({ submitting: true });
-      search(project, directory)
+      const making = canGenerateMusic() && generateOn(musicTrackOf(project.timeline));
+      (making ? generate(project, directory) : search(project, directory))
         .catch((e) => state.set({ error: message(e) }))
         .finally(() => state.set({ submitting: false }));
       return;
@@ -152,6 +172,14 @@ export function AutoMusic() {
   const laid = musicTrackOf(project.timeline)?.clips.some((c) => c.params?.music) ?? false;
   const track = musicTrackOf(project.timeline);
   const accents = track ? accentsOn(track) : true;
+  const directory = useProject((s) => s.directory);
+  const canMake = canGenerateMusic();
+  const making = canMake && generateOn(track);
+  const remake = (chapter: ScriptChapter) => {
+    if (!directory) return;
+    set({ waiting: true, report: null, error: null });
+    generateFor(chapter, directory).catch((e) => set({ error: message(e) }));
+  };
   const toggleAccents = (on: boolean) =>
     edit("history.musicAccents", (tl) => {
       const next = setMusicAccents(tl, on);
@@ -196,6 +224,17 @@ export function AutoMusic() {
         <input type="checkbox" checked={accents} disabled={busy || !track || track.locked} onChange={(e) => toggleAccents(e.target.checked)} />
         {t("music.accents")}
       </label>
+      {canMake && (
+        <label className="row small" title={t("music.generateHint")}>
+          <input
+            type="checkbox"
+            checked={making}
+            disabled={busy || !track || track.locked}
+            onChange={(e) => edit("history.musicGenerate", (tl) => setMusicGenerate(tl, e.target.checked))}
+          />
+          {t("music.generate")}
+        </label>
+      )}
       {busy && (
         <div className="row small">
           <span className="faint">{t("music.working")}</span>
@@ -245,7 +284,14 @@ export function AutoMusic() {
                     ))}
                   </select>
                 </div>
-                <span className="faint small">{m.job_id || m.plan_job_id ? t("music.searching") : m.error ? m.error : titles(chapter.id) || t("music.none")}</span>
+                <div className="row">
+                  <span className="faint small grow">{m.job_id || m.plan_job_id ? t("music.searching") : m.error ? m.error : titles(chapter.id) || t("music.none")}</span>
+                  {canMake && m.mood && (
+                    <button className="btn ghost icon small" disabled={busy || !directory} title={t("music.generateOne")} onClick={() => remake(chapter)}>
+                      <Sparkles size={12} />
+                    </button>
+                  )}
+                </div>
                 {accents &&
                   momentLines(chapter.id).map((line) => (
                     <span key={line} className="faint small">

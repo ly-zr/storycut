@@ -1,4 +1,4 @@
-import { Check, ExternalLink } from "lucide-react";
+import { Check, ExternalLink, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Clip } from "../engine/types";
@@ -8,7 +8,7 @@ import { openUrl } from "../lib/platform";
 import { formatDuration } from "../lib/time";
 import { scriptOf } from "../lib/wizard";
 import { useProject } from "../state/projectStore";
-import { useAutoMusic } from "./AutoMusic";
+import { canGenerateMusic, generateFor, useAutoMusic } from "./AutoMusic";
 
 /** Another piece for a music clip laid by chapter (ADR 0033): the chapter's other candidates. */
 export function MusicChoice({ clip }: { clip: Clip }) {
@@ -32,6 +32,17 @@ export function MusicChoice({ clip }: { clip: Clip }) {
       const job = await submitProjectJob("music.download", downloadRequest(directory, music.candidates[index]!, slot));
       update((p) => markMusicJob(p, [chapter.id], job.id));
       // Laid again when the piece is downloaded.
+      useAutoMusic.getState().set({ waiting: true, report: null });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const make = async () => {
+    if (!directory) return;
+    setError(null);
+    try {
+      await generateFor(chapter, directory);
       useAutoMusic.getState().set({ waiting: true, report: null });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -64,11 +75,19 @@ export function MusicChoice({ clip }: { clip: Clip }) {
               {[candidate.author, candidate.license, candidate.duration_us ? formatDuration(candidate.duration_us) : ""].filter(Boolean).join(" · ")}
             </span>
           </span>
-          <button className="btn ghost icon small" title={t("visuals.openPage")} onClick={() => void openUrl(candidate.page_url)}>
-            <ExternalLink size={12} />
-          </button>
+          {candidate.page_url && (
+            <button className="btn ghost icon small" title={t("visuals.openPage")} onClick={() => void openUrl(candidate.page_url)}>
+              <ExternalLink size={12} />
+            </button>
+          )}
         </div>
       ))}
+      {canGenerateMusic() && (
+        <button className="btn small" disabled={busy || !directory} title={t("music.generateHint")} onClick={() => void make()}>
+          <Sparkles size={12} />
+          {t("music.generateOne")}
+        </button>
+      )}
       {error && <p className="note warn small">{error}</p>}
     </div>
   );

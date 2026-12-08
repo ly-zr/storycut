@@ -174,7 +174,8 @@
     "clearGraphics": "Remove graphics suggestions",
     "autoMusic": "Music by chapters",
     "clearMusic": "Remove music",
-    "musicAccents": "Swells and pauses of the music"
+    "musicAccents": "Swells and pauses of the music",
+    "musicGenerate": "Generated music"
   },
   "settings": {
     "title": "Settings",
@@ -253,6 +254,9 @@
     "model": "Model (empty: default)",
     "serverUrl": "Server address",
     "ollamaHint": "Install Ollama and pull a model: “ollama pull qwen3:8b”. Works offline.",
+    "musicTitle": "Music generation",
+    "musicHint": "Local models that make background music for the chapters. They run as a separate program on this computer; the music may be used commercially.",
+    "aceStepHint": "Download the ACE-Step 1.5 package for Windows (link above), unpack it and run start_api_server.bat: the server listens at http://127.0.0.1:8001. On 6 GB of VRAM it uses the 2B turbo model without its language model. StoryCut frees its own models from the GPU before each piece.",
     "ollamaWeb": "For the web version to reach Ollama on your computer, start Ollama with OLLAMA_ORIGINS including this site's address.",
     "vram": "Needs about {{gb}} GB of video memory",
     "mediaTitle": "Archives and stock",
@@ -465,7 +469,8 @@
       "wikimedia": "Wikimedia Commons",
       "pexels": "Pexels",
       "pixabay": "Pixabay",
-      "incompetech": "Incompetech"
+      "incompetech": "Incompetech",
+      "ace_step": "ACE-Step"
     },
     "openPage": "Open the file page",
     "ownQuery": "Your own query",
@@ -1077,6 +1082,9 @@
     "clear": "Remove music",
     "accents": "Swells and pauses",
     "accentsHint": "The music grows before the climax of a chapter and falls silent for its key line",
+    "generate": "Generate music (ACE-Step)",
+    "generateHint": "Make a new piece for each chapter's mood with ACE-Step 1.5 on this computer instead of looking in libraries. Turn it on in Settings → AI providers → Music generation; a piece takes about a minute or two.",
+    "generateOne": "Generate another piece",
     "moment": {
       "swell": "↗ climax: “{{anchor}}”",
       "pause": "‖ silence: “{{anchor}}”"
