@@ -20,6 +20,7 @@ import numpy as np
 
 from ..proc import NO_WINDOW
 from ..project.schema import Project
+from . import sounds as graphic_sounds
 from .compositor import RenderError, asset_path
 
 RATE = 48_000
@@ -73,13 +74,42 @@ def _db(value: float) -> float:
     return float(10 ** (value / 20))
 
 
-def audio_items(project: Project, folder: Path) -> list[AudioItem]:
-    """Audio clips of the voice, music and effects tracks, and clips with their own sound."""
+def audio_items(
+    project: Project, folder: Path, sounds: dict[str, str] | None = None
+) -> list[AudioItem]:
+    """Audio clips of the voice, music and effects tracks, and clips with their own sound.
+
+    `sounds` maps the sound clips of graphics to the keys of the files the interface wrote
+    (ADR 0030); one without a key is silent (its graphic is gone), as in the preview.
+    """
     items: list[AudioItem] = []
+    graphics_track = next((t for t in project.timeline.tracks if t.kind == "graphics"), None)
+    sounds_on, sound_db = graphic_sounds.settings(graphics_track.params if graphics_track else {})
     for track in project.timeline.tracks:
         if track.muted:
             continue
         for clip in track.clips:
+            if clip.template_id == graphic_sounds.SOUND_TEMPLATE:
+                key = (sounds or {}).get(clip.id)
+                if track.kind != "sfx" or not sounds_on or key is None:
+                    continue
+                path = graphic_sounds.sound_file(folder, key)
+                if not path.is_file():
+                    raise RenderError("A sound of the graphics was not prepared; export again")
+                audio = clip.audio
+                items.append(
+                    AudioItem(
+                        path=path,
+                        start_us=clip.start_us,
+                        in_us=clip.in_us,
+                        out_us=clip.out_us,
+                        speed=clip.speed,
+                        gain=_db((audio.volume_db if audio else 0.0) + track.volume_db + sound_db),
+                        fade_in_us=audio.fade_in_us if audio else 0,
+                        fade_out_us=audio.fade_out_us if audio else 0,
+                    )
+                )
+                continue
             if clip.asset_id is None:
                 continue
             asset = project.assets.get(clip.asset_id)

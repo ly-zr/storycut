@@ -35,6 +35,7 @@ from ..project.migrations import migrate
 from ..project.schema import Clip, Project
 from ..project.store import PROJECT_FILE
 from . import audio
+from . import sounds as graphic_sounds
 from .compositor import MainTrackRenderer, RenderError, asset_path, frame_count, frame_time
 from .encode import PRESETS, Encoder, Preset, pick_encoder, video_args
 from .filters import look_of
@@ -63,6 +64,8 @@ class ExportParams(BaseModel):
     name: str | None = Field(None, max_length=120)
     # Clip id -> key of the graphics frames the interface drew for this render (ADR 0018).
     graphics: dict[str, str] = Field(default_factory=dict)
+    # Clip id -> key of the sound file of a graphic the interface wrote (ADR 0030).
+    sounds: dict[str, str] = Field(default_factory=dict)
 
 
 _RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(10))}
@@ -325,7 +328,7 @@ def export(
     renderer.check_sources()
 
     # 1. Sound.
-    items = audio.audio_items(project, folder)
+    items = audio.audio_items(project, folder, params.sounds)
     sound_key = _hash(
         {"items": [i.key() for i in items], "duration": duration, "kbps": preset.audio_kbps}
     )
@@ -398,6 +401,7 @@ def export(
         if old.is_file() and old.name not in keep:
             old.unlink(missing_ok=True)
     keep_only(folder, set(graphics.keys.values()) if graphics is not None else set())
+    graphic_sounds.keep_only(folder, set(params.sounds.values()))
 
     return {
         "path": out.relative_to(folder).as_posix(),

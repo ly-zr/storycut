@@ -13,6 +13,7 @@ import { LutCache, lutPaths } from "../../lib/filters";
 import { GlCompositor, type PictureCompositor } from "../../lib/glCompositor";
 import { drawSubtitles, hasSubtitles, loadSubtitleFonts, subtitleTrack, toSrt } from "../../lib/subtitles";
 import { drawGraphics, graphicClips, loadGraphicsAssets, themeOf } from "../../motion/graphics";
+import { isSoundPath, soundFile } from "../../motion/sound/sound";
 import { CancelledError, type JobHandler } from "../jobQueue";
 import { mediaKey } from "../pipeline/media";
 import type { KeyValueStore } from "../storage";
@@ -126,7 +127,8 @@ export function audioItems(project: Project): AudioItem[] {
 
 /** The clip's samples on the timeline (stereo, 48 kHz) with gain and fades. */
 async function decodeItem(store: KeyValueStore, projectId: string, item: AudioItem): Promise<[Float32Array, Float32Array]> {
-  const blob = await store.get<Blob>("media", mediaKey(projectId, item.path));
+  // Sounds of graphics are synthesized, not stored (ADR 0030).
+  const blob = isSoundPath(item.path) ? await soundFile(item.path) : await store.get<Blob>("media", mediaKey(projectId, item.path));
   if (!blob) throw new Error(`audio file not found: ${item.path}`);
   // decodeAudioData resamples to the context's rate.
   const context = new OfflineAudioContext(CHANNELS, 1, RATE);

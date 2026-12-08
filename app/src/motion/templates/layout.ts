@@ -63,6 +63,8 @@ export function titleBlock(
   return {
     done: (starts[starts.length - 1] ?? start) + revealSpan(m.titleReveal, lastLine) * 0.6,
     layer: {
+      // A title slammed down by a stamp sounds as a blow (ADR 0030).
+      ...(m.titleReveal === "stamp" ? { sound: "hit" as const } : {}),
       props: { ...appear(m, start, end), opacity: inOut(start, end, 0.05, m.out, 0, 1, "linear", "in") },
       draw: (c, _p, f) =>
         fit.lines.forEach((line, i) => {

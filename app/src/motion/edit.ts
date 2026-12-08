@@ -6,6 +6,7 @@ import type { Clip, Timeline } from "../engine/types";
 import { clipEnd } from "../lib/compositor";
 import { finish } from "../lib/edit";
 import { graphicsTrack, TEMPLATES, THEMES } from "./graphics";
+import { freeSoundTrack, MAX_SOUND_DB, MIN_SOUND_DB, soundClipFor, type SoundSettings } from "./sound/sound";
 import type { ThemeId } from "./types";
 
 /** The earliest start ≥ `atUs` where `lengthUs` fits between the clips of a track. */
@@ -19,13 +20,17 @@ export function freeSlot(clips: Clip[], atUs: number, lengthUs: number): number 
   return start;
 }
 
-/** A new clip of a template at `atUs` (or the next free place on the graphics track). */
+/**
+ * A new clip of a template at `atUs` (or the next free place on the graphics track), with its
+ * sound on the first effects track that is free there (ADR 0030; none when all are busy).
+ */
 export function insertGraphic(
   timeline: Timeline,
   templateId: string,
   atUs: number,
   params: Record<string, string>,
   id: string,
+  soundId: string = `${id}_sound`,
 ): { timeline: Timeline; clipId: string } | null {
   const tpl = TEMPLATES[templateId];
   const track = graphicsTrack(timeline);
@@ -48,9 +53,13 @@ export function insertGraphic(
     audio: null,
     params: Object.fromEntries(tpl.params.map((p) => [p.key, (params[p.key] ?? "").slice(0, p.max)])),
   };
+  const soundTrack = freeSoundTrack(timeline, clip.start_us, clip.start_us + tpl.durationUs);
+  const sound = soundClipFor(clip, soundId);
   const next = finish(
     timeline,
-    timeline.tracks.map((t) => (t === track ? { ...t, clips: [...t.clips, clip] } : t)),
+    timeline.tracks.map((t) =>
+      t === track ? { ...t, clips: [...t.clips, clip] } : t === soundTrack ? { ...t, clips: [...t.clips, sound] } : t,
+    ),
   );
   return next && { timeline: next, clipId: id };
 }
@@ -80,4 +89,14 @@ export function setTheme(timeline: Timeline, theme: ThemeId): Timeline | null {
   const track = graphicsTrack(timeline);
   if (!track || track.locked || !(theme in THEMES)) return null;
   return { ...timeline, tracks: timeline.tracks.map((t) => (t === track ? { ...t, params: { ...t.params, theme } } : t)) };
+}
+
+/** The switch and level of graphics sounds for the whole project (ADR 0030). */
+export function setSoundSettings(timeline: Timeline, patch: Partial<SoundSettings>): Timeline | null {
+  const track = graphicsTrack(timeline);
+  if (!track || track.locked) return null;
+  const params = { ...track.params };
+  if (patch.on !== undefined) params.sounds = patch.on;
+  if (patch.db !== undefined) params.sound_db = Math.round(Math.min(MAX_SOUND_DB, Math.max(MIN_SOUND_DB, patch.db)));
+  return { ...timeline, tracks: timeline.tracks.map((t) => (t === track ? { ...t, params } : t)) };
 }

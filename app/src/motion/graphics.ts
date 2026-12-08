@@ -182,6 +182,17 @@ function scratchOf(W: number, H: number): { canvas: AnyCanvas; ctx: Ctx2D } {
   return { canvas: scratch, ctx: scratch.getContext("2d") as Ctx2D };
 }
 
+let measuring: Ctx2D | null = null;
+
+/** A small context for building scenes without drawing them (text is measured on it). */
+export function measureContext(): Ctx2D {
+  if (!measuring) {
+    const canvas = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(8, 8) : document.createElement("canvas");
+    measuring = canvas.getContext("2d") as Ctx2D;
+  }
+  return measuring;
+}
+
 /** Lays one clip at timeline time `t` over a W×H context: template frame, then fade and opacity. */
 export function drawGraphic(ctx: Ctx2D, clip: Clip, theme: Theme, lang: string, t: number, fps: number, W: number, H: number): void {
   const alpha = fadeAt(clip, t) * clip.opacity;

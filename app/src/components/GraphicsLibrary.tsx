@@ -6,8 +6,10 @@ import { newId } from "../lib/editorActions";
 import { useEditor } from "../state/editor";
 import { usePlayhead } from "../state/playhead";
 import { useProject } from "../state/projectStore";
+import { NumberField } from "./NumberField";
 import { defaultParams } from "../motion/defaults";
-import { insertGraphic, setTheme } from "../motion/edit";
+import { insertGraphic, setSoundSettings, setTheme } from "../motion/edit";
+import { MAX_SOUND_DB, MIN_SOUND_DB, soundSettings } from "../motion/sound/sound";
 import { drawTemplateFrame, loadMaps, loadThemeFonts, TEMPLATE_IDS, TEMPLATES, THEME_IDS, themeOf } from "../motion/graphics";
 import type { TemplateCategory, Theme, ThemeId } from "../motion/types";
 
@@ -70,12 +72,13 @@ export function GraphicsLibrary() {
   const project = useProject((s) => s.project)!;
   const edit = useProject((s) => s.edit);
   const theme = themeOf(project.timeline);
+  const sounds = soundSettings(project.timeline);
   const lang = project.language;
 
   const add = (templateId: string) => {
     let created = "";
     const ok = edit("history.insert", (tl) => {
-      const result = insertGraphic(tl, templateId, usePlayhead.getState().time_us, defaultParams(templateId, lang), newId("clip"));
+      const result = insertGraphic(tl, templateId, usePlayhead.getState().time_us, defaultParams(templateId, lang), newId("clip"), newId("clip"));
       created = result?.clipId ?? "";
       return result?.timeline ?? null;
     });
@@ -99,6 +102,20 @@ export function GraphicsLibrary() {
         </select>
       </label>
       <p className="faint small">{t(`motion.themeHints.${theme.id}`)}</p>
+      <div className="inspector-field">
+        <label className="row small" title={t("motion.sound.hint")}>
+          <input type="checkbox" checked={sounds.on} onChange={(e) => edit("history.graphicSounds", (tl) => setSoundSettings(tl, { on: e.target.checked }))} />
+          <span>{t("motion.sound.on")}</span>
+        </label>
+        <NumberField
+          value={sounds.db}
+          step={1}
+          min={MIN_SOUND_DB}
+          max={MAX_SOUND_DB}
+          suffix={t("inspector.db")}
+          onCommit={(v) => edit("history.graphicSounds", (tl) => setSoundSettings(tl, { db: v }))}
+        />
+      </div>
       {CATEGORIES.map((category) => {
         const ids = TEMPLATE_IDS.filter((id) => TEMPLATES[id]!.category === category);
         if (!ids.length) return null;

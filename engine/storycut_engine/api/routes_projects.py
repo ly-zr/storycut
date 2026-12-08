@@ -12,7 +12,7 @@ from ..project import Project, ProjectStoreError, ProjectTooNewError
 from ..project.history import SnapshotRequest
 from ..project.schema import Language
 from ..project.store import PROJECT_FILE, project_dir
-from ..render import graphics, preview_media
+from ..render import graphics, preview_media, sounds
 from ..render.filters import LutError, parse_cube
 from .app_deps import Ctx
 
@@ -292,5 +292,30 @@ async def graphics_commit(body: CommitGraphics, ctx: Ctx) -> dict[str, bool]:
     try:
         await asyncio.to_thread(graphics.commit, folder, body.key, body.manifest)
     except graphics.GraphicsError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"ok": True}
+
+
+# -- sounds of graphics for the render (ADR 0030) ------------------------------------------------
+
+
+@router.post("/sounds/missing")
+async def sounds_missing(body: GraphicsKeys, ctx: Ctx) -> dict[str, list[str]]:
+    """The keys whose sound files of graphics the engine does not have yet."""
+    folder = _project_folder(body.directory)
+    try:
+        return {"missing": sounds.missing(folder, body.keys)}
+    except sounds.SoundError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@router.put("/sounds/file")
+async def sounds_file(directory: str, key: str, request: Request, ctx: Ctx) -> dict[str, bool]:
+    """One sound file (WAV) of a graphic, synthesized by the interface."""
+    folder = _project_folder(directory)
+    data = await request.body()
+    try:
+        await asyncio.to_thread(sounds.save, folder, key, data)
+    except sounds.SoundError as exc:
         raise HTTPException(400, str(exc)) from exc
     return {"ok": True}

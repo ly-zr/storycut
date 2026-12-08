@@ -129,6 +129,13 @@ export interface EngineApi {
   /** Completes the frames of a key: after this the render can use them. */
   commitGraphics?(directory: string, key: string, manifest: GraphicsManifest): Promise<void>;
   /** Cached peaks of an audio file for the timeline. */
+  /**
+   * Sounds of graphics for the desktop render (ADR 0030): the keys whose WAV files the engine
+   * lacks, and one file the interface synthesized. Engines that mix in the browser (web) do not
+   * have these.
+   */
+  soundsMissing?(directory: string, keys: string[]): Promise<string[]>;
+  putSound?(directory: string, key: string, wav: Blob): Promise<void>;
   waveform?(directory: string, path: string): Promise<Waveform>;
 
   /** Web version: import a project.storycut.json file into browser storage. */

@@ -61,6 +61,22 @@ export function trackValid(clips: Clip[]): boolean {
   return true;
 }
 
+/**
+ * The ids with the clips linked to them: a clip whose `params.link` names another clip (the
+ * sound of a graphic, ADR 0030) moves and goes away with it, unless its track is locked.
+ */
+export function withLinked(timeline: Timeline, ids: ReadonlySet<string>): ReadonlySet<string> {
+  let out: Set<string> | null = null;
+  for (const track of timeline.tracks) {
+    if (track.locked) continue; // a locked track keeps its clips
+    for (const clip of track.clips) {
+      const link = clip.params?.link;
+      if (typeof link === "string" && ids.has(link) && !ids.has(clip.id)) (out ??= new Set(ids)).add(clip.id);
+    }
+  }
+  return out ?? ids;
+}
+
 /** Recomputes the duration; the result of every operation goes through here. */
 export function finish(timeline: Timeline, tracks: Track[]): Timeline | null {
   const out = tracks.map((tr) => (tr.locked ? tr : { ...tr, clips: tidy(tr.clips) }));
@@ -181,7 +197,8 @@ export function split(
  * track back by the time the clip occupied (its own transition and the one into the next
  * clip are shared time, so the neighbours meet with a cut).
  */
-export function remove(timeline: Timeline, ids: ReadonlySet<string>, ripple: boolean): Timeline | null {
+export function remove(timeline: Timeline, picked: ReadonlySet<string>, ripple: boolean): Timeline | null {
+  const ids = withLinked(timeline, picked);
   let removed = 0;
   const result = mapTracks(timeline, (clips) => {
     if (!clips.some((c) => ids.has(c.id))) return clips;
@@ -295,7 +312,9 @@ export function paste(
  * Moves clips by `deltaUs` and `laneDelta` tracks. Returns null when a clip would land on a
  * locked or incompatible track, before zero, or over another clip.
  */
-export function move(timeline: Timeline, ids: ReadonlySet<string>, deltaUs: number, laneDelta = 0): Timeline | null {
+export function move(timeline: Timeline, picked: ReadonlySet<string>, deltaUs: number, laneDelta = 0): Timeline | null {
+  // Linked clips follow along the time, not across tracks.
+  const ids = laneDelta ? picked : withLinked(timeline, picked);
   const tracks = timeline.tracks.map((tr) => ({ ...tr, clips: [...tr.clips] }));
   const moving: { clip: Clip; to: number }[] = [];
   for (let i = 0; i < timeline.tracks.length; i++) {

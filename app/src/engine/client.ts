@@ -212,6 +212,14 @@ export class EngineClient implements EngineApi {
   async commitGraphics(directory: string, key: string, manifest: GraphicsManifest): Promise<void> {
     await this.send("POST", "/api/projects/graphics/commit", { directory, key, manifest });
   }
+  async soundsMissing(directory: string, keys: string[]): Promise<string[]> {
+    const body = await this.request<{ missing: string[] }>("POST", "/api/projects/sounds/missing", { directory, keys });
+    return body.missing;
+  }
+  async putSound(directory: string, key: string, wav: Blob): Promise<void> {
+    const query = new URLSearchParams({ directory, key });
+    await this.send("PUT", `/api/projects/sounds/file?${query.toString()}`, wav);
+  }
   async waveform(directory: string, path: string): Promise<Waveform> {
     const query = new URLSearchParams({ directory, path });
     const body = await this.request<{ rate: number; peaks: string }>("GET", `/api/projects/waveform?${query.toString()}`);

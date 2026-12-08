@@ -42,6 +42,7 @@ import { useEditor } from "../state/editor";
 import { useEngine } from "../state/engineStore";
 import { usePlayhead } from "../state/playhead";
 import { useProject } from "../state/projectStore";
+import { graphicOf, isMotionSound } from "../motion/sound/sound";
 
 export { tickStep } from "../lib/timelineView";
 
@@ -145,6 +146,10 @@ function readPalette(el: Element): Palette {
 function clipLabel(project: Project, clip: Clip): string {
   const text = clip.params?.text;
   if (typeof text === "string") return text;
+  if (isMotionSound(clip)) {
+    const graphic = graphicOf(project.timeline, clip);
+    return graphic ? `♪ ${clipLabel(project, graphic)}` : "♪";
+  }
   if (clip.template_id) return Object.values(paramsOf(clip)).filter(Boolean).join(" · ");
   const asset = clip.asset_id ? (project.assets[clip.asset_id] as AudioAsset | MediaAsset | undefined) : undefined;
   if (asset?.kind === "audio") return asset.origin.prompt ?? "";
