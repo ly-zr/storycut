@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { ExportPanel } from "../../components/ExportPanel";
 import { AutoGraphics } from "../../components/AutoGraphics";
 import { AutoAmbience } from "../../components/AutoAmbience";
+import { AutoSpots } from "../../components/AutoSpots";
 import { AutoMusic } from "../../components/AutoMusic";
 import { PreviewPlayer } from "../../components/PreviewPlayer";
 import { applyAssembly, assemble, assemblyDiffers, isAssembled } from "../../lib/assembly";
@@ -114,6 +115,7 @@ export function AssemblyStep({
           </div>
           <div className="card">
             <AutoAmbience />
+            <AutoSpots />
           </div>
           <div className="card">
             <strong>{t("export.title")}</strong>

@@ -13,6 +13,7 @@ import { useEditor } from "../state/editor";
 import { useProject } from "../state/projectStore";
 import { AssetThumb } from "./AssetThumb";
 import { AutoAmbience } from "./AutoAmbience";
+import { AutoSpots } from "./AutoSpots";
 import { AutoMusic } from "./AutoMusic";
 
 const FILTERS: LibraryFilter[] = ["all", "image", "video", "audio"];
@@ -124,6 +125,7 @@ export function MediaLibrary() {
       {notice && <p className={`note small library-note ${notice.warn ? "warn" : ""}`}>{notice.text}</p>}
       {filter === "audio" && <AutoMusic />}
       {filter === "audio" && <AutoAmbience />}
+      {filter === "audio" && <AutoSpots />}
       {items.length ? (
         <div className="library-grid">
           {items.map((asset) => (

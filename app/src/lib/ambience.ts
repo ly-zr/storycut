@@ -72,7 +72,7 @@ const NO_SOUND: AmbienceSound = { candidates: [], asset_id: null, candidate_id: 
 export const ambienceOf = (chapter: ScriptChapter): ChapterAmbience => ({ ...EMPTY, ...chapter.ambience });
 
 /** The recordings found for the kinds of ambience. */
-export const soundsOf = (project: Project): Record<string, AmbienceSound> => scriptOf(project).ambience ?? {};
+export const soundsOf = (project: Project): Record<string, AmbienceSound> => soundMapOf(project, "ambience");
 
 export const soundOf = (project: Project, kind: string): AmbienceSound => ({ ...NO_SOUND, ...soundsOf(project)[kind] });
 
@@ -84,13 +84,20 @@ function patchChapters(project: Project, ids: Iterable<string>, change: (a: Chap
   }));
 }
 
-function patchSounds(project: Project, kinds: Iterable<string>, change: (s: AmbienceSound, kind: string) => AmbienceSound): Project {
+/** Where the script keeps recordings: of the ambience beds, or of the spot effects (ADR 0037). */
+export type SoundMap = "ambience" | "spot_sounds";
+
+export const soundMapOf = (project: Project, map: SoundMap): Record<string, AmbienceSound> => scriptOf(project)[map] ?? {};
+
+export function patchSoundMap(project: Project, map: SoundMap, kinds: Iterable<string>, change: (s: AmbienceSound, kind: string) => AmbienceSound): Project {
   return withScript(project, (s) => {
-    const sounds = { ...(s.ambience ?? {}) };
+    const sounds = { ...(s[map] ?? {}) };
     for (const kind of kinds) sounds[kind] = change({ ...NO_SOUND, ...sounds[kind] }, kind);
-    return { ...s, ambience: sounds };
+    return { ...s, [map]: sounds };
   });
 }
+
+const patchSounds = (project: Project, kinds: Iterable<string>, change: (s: AmbienceSound, kind: string) => AmbienceSound): Project => patchSoundMap(project, "ambience", kinds, change);
 
 // -- jobs ---------------------------------------------------------------------------------------
 
@@ -150,21 +157,22 @@ export function neededKinds(project: Project): string[] {
 }
 
 /** sfx.search params for `kinds` in batches; recordings of the other kinds are avoided. */
-export function searchRequests(project: Project, kinds: string[], directory: string): { kinds: string[]; params: Record<string, unknown> }[] {
-  const sounds = soundsOf(project);
+export function searchRequests(project: Project, kinds: string[], directory: string, map: SoundMap = "ambience"): { kinds: string[]; params: Record<string, unknown> }[] {
+  const sounds = soundMapOf(project, map);
   const out: { kinds: string[]; params: Record<string, unknown> }[] = [];
   for (let i = 0; i < kinds.length; i += SEARCH_BATCH) {
     const batch = kinds.slice(i, i + SEARCH_BATCH);
     const avoid = Object.entries(sounds)
       .filter(([kind, s]) => !batch.includes(kind) && s.candidate_id)
       .map(([, s]) => s.candidate_id!);
-    out.push({ kinds: batch, params: { directory, kinds: batch.map((kind) => ({ kind, avoid })) } });
+    const set = map === "spot_sounds" ? { set: "spots" } : {};
+    out.push({ kinds: batch, params: { directory, ...set, kinds: batch.map((kind) => ({ kind, avoid })) } });
   }
   return out;
 }
 
-export const markSoundJob = (project: Project, kinds: string[], jobId: string): Project =>
-  patchSounds(project, kinds, (s) => ({ ...s, job_id: jobId, error: null }));
+export const markSoundJob = (project: Project, kinds: string[], jobId: string, map: SoundMap = "ambience"): Project =>
+  patchSoundMap(project, map, kinds, (s) => ({ ...s, job_id: jobId, error: null }));
 
 /** An sfx.download request: another recording for a kind of ambience. */
 export const downloadRequest = (directory: string, candidate: MediaCandidate, kind: string): Record<string, unknown> => ({ directory, candidate, kind });
@@ -178,7 +186,7 @@ export const ambienceJobIds = (project: Project): string[] => [
     .filter((id): id is string => !!id),
 ];
 
-const failure = (job: Job) => (job.status === "cancelled" ? "cancelled" : (job.error ?? "failed"));
+export const failure = (job: Job) => (job.status === "cancelled" ? "cancelled" : (job.error ?? "failed"));
 
 interface SoundFile extends Downloaded {
   loudness_lufs: number | null;
@@ -211,10 +219,18 @@ export function applyAmbienceJob(project: Project, job: Job): Project | null {
       }),
     );
   }
-  const waiting = Object.entries(soundsOf(project))
+  return applySoundJob(project, job, "ambience");
+}
+
+/** Applies a finished sfx.search or sfx.download job to the recordings of `map`; null when none waits. */
+export function applySoundJob(project: Project, job: Job, map: SoundMap): Project | null {
+  if (job.kind === "sfx.ambience" || job.kind === "sfx.spots") return null;
+  const ok = job.status === "done" && job.result !== null;
+  const waiting = Object.entries(soundMapOf(project, map))
     .filter(([, s]) => s.job_id === job.id)
     .map(([kind]) => kind);
   if (!waiting.length) return null;
+  const patch = (p: Project, kinds: Iterable<string>, change: (s: AmbienceSound, kind: string) => AmbienceSound) => patchSoundMap(p, map, kinds, change);
   const assets: Record<string, unknown> = { ...project.assets };
   const chosen = (candidate: MediaCandidate, file: SoundFile) => ({
     asset_id: assetFor(assets, candidate, file),
@@ -225,11 +241,11 @@ export function applyAmbienceJob(project: Project, job: Job): Project | null {
   if (job.kind === "sfx.download") {
     const candidate = job.params.candidate as MediaCandidate;
     const file = job.result as unknown as SoundFile | null;
-    const next = patchSounds(project, waiting, (s) => (ok && file ? { ...s, ...chosen(candidate, file), job_id: null, error: null } : { ...s, job_id: null, error: failure(job) }));
+    const next = patch(project, waiting, (s) => (ok && file ? { ...s, ...chosen(candidate, file), job_id: null, error: null } : { ...s, job_id: null, error: failure(job) }));
     return { ...next, assets };
   }
   const items = new Map(((job.result?.items as SearchItem[] | undefined) ?? []).map((i) => [i.kind, i]));
-  const next = patchSounds(project, waiting, (s, kind) => {
+  const next = patch(project, waiting, (s, kind) => {
     const item = items.get(kind);
     if (!ok || !item) return { ...s, job_id: null, error: ok ? "no answer for the kind" : failure(job) };
     const candidate = item.file && item.candidates.find((c) => c.id === item.file!.candidate_id);

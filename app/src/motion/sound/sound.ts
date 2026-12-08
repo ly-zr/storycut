@@ -184,8 +184,8 @@ const EPS = 1;
 /** A free unlocked effects track for a sound from `start` to `end`, or null. */
 export function freeSoundTrack(timeline: Timeline, start: number, end: number): Track | null {
   for (const track of timeline.tracks) {
-    // The ambience track (ADR 0036) keeps its beds alone.
-    if (track.kind !== "sfx" || track.locked || track.params?.ambience === true) continue;
+    // The ambience (ADR 0036) and spot effects (ADR 0037) tracks keep their own clips alone.
+    if (track.kind !== "sfx" || track.locked || track.params?.ambience === true || track.params?.spots === true) continue;
     const busy = track.clips.some((c) => c.start_us < end - EPS && c.start_us + (c.out_us - c.in_us) / c.speed > start + EPS);
     if (!busy) return track;
   }

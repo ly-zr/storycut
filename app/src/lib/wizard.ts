@@ -15,6 +15,7 @@ import type {
 } from "../engine/types";
 import { applyRenderJob, renderJobIds } from "./exportVideo";
 import { applyAmbienceJob, ambienceJobIds } from "./ambience";
+import { applySpotsJob, spotJobIds } from "./spots";
 import { applyMusicJob, musicJobIds } from "./music";
 import { applyOverlaysJob, overlayJobIds } from "./overlays";
 import { applySceneJob, sceneJobIds } from "./storyboard";
@@ -45,7 +46,11 @@ export const briefOf = (project: Project): Brief => project.brief as Brief;
 export const scriptOf = (project: Project): Script => {
   const script = project.script as Partial<Script>;
   const chapters = Array.isArray(script.chapters) ? script.chapters : [];
-  return script.ambience && typeof script.ambience === "object" ? { chapters, ambience: script.ambience } : { chapters };
+  const out: Script = { chapters };
+  if (script.ambience && typeof script.ambience === "object") out.ambience = script.ambience;
+  if (script.spot_sounds && typeof script.spot_sounds === "object") out.spot_sounds = script.spot_sounds;
+  if (typeof script.sfx_density === "string") out.sfx_density = script.sfx_density;
+  return out;
 };
 export const narrationOf = (project: Project): Narration => ({
   ...DEFAULT_NARRATION,
@@ -107,7 +112,7 @@ export function pendingJobIds(project: Project): string[] {
     if (chapter.job_id) ids.push(chapter.job_id);
     for (const p of chapter.paragraphs) if (p.pending) ids.push(p.pending.job_id);
   }
-  return [...ids, ...voiceJobIds(project), ...sceneJobIds(project), ...overlayJobIds(project), ...musicJobIds(project), ...ambienceJobIds(project), ...renderJobIds(project)];
+  return [...ids, ...voiceJobIds(project), ...sceneJobIds(project), ...overlayJobIds(project), ...musicJobIds(project), ...ambienceJobIds(project), ...spotJobIds(project), ...renderJobIds(project)];
 }
 
 const FINISHED = new Set<Job["status"]>(["done", "failed", "cancelled"]);
@@ -193,7 +198,7 @@ export function applyJob(project: Project, job: Job): Project | null {
     applySceneJob(project, job) ??
     applyOverlaysJob(project, job) ??
     (job.kind.startsWith("music.") ? applyMusicJob(project, job) : null) ??
-    (job.kind.startsWith("sfx.") ? applyAmbienceJob(project, job) : null) ??
+    (job.kind.startsWith("sfx.") ? (applyAmbienceJob(project, job) ?? applySpotsJob(project, job)) : null) ??
     applyRenderJob(project, job)
   );
 }
