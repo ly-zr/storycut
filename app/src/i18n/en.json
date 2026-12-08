@@ -262,6 +262,9 @@
     "ollamaHint": "Install Ollama and pull a model: “ollama pull qwen3:8b”. Works offline.",
     "musicTitle": "Music generation",
     "musicHint": "Local models that make background music for the chapters. They run as a separate program on this computer; the music may be used commercially.",
+    "ttsTitle": "Voices on this computer",
+    "ttsHint": "Expressive voices and voice cloning that run as a separate program on this computer's graphics card. Edge TTS and Piper need no setup.",
+    "chatterboxHint": "Download Chatterbox-TTS-Server (link above), run start.bat and choose the Multilingual model in its window (model.repo_id: chatterbox-multilingual in config.yaml): only it speaks Russian, Spanish and German. The server listens at http://127.0.0.1:8000. StoryCut frees its own models from the GPU before voicing.",
     "aceStepHint": "Download the ACE-Step 1.5 package for Windows (link above), unpack it and run start_api_server.bat: the server listens at http://127.0.0.1:8001. On 6 GB of VRAM it uses the 2B turbo model without its language model. StoryCut frees its own models from the GPU before each piece.",
     "ollamaWeb": "For the web version to reach Ollama on your computer, start Ollama with OLLAMA_ORIGINS including this site's address.",
     "vram": "Needs about {{gb}} GB of video memory",
@@ -377,11 +380,32 @@
     "provider": "Voice engine",
     "providers": {
       "edge": "Edge TTS — online, free",
-      "piper": "Piper — on this computer, offline"
+      "piper": "Piper — on this computer, offline",
+      "chatterbox": "Chatterbox — expressive, on the graphics card"
     },
     "providerHints": {
       "edge": "Microsoft neural voices through unofficial access: high quality, but the service may stop working.",
-      "piper": "Runs on the processor without the internet. A voice is downloaded once (20–110 MB)."
+      "piper": "Runs on the processor without the internet. A voice is downloaded once (20–110 MB).",
+      "chatterbox": "Expressive speech and voice cloning on the graphics card. Runs as a separate program (Chatterbox-TTS-Server) with the Multilingual model."
+    },
+    "chatterbox": {
+      "off": "Chatterbox is off. Install Chatterbox-TTS-Server and enable it in Settings → AI providers → Voices on this computer.",
+      "exaggeration": "Emotion",
+      "exaggerationHint": "Left: calm, even narration; right: vivid, emotional delivery. Documentaries usually sit at 0.4–0.7.",
+      "cfgWeight": "Follow the sample",
+      "cfgWeightHint": "Lower: slower, more deliberate speech; higher: closer to the pace and manner of the voice sample.",
+      "cloned": "own voice",
+      "clone": "Clone a voice…",
+      "cloneTitle": "New voice from a sample",
+      "cloneHint": "Use 10–30 seconds of clean speech without music or noise (.wav or .mp3). One voice works for every project language.",
+      "pick": "Choose a recording…",
+      "pickTitle": "Voice sample",
+      "audioFiles": "Audio",
+      "name": "Voice name",
+      "rights": "This is my own voice, or I have the right to use it",
+      "upload": "Create the voice",
+      "uploading": "Sending the sample…",
+      "cancel": "Cancel"
     },
     "voice": "Voice ({{language}})",
     "chooseVoice": "Choose a voice",

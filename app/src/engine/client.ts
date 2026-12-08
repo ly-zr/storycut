@@ -13,6 +13,7 @@ import type {
   Snapshot,
   SnapshotRequest,
   SystemInfo,
+  TtsVoice,
   VoiceCatalog,
   VoiceSettings,
   Waveform,
@@ -182,13 +183,19 @@ export class EngineClient implements EngineApi {
   ttsVoices(language: Language) {
     return this.request<VoiceCatalog>("GET", `/api/tts/voices?language=${language}`);
   }
-  ttsPreview(settings: Omit<VoiceSettings, "split">, text: string) {
+  ttsPreview(settings: Omit<VoiceSettings, "split">, text: string, language?: Language) {
     return this.requestBlob("POST", "/api/tts/preview", {
       provider: settings.provider,
       voice: settings.voice,
       speed: settings.speed,
       text,
+      language: language ?? null,
+      exaggeration: settings.exaggeration ?? null,
+      cfg_weight: settings.cfg_weight ?? null,
     });
+  }
+  ttsCloneVoice(path: string, name: string) {
+    return this.request<TtsVoice>("POST", "/api/tts/chatterbox/clone", { path, name });
   }
   readMedia(directory: string, path: string) {
     const query = new URLSearchParams({ directory, path });

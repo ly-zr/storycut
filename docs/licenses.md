@@ -25,7 +25,7 @@
 | Шрифты PT Sans, PT Serif (ParaType) | SIL Open Font License 1.1 | Шрифты субтитров; файлы и текст лицензии лежат в `app/src/assets/fonts/` и `engine/storycut_engine/render/fonts/`; продавать сами шрифты отдельно нельзя |
 | Шрифты Oswald, Inter (Google Fonts, `github.com/google/fonts`) | SIL Open Font License 1.1 | Шрифты темы графики «Кинематограф» (переменные, с кириллицей); файлы в `app/src/assets/fonts/`, движку не нужны: кадры графики рисует интерфейс ([ADR 0018](decisions/0018-motion-graphics-engine.md)) |
 | Шрифты Old Standard TT, PT Mono, Playfair Display, IBM Plex Mono, Exo 2, JetBrains Mono, Cormorant (Google Fonts) | SIL Open Font License 1.1 | Шрифты остальных пяти тем графики (все с кириллицей); файлы в `app/src/assets/fonts/`, движку не нужны |
-| Chatterbox | MIT | — |
+| Chatterbox | MIT | Модель Multilingual 0.5B (~4 ГБ VRAM); ставится пользователем отдельно вместе с Chatterbox-TTS-Server (MIT, `devnen/Chatterbox-TTS-Server`), [ADR 0038](decisions/0038-chatterbox.md). Клонировать можно только свой голос или голос, на который есть право |
 | XTTS v2 | Coqui Public Model License | ⚠️ Только некоммерческое |
 | Edge TTS | Неофициальный доступ к сервису Microsoft | ⚠️ Может перестать работать; условия сервиса. Веб-версия обращается к нему напрямую по WebSocket (протокол edge-tts) |
 | faster-whisper / Whisper | MIT | — |

@@ -237,6 +237,8 @@ export interface ProviderSettings {
   media?: ChainEntry[];
   /** Music generators (local servers, ADR 0035); the first enabled one makes the music. */
   music?: ChainEntry[];
+  /** Local voice servers (Chatterbox, ADR 0038); Edge TTS and Piper need no settings. */
+  tts?: ChainEntry[];
 }
 
 export interface ProvidersState {
@@ -313,7 +315,7 @@ export interface Paragraph {
 
 // -- Step 5: voice-over (docs/audio.md, ADR 0004) ------------------------------------------
 
-export type VoiceProviderId = "edge" | "piper";
+export type VoiceProviderId = "edge" | "piper" | "chatterbox";
 export type VoiceSplit = "paragraph" | "sentence";
 
 /** project.voices.narrator */
@@ -322,6 +324,10 @@ export interface VoiceSettings {
   voice: string;
   speed: number;
   split: VoiceSplit;
+  /** Chatterbox only (ADR 0038): 0.25 calm … 0.5 neutral … 2 very emotional. */
+  exaggeration?: number;
+  /** Chatterbox only: how closely speech follows the voice sample and its pace (0.2–1). */
+  cfg_weight?: number;
 }
 
 export interface TtsVoice {
@@ -336,6 +342,8 @@ export interface TtsVoice {
   installed: boolean;
   size_mb: number | null;
   license_url: string | null;
+  /** A voice cloned from the user's own sample (Chatterbox). */
+  cloned?: boolean;
 }
 
 export interface VoiceCatalog {

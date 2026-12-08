@@ -17,8 +17,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..jobs.models import JobPool
 from ..jobs.queue import JobContext, JobQueue
+from ..models.manager import ModelManager
 from ..project.store import PROJECT_FILE, project_dir
-from ..providers.tts import TtsProvider
+from ..providers.tts import TtsProvider, VoiceStyle
 
 VOICE_DIR = "generated/voice"
 
@@ -29,6 +30,18 @@ class VoiceSettings(BaseModel):
     provider: str
     voice: str = Field(min_length=1)
     speed: float = Field(1.0, ge=0.5, le=2.0)
+    # Expressiveness (Chatterbox, ADR 0038); other providers ignore it.
+    exaggeration: float | None = Field(None, ge=0.25, le=2.0)
+    cfg_weight: float | None = Field(None, ge=0.2, le=1.0)
+
+    def style(self) -> VoiceStyle | None:
+        if self.exaggeration is None and self.cfg_weight is None:
+            return None
+        default = VoiceStyle()
+        return VoiceStyle(
+            exaggeration=default.exaggeration if self.exaggeration is None else self.exaggeration,
+            cfg_weight=default.cfg_weight if self.cfg_weight is None else self.cfg_weight,
+        )
 
 
 class VoiceItem(BaseModel):
@@ -43,6 +56,7 @@ class SynthesizeParams(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     directory: str
+    language: str | None = None
     voice: VoiceSettings
     items: list[VoiceItem] = Field(min_length=1, max_length=300)
 
@@ -74,7 +88,14 @@ def _write(path: Path, data: bytes) -> None:
     os.replace(tmp, path)
 
 
-def make_handlers(providers: dict[str, TtsProvider]) -> dict[str, Any]:
+def uses_gpu(provider: TtsProvider) -> bool:
+    """A local model on the GPU (Chatterbox): our idle models leave the VRAM for it."""
+    return provider.info.mode == "local" and bool(provider.info.vram_mb)
+
+
+def make_handlers(
+    providers: dict[str, TtsProvider], models: ModelManager | None = None
+) -> dict[str, Any]:
     async def synthesize(ctx: JobContext) -> dict[str, Any]:
         params = SynthesizeParams(**ctx.params)
         folder = project_folder(params.directory)
@@ -83,6 +104,9 @@ def make_handlers(providers: dict[str, TtsProvider]) -> dict[str, Any]:
 
         if provider.needs_download(voice):
             await provider.download(voice, lambda f, m: ctx.progress(f * 0.3, m))
+        if models is not None and uses_gpu(provider):
+            # The voice server runs in its own process: free the VRAM our idle models hold.
+            await models.unload_all()
         out = folder / VOICE_DIR
         out.mkdir(parents=True, exist_ok=True)
 
@@ -94,7 +118,13 @@ def make_handlers(providers: dict[str, TtsProvider]) -> dict[str, Any]:
             if previous and (folder / previous["path"]).is_file():
                 continue
             ctx.progress(0.3 + 0.7 * index / total, f"fragment {index + 1}/{total}")
-            audio = await provider.synthesize(item.text, voice, speed=params.voice.speed)
+            audio = await provider.synthesize(
+                item.text,
+                voice,
+                speed=params.voice.speed,
+                language=params.language,
+                style=params.voice.style(),
+            )
             ctx.check_cancelled()
             name = f"{ctx.job_id[:12]}_{item.id}.{audio.ext}"
             _write(out / name, audio.data)
@@ -122,7 +152,10 @@ def make_handlers(providers: dict[str, TtsProvider]) -> dict[str, Any]:
     return {"voice.synthesize": synthesize, "voice.download": download}
 
 
-def register_voice(queue: JobQueue, providers: dict[str, TtsProvider]) -> None:
-    # Edge is network work; Piper runs on the CPU in a thread: both go to the CPU pool.
-    for kind, handler in make_handlers(providers).items():
+def register_voice(
+    queue: JobQueue, providers: dict[str, TtsProvider], models: ModelManager | None = None
+) -> None:
+    # Edge is network work; Piper runs on the CPU in a thread; Chatterbox runs in its own
+    # server, which takes one request at a time: all go to the CPU pool.
+    for kind, handler in make_handlers(providers, models).items():
         queue.register(kind, handler, JobPool.CPU)

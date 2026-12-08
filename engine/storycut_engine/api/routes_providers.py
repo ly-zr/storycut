@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from ..providers.base import HealthStatus, ProviderError, ProviderInfo
 from ..providers.settings import ProviderSettings
+from ..providers.tts import ChatterboxProvider
 from .app_deps import Ctx
 from .context import EngineContext
 
@@ -28,10 +29,11 @@ class SetKey(BaseModel):
 
 
 def _infos(ctx: EngineContext) -> dict[str, ProviderInfo]:
-    """Providers with settings in the AI providers screen: text models, media, music."""
+    """Providers with settings in the AI providers screen: text, media, music, voice servers."""
     infos = {pid: p.info for pid, p in ctx.llm.providers.items()}
     infos.update({pid: p.info for pid, p in ctx.media.providers.items()})
     infos.update({pid: p.info for pid, p in ctx.music.providers.items()})
+    infos.update({pid: ctx.tts[pid].info for pid in ctx.tts_servers()})
     return infos
 
 
@@ -82,6 +84,13 @@ async def test_provider(provider_id: str, ctx: Ctx) -> HealthStatus:
     if generator is not None:
         try:
             return await generator.health(ctx.music.options(provider_id))
+        except ProviderError as exc:
+            return HealthStatus(ok=False, message=f"{exc.kind}: {exc.message}")
+    voice = ctx.tts.get(provider_id) if provider_id in ctx.tts_servers() else None
+    if isinstance(voice, ChatterboxProvider):
+        entry = next((e for e in ctx.provider_settings().tts if e.id == provider_id), None)
+        try:
+            return await voice.health({"base_url": entry.base_url} if entry else {})
         except ProviderError as exc:
             return HealthStatus(ok=False, message=f"{exc.kind}: {exc.message}")
     provider = ctx.llm.providers.get(provider_id)

@@ -21,6 +21,8 @@ DEFAULT_LLM_CHAIN = ("gemini", "groq", "openrouter", "ollama")
 DEFAULT_MEDIA_CHAIN = ("wikimedia", "pexels", "pixabay", "incompetech", "freesound")
 # Music generators are local servers installed separately (ADR 0035), so they start disabled.
 DEFAULT_MUSIC_CHAIN = ("ace_step",)
+# Local voice servers with settings (Chatterbox, ADR 0038); Edge TTS and Piper need none.
+DEFAULT_TTS_CHAIN = ("chatterbox",)
 
 
 class ChainEntry(BaseModel):
@@ -43,6 +45,10 @@ def _default_music() -> list[ChainEntry]:
     return [ChainEntry(id=pid, enabled=False) for pid in DEFAULT_MUSIC_CHAIN]
 
 
+def _default_tts() -> list[ChainEntry]:
+    return [ChainEntry(id=pid, enabled=False) for pid in DEFAULT_TTS_CHAIN]
+
+
 def _normalize_chain(
     chain: list[ChainEntry], known: list[str], new_enabled: bool
 ) -> list[ChainEntry]:
@@ -55,18 +61,20 @@ class ProviderSettings(BaseModel):
     llm: list[ChainEntry] = Field(default_factory=_default_llm)
     media: list[ChainEntry] = Field(default_factory=_default_media)
     music: list[ChainEntry] = Field(default_factory=_default_music)
+    tts: list[ChainEntry] = Field(default_factory=_default_tts)
 
     def normalized(
         self,
         known_llm: list[str],
         known_media: list[str] | None = None,
         known_music: list[str] | None = None,
+        known_tts: list[str] | None = None,
     ) -> ProviderSettings:
         """Drops unknown providers and appends newly added ones at the end.
 
         A new text provider starts disabled (it may need a key or an install); a new media
         source starts enabled, since sources without a key are skipped anyway; a new music
-        generator starts disabled (a separate install).
+        generator and a new local voice server start disabled (a separate install).
         """
         media = (
             _normalize_chain(self.media, known_media, True)
@@ -78,8 +86,13 @@ class ProviderSettings(BaseModel):
             if known_music is not None
             else list(self.music)
         )
+        tts = (
+            _normalize_chain(self.tts, known_tts, False)
+            if known_tts is not None
+            else list(self.tts)
+        )
         return ProviderSettings(
-            llm=_normalize_chain(self.llm, known_llm, False), media=media, music=music
+            llm=_normalize_chain(self.llm, known_llm, False), media=media, music=music, tts=tts
         )
 
 

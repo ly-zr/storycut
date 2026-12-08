@@ -64,6 +64,21 @@ describe("text preparation", () => {
   it("falls back to defaults for the project language", () => {
     expect(voiceSettingsOf(project(paragraph("x")))).toEqual({ provider: "edge", voice: "ru-RU-DmitryNeural", speed: 1, split: "paragraph" });
   });
+
+  it("keeps Chatterbox expressiveness in the settings, the key and the job", () => {
+    const base = project(paragraph("Первое. Второе."));
+    const saved = { ...base, voices: { narrator: { provider: "chatterbox", voice: "c:anna.wav", speed: 1, exaggeration: 5 } } } as unknown as Project;
+    const settings = voiceSettingsOf(saved);
+    expect(settings).toEqual({ provider: "chatterbox", voice: "c:anna.wav", speed: 1, split: "paragraph", exaggeration: 2, cfg_weight: 0.5 });
+    // Edge and Piper keys do not change, so their voiced paragraphs stay ready.
+    expect(voiceKey({ provider: "edge", voice: "v", speed: 1, split: "paragraph" })).toBe("edge|v|1|paragraph");
+    expect(voiceKey(settings)).toBe("chatterbox|c:anna.wav|1|paragraph|2|0.5");
+    expect(voiceKey({ ...settings, exaggeration: 0.7 })).not.toBe(voiceKey(settings));
+    const ctx = { directory: "/p", language: "ru" as const, settings, pronunciation: undefined, licenseUrl: null };
+    const request = paragraphJob(paragraph("Первое."), ctx)!;
+    expect(request.params.voice).toEqual({ provider: "chatterbox", voice: "c:anna.wav", speed: 1, exaggeration: 2, cfg_weight: 0.5 });
+    expect(request.params.language).toBe("ru");
+  });
 });
 
 describe("voice jobs", () => {

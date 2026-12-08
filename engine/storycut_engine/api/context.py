@@ -58,7 +58,9 @@ class EngineContext:
             build_media_providers(self.http), self.provider_settings, self.secrets
         )
         self.music = MusicGenerators(build_music_providers(self.http), self.provider_settings)
-        self.tts = build_tts_providers(self.http, self.settings.data_dir / "models")
+        self.tts = build_tts_providers(
+            self.http, self.settings.data_dir / "models", self.provider_settings
+        )
         self.stt = build_stt_chain(
             self.models, self.settings.data_dir / "models", self.http, self.secrets
         )
@@ -67,12 +69,23 @@ class EngineContext:
         if self._provider_settings is None:
             self._provider_settings = self.settings_store.load()
         return self._provider_settings.normalized(
-            list(self.llm.providers), list(self.media.providers), list(self.music.providers)
+            list(self.llm.providers),
+            list(self.media.providers),
+            list(self.music.providers),
+            self.tts_servers(),
         )
+
+    def tts_servers(self) -> list[str]:
+        """Voice providers with settings in the AI providers screen (local servers)."""
+        tts: dict[str, TtsProvider] = getattr(self, "tts", {})
+        return [pid for pid, p in tts.items() if p.info.mode == "local" and p.info.vram_mb]
 
     def save_provider_settings(self, value: ProviderSettings) -> None:
         normalized = value.normalized(
-            list(self.llm.providers), list(self.media.providers), list(self.music.providers)
+            list(self.llm.providers),
+            list(self.media.providers),
+            list(self.music.providers),
+            self.tts_servers(),
         )
         self.settings_store.save(normalized)
         self._provider_settings = normalized
@@ -100,7 +113,7 @@ class EngineContext:
             settings_store=SettingsStore(settings.data_dir / "providers.json"),
         )
         register_writing(queue, ctx.llm)
-        register_voice(queue, ctx.tts)
+        register_voice(queue, ctx.tts, ctx.models)
         register_align(queue, ctx.stt)
         register_storyboard(queue, ctx.llm)
         register_overlays(queue, ctx.llm)

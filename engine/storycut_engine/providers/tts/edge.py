@@ -13,7 +13,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
 
 from ..base import HealthStatus, ProviderError, ProviderInfo
-from .base import TTS_LANGUAGES, Audio, Progress, TtsVoice
+from .base import TTS_LANGUAGES, Audio, Progress, TtsVoice, VoiceStyle
 
 log = logging.getLogger(__name__)
 
@@ -120,7 +120,15 @@ class EdgeTtsProvider:
     async def download(self, voice: str, progress: Progress) -> None:
         return None
 
-    async def synthesize(self, text: str, voice: str, *, speed: float = 1.0) -> Audio:
+    async def synthesize(
+        self,
+        text: str,
+        voice: str,
+        *,
+        speed: float = 1.0,
+        language: str | None = None,
+        style: VoiceStyle | None = None,
+    ) -> Audio:
         # The service now and then closes the connection before any audio, for texts it reads
         # fine a few seconds later: retry with growing pauses before giving up.
         last: ProviderError | None = None
