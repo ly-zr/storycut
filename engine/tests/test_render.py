@@ -14,6 +14,7 @@ from storycut_engine.project.schema import (
     Asset,
     AssetOrigin,
     Clip,
+    EnvelopePoint,
     Filter,
     Marker,
     Project,
@@ -23,7 +24,7 @@ from storycut_engine.project.schema import (
 )
 from storycut_engine.project.store import PROJECT_FILE
 from storycut_engine.render import audio as audio_module
-from storycut_engine.render import ducking
+from storycut_engine.render import ducking, envelope
 from storycut_engine.render import export as export_module
 from storycut_engine.render.compositor import (
     MainTrackRenderer,
@@ -476,6 +477,43 @@ def test_ducking_matches_the_preview() -> None:
     gain = ducking.curve(corners, c["floor"], c["start"], c["length"], c["rate"])
     assert gain is not None
     assert gain.tolist() == pytest.approx(c["gain"], abs=1e-6)
+
+
+def test_envelope_matches_the_preview() -> None:
+    case = _parity()["envelope"]
+    points = [EnvelopePoint.model_construct(**p) for p in case["points"]]
+    corners = envelope.corners(points, case["in_us"], case["speed"])
+    assert [x for corner in corners for x in corner] == pytest.approx(
+        [x for c in case["corners"] for x in (c["at"], c["gain"])]
+    )
+    c = case["curve"]
+    gain = envelope.curve(corners, c["length"], c["rate"])
+    assert gain is not None
+    assert gain.tolist() == pytest.approx(c["gain"], abs=1e-6)
+    assert envelope.curve((), 10, 50) is None
+
+
+def test_envelope_shapes_the_clip(tmp_path: Path) -> None:
+    project = Project(title="Envelope")
+    project.assets = {
+        "song": Asset(id="song", kind="audio", path="media/song.mp3", origin=_origin()),
+    }
+    (tmp_path / "media").mkdir()
+    (tmp_path / "media" / "song.mp3").write_bytes(b"")
+    music_track = next(t for t in project.timeline.tracks if t.kind == "music")
+    envelope_points = [{"at_us": 2_000_000, "gain_db": 0}, {"at_us": 3_000_000, "gain_db": -60}]
+    music_track.clips = [
+        Clip(id="m", asset_id="song", start_us=0, in_us=1_000_000, out_us=5_000_000,
+             audio={"envelope": envelope_points})
+    ]  # fmt: skip
+    (item,) = audio_module.audio_items(project, tmp_path)
+    assert item.envelope == ((1_000_000, 1.0), (2_000_000, 0.0))
+    samples = np.ones((audio_module.RATE * 4, 2), np.float32)
+    shaped = audio_module._shape(item, samples)
+    second = audio_module.RATE
+    assert shaped[0, 0] == pytest.approx(1)
+    assert shaped[second + second // 2, 1] == pytest.approx(0.5, abs=1e-3)
+    assert shaped[3 * second, 0] == 0
 
 
 def test_music_clips_that_ask_for_it_duck(tmp_path: Path) -> None:

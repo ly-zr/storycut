@@ -35,7 +35,14 @@ export interface Clip {
   fade_out_us: number;
   filters: { type: string; params: Record<string, unknown> }[];
   transition_in: { type: string; duration_us: number } | null;
-  audio: { volume_db: number; fade_in_us: number; fade_out_us: number; ducking: boolean } | null;
+  audio: {
+    volume_db: number;
+    fade_in_us: number;
+    fade_out_us: number;
+    ducking: boolean;
+    /** Key points of the gain, in source time (lib/envelope.ts, ADR 0034). */
+    envelope?: { at_us: number; gain_db: number }[];
+  } | null;
   params: Record<string, unknown>;
 }
 
@@ -430,6 +437,20 @@ export interface ChapterMusic {
   /** A running music.search or music.download job. */
   job_id?: string | null;
   error?: string | null;
+  /** The climax and the line heard in silence, marked in the scenes (ADR 0034). */
+  moments?: MusicMoment[];
+  /** The scenes were read for moments (none may have been found). */
+  moments_checked?: boolean;
+  /** A running music.moments job. */
+  moments_job_id?: string | null;
+}
+
+/** A moment where the music acts: it swells to a climax or falls silent for a line (ADR 0034). */
+export interface MusicMoment {
+  scene_id: string;
+  kind: "swell" | "pause";
+  /** Words of the scene on which the music peaks or falls silent. */
+  anchor: string;
 }
 
 export interface Script {

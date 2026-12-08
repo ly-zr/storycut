@@ -7,12 +7,15 @@ import { isAssembled } from "../lib/assembly";
 import { newId } from "../lib/editorActions";
 import { submitProjectJob } from "../lib/jobs";
 import {
+  accentsOn,
   chapterSpans,
   clearMusic,
   clearMusicErrors,
   forgetMusic,
+  markMomentsJob,
   markMusicJob,
   markPlanJob,
+  momentsRequests,
   MOODS,
   musicJobIds,
   musicOf,
@@ -21,8 +24,10 @@ import {
   planRequests,
   searchRequests,
   setChapterMood,
+  setMusicAccents,
   STYLES,
   unplannedChapters,
+  unreadMomentChapters,
   unsearchedChapters,
 } from "../lib/music";
 import { scriptOf } from "../lib/wizard";
@@ -81,6 +86,15 @@ async function search(project: Project, directory: string): Promise<void> {
   }
 }
 
+/** Submits music.moments for the chapters whose scenes were not read for moments. */
+async function readMoments(project: Project): Promise<void> {
+  const { update } = useProject.getState();
+  for (const request of momentsRequests(project, unreadMomentChapters(project))) {
+    const job = await submitProjectJob("music.moments", request.params);
+    update((p) => markMomentsJob(p, request.chapterIds, job.id));
+  }
+}
+
 /** Starts choosing music; `again` forgets the moods and the pieces found before. */
 export async function chooseMusic(again: boolean): Promise<void> {
   const state = useAutoMusic.getState();
@@ -89,6 +103,7 @@ export async function chooseMusic(again: boolean): Promise<void> {
   update((p) => clearMusicErrors(again ? forgetMusic(p) : p));
   try {
     await plan(useProject.getState().project!);
+    await readMoments(useProject.getState().project!);
   } catch (e) {
     state.set({ error: message(e) });
   }
@@ -135,6 +150,16 @@ export function AutoMusic() {
   const failed = chapters.filter((c) => musicOf(c).error).length;
   const ready = chapters.length > 0 && isAssembled(project);
   const laid = musicTrackOf(project.timeline)?.clips.some((c) => c.params?.music) ?? false;
+  const track = musicTrackOf(project.timeline);
+  const accents = track ? accentsOn(track) : true;
+  const toggleAccents = (on: boolean) =>
+    edit("history.musicAccents", (tl) => {
+      const next = setMusicAccents(tl, on);
+      if (!next) return null;
+      return (laid && placeMusic(project, next, () => newId("clip"))?.timeline) || next;
+    });
+  const momentLines = (id: string) =>
+    (musicOf(chapters.find((c) => c.id === id)!).moments ?? []).map((x) => t(`music.moment.${x.kind}`, { anchor: x.anchor }));
   const titles = (id: string) =>
     musicOf(chapters.find((c) => c.id === id)!)
       .tracks.map((tr) => musicOf(chapters.find((c) => c.id === id)!).candidates.find((x) => x.id === tr.candidate_id)?.title ?? "")
@@ -167,6 +192,10 @@ export function AutoMusic() {
           </button>
         )}
       </div>
+      <label className="row small" title={t("music.accentsHint")}>
+        <input type="checkbox" checked={accents} disabled={busy || !track || track.locked} onChange={(e) => toggleAccents(e.target.checked)} />
+        {t("music.accents")}
+      </label>
       {busy && (
         <div className="row small">
           <span className="faint">{t("music.working")}</span>
@@ -217,6 +246,12 @@ export function AutoMusic() {
                   </select>
                 </div>
                 <span className="faint small">{m.job_id || m.plan_job_id ? t("music.searching") : m.error ? m.error : titles(chapter.id) || t("music.none")}</span>
+                {accents &&
+                  momentLines(chapter.id).map((line) => (
+                    <span key={line} className="faint small">
+                      {line}
+                    </span>
+                  ))}
               </div>
             );
           })}

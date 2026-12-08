@@ -366,5 +366,34 @@
    "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in Russian, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
    "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\nThe video: \"Последний день\" — documentary, dark mood style.\n\nYou are the music editor of this documentary, in the manner of history channels with\norchestral scores. Read the chapters below and choose the background music of each one:\nits mood and its musical style.\n\nChapters:\n1. Цепь: Весной 1453 года город ждал.\n2. (untitled): Штурм начался на рассвете.\n\nMoods (id — when to use):\n- epic — battles, sieges, decisive clashes, great turning points\n- tense — danger approaching, intrigue, conspiracies, a chase, the eve of a catastrophe\n- dark — tragedy, death, massacres, plague, defeat\n- somber — loss, mourning, exile, reflection on what was lost\n- mysterious — legends, secrets, unknown origins, riddles of the past\n- majestic — empires, courts, coronations, great buildings, the height of power\n- heroic — victory, hope, a rise, a hero's deed\n- adventurous — journeys, expeditions, discoveries, campaigns on the move\n- calm — introductions, everyday life, landscapes, explanations\n- light — curious facts, humour, lighter stories\n\nStyles (id — when to use):\n- orchestral — most documentaries and history: strings, brass, piano, choir\n- period — Antiquity, the Middle Ages and the Renaissance: lute, harp, recorder, drums\n- world — stories set in Asia, Africa or the Americas: ethnic instruments and percussion\n- electronic — science, technology, space, the near past and the future\n\nRules:\n- Follow the story: the mood of a chapter is what the viewer should feel during it.\n- Vary the moods; give two chapters in a row the same mood only when the story stays there.\n- Keep one style for the whole video unless a chapter clearly moves to another world.\n- Return every chapter once, by its number.\n\nAnswer in JSON:\n{\"chapters\": [{\"chapter\": 1, \"mood\": \"calm\", \"style\": \"orchestral\"}]}"
   ]
+ },
+ {
+  "kind": "music_moments",
+  "language": "de",
+  "params": {
+   "topic": {
+    "title": "Падение Константинополя",
+    "summary": "1453",
+    "hook": "Конец империи"
+   },
+   "title": "Der letzte Tag",
+   "genre": "documentary",
+   "style": "dark_mood",
+   "chapter_title": "Der Sturm",
+   "scenes": [
+    {
+     "id": "a",
+     "text": "Im Morgengrauen  begann\nder Sturm."
+    },
+    {
+     "id": "b",
+     "text": "Der Kaiser fiel."
+    }
+   ]
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in German, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\nThe video: \"Der letzte Tag\" — documentary, dark mood style.\nChapter: \"Der Sturm\"\n\nYou are the music editor of this documentary, in the manner of history channels with\norchestral scores. Read the voice-over of the chapter below, split into 2 numbered\nscenes, and find the moments where the background music should act:\n- \"swell\": the climax of the chapter, the moment the story has been building up to (the\n  decisive assault, the turn of fortune, the great discovery). The music grows during the\n  seconds before it and peaks on it.\n- \"pause\": the one line that must be heard in silence (a death, a betrayal, a shocking\n  number, a fateful decision). The music stops right before it and returns a few seconds later.\n\nScenes:\n1. Im Morgengrauen begann der Sturm.\n2. Der Kaiser fiel.\n\nRules:\n- At most one swell and at most one pause, in different scenes. Use them only for moments\n  that really are the strongest of the chapter; return an empty list for a calm chapter.\n- \"anchor\": 1–5 words copied exactly from the scene, the words on which the music peaks\n  or falls silent.\n\nAnswer in JSON:\n{\"moments\": [{\"scene\": 7, \"kind\": \"swell\", \"anchor\": \"...\"}]}"
+  ]
  }
 ]

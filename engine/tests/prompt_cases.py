@@ -99,6 +99,21 @@ CASES: list[tuple[str, str, dict[str, Any]]] = [
             ],
         },
     ),
+    (
+        "music_moments",
+        "de",
+        {
+            "topic": TOPIC,
+            "title": "Der letzte Tag",
+            "genre": "documentary",
+            "style": "dark_mood",
+            "chapter_title": "Der Sturm",
+            "scenes": [
+                {"id": "a", "text": "Im Morgengrauen  begann\nder Sturm."},
+                {"id": "b", "text": "Der Kaiser fiel."},
+            ],
+        },
+    ),
 ]
 
 
@@ -120,6 +135,8 @@ def render_case(kind: str, language: str, params: dict[str, Any]) -> list[str]:
         prompt = overlays.suggest_prompt(params)
     elif kind == "music":
         prompt = music.plan_prompt(params)
+    elif kind == "music_moments":
+        prompt = music.moments_prompt(params)
     else:
         prompt = writing.rewrite_prompt(params)
     return [m["content"] for m in writing.messages(language, prompt)]

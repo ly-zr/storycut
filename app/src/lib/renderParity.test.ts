@@ -11,6 +11,7 @@ import { motionRect, viewRect, type KenBurnsMotion } from "./kenBurns";
 import { clipWindow, forwardPlacement, inversePlacement, normalizeTransform, type Affine } from "./transform";
 import { mixAt, slideOffsets, TRANSITION_TYPES } from "./transitions";
 import { duckCurve, duckFloor, duckPoints, duckSettings, speechSpans } from "./ducking";
+import { envelopeCorners, envelopeCurve } from "./envelope";
 
 const FIXTURE = new URL("../../../engine/tests/fixtures/render_parity.json", import.meta.url);
 const rect = (r: { x: number; y: number; w: number; h: number }) => [r.x, r.y, r.w, r.h];
@@ -158,8 +159,25 @@ function build() {
     }),
     curve: { floor: 0.2, start: 25, length: 600, rate: 50, gain: Array.from(duckCurve(corners, 0.2, 25, 600, 50) ?? []) },
   };
+  const envelopePoints = [
+    { at_us: 3_000_000, gain_db: -6 },
+    { at_us: 1_000_000, gain_db: 0 },
+    { at_us: 5_000_000, gain_db: -70 },
+    { at_us: 5_000_000, gain_db: 6 },
+    { at_us: 8_000_000, gain_db: -60 },
+    { at_us: 9_000_000, gain_db: 20 },
+  ];
+  const envelopeCorners_ = envelopeCorners(envelopePoints, 500_000, 1.25);
+  const envelope = {
+    points: envelopePoints,
+    in_us: 500_000,
+    speed: 1.25,
+    corners: envelopeCorners_,
+    curve: { length: 500, rate: 50, gain: Array.from(envelopeCurve(envelopeCorners_, 500, 50) ?? []) },
+  };
   return {
     ducking,
+    envelope,
     transform: { cases: transformCases, windows: windowCases },
     viewRect: viewCases,
     motionRect: motionCases,

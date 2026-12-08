@@ -6,6 +6,7 @@ import type { Project } from "../engine/types";
 import { isMotionSound, soundSettings, soundSource } from "../motion/sound/sound";
 import { clipLength } from "./compositor";
 import { duckFloor, duckSettings } from "./ducking";
+import { envelopeCorners, type EnvelopeCorner } from "./envelope";
 
 export const AUDIO_TRACKS = new Set(["voice", "music", "sfx"]);
 /** The mix is made at -6 dB so that summed clips do not clip before normalisation. */
@@ -33,6 +34,8 @@ export interface MixItem {
    * curve (`lib/ducking.ts`) between 1 and this; 1 — the clip does not duck.
    */
   duck: number;
+  /** Corners of the clip's volume envelope (µs from its start, linear gain; ADR 0034). */
+  envelope: EnvelopeCorner[];
 }
 
 interface AssetRef {
@@ -73,6 +76,7 @@ export function mixItems(project: Project): MixItem[] {
           fadeOutUs: clip.audio?.fade_out_us ?? 0,
           // Sounds of graphics fall on spoken words on purpose; their level is set for that.
           duck: 1,
+          envelope: [],
         });
         continue;
       }
@@ -94,6 +98,7 @@ export function mixItems(project: Project): MixItem[] {
         fadeInUs: clip.audio?.fade_in_us ?? 0,
         fadeOutUs: clip.audio?.fade_out_us ?? 0,
         duck: clip.audio?.ducking ? floor : 1,
+        envelope: envelopeCorners(clip.audio?.envelope, clip.in_us, clip.speed),
       });
     }
   }

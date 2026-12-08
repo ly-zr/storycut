@@ -9,6 +9,7 @@ import { FileSystemWritableFileStreamTarget, Muxer } from "mp4-muxer";
 import type { Clip, Project } from "../../engine/types";
 import { HEADROOM, mixItems } from "../../lib/audioMix";
 import { duckCurve, timelineDuck, type DuckPoint } from "../../lib/ducking";
+import { envelopeCurve, type EnvelopeCorner } from "../../lib/envelope";
 import { clipEnd, clipsAt, Compositor, sourceTime, type FrameSource } from "../../lib/compositor";
 import { LutCache, lutPaths } from "../../lib/filters";
 import { GlCompositor, type PictureCompositor } from "../../lib/glCompositor";
@@ -113,6 +114,8 @@ interface AudioItem {
   fadeOut: number;
   /** Lowest gain under the voice; 1 — no ducking (ADR 0032). */
   duck: number;
+  /** Volume envelope (ADR 0034). */
+  envelope: EnvelopeCorner[];
 }
 
 export function audioItems(project: Project): AudioItem[] {
@@ -126,6 +129,7 @@ export function audioItems(project: Project): AudioItem[] {
     fadeIn: Math.round((item.fadeInUs * RATE) / 1e6),
     fadeOut: Math.round((item.fadeOutUs * RATE) / 1e6),
     duck: item.duck,
+    envelope: item.envelope,
   }));
 }
 
@@ -143,6 +147,7 @@ async function decodeItem(store: KeyValueStore, projectId: string, item: AudioIt
   const outR = new Float32Array(item.length);
   const first = (item.inUs * RATE) / 1e6;
   const ducking = duckCurve(duck, item.duck, item.start, item.length, RATE);
+  const shaped = envelopeCurve(item.envelope, item.length, RATE);
   for (let i = 0; i < item.length; i++) {
     // Speed by resampling (the desktop keeps the pitch with atempo; voice clips run at 1×).
     const at = Math.floor(first + i * item.speed);
@@ -152,6 +157,7 @@ async function decodeItem(store: KeyValueStore, projectId: string, item: AudioIt
     const fromEnd = item.length - i;
     if (fromEnd <= item.fadeOut) gain *= (fromEnd - 1) / item.fadeOut;
     if (ducking) gain *= ducking[i]!;
+    if (shaped) gain *= shaped[i]!;
     outL[i] = left[at]! * gain;
     outR[i] = right[at]! * gain;
   }

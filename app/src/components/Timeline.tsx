@@ -6,6 +6,7 @@ import { paramsOf } from "../motion/graphics";
 import type { AudioAsset, Clip, MediaAsset, Project, Track } from "../engine/types";
 import { clipEnd, clipLength } from "../lib/compositor";
 import { duckFloor, duckGain, duckSettings, timelineDuck } from "../lib/ducking";
+import { envelopeCorners, envelopeGain } from "../lib/envelope";
 import {
   clampDelta,
   clipEdges,
@@ -736,10 +737,14 @@ function drawClip(
       // A clip that ducks shows its waveform lowered under the voice (ADR 0032).
       const floor = clip.audio?.ducking ? duckFloor(duckSettings(track)) : 1;
       const duck = floor < 1 ? timelineDuck(p.timeline) : null;
+      // And with its volume envelope: swells and silences (ADR 0034).
+      const shape = envelopeCorners(clip.audio?.envelope, clip.in_us, clip.speed || 1);
       for (let px = Math.floor(left); px < right; px += 2) {
         const src = clip.in_us + (px - x) * usPerPx;
-        const ducked = duck ? duckGain(duck, floor, clip.start_us + ((px - x) * 1e6) / view.pxPerSecond) : 1;
-        const peak = Math.min(1, peakBetween(wave.peaks, wave.rate, src, src + usPerPx * 2) * gain * ducked);
+        const local = ((px - x) * 1e6) / view.pxPerSecond;
+        const ducked = duck ? duckGain(duck, floor, clip.start_us + local) : 1;
+        const shaped = shape.length ? envelopeGain(shape, local) : 1;
+        const peak = Math.min(1, peakBetween(wave.peaks, wave.rate, src, src + usPerPx * 2) * gain * ducked * shaped);
         const bar = Math.max(1, peak * (h - 6));
         ctx.fillRect(px, mid - bar / 2, 1.5, bar);
       }

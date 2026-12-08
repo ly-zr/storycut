@@ -4,9 +4,10 @@
 catalogue (prompts/music_moods.json). `music.search` finds pieces for a chapter's mood in the
 music sources (Wikimedia Commons recordings, Incompetech), ranks them, downloads enough of them
 to cover the chapter and measures their loudness. `music.download` downloads another piece the
-user picked. Jobs return results; the interface writes them into the chapters and lays the
-music on the timeline (app/src/lib/music.ts). The web engine mirrors this module in
-app/src/web/pipeline/music.ts.
+user picked. `music.moments` reads the scenes of a chapter and marks its climax (the music
+swells to it) and the line to be heard in silence (ADR 0034). Jobs return results; the
+interface writes them into the chapters and lays the music on the timeline
+(app/src/lib/music.ts). The web engine mirrors this module in app/src/web/pipeline/music.ts.
 """
 
 from __future__ import annotations
@@ -38,6 +39,7 @@ from ..providers.media import (
     music_license_allowed,
 )
 from .media import SceneSearch, SearchCache, download
+from .storyboard import SceneText
 from .voice import project_folder
 from .writing import Topic, language_name, messages, topic_block
 
@@ -56,6 +58,10 @@ CROSSFADE_US = 3_000_000
 DEFAULT_MOOD = "calm"
 DEFAULT_STYLE = "orchestral"
 _ID = r"^[A-Za-z0-9_-]{1,64}$"
+# Scenes of one chapter read by music.moments (a 20-minute chapter).
+MAX_SCENES_PER_MOMENTS = 200
+MOMENT_KINDS = ("swell", "pause")
+MAX_ANCHOR = 80
 
 
 @cache
@@ -178,6 +184,60 @@ def plan_prompt(params: dict[str, Any]) -> str:
         moods=_catalog_lines(moods()),
         styles=_catalog_lines(styles()),
         language_name=language_name(p.language),
+    )
+
+
+# -- music.moments ----------------------------------------------------------------------------
+class MomentsParams(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    language: str = "en"
+    topic: dict[str, Any] = Field(default_factory=lambda: {"title": "(untitled)"})
+    title: str = ""
+    genre: str = "documentary"
+    style: str = "dramatic"
+    chapter_title: str = ""
+    scenes: list[SceneText] = Field(min_length=1, max_length=MAX_SCENES_PER_MOMENTS)
+
+
+class MomentsAnswer(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    moments: list[Any] = Field(default_factory=list)
+
+
+def clean_moments(items: list[Any], scene_ids: list[str]) -> list[dict[str, str]]:
+    """At most one swell and one pause, in different scenes, in scene order."""
+    chosen: dict[str, tuple[int, str]] = {}
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        kind = _clean(item.get("kind")).lower()
+        number = _number(item.get("scene"))
+        if kind not in MOMENT_KINDS or kind in chosen or not 1 <= number <= len(scene_ids):
+            continue
+        if any(n == number for n, _ in chosen.values()):
+            continue
+        chosen[kind] = (number, _clean(item.get("anchor"))[:MAX_ANCHOR])
+    ordered = sorted(chosen.items(), key=lambda kv: (kv[1][0], kv[0]))
+    return [
+        {"scene_id": scene_ids[number - 1], "kind": kind, "anchor": anchor}
+        for kind, (number, anchor) in ordered
+    ]
+
+
+def moments_prompt(params: dict[str, Any]) -> str:
+    p = MomentsParams(**params)
+    scenes = "\n".join(f"{index + 1}. {_clean(s.text)}" for index, s in enumerate(p.scenes))
+    return render(
+        "music_moments",
+        topic=topic_block(Topic(**p.topic)),
+        title=_clean(p.title) or "(untitled)",
+        genre=p.genre.replace("_", " "),
+        style=p.style.replace("_", " "),
+        chapter_title=_clean(p.chapter_title),
+        count=len(p.scenes),
+        scenes=scenes,
     )
 
 
@@ -350,6 +410,23 @@ def make_handlers(
             "provider": provider,
         }
 
+    async def find_moments(ctx: JobContext) -> dict[str, Any]:
+        params = MomentsParams(**ctx.params)
+        count = len(params.scenes)
+        ctx.progress(0.05, f"reading {count} scene(s)")
+        answer, provider = await generate_structured(
+            chain,
+            messages(params.language, moments_prompt(ctx.params)),
+            MomentsAnswer,
+            temperature=0.3,
+            max_tokens=1024,
+        )
+        items: list[Any] = answer.moments  # type: ignore[attr-defined]
+        return {
+            "moments": clean_moments(items, [s.id for s in params.scenes]),
+            "provider": provider,
+        }
+
     async def search(ctx: JobContext) -> dict[str, Any]:
         params = SearchParams(**ctx.params)
         folder = project_folder(params.directory)
@@ -405,7 +482,12 @@ def make_handlers(
         ctx.progress(0.1, params.candidate.provider)
         return await fetch_track(http, folder, params.candidate, ffmpeg_dir)
 
-    return {"music.plan": plan, "music.search": search, "music.download": download_one}
+    return {
+        "music.plan": plan,
+        "music.moments": find_moments,
+        "music.search": search,
+        "music.download": download_one,
+    }
 
 
 def register_music(

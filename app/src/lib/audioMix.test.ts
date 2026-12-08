@@ -93,6 +93,7 @@ describe("envelope", () => {
     speed: 1,
     gain: 0.5,
     duck: 1,
+    envelope: [],
     fadeInUs: 1_000_000,
     fadeOutUs: 2_000_000,
   };
