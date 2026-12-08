@@ -20,7 +20,7 @@ import numpy as np
 
 from ..proc import NO_WINDOW
 from ..project.schema import Project
-from . import ducking
+from . import ducking, envelope
 from . import sounds as graphic_sounds
 from .compositor import RenderError, asset_path
 
@@ -48,6 +48,8 @@ class AudioItem:
     fade_out_us: int
     # Lowest gain under the voice (ADR 0032); 1 — the clip does not duck.
     duck: float = 1.0
+    # Corners of the volume envelope (µs from the clip's start, linear gain; ADR 0034).
+    envelope: tuple[tuple[float, float], ...] = ()
 
     @property
     def length_us(self) -> int:
@@ -71,6 +73,7 @@ class AudioItem:
             "gain": round(self.gain, 6),
             "fades": [self.fade_in_us, self.fade_out_us],
             "duck": round(self.duck, 6),
+            "envelope": [[round(a, 3), round(g, 6)] for a, g in self.envelope],
         }
 
 
@@ -135,6 +138,9 @@ def audio_items(
                     fade_in_us=audio.fade_in_us if audio else 0,
                     fade_out_us=audio.fade_out_us if audio else 0,
                     duck=duck_floor if audio is not None and audio.ducking else 1.0,
+                    envelope=envelope.corners(audio.envelope, clip.in_us, clip.speed)
+                    if audio is not None
+                    else (),
                 )
             )
     items.sort(key=lambda item: item.start_us)
@@ -214,6 +220,9 @@ def _shape(item: AudioItem, samples: np.ndarray) -> np.ndarray:
                 samples[:n] *= ramp[:, None]
             else:
                 samples[length - n :] *= ramp[::-1, None]
+    gain = envelope.curve(item.envelope, length, RATE)
+    if gain is not None:
+        samples *= gain[:, None]
     return samples
 
 

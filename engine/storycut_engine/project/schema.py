@@ -59,11 +59,20 @@ class Transition(_Model):
     duration_us: int = Field(ge=0)
 
 
+class EnvelopePoint(_Model):
+    """A key point of a clip's gain, in the time of its source file (ADR 0034)."""
+
+    at_us: int
+    # At -60 dB or below the clip is silent.
+    gain_db: float = Field(0.0, ge=-60, le=12)
+
+
 class ClipAudio(_Model):
     volume_db: float = 0.0
     fade_in_us: int = Field(0, ge=0)
     fade_out_us: int = Field(0, ge=0)
     ducking: bool = False
+    envelope: list[EnvelopePoint] = Field(default_factory=list, max_length=2000)
 
 
 class Clip(_Model):

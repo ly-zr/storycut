@@ -1,5 +1,5 @@
-// Step 9 of the web engine: background music of the chapters (music.plan / music.search /
-// music.download). Mirrors engine/storycut_engine/pipeline/music.py: same params, prompt,
+// Step 9 of the web engine: background music of the chapters (music.plan / music.moments /
+// music.search / music.download). Mirrors engine/storycut_engine/pipeline/music.py: same params, prompt,
 // ranking and results. The web version has only Wikimedia Commons recordings (Incompetech
 // sends no CORS headers); loudness is measured here (ITU-R BS.1770), where the desktop uses
 // FFmpeg's ebur128 filter.
@@ -26,6 +26,10 @@ export const CROSSFADE_US = 3_000_000;
 export const DEFAULT_MOOD = "calm";
 export const DEFAULT_STYLE = "orchestral";
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
+/** Scenes of one chapter read by music.moments (a 20-minute chapter). */
+export const MAX_SCENES_PER_MOMENTS = 200;
+const MOMENT_KINDS = ["swell", "pause"];
+const MAX_ANCHOR = 80;
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -140,6 +144,67 @@ export function cleanPlan(items: unknown[], chapterIds: string[]): ChapterPlan[]
 const planAnswer = (value: unknown): unknown[] => {
   if (!isObj(value)) throw new Error("an object with chapters expected");
   return Array.isArray(value.chapters) ? value.chapters : [];
+};
+
+// -- music.moments ----------------------------------------------------------------------------
+
+interface SceneText {
+  id: string;
+  text: string;
+}
+
+function toScenes(value: unknown): SceneText[] {
+  if (!Array.isArray(value) || value.length < 1 || value.length > MAX_SCENES_PER_MOMENTS) {
+    throw new Error(`scenes: 1–${MAX_SCENES_PER_MOMENTS} scenes expected`);
+  }
+  return value.map((v) => {
+    const s = isObj(v) ? v : {};
+    const id = str(s.id);
+    const text = str(s.text);
+    if (!ID.test(id)) throw new Error("scene id: invalid");
+    if (!text || text.length > 3000) throw new Error("scene text: 1–3000 characters");
+    return { id, text };
+  });
+}
+
+export function momentsPrompt(params: Obj): string {
+  const scenes = toScenes(params.scenes);
+  return render("music_moments", {
+    topic: topicBlock(toTopic(params.topic ?? { title: "(untitled)" })),
+    title: clean(params.title) || "(untitled)",
+    genre: str(params.genre ?? "documentary").replace(/_/g, " "),
+    style: str(params.style ?? "dramatic").replace(/_/g, " "),
+    chapter_title: clean(params.chapter_title),
+    count: scenes.length,
+    scenes: scenes.map((s, i) => `${i + 1}. ${clean(s.text)}`).join("\n"),
+  });
+}
+
+export interface MusicMomentFound {
+  scene_id: string;
+  kind: string;
+  anchor: string;
+}
+
+/** At most one swell and one pause, in different scenes, in scene order. */
+export function cleanMoments(items: unknown[], sceneIds: string[]): MusicMomentFound[] {
+  const chosen = new Map<string, [number, string]>();
+  for (const item of items) {
+    if (!isObj(item)) continue;
+    const kind = clean(item.kind).toLowerCase();
+    const n = number(item.scene);
+    if (!MOMENT_KINDS.includes(kind) || chosen.has(kind) || n < 1 || n > sceneIds.length) continue;
+    if ([...chosen.values()].some(([m]) => m === n)) continue;
+    chosen.set(kind, [n, clean(item.anchor).slice(0, MAX_ANCHOR)]);
+  }
+  return [...chosen.entries()]
+    .sort((a, b) => a[1][0] - b[1][0] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+    .map(([kind, [n, anchor]]) => ({ scene_id: sceneIds[n - 1]!, kind, anchor }));
+}
+
+const momentsAnswer = (value: unknown): unknown[] => {
+  if (!isObj(value)) throw new Error("an object with moments expected");
+  return Array.isArray(value.moments) ? value.moments : [];
 };
 
 // -- loudness ---------------------------------------------------------------------------------
@@ -335,6 +400,18 @@ export function musicHandlers(
     return { chapters: cleanPlan(items, chapters.map((c) => c.id)), provider };
   };
 
+  const findMoments: JobHandler = async (ctx) => {
+    const scenes = toScenes(ctx.params.scenes);
+    const prompt = momentsPrompt(ctx.params);
+    ctx.progress(0.05, `reading ${scenes.length} scene(s)`);
+    const [items, provider] = await generateStructured(chain, messages(str(ctx.params.language || "en"), prompt), momentsAnswer, {
+      temperature: 0.3,
+      maxTokens: 1024,
+      signal: ctx.signal,
+    });
+    return { moments: cleanMoments(items, scenes.map((s) => s.id)), provider };
+  };
+
   const search: JobHandler = async (ctx) => {
     const projectId = projectIdOf(String(ctx.params.directory ?? ""));
     const needs = toNeeds(ctx.params.chapters);
@@ -389,5 +466,5 @@ export function musicHandlers(
     return fetchTrack(projectId, candidate, ctx.signal);
   };
 
-  return { "music.plan": plan, "music.search": search, "music.download": downloadOne };
+  return { "music.plan": plan, "music.moments": findMoments, "music.search": search, "music.download": downloadOne };
 }

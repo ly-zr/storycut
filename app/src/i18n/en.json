@@ -173,7 +173,8 @@
     "acceptGraphics": "Accept graphics",
     "clearGraphics": "Remove graphics suggestions",
     "autoMusic": "Music by chapters",
-    "clearMusic": "Remove music"
+    "clearMusic": "Remove music",
+    "musicAccents": "Swells and pauses of the music"
   },
   "settings": {
     "title": "Settings",
@@ -1074,6 +1075,12 @@
     "again": "Choose again",
     "againHint": "Forget the moods and the pieces found, and choose everything anew",
     "clear": "Remove music",
+    "accents": "Swells and pauses",
+    "accentsHint": "The music grows before the climax of a chapter and falls silent for its key line",
+    "moment": {
+      "swell": "↗ climax: “{{anchor}}”",
+      "pause": "‖ silence: “{{anchor}}”"
+    },
     "working": "Choosing music…",
     "placing": "Laying the music…",
     "report": "Chapters with music: {{placed}}, left alone: {{skipped}}.",

@@ -4,7 +4,7 @@ import type { LlmChain } from "../providers/llm";
 import { musicLicenseAllowed, wikimediaAudioCandidate, type MediaProvider } from "../providers/media";
 import { MemoryStore } from "../storage";
 import { mediaKey, SearchCache } from "./media";
-import { cleanPlan, integratedLoudness, MAX_TRACKS, musicHandlers, pick, queriesFor } from "./music";
+import { cleanMoments, cleanPlan, integratedLoudness, MAX_TRACKS, musicHandlers, pick, queriesFor } from "./music";
 
 const S = 1_000_000;
 
@@ -179,5 +179,24 @@ describe("music jobs", () => {
 
     const download = await handlers["music.download"]!(ctx({ directory: "/proj", candidate: found[1], slot: 0 }));
     expect(download).toMatchObject({ path: "media/wikimedia_14.mp3", loudness_lufs: -21.5 });
+  });
+});
+
+describe("music moments", () => {
+  it("keeps one swell and one pause, in different scenes, as the engine does", () => {
+    const items = [
+      { scene: 3, kind: "Swell", anchor: "  the   walls  fell " },
+      { scene: 3, kind: "pause", anchor: "same scene" },
+      { scene: "1", kind: "pause", anchor: "He died." },
+      { scene: 2, kind: "swell", anchor: "second swell" },
+      { scene: 9, kind: "pause" },
+      { scene: 2, kind: "boom" },
+      "junk",
+    ];
+    expect(cleanMoments(items, ["a", "b", "c"])).toEqual([
+      { scene_id: "a", kind: "pause", anchor: "He died." },
+      { scene_id: "c", kind: "swell", anchor: "the walls fell" },
+    ]);
+    expect(cleanMoments([], ["a"])).toEqual([]);
   });
 });

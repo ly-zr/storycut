@@ -284,6 +284,47 @@ async def test_plan_job() -> None:
     assert "- epic — battles" in chain.prompts[0]
 
 
+def test_clean_moments() -> None:
+    items = [
+        {"scene": 3, "kind": "Swell", "anchor": "  the   walls  fell "},
+        {"scene": 3, "kind": "pause", "anchor": "same scene"},  # one moment per scene
+        {"scene": "1", "kind": "pause", "anchor": "He died."},
+        {"scene": 2, "kind": "swell", "anchor": "second swell"},  # one swell only
+        {"scene": 9, "kind": "pause"},
+        {"scene": 2, "kind": "boom"},
+        "junk",
+    ]
+    assert music.clean_moments(items, ["a", "b", "c"]) == [
+        {"scene_id": "a", "kind": "pause", "anchor": "He died."},
+        {"scene_id": "c", "kind": "swell", "anchor": "the walls fell"},
+    ]
+    assert music.clean_moments([], ["a"]) == []
+
+
+async def test_moments_job() -> None:
+    chain = FakeChain({"moments": [{"scene": 2, "kind": "swell", "anchor": "The walls"}]})
+    handlers = music.make_handlers(chain, None, None, None, None)  # type: ignore[arg-type]
+
+    class Ctx:
+        params: ClassVar[dict[str, Any]] = {
+            "language": "en",
+            "topic": {"title": "Fall"},
+            "chapter_title": "Siege",
+            "scenes": [{"id": "s1", "text": "Dawn."}, {"id": "s2", "text": "The walls fell."}],
+        }
+
+        def progress(self, *_: Any) -> None:
+            pass
+
+    result = await handlers["music.moments"](Ctx())
+    assert result == {
+        "moments": [{"scene_id": "s2", "kind": "swell", "anchor": "The walls"}],
+        "provider": "fake",
+    }
+    assert "2. The walls fell." in chain.prompts[0]
+    assert 'Chapter: "Siege"' in chain.prompts[0]
+
+
 def test_search_and_download_jobs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     calls: dict[str, int] = {}
     # FFmpeg is slow to start on some machines; the measurement has its own test.

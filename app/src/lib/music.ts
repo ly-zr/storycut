@@ -3,12 +3,18 @@
 // downloads enough of them to cover the chapter and measures their loudness (music.search);
 // another piece can be picked any time (music.download). What was found is kept in the
 // chapters; `placeMusic` lays it on the music track: pieces of a chapter one after another,
-// neighbours crossfaded, the level evened out by loudness, ducking under the voice on.
+// neighbours crossfaded, the level evened out by loudness, ducking under the voice on. The
+// text model also marks each chapter's climax and the line to be heard in silence
+// (music.moments, ADR 0034): the music swells to the one and stops for the other, through the
+// volume envelope of its clips (lib/envelope.ts).
 
-import type { ChapterMusic, Clip, Job, MediaCandidate, MusicTrack, Project, ScriptChapter, Timeline, Track } from "../engine/types";
+import type { ChapterMusic, Clip, Job, MediaCandidate, MusicMoment, MusicTrack, Project, ScriptChapter, Timeline, Track } from "../engine/types";
+import { anchorIndex } from "../motion/autoplace";
+import { LEAD_IN_US } from "./assembly";
 import { clipEnd } from "./compositor";
 import { finish } from "./edit";
-import { assetFor, type Downloaded } from "./storyboard";
+import { envelopeGain, SILENT_DB, type EnvelopeCorner, type EnvelopePoint } from "./envelope";
+import { assetFor, narrationLayout, retimeScenes, sceneWords, scenesOf, wordStarts, type Downloaded } from "./storyboard";
 import { toClipType } from "./transitions";
 import { briefOf, narrationOf, scriptOf, withScript } from "./wizard";
 
@@ -33,12 +39,36 @@ const MAX_GAIN_DB = 12;
 const MIN_PIECE_US = Math.ceil(CROSSFADE_US / 0.4);
 /** A safety limit of pieces in one chapter (short pieces repeated in a long chapter). */
 const MAX_PIECES = 60;
+/** Scenes of one chapter read by music.moments (the engine takes up to 200). */
+export const MOMENTS_SCENES = 200;
+/** A swell: the music grows this long before the climax, by this much, holds, and settles. */
+export const SWELL_RISE_US = 12_000_000;
+export const SWELL_DB = 6;
+export const SWELL_HOLD_US = 5_000_000;
+export const SWELL_FALL_US = 4_000_000;
+/** A pause: the music fades out and is silent this long before the line… */
+export const PAUSE_OUT_US = 1_500_000;
+export const PAUSE_LEAD_US = 300_000;
+/** …stays silent while it is said and comes back. */
+export const PAUSE_HOLD_US = 4_000_000;
+export const PAUSE_BACK_US = 3_000_000;
 
 /** Mood and style ids of engine/storycut_engine/prompts/music_moods.json. */
 export const MOODS = ["epic", "tense", "dark", "somber", "mysterious", "majestic", "heroic", "adventurous", "calm", "light"] as const;
 export const STYLES = ["orchestral", "period", "world", "electronic"] as const;
 
-const EMPTY: ChapterMusic = { mood: "", style: "", candidates: [], tracks: [], plan_job_id: null, job_id: null, error: null };
+const EMPTY: ChapterMusic = {
+  mood: "",
+  style: "",
+  candidates: [],
+  tracks: [],
+  plan_job_id: null,
+  job_id: null,
+  error: null,
+  moments: [],
+  moments_checked: false,
+  moments_job_id: null,
+};
 
 export const musicOf = (chapter: ScriptChapter): ChapterMusic => ({ ...EMPTY, ...chapter.music });
 
@@ -171,6 +201,47 @@ export const forgetMusic = (project: Project): Project =>
     () => ({ ...EMPTY }),
   );
 
+/** Chapters with scenes not read for moments yet, and no job reads them now. */
+export const unreadMomentChapters = (project: Project): ScriptChapter[] => {
+  const withScenes = new Set(
+    scenesOf(project)
+      .filter((s) => s.text.trim())
+      .map((s) => s.chapter_id),
+  );
+  return scriptOf(project).chapters.filter((c) => {
+    const m = musicOf(c);
+    return withScenes.has(c.id) && !m.moments_checked && !m.moments_job_id;
+  });
+};
+
+/** music.moments requests for `targets`: one per chapter, its first MOMENTS_SCENES scenes. */
+export function momentsRequests(project: Project, targets: ScriptChapter[]): ChapterJobRequest[] {
+  const brief = briefOf(project);
+  const narration = narrationOf(project);
+  const scenes = scenesOf(project);
+  return targets.flatMap((chapter) => {
+    const own = scenes.filter((s) => s.chapter_id === chapter.id && s.text.trim()).slice(0, MOMENTS_SCENES);
+    if (!own.length) return [];
+    return [
+      {
+        chapterIds: [chapter.id],
+        params: {
+          language: project.language,
+          topic: brief.topic ?? { title: project.title },
+          title: brief.concept?.title ?? project.title,
+          genre: narration.genre,
+          style: narration.style,
+          chapter_title: chapter.title,
+          scenes: own.map((s) => ({ id: s.id, text: s.text.slice(0, 3000) })),
+        },
+      },
+    ];
+  });
+}
+
+export const markMomentsJob = (project: Project, ids: string[], jobId: string): Project =>
+  patchChapters(project, ids, (m) => ({ ...m, moments_job_id: jobId }));
+
 /** A music.download request for a candidate in the chapter's piece number `slot`. */
 export const downloadRequest = (directory: string, candidate: MediaCandidate, slot: number): Record<string, unknown> => ({
   directory,
@@ -181,7 +252,7 @@ export const downloadRequest = (directory: string, candidate: MediaCandidate, sl
 export const musicJobIds = (project: Project): string[] =>
   scriptOf(project).chapters.flatMap((c) => {
     const m = musicOf(c);
-    return [m.plan_job_id, m.job_id].filter((id): id is string => !!id);
+    return [m.plan_job_id, m.job_id, m.moments_job_id].filter((id): id is string => !!id);
   });
 
 const failure = (job: Job) => (job.status === "cancelled" ? "cancelled" : (job.error ?? "failed"));
@@ -207,6 +278,22 @@ interface PlanItem {
 export function applyMusicJob(project: Project, job: Job): Project | null {
   const chapters = scriptOf(project).chapters;
   const ok = job.status === "done" && job.result !== null;
+  if (job.kind === "music.moments") {
+    const waiting = chapters.filter((c) => musicOf(c).moments_job_id === job.id);
+    if (!waiting.length) return null;
+    const found = ((job.result?.moments as MusicMoment[] | undefined) ?? []).filter((x) => x.kind === "swell" || x.kind === "pause");
+    // A failed reading is not repeated by itself: the music is laid without moments.
+    return patchChapters(
+      project,
+      waiting.map((c) => c.id),
+      (m) => ({
+        ...m,
+        moments_job_id: null,
+        moments_checked: true,
+        moments: ok ? found.map((x) => ({ scene_id: x.scene_id, kind: x.kind, anchor: x.anchor })) : [],
+      }),
+    );
+  }
   if (job.kind === "music.plan") {
     const waiting = chapters.filter((c) => musicOf(c).plan_job_id === job.id);
     if (!waiting.length) return null;
@@ -290,6 +377,99 @@ export function gainFor(loudness: number | null): number {
   return Math.round(Math.min(MAX_GAIN_DB, Math.max(MIN_GAIN_DB, gain)) * 10) / 10;
 }
 
+// -- swells and pauses -------------------------------------------------------------------------
+
+export interface MomentAt {
+  chapterId: string;
+  kind: MusicMoment["kind"];
+  /** When the first word of the anchor is spoken (timeline µs). */
+  atUs: number;
+}
+
+/** Where the chapters' moments fall on the timeline: at the first word of their anchor. */
+export function momentTimes(project: Project): MomentAt[] {
+  const chapters = scriptOf(project).chapters.filter((c) => musicOf(c).moments?.length);
+  if (!chapters.length) return [];
+  const layout = narrationLayout(project);
+  const starts = wordStarts(layout);
+  const { scenes, stale } = retimeScenes(project, layout);
+  const byId = new Map(scenes.map((s) => [s.id, s]));
+  const out: MomentAt[] = [];
+  for (const chapter of chapters) {
+    for (const moment of musicOf(chapter).moments ?? []) {
+      const scene = byId.get(moment.scene_id);
+      if (!scene || stale.has(scene.id)) continue;
+      const words = sceneWords(scene, layout, starts);
+      if (!words?.length) continue;
+      const word = words[anchorIndex(words.map((w) => w.text), moment.anchor)]!;
+      out.push({ chapterId: chapter.id, kind: moment.kind, atUs: LEAD_IN_US + word.start_us });
+    }
+  }
+  return out.sort((a, b) => a.atUs - b.atUs);
+}
+
+/** The stretch of the timeline a moment changes. */
+export const momentWindow = (m: MomentAt): [number, number] =>
+  m.kind === "swell" ? [m.atUs - SWELL_RISE_US, m.atUs + SWELL_HOLD_US + SWELL_FALL_US] : [m.atUs - PAUSE_LEAD_US - PAUSE_OUT_US, m.atUs + PAUSE_HOLD_US + PAUSE_BACK_US];
+
+/**
+ * Corners of the music's gain over the timeline (linear, 1 between the moments). Pauses go
+ * first; a moment whose stretch meets one already taken, or that would start before the video,
+ * is left out.
+ */
+export function accentCorners(moments: readonly MomentAt[]): EnvelopeCorner[] {
+  const order = [...moments].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "pause" ? -1 : 1) || a.atUs - b.atUs);
+  const taken: { from: number; to: number; moment: MomentAt }[] = [];
+  for (const moment of order) {
+    const [from, to] = momentWindow(moment);
+    if (from < 0 || taken.some((x) => from < x.to && to > x.from)) continue;
+    taken.push({ from, to, moment });
+  }
+  const peak = 10 ** (SWELL_DB / 20);
+  return taken
+    .sort((a, b) => a.from - b.from)
+    .flatMap(({ from, to, moment: m }) =>
+      m.kind === "swell"
+        ? [
+            { at: from, gain: 1 },
+            { at: m.atUs, gain: peak },
+            { at: m.atUs + SWELL_HOLD_US, gain: peak },
+            { at: to, gain: 1 },
+          ]
+        : [
+            { at: from, gain: 1 },
+            { at: m.atUs - PAUSE_LEAD_US, gain: 0 },
+            { at: m.atUs + PAUSE_HOLD_US, gain: 0 },
+            { at: to, gain: 1 },
+          ],
+    );
+}
+
+/** The part of the timeline's gain curve that falls on a clip, as its envelope (source time). */
+export function clipEnvelope(clip: Clip, corners: readonly EnvelopeCorner[]): EnvelopePoint[] {
+  const start = clip.start_us;
+  const end = clipEnd(clip);
+  const inside = corners.filter((c) => c.at > start && c.at < end);
+  const first = envelopeGain(corners, start);
+  const last = envelopeGain(corners, end);
+  if (!inside.length && first === 1 && last === 1) return [];
+  const toDb = (gain: number) => (gain <= 0 ? SILENT_DB : Math.max(SILENT_DB, Math.round(2000 * Math.log10(gain)) / 100));
+  return [{ at: start, gain: first }, ...inside, { at: end, gain: last }].map((c) => ({
+    at_us: Math.round(clip.in_us + (c.at - start) * clip.speed),
+    gain_db: toDb(c.gain),
+  }));
+}
+
+/** Swells and pauses are on for the music track unless `params.accents` is false. */
+export const accentsOn = (track: Pick<Track, "params">): boolean => track.params?.accents !== false;
+
+/** Turns swells and pauses on or off for the music track (the music is laid again after). */
+export function setMusicAccents(timeline: Timeline, on: boolean): Timeline | null {
+  const track = musicTrackOf(timeline);
+  if (!track) return null;
+  return { ...timeline, tracks: timeline.tracks.map((t) => (t === track ? { ...t, params: { ...t.params, accents: on } } : t)) };
+}
+
 export interface MusicPlacement {
   timeline: Timeline;
   /** Chapters given music. */
@@ -364,6 +544,15 @@ export function placeMusic(project: Project, timeline: Timeline, newId: () => st
     placed++;
   }
   if (previous) previous.audio = { ...previous.audio!, fade_out_us: FADE_OUT_US };
+  // Swells to the climaxes and silences for the key lines (ADR 0034).
+  const corners = accentsOn(track) ? accentCorners(momentTimes(project)) : [];
+  if (corners.length) {
+    for (const clip of clips) {
+      if (!isAutoMusic(clip)) continue;
+      const envelope = clipEnvelope(clip, corners);
+      if (envelope.length) clip.audio = { ...clip.audio!, envelope };
+    }
+  }
   const before = track.clips.filter(isAutoMusic).length;
   if (!placed && !before) return { timeline, placed, skipped };
   const next = finish(

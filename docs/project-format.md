@@ -176,7 +176,11 @@ Clip {
   "transition_in": { "type": "xfade:fade", "duration_us" } | null,  // перекрытие с предыдущим клипом
   "audio": { "volume_db", "fade_in_us", "fade_out_us", "ducking": true },  // ducking — тише под
                                 // голосом на глубину дорожки (params.duck = {on, depth_db}
-                                // у «Музыки» и «Эффектов», ADR 0032)
+                                // у «Музыки» и «Эффектов», ADR 0032); envelope —
+                                // ключевые точки громкости [{at_us, gain_db}] во времени
+                                // исходного файла, линейно между ними, ≤ −60 дБ — тишина
+                                // (нарастания и паузы музыки, ADR 0034); у дорожки «Музыка»
+                                // params.accents = false выключает нарастания и паузы
   "params": {}                  // параметры шаблона графики; автосборка пишет сюда
                                 // scene_ids (основное видео) и paragraph_id (озвучка);
                                 // у субтитра (template_id "subtitle"): text (строки через
