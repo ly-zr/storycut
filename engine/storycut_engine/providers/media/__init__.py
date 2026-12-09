@@ -27,6 +27,7 @@ from .met import MetProvider
 from .nasa import NasaProvider
 from .pexels import PexelsProvider
 from .pixabay import PixabayProvider
+from .smithsonian import SmithsonianProvider
 from .wikimedia import WikimediaProvider
 
 
@@ -35,6 +36,7 @@ def build_media_providers(http: httpx.AsyncClient) -> dict[str, MediaProvider]:
         WikimediaProvider(http),
         MetProvider(http),
         ClevelandProvider(http),
+        SmithsonianProvider(http),
         EuropeanaProvider(http),
         NasaProvider(http),
         InternetArchiveProvider(http),
@@ -95,6 +97,7 @@ __all__ = [
     "PixabayProvider",
     "SearchKind",
     "SearchRequest",
+    "SmithsonianProvider",
     "WikimediaProvider",
     "build_media_providers",
     "license_allowed",

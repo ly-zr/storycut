@@ -558,6 +558,7 @@
     "providers": {
       "wikimedia": "Wikimedia Commons",
       "cleveland": "Кливлендский музей искусства",
+      "smithsonian": "Смитсоновский институт",
       "europeana": "Europeana",
       "met": "Метрополитен-музей",
       "nasa": "NASA",
