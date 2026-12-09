@@ -10,9 +10,11 @@ import {
   markVoiceJob,
   paragraphJob,
   paragraphVoiceKey,
+  respokenSegments,
   rolesIn,
   segmentJob,
   speakerSettings,
+  spokenText,
   voiceContext,
   withRoleVoice,
   splitFragments,
@@ -260,5 +262,52 @@ describe("voices of roles and emotions (ADR 0039)", () => {
     expect(speakerSettings(base, { role: "наполеон" })).toMatchObject({ exaggeration: 0.5, cfg_weight: 0.5 });
     const items = paragraphJob(paragraph(text), voiceContext(base, "/p", null))!.params.items as { voice?: Record<string, unknown> }[];
     expect(items.at(-1)!.voice).toEqual({ provider: "chatterbox", voice: "p:Emily.wav", speed: 1, exaggeration: 0.8, cfg_weight: 0.4 });
+  });
+});
+
+describe("pronunciation and stale fragments (ADR 0040)", () => {
+  const settings = { provider: "edge", voice: "ru-RU-DmitryNeural", speed: 1, split: "sentence" } as const;
+
+  it("applies global, project and paragraph dictionaries, the narrower winning", () => {
+    const base = { ...project(paragraph("x")), pronunciation: { ru: { замок: "з+амок", XIV: "четырнадцать" } } } as Project;
+    const ctx = voiceContext(base, "/p", null, { XIV: "четырнадцатый", Рим: "Рим" });
+    const p = { ...paragraph("Замок. XIV."), pronunciation: { замок: "зам+ок" } };
+    expect(spokenText("Замок. XIV.", ctx, p)).toBe("Замо\u0301к. четырнадцать.");
+    const request = paragraphJob(p, { ...ctx, settings })!;
+    expect(request.segments.map((s) => s.spoken)).toEqual(["Замо\u0301к.", "четырнадцать."]);
+    expect((request.params.items as { text: string }[]).map((i) => i.text)).toEqual(["Замо\u0301к.", "четырнадцать."]);
+  });
+
+  it("marks only fragments whose reading changed as stale", () => {
+    const p = paragraph("Замок. Конец.");
+    let ctx = { directory: "/p", language: "ru" as const, settings, pronunciation: {}, licenseUrl: null };
+    const request = paragraphJob(p, ctx)!;
+    let current = markVoiceJob(project(p), "p1", "j1");
+    const items = request.segments.map((s, i) => ({ id: s.id, path: `generated/voice/${i}.mp3`, duration_us: 1_000_000 }));
+    current = applyJobs(current, { j1: job("j1", request.params, { items }) })!;
+    const voiced = scriptOf(current).chapters[0]!.paragraphs[0]!;
+    const spoken = (c: typeof ctx) => (s: { text: string }) => spokenText(s.text, c, voiced);
+    expect(voiceStatus(voiced, voiceKey(settings), spoken(ctx))).toBe("ready");
+
+    ctx = { ...ctx, pronunciation: { замок: "з+амок" } };
+    expect(voiceStatus(voiced, voiceKey(settings), spoken(ctx))).toBe("stale");
+    expect(respokenSegments(voiced, ctx).map((s) => s.text)).toEqual(["Замок."]);
+
+    // Re-voicing that fragment records its new reading, and the paragraph is ready again.
+    const segment = respokenSegments(voiced, ctx)[0]!;
+    const single = segmentJob(voiced, segment, ctx);
+    current = markVoiceJob(current, "p1", "j2", segment.id);
+    current = applyJobs(current, { j2: job("j2", single.params, { items: [{ id: segment.id, path: "generated/voice/n.mp3", duration_us: 900_000 }] }) })!;
+    const again = scriptOf(current).chapters[0]!.paragraphs[0]!;
+    expect(again.audio!.segments[0]!.spoken).toBe("За\u0301мок.");
+    expect(voiceStatus(again, voiceKey(settings), (s) => spokenText(s.text, ctx, again))).toBe("ready");
+  });
+
+  it("does not check fragments voiced before readings were recorded", () => {
+    const voiced: Paragraph = {
+      ...paragraph("Замок."),
+      audio: { source_text: "Замок.", voice_key: voiceKey(settings), segments: [{ id: "s", text: "Замок.", asset_id: "a", duration_us: 1, pause_after_us: 0 }] },
+    };
+    expect(voiceStatus(voiced, voiceKey(settings), () => "другое")).toBe("ready");
   });
 });

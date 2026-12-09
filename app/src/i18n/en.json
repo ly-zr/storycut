@@ -459,6 +459,29 @@
       "hint": "When each word is spoken: scenes, subtitles and graphics are built on them. Locally with faster-whisper, otherwise Groq Whisper (needs a Groq key).",
       "run": "Compute timings ({{count}})",
       "match": "Heard as written: {{percent}}% of words. If low, listen to the fragment: the voice may have misread the text."
+    },
+    "dictionary": {
+      "title": "Pronunciation dictionary",
+      "count": "entries: {{count}}",
+      "hint": "How words and phrases are read: “Louis XIV” → “Louis the Fourteenth”. Stress: + before the vowel (з+амок) or click a word in the paragraph text. The paragraph's dictionary wins over the project's, and the project's over the shared one.",
+      "scopes": {
+        "paragraph": "This paragraph",
+        "project": "Project",
+        "global": "All projects"
+      },
+      "empty": "No entries yet.",
+      "written": "Written",
+      "spoken": "Read as",
+      "add": "Add",
+      "remove": "Remove",
+      "listen": "Listen",
+      "listenWord": "Listen to the word",
+      "stress": "Stress:",
+      "readAs": "Read as",
+      "save": "Save",
+      "afterSave": "Fragments that now read differently are marked stale: “Voice missing” regenerates only them. Piper ignores stress marks.",
+      "open": "Paragraph text: click a word to set its stress and reading",
+      "revoice": "Re-voice fragments with the new reading: {{count}}"
     }
   },
   "storyboard": {

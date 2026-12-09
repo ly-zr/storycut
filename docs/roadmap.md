@@ -98,7 +98,9 @@
 - [ ] Chatterbox: несколько голосов, эмоции; словарь произношения, ударения для ru
   (Chatterbox Multilingual через локальный сервер, эмоциональность, клонирование голоса
   → [ADR 0038](decisions/0038-chatterbox.md); голоса ролей и эмоции фрагментов по разметке
-  `[[voice:роль:эмоция]]` → [ADR 0039](decisions/0039-role-voices.md))
+  `[[voice:роль:эмоция]]` → [ADR 0039](decisions/0039-role-voices.md); словари произношения трёх
+  уровней, ударения щелчком по слову, переозвучка только изменившихся фрагментов
+  → [ADR 0040](decisions/0040-pronunciation.md))
 
 ## Этап 4 — Генерация и качество
 - [ ] Stable Diffusion локально (SDXL-Turbo / SDXL / FLUX-schnell GGUF), IP-Adapter

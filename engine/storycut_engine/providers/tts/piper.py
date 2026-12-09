@@ -79,6 +79,11 @@ def _load_hint(exc: BaseException) -> str:
     return message
 
 
+def strip_stress(text: str) -> str:
+    """Removes stress marks (the combining acute accent after a vowel)."""
+    return text.replace("\u0301", "")
+
+
 def wav_duration_us(data: bytes) -> int:
     with wave.open(io.BytesIO(data), "rb") as wav:
         rate = wav.getframerate()
@@ -289,6 +294,8 @@ class PiperProvider:
         style: VoiceStyle | None = None,
     ) -> Audio:
         model = await self._voice(voice)
+        # Stress marks (U+0301, ADR 0040) are not read by Piper's espeak phonemizer: dropped.
+        text = strip_stress(text)
         try:
             data = await asyncio.to_thread(self._synthesizer, model, text, speed)
         except (ImportError, OSError) as exc:

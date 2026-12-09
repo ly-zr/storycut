@@ -477,7 +477,8 @@ export function piper(load: () => Promise<PiperModule> = () => import("@mintplex
           if (loaded !== voice) lib.TtsSession._instance = null;
           const session = await lib.TtsSession.create({ voiceId: voice, wasmPaths: PIPER_WASM_PATHS });
           loaded = voice;
-          const wav = await session.predict(text);
+          // Stress marks (U+0301, ADR 0040) are not read by Piper's phonemizer: dropped.
+          const wav = await session.predict(text.split("\u0301").join(""));
           const duration = wavDurationUs(await wav.arrayBuffer());
           if (!duration) throw new ProviderError("piper", "bad_response", "empty audio");
           return { blob: new Blob([wav], { type: "audio/wav" }), ext: "wav" as const, duration_us: duration };
