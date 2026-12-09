@@ -11,6 +11,10 @@ videos are offered (SDXL-Turbo is non-commercial, so it is not a preset):
 - `sdxl`: SDXL base 1.0 (Stability AI, OpenRAIL++), 25 steps, slower and richer;
 - `flux-schnell`: FLUX.1-schnell in GGUF (Black Forest Labs, Apache 2.0) through the
   ComfyUI-GGUF custom node, the best details and the slowest on 6 GB.
+
+A reference picture can steer the look of an SDXL picture through IP-Adapter Plus (the
+ComfyUI_IPAdapter_plus custom node, Apache 2.0): the same face, costume or place again.
+FLUX presets ignore the reference (no IP-Adapter for them here).
 """
 
 from __future__ import annotations
@@ -104,6 +108,10 @@ PRESETS: dict[str, Preset] = {
 FLUX_T5 = "t5xxl_fp8_e4m3fn.safetensors"
 FLUX_CLIP = "clip_l.safetensors"
 FLUX_VAE = "ae.safetensors"
+# IP-Adapter Plus for SDXL (models/ipadapter) and its image encoder (models/clip_vision).
+IPADAPTER_FILE = "ip-adapter-plus_sdxl_vit-h.safetensors"
+CLIP_VISION_FILE = "CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors"
+DEFAULT_WEIGHT = 0.6
 
 
 def preset_for(model: str) -> Preset:
@@ -122,8 +130,20 @@ def preset_for(model: str) -> Preset:
     return base.model_copy(update={"id": name, "file": name})
 
 
-def workflow(preset: Preset, prompt: str, seed: int, width: int, height: int) -> dict[str, Any]:
-    """The ComfyUI API workflow of one picture."""
+def workflow(
+    preset: Preset,
+    prompt: str,
+    seed: int,
+    width: int,
+    height: int,
+    reference: str | None = None,
+    weight: float = DEFAULT_WEIGHT,
+) -> dict[str, Any]:
+    """The ComfyUI API workflow of one picture.
+
+    `reference`: a picture uploaded to ComfyUI's input folder; SDXL follows its look through
+    IP-Adapter with `weight` (0 to 1).
+    """
     sampler = {
         "seed": seed,
         "steps": preset.steps,
@@ -163,7 +183,7 @@ def workflow(preset: Preset, prompt: str, seed: int, width: int, height: int) ->
                 "inputs": {"filename_prefix": PREFIX, "images": ["8", 0]},
             },
         }
-    return {
+    graph: dict[str, Any] = {
         "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": preset.file}},
         "2": {"class_type": "CLIPTextEncode", "inputs": {"text": prompt, "clip": ["1", 1]}},
         "3": {"class_type": "CLIPTextEncode", "inputs": {"text": NEGATIVE, "clip": ["1", 1]}},
@@ -184,6 +204,34 @@ def workflow(preset: Preset, prompt: str, seed: int, width: int, height: int) ->
         "6": {"class_type": "VAEDecode", "inputs": {"samples": ["5", 0], "vae": ["1", 2]}},
         "7": {"class_type": "SaveImage", "inputs": {"filename_prefix": PREFIX, "images": ["6", 0]}},
     }
+    if reference:
+        graph.update(
+            {
+                "10": {"class_type": "LoadImage", "inputs": {"image": reference}},
+                "11": {
+                    "class_type": "IPAdapterModelLoader",
+                    "inputs": {"ipadapter_file": IPADAPTER_FILE},
+                },
+                "12": {"class_type": "CLIPVisionLoader", "inputs": {"clip_name": CLIP_VISION_FILE}},
+                "13": {
+                    "class_type": "IPAdapterAdvanced",
+                    "inputs": {
+                        "model": ["1", 0],
+                        "ipadapter": ["11", 0],
+                        "image": ["10", 0],
+                        "clip_vision": ["12", 0],
+                        "weight": max(0.0, min(1.0, weight)),
+                        "weight_type": "linear",
+                        "combine_embeds": "concat",
+                        "start_at": 0.0,
+                        "end_at": 1.0,
+                        "embeds_scaling": "V only",
+                    },
+                },
+            }
+        )
+        graph["5"]["inputs"]["model"] = ["13", 0]
+    return graph
 
 
 def combo_options(info: Any, node: str, field: str) -> list[str]:
@@ -297,9 +345,55 @@ class ComfyUiProvider:
                 message=f"ComfyUI has no model file {wanted.file} — {INSTALL_HINT}",
                 models=models,
             )
+        if wanted.family == "sdxl" and not await self.has_ipadapter(base):
+            # Still usable: only "similar" pictures (a reference) need IP-Adapter.
+            note = " · no IP-Adapter"
+        else:
+            note = ""
         devices = stats.get("devices") if isinstance(stats, dict) else None
         device = devices[0].get("name", "") if isinstance(devices, list) and devices else ""
-        return HealthStatus(ok=True, message=f"{wanted.id} · {device}".strip(" ·"), models=models)
+        message = f"{wanted.id} · {device}".strip(" ·") + note
+        return HealthStatus(ok=True, message=message, models=models)
+
+    async def has_ipadapter(self, base: str) -> bool:
+        """Whether the IP-Adapter node and its two model files are in ComfyUI."""
+        try:
+            adapters = combo_options(
+                await self._get(base, "/object_info/IPAdapterModelLoader"),
+                "IPAdapterModelLoader",
+                "ipadapter_file",
+            )
+            encoders = combo_options(
+                await self._get(base, "/object_info/CLIPVisionLoader"),
+                "CLIPVisionLoader",
+                "clip_name",
+            )
+        except ProviderError:
+            return False
+        return IPADAPTER_FILE in adapters and CLIP_VISION_FILE in encoders
+
+    async def upload(self, base: str, name: str, data: bytes) -> str:
+        """Puts a reference picture into ComfyUI's input folder; returns its name there."""
+        try:
+            response = await self.http.post(
+                f"{base}/upload/image",
+                files={"image": (name, data, "application/octet-stream")},
+                data={"overwrite": "true", "type": "input"},
+                timeout=60,
+            )
+        except httpx.HTTPError as exc:
+            raise self._unreachable(base, exc) from exc
+        if response.status_code != 200:
+            raise ProviderError(
+                "comfyui", classify_status(response.status_code), f"upload: {response.text[:200]}"
+            )
+        try:
+            body = response.json()
+        except ValueError as exc:
+            raise ProviderError("comfyui", "bad_response", "upload: not JSON") from exc
+        stored = str(body.get("name") or name) if isinstance(body, dict) else name
+        sub = str(body.get("subfolder") or "") if isinstance(body, dict) else ""
+        return f"{sub}/{stored}" if sub else stored
 
     async def free(self, options: dict[str, str] | None = None) -> None:
         """Asks ComfyUI to unload its models, so other models fit in VRAM (best effort)."""
@@ -332,11 +426,29 @@ class ComfyUiProvider:
         height: int = HEIGHT,
         options: dict[str, str] | None = None,
         progress: Progress | None = None,
+        reference: tuple[str, bytes] | None = None,
+        reference_weight: float = DEFAULT_WEIGHT,
     ) -> GeneratedImage:
-        """Makes one picture and waits for it. `progress` may raise to stop (a cancelled job)."""
+        """Makes one picture and waits for it. `progress` may raise to stop (a cancelled job).
+
+        `reference` (file name, bytes): a picture whose look the new one follows (SDXL only).
+        """
         base = self._base(options)
         preset = preset_for((options or {}).get("model") or "")
-        graph = workflow(preset, prompt, seed, width, height)
+        uploaded: str | None = None
+        if reference is not None and preset.family == "sdxl":
+            if not await self.has_ipadapter(base):
+                raise ProviderError(
+                    "comfyui",
+                    "bad_request",
+                    f"a picture like another needs IP-Adapter in ComfyUI: the node"
+                    f" ComfyUI_IPAdapter_plus, models/ipadapter/{IPADAPTER_FILE} and"
+                    f" models/clip_vision/{CLIP_VISION_FILE}",
+                )
+            uploaded = await self.upload(base, f"{PREFIX}_ref_{reference[0]}", reference[1])
+        elif reference is not None:
+            log.info("%s has no IP-Adapter here: the reference is not used", preset.id)
+        graph = workflow(preset, prompt, seed, width, height, uploaded, reference_weight)
         try:
             response = await self.http.post(
                 f"{base}/prompt", json={"prompt": graph, "client_id": self._client_id}, timeout=60

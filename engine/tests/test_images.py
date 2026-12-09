@@ -32,7 +32,10 @@ class FakeComfy:
         checkpoints: tuple[str, ...] = ("sdxl_lightning_4step.safetensors", "my_model.safetensors"),
         gguf: bool = True,
         fail: bool = False,
+        ipadapter: bool = True,
     ) -> None:
+        self.ipadapter = ipadapter
+        self.uploads: list[bytes] = []
         self.checkpoints = checkpoints
         self.gguf = gguf
         self.fail = fail
@@ -56,6 +59,17 @@ class FakeComfy:
                 return httpx.Response(200, json={})
             spec = {"unet_name": ["COMBO", {"options": ["flux1-schnell-Q4_K_S.gguf"]}]}
             return httpx.Response(200, json={"UnetLoaderGGUF": {"input": {"required": spec}}})
+        if path == "/object_info/IPAdapterModelLoader":
+            if not self.ipadapter:
+                return httpx.Response(200, json={})
+            spec = {"ipadapter_file": [["ip-adapter-plus_sdxl_vit-h.safetensors"]]}
+            return httpx.Response(200, json={"IPAdapterModelLoader": {"input": {"required": spec}}})
+        if path == "/object_info/CLIPVisionLoader":
+            spec = {"clip_name": [["CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors"]]}
+            return httpx.Response(200, json={"CLIPVisionLoader": {"input": {"required": spec}}})
+        if path == "/upload/image":
+            self.uploads.append(request.content)
+            return httpx.Response(200, json={"name": "ref.png", "subfolder": "", "type": "input"})
         if path == "/prompt":
             body = json.loads(request.content)
             self.prompts.append(body["prompt"])
@@ -113,6 +127,14 @@ def test_presets_and_workflows() -> None:
     flux = workflow(PRESETS["flux-schnell"], "a castle", 5, 1344, 768)
     assert flux["1"]["class_type"] == "UnetLoaderGGUF"
     assert flux["7"]["inputs"]["negative"] == ["5", 0]
+    assert "13" not in sdxl and sdxl["5"]["inputs"]["model"] == ["1", 0]
+
+    like = workflow(PRESETS["sdxl"], "a castle", 5, 1344, 768, "ref.png", 1.7)
+    assert like["10"]["inputs"]["image"] == "ref.png"
+    assert like["13"]["class_type"] == "IPAdapterAdvanced"
+    assert like["13"]["inputs"]["weight"] == 1.0
+    assert like["5"]["inputs"]["model"] == ["13", 0]
+    assert "13" not in workflow(PRESETS["flux-schnell"], "x", 5, 1344, 768, "ref.png")
 
 
 def test_answer_parsing() -> None:
@@ -156,6 +178,32 @@ async def test_provider_generates() -> None:
 
     await provider.free()
     assert server.freed == 1
+
+    await provider.generate("a ship", seed=1, reference=("a.png", PNG), reference_weight=0.5)
+    assert server.uploads and server.prompts[-1]["13"]["inputs"]["weight"] == 0.5
+    assert server.prompts[-1]["10"]["inputs"]["image"] == "ref.png"
+
+
+async def test_reference_needs_ipadapter() -> None:
+    server = FakeComfy(ipadapter=False)
+    provider = ComfyUiProvider(
+        httpx.AsyncClient(transport=httpx.MockTransport(server)), sleep=_no_sleep
+    )
+    health = await provider.health()
+    assert health.ok and "no IP-Adapter" in health.message
+    with pytest.raises(ProviderError) as refused:
+        await provider.generate("x", seed=1, reference=("a.png", PNG))
+    assert refused.value.kind == "bad_request" and "IPAdapter" in refused.value.message
+    assert not server.prompts
+
+
+def test_read_reference(tmp_path: Path) -> None:
+    (tmp_path / "media").mkdir()
+    (tmp_path / "media" / "a.png").write_bytes(PNG)
+    assert images.read_reference(tmp_path, "media/a.png") == ("a.png", PNG)
+    for bad in ("../x.png", "media/none.png", "project.json"):
+        with pytest.raises(ProviderError):
+            images.read_reference(tmp_path, bad)
 
 
 async def test_provider_errors_and_cancel() -> None:
@@ -248,6 +296,18 @@ def test_generate_job(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         assert second["candidates"][0]["seed"] == 7
         assert server.prompts[1]["5"]["inputs"]["seed"] == 7
         assert server.freed >= 1
+
+        # A picture like the first one: its file is the reference.
+        like = {
+            "directory": str(project_dir),
+            "scenes": [
+                {"id": "s3", "prompt": "The legion again", "reference": first["chosen"]["path"]}
+            ],
+        }
+        job = client.post("/api/jobs", json={"kind": "image.generate", "params": like}).json()
+        done = wait_job(client, job["id"])
+        assert done["status"] == "done" and done["result"]["items"][0]["chosen"], done
+        assert server.uploads and "13" in server.prompts[-1]
 
 
 def test_generate_job_without_server(tmp_path: Path) -> None:

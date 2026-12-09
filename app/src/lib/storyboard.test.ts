@@ -322,6 +322,8 @@ describe("scene jobs", () => {
         { id: scenes[1]!.id, prompt: "Prompt 1" },
       ],
     });
+    const [like] = generateRequests(scenes.slice(0, 1), "/proj", "media/a.png");
+    expect(like!.params.scenes).toEqual([{ id: scenes[0]!.id, prompt: "Prompt 0", reference: "media/a.png" }]);
 
     p = withScenes(p, (list) => list.map((s, i) => (i === 0 ? { ...s, candidates: [candidate("wikimedia:1")] } : s)));
     p = markSceneJob(p, request!.sceneIds, "g1", "media");

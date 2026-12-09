@@ -34,6 +34,7 @@
 | Groq Whisper (whisper-large-v3-turbo) | Условия Groq; модель — MIT | Бесплатный тариф: лимит секунд аудио в час/день |
 | ComfyUI | GPL-3.0 | Ставится пользователем отдельно и работает своим процессом, StoryCut говорит с ним по HTTP и не распространяет его ([ADR 0042](decisions/0042-comfyui-images.md)); узел ComfyUI-GGUF (city96) — Apache 2.0 |
 | Stable Diffusion 1.5 / SDXL base 1.0 | CreativeML OpenRAIL(-M/++) | Правила допустимого использования; картинки можно использовать коммерчески. Пресет `sdxl` (~5 ГБ VRAM с выгрузкой ComfyUI) |
+| IP-Adapter Plus SDXL (Tencent AI Lab) + CLIP ViT-H-14 (LAION) | Apache 2.0 / MIT | Опорная картинка для SDXL ([ADR 0043](decisions/0043-ip-adapter.md)), ~0,7 ГБ VRAM сверх SDXL; узел ComfyUI_IPAdapter_plus — GPL-3.0, ставится в ComfyUI пользователем |
 | SDXL-Lightning (ByteDance) | CreativeML OpenRAIL++ | Пресет `sdxl-lightning`, 4 шага; правила допустимого использования |
 | SDXL-Turbo | Stability AI Non-Commercial Research Community License | ⚠️ Только некоммерческое — в пресеты не входит |
 | FLUX.1-schnell (GGUF Q4, city96), T5-XXL fp8, CLIP-L, VAE `ae` | Apache 2.0 / Apache 2.0 / MIT / Apache 2.0 | Пресет `flux-schnell`; FLUX.1-dev (некоммерческая) не используется |
