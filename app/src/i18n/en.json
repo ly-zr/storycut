@@ -550,6 +550,7 @@
     "providers": {
       "wikimedia": "Wikimedia Commons",
       "met": "The Met",
+      "europeana": "Europeana",
       "nasa": "NASA",
       "internet_archive": "Internet Archive",
       "pexels": "Pexels",

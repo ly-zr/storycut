@@ -29,6 +29,7 @@ from storycut_engine.providers.media import (
     normalize_license,
 )
 from storycut_engine.providers.media.base import plain_text, user_agent
+from storycut_engine.providers.media.europeana import EuropeanaProvider
 from storycut_engine.providers.media.internet_archive import license_from_url
 from storycut_engine.providers.secrets import MemorySecretStore
 from storycut_engine.providers.settings import ChainEntry, ProviderSettings
@@ -419,6 +420,7 @@ def test_storyboard_and_media_jobs(tmp_path: Path) -> None:
         assert set(media) == {
             "wikimedia",
             "met",
+            "europeana",
             "nasa",
             "internet_archive",
             "pexels",
@@ -427,9 +429,11 @@ def test_storyboard_and_media_jobs(tmp_path: Path) -> None:
             "freesound",
         }
         assert media["pexels"]["has_key"] and not media["pixabay"]["has_key"]
+        assert media["europeana"]["needs_key"] and not media["europeana"]["has_key"]
         assert [e["id"] for e in state["settings"]["media"]] == [
             "wikimedia",
             "met",
+            "europeana",
             "pexels",
             "pixabay",
             "nasa",
@@ -679,3 +683,64 @@ async def test_unknown_size_is_usable_and_measured_on_download(tmp_path: Path) -
 
     asset = await download(mock_http(handler), tmp_path, unknown)
     assert (asset["width"], asset["height"]) == (1200, 800)
+
+
+def europeana_item(record_id: str, rights: str, **extra: Any) -> dict[str, Any]:
+    return {
+        "id": record_id,
+        "title": ["Edinburgh Castle"],
+        "year": ["1872"],
+        "dcCreator": ["http://data.europeana.eu/agent/1", "Wilson, George Washington"],
+        "dataProvider": ["SLUB Dresden"],
+        "rights": [rights],
+        "edmIsShownBy": [f"http://fotothek.example.org{record_id}.jpg"],
+        "edmPreview": ["https://api.europeana.eu/thumbnail/v2/url.json?uri=x&type=IMAGE"],
+        **extra,
+    }
+
+
+async def test_europeana_search_filters_licenses_and_hides_the_key() -> None:
+    seen: list[httpx.Request] = []
+    pd = "http://creativecommons.org/publicdomain/mark/1.0/"
+    items = [
+        europeana_item("/2048128/df_lb_1", pd),
+        europeana_item("/1/nc", "http://creativecommons.org/licenses/by-nc/4.0/"),
+        europeana_item("/1/rs", "http://rightsstatements.org/vocab/InC/1.0/"),
+        europeana_item("/1/nofile", pd, edmIsShownBy=[]),
+        europeana_item("bad id", pd),
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.url.params["wskey"] == "bad-key":
+            return httpx.Response(401, json={"apikey": "bad-key", "success": False})
+        return httpx.Response(200, json={"success": True, "items": items})
+
+    provider = EuropeanaProvider(mock_http(handler))
+    found = await provider.search(SearchRequest(query="castle"), key="eu-key")
+    params = seen[0].url.params
+    assert params["reusability"] == "open" and params["query"] == "castle"
+    assert params.get_list("qf") == [
+        "TYPE:IMAGE",
+        "IMAGE_SIZE:large",
+        "IMAGE_SIZE:extra_large",
+        "MIME_TYPE:image/jpeg",
+        "MIME_TYPE:image/png",
+    ]
+    assert [c.id for c in found] == ["europeana:2048128/df_lb_1"]
+    castle = found[0]
+    assert castle.license == "PD" and castle.license_url == pd
+    assert (
+        castle.title == "Edinburgh Castle (1872)" and castle.author == "Wilson, George Washington"
+    )
+    assert castle.page_url == "https://www.europeana.eu/item/2048128/df_lb_1"
+    assert castle.download_url == "http://fotothek.example.org/2048128/df_lb_1.jpg"
+    assert (castle.width, castle.height) == (0, 0)
+    assert "SLUB Dresden via Europeana" in castle.attribution
+    assert await provider.search(SearchRequest(query="x", kind="video"), key="eu-key") == []
+    with pytest.raises(ProviderError) as missing:
+        await provider.search(SearchRequest(query="x"), key=None)
+    assert missing.value.kind == "no_key"
+    with pytest.raises(ProviderError) as refused:
+        await provider.search(SearchRequest(query="x"), key="bad-key")
+    assert refused.value.kind == "auth" and "bad-key" not in str(refused.value)

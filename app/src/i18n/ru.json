@@ -555,6 +555,7 @@
     "chapterProgress": "{{done}} из {{total}}",
     "providers": {
       "wikimedia": "Wikimedia Commons",
+      "europeana": "Europeana",
       "met": "Метрополитен-музей",
       "nasa": "NASA",
       "internet_archive": "Internet Archive",

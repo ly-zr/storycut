@@ -17,7 +17,14 @@ from urllib.parse import quote
 import httpx
 
 from ..base import HealthStatus, ProviderError, ProviderInfo, classify_status
-from .base import USER_AGENT, MediaCandidate, MediaKind, SearchRequest, license_allowed
+from .base import (
+    USER_AGENT,
+    MediaCandidate,
+    MediaKind,
+    SearchRequest,
+    license_allowed,
+    license_from_url,
+)
 
 SEARCH_API = "https://archive.org/advancedsearch.php"
 METADATA_API = "https://archive.org/metadata"
@@ -25,20 +32,6 @@ ITEMS = 10
 # Smaller originals are icons and thumbnails rather than pictures for a 1080p frame.
 MIN_FILE_BYTES = 40_000
 LICENSE_QUERY = "(licenseurl:*publicdomain* OR licenseurl:*\\/by\\/* OR licenseurl:*\\/by-sa\\/*)"
-_CC_URL = re.compile(r"creativecommons\.org/licenses/([a-z-]+)/([\d.]+)", re.IGNORECASE)
-
-
-def license_from_url(url: str) -> str:
-    """'…/licenses/by-sa/2.0/' → 'CC-BY-SA-2.0', '…/publicdomain/zero/1.0/' → 'CC0'."""
-    lower = url.lower()
-    if "creativecommons.org/publicdomain/zero" in lower:
-        return "CC0"
-    if "creativecommons.org/publicdomain/mark" in lower:
-        return "PD"
-    match = _CC_URL.search(lower)
-    if match:
-        return "-".join(["CC", *match.group(1).upper().split("-"), match.group(2)])
-    return "unknown"
 
 
 def _text(value: Any) -> str:
