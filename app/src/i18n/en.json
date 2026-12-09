@@ -1321,5 +1321,32 @@
       "camera": "Camera shutter",
       "whoosh": "Whoosh on transitions"
     }
+  },
+  "bible": {
+    "title": "Style bible",
+    "summary": "{{fields}} of 4 fields · characters: {{characters}}",
+    "hint": "Written once per project and added to every generated picture (and to the prompt of the manual mode). A character named in a scene brings its appearance, reference picture and seed, so the face stays the same from scene to scene.",
+    "technique": "Technique",
+    "techniquePlaceholder": "17th-century oil painting",
+    "era": "Era and place",
+    "eraPlaceholder": "Napoleonic Europe, 1805",
+    "palette": "Palette",
+    "palettePlaceholder": "muted earth tones, warm candlelight",
+    "negative": "Never show",
+    "negativePlaceholder": "modern clothes, wristwatches, plastic, cars",
+    "characters": "Characters",
+    "addCharacter": "Add a character",
+    "noCharacters": "No characters yet.",
+    "name": "Name",
+    "aliases": "Other names",
+    "aliasesPlaceholder": "Bonaparte, the emperor",
+    "reference": "Reference picture",
+    "noReference": "None",
+    "seed": "Seed",
+    "seedPlaceholder": "new each time",
+    "appearance": "Appearance (in English, for the prompt)",
+    "appearancePlaceholder": "short man in his 30s, dark hair, grey greatcoat, bicorne hat",
+    "inScenes": "Named in {{count}} scene(s)",
+    "remove": "Remove the character"
   }
 }

@@ -4,6 +4,7 @@
 
 import type { MediaAsset, Project, Scene } from "../engine/types";
 import { STYLE_TAIL } from "../web/pipeline/images";
+import { scenePaint, styleOrDefault, type StyleBible } from "./styleBible";
 
 export interface ManualService {
   id: string;
@@ -21,11 +22,14 @@ export const MANUAL_SERVICES: ManualService[] = [
 export const manualService = (id: string): ManualService => MANUAL_SERVICES.find((s) => s.id === id) ?? MANUAL_SERVICES[0]!;
 
 /** The prompt to paste into a web generator: the scene's picture, the look and the 16:9 frame. */
-export function manualPrompt(scene: Pick<Scene, "image_prompt" | "visual_description" | "text">): string {
-  const subject = scene.image_prompt.trim() || scene.visual_description.trim() || scene.text.trim();
+export function manualPrompt(scene: Pick<Scene, "image_prompt" | "visual_description" | "text">, bible?: StyleBible): string {
+  const painted = bible ? scenePaint(scene, bible).prompt : scene.image_prompt.trim();
+  const subject = painted || scene.visual_description.trim() || scene.text.trim();
+  const negative = bible?.negative.trim();
   return [
     `Generate an image: ${subject}`,
-    `Style: ${STYLE_TAIL}.`,
+    `Style: ${bible ? styleOrDefault(bible) : STYLE_TAIL}.`,
+    ...(negative ? [`Avoid: ${negative}.`] : []),
     "Landscape 16:9, at least 1344×768 pixels. No text, captions, logos or watermarks.",
   ].join("\n");
 }

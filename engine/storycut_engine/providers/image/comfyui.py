@@ -130,6 +130,12 @@ def preset_for(model: str) -> Preset:
     return base.model_copy(update={"id": name, "file": name})
 
 
+def negative_prompt(extra: str) -> str:
+    """The shared negative prompt and the project's own rules."""
+    extra = " ".join(extra.split()).strip(" ,")
+    return f"{NEGATIVE}, {extra}" if extra else NEGATIVE
+
+
 def workflow(
     preset: Preset,
     prompt: str,
@@ -138,11 +144,13 @@ def workflow(
     height: int,
     reference: str | None = None,
     weight: float = DEFAULT_WEIGHT,
+    negative: str = "",
 ) -> dict[str, Any]:
     """The ComfyUI API workflow of one picture.
 
     `reference`: a picture uploaded to ComfyUI's input folder; SDXL follows its look through
-    IP-Adapter with `weight` (0 to 1).
+    IP-Adapter with `weight` (0 to 1). `negative`: what the project's style bible forbids,
+    added to the shared negative prompt (FLUX-schnell takes none).
     """
     sampler = {
         "seed": seed,
@@ -186,7 +194,10 @@ def workflow(
     graph: dict[str, Any] = {
         "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": preset.file}},
         "2": {"class_type": "CLIPTextEncode", "inputs": {"text": prompt, "clip": ["1", 1]}},
-        "3": {"class_type": "CLIPTextEncode", "inputs": {"text": NEGATIVE, "clip": ["1", 1]}},
+        "3": {
+            "class_type": "CLIPTextEncode",
+            "inputs": {"text": negative_prompt(negative), "clip": ["1", 1]},
+        },
         "4": {
             "class_type": "EmptyLatentImage",
             "inputs": {"width": width, "height": height, "batch_size": 1},
@@ -431,6 +442,7 @@ class ComfyUiProvider:
         progress: Progress | None = None,
         reference: tuple[str, bytes] | None = None,
         reference_weight: float = DEFAULT_WEIGHT,
+        negative: str = "",
     ) -> GeneratedImage:
         """Makes one picture and waits for it. `progress` may raise to stop (a cancelled job).
 
@@ -451,7 +463,7 @@ class ComfyUiProvider:
             uploaded = await self.upload(base, f"{PREFIX}_ref_{reference[0]}", reference[1])
         elif reference is not None:
             log.info("%s has no IP-Adapter here: the reference is not used", preset.id)
-        graph = workflow(preset, prompt, seed, width, height, uploaded, reference_weight)
+        graph = workflow(preset, prompt, seed, width, height, uploaded, reference_weight, negative)
         try:
             response = await self.http.post(
                 f"{base}/prompt", json={"prompt": graph, "client_id": self._client_id}, timeout=60

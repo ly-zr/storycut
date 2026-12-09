@@ -122,8 +122,10 @@ class PollinationsProvider:
         progress: Progress | None = None,
         reference: tuple[str, bytes] | None = None,
         reference_weight: float = 0.6,
+        negative: str = "",
     ) -> GeneratedImage:
-        """Makes one picture and downloads it. A reference is not supported and is ignored."""
+        """Makes one picture and downloads it. A reference and a negative prompt are not
+        supported and are ignored (the style bible's rules then go into the prompt itself)."""
         model = model_of(options)
         if reference is not None:
             log.info("Pollinations has no IP-Adapter: the reference is not used")

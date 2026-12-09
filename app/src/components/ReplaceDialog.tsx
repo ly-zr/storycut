@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { MediaAsset, MediaCandidate } from "../engine/types";
 import { submitProjectJob, waitForJob } from "../lib/jobs";
 import { clipScenes, fileName, IMPORT_TYPES, libraryAssets, replaceable } from "../lib/library";
+import { bibleOf } from "../lib/styleBible";
 import { assetFor, canGenerate, generateRequests, patchScenes, withGenerated } from "../lib/storyboard";
 import { downloadCandidate, importFiles, replaceWith } from "../lib/libraryActions";
 import { MANUAL_SERVICES, manualPrompt, manualService, markManual, pastedPicture } from "../lib/manualAi";
@@ -94,7 +95,7 @@ export function ReplaceDialog({ clipId }: { clipId: string }) {
   const reference = currentAsset?.kind === "image" ? currentAsset.path : undefined;
   const generate = (like?: string) =>
     attempt(like ? "generateLike" : "generate", async () => {
-      const request = generateRequests([paintScene!], directory, like)[0]!;
+      const request = generateRequests([paintScene!], directory, { reference: like, bible: bibleOf(project) })[0]!;
       const job = await submitProjectJob("image.generate", request.params);
       const done = await waitForJob(job.id);
       if (done.status !== "done") throw new Error(done.error || done.status);
@@ -138,7 +139,7 @@ export function ReplaceDialog({ clipId }: { clipId: string }) {
 
   // Manual mode (ADR 0045): the prompt goes to a web generator, the picture comes back by paste or drop.
   const manualScene = scenes[0];
-  const prompt = manualScene ? manualPrompt(manualScene) : "";
+  const prompt = manualScene ? manualPrompt(manualScene, bibleOf(project)) : "";
   const service = manualService(serviceId);
   const openService = () =>
     attempt("manualOpen", async () => {

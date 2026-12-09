@@ -31,6 +31,7 @@ class ImageProvider(Protocol):
         progress: Progress | None = None,
         reference: tuple[str, bytes] | None = None,
         reference_weight: float = ...,
+        negative: str = "",
     ) -> GeneratedImage: ...
 
 
