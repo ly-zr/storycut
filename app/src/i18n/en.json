@@ -162,6 +162,8 @@
     "look": "Video look",
     "transform": "Scale and crop",
     "replace": "Replace picture",
+    "parallax": "2.5D parallax",
+    "parallaxOff": "Remove parallax",
     "insert": "Add from library",
     "subtitles": "Subtitles",
     "subtitleStyle": "Subtitle style",
@@ -813,6 +815,20 @@
     "used_other": "Used in {{count}} clips",
     "addAtPlayhead": "Add at the playhead",
     "replaceSelected": "Put into the selected clip"
+  },
+  "parallax": {
+    "title": "2.5D parallax",
+    "make": "Make parallax",
+    "making": "Making parallax…",
+    "hint": "The picture is split into layers by depth, and near layers move more than far ones. The result is a video of the same length, moving like the current push-in or pan.",
+    "made": "Parallax: {{strength}}",
+    "remove": "Back to the picture",
+    "changed": "The clip changed while the parallax was being made — try again",
+    "strengths": {
+      "low": "low",
+      "medium": "medium",
+      "high": "high"
+    }
   },
   "replace": {
     "title": "Replace picture",

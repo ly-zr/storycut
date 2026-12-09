@@ -143,7 +143,7 @@ faster-whisper (large-v3-turbo int8_float16 на GPU ≈ 1,8 ГБ VRAM или sm
 
 | Задача | Модель |
 |---|---|
-| Карта глубины для параллакса | Depth Anything V2 Small |
+| Карта глубины для параллакса | Depth Anything V2 Small (ONNX fp16, CPU, 49 МБ, без VRAM; категория `depth`, [ADR 0053](decisions/0053-parallax.md)) |
 | Апскейл | Real-ESRGAN |
 | Колоризация ч/б | DDColor |
 | Удаление фона (вырезка персонажа для слоёв) | BiRefNet / RMBG (проверить лицензию) |
