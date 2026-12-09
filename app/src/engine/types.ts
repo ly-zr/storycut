@@ -255,6 +255,8 @@ export interface ProviderSettings {
   music?: ChainEntry[];
   /** Local voice servers (Chatterbox, ADR 0038); Edge TTS and Piper need no settings. */
   tts?: ChainEntry[];
+  /** Image generators (local servers, ComfyUI, ADR 0042); the first enabled one makes the pictures. */
+  image?: ChainEntry[];
 }
 
 export interface ProvidersState {
@@ -585,6 +587,8 @@ export interface MediaCandidate {
   prompt?: string | null;
   seed?: number | null;
   model?: string | null;
+  /** A generated picture (ADR 0042): its file in the project, shown instead of `thumb_url`. */
+  path?: string | null;
 }
 
 /** A motion graphic the text model suggests for a scene: a template, its texts, the words it appears at. */
@@ -646,7 +650,7 @@ export interface MediaAsset {
   duration_us: number | null;
   /**
    * Found in archives and stocks, the user's own file ("user": no license known, ADR 0015), or
-   * music made by a generator ("generated": its prompt, seed and model, ADR 0035).
+   * music or a picture made by a generator ("generated": its prompt, seed and model, ADR 0035, 0042).
    */
   origin: {
     type: "archive" | "stock" | "user" | "generated";

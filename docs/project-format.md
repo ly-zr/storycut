@@ -138,9 +138,14 @@ OverlaySuggestion { "id", "kind": "date|quote|number|comparison|list|term|person
 "pending" }; pending — ещё не принят. Интервал расстановки — params.auto_gap_s дорожки графики.
 MediaCandidate { "id", "provider", "kind": "image|video", "title", "page_url", "thumb_url",
                  "download_url", "width", "height", "duration_us", "author",
-                 "license": "PD|CC0|CC-BY-4.0|CC-BY-SA-3.0|Pexels|Pixabay", "license_url",
-                 "attribution", "rank" }
+                 "license": "PD|CC0|CC-BY-4.0|CC-BY-SA-3.0|Pexels|Pixabay|Generated", "license_url",
+                 "attribution", "rank",
+                 "prompt", "seed", "model", "path" }   // последние — у сгенерированных (ADR 0042)
 ```
+
+Сгенерированная картинка (`image.generate`, ComfyUI) сразу лежит в `media/`: у кандидата пустой
+`thumb_url`, а `path` — её файл в проекте (по нему строится миниатюра). Ассет получает
+`origin.type: "generated"`, `license: "Generated"`, промпт, seed и модель.
 
 Шкала озвучки: абзацы друг за другом с паузой 0,3 с, главы — 1 с. Выбранная картинка —
 ассет `image`/`video` в `media/` с `origin.type: "archive"` (Wikimedia) или `"stock"`.
@@ -157,7 +162,7 @@ Asset {
     "type": "archive|stock|generated|user|manual_ai",
     "provider": "wikimedia", "url": "…", "author": "…",
     "license": "CC-BY-SA-4.0", "attribution": "готовая строка для описания",
-    "prompt": "…", "seed": 123, "model": "sdxl-turbo"   // для generated (в т. ч. музыка ACE-Step)
+    "prompt": "…", "seed": 123, "model": "sdxl-lightning"   // для generated (картинки ComfyUI, музыка ACE-Step)
   }
 }
 ```

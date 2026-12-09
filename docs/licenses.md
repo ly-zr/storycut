@@ -32,9 +32,11 @@
 | faster-whisper / Whisper | MIT | — |
 | CTranslate2, PyAV | MIT / BSD-3-Clause | Зависимости faster-whisper; PyAV также декодирует миниатюры и волны таймлайна (колёса PyAV содержат FFmpeg под LGPL) |
 | Groq Whisper (whisper-large-v3-turbo) | Условия Groq; модель — MIT | Бесплатный тариф: лимит секунд аудио в час/день |
-| Stable Diffusion 1.5 / SDXL | CreativeML OpenRAIL(-M/++) | Правила допустимого использования |
-| SDXL-Turbo | Stability AI Community / non-commercial | ⚠️ Проверить актуальные условия |
-| FLUX.1-schnell | Apache 2.0 | — |
+| ComfyUI | GPL-3.0 | Ставится пользователем отдельно и работает своим процессом, StoryCut говорит с ним по HTTP и не распространяет его ([ADR 0042](decisions/0042-comfyui-images.md)); узел ComfyUI-GGUF (city96) — Apache 2.0 |
+| Stable Diffusion 1.5 / SDXL base 1.0 | CreativeML OpenRAIL(-M/++) | Правила допустимого использования; картинки можно использовать коммерчески. Пресет `sdxl` (~5 ГБ VRAM с выгрузкой ComfyUI) |
+| SDXL-Lightning (ByteDance) | CreativeML OpenRAIL++ | Пресет `sdxl-lightning`, 4 шага; правила допустимого использования |
+| SDXL-Turbo | Stability AI Non-Commercial Research Community License | ⚠️ Только некоммерческое — в пресеты не входит |
+| FLUX.1-schnell (GGUF Q4, city96), T5-XXL fp8, CLIP-L, VAE `ae` | Apache 2.0 / Apache 2.0 / MIT / Apache 2.0 | Пресет `flux-schnell`; FLUX.1-dev (некоммерческая) не используется |
 | MusicGen | Код MIT, веса CC-BY-NC 4.0 | ⚠️ Только некоммерческое |
 | Stable Audio Open | Stability AI Community License | Ограничения при крупной выручке |
 | ACE-Step 1.5 | Код MIT; веса на Hugging Face помечены MIT | Ставится пользователем отдельно (свой API-сервер, [ADR 0035](decisions/0035-ace-step-music.md)); карточка модели разрешает коммерческое использование результата |

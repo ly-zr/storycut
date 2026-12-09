@@ -8,6 +8,7 @@ import {
   customSearchRequest,
   describeRequests,
   downloadRequest,
+  generateRequests,
   markSceneJob,
   narrationLayout,
   nearbyChosen,
@@ -306,5 +307,50 @@ describe("scene jobs", () => {
     p = applySceneJob(p, job("m4", "media.download", pick.params, downloaded))!;
     expect(Object.keys(p.assets).length).toBe(count);
     expect(scenesOf(p)[2]!.chosen).toBe(picked.chosen);
+  });
+
+  it("generates pictures for scenes with prompts and keeps earlier ones as candidates", () => {
+    let p = base();
+    p = withScenes(p, (list) => list.map((s, i) => ({ ...s, image_prompt: i === 2 ? " " : `Prompt ${i}` })));
+    const scenes = scenesOf(p);
+    const [request] = generateRequests(scenes.slice(0, 3), "/proj");
+    expect(request!.sceneIds).toEqual([scenes[0]!.id, scenes[1]!.id]); // scene 3 has no prompt
+    expect(request!.params).toEqual({
+      directory: "/proj",
+      scenes: [
+        { id: scenes[0]!.id, prompt: "Prompt 0" },
+        { id: scenes[1]!.id, prompt: "Prompt 1" },
+      ],
+    });
+
+    p = withScenes(p, (list) => list.map((s, i) => (i === 0 ? { ...s, candidates: [candidate("wikimedia:1")] } : s)));
+    p = markSceneJob(p, request!.sceneIds, "g1", "media");
+    const made = candidate("comfyui:abc", {
+      provider: "comfyui",
+      license: "Generated",
+      author: "",
+      attribution: "",
+      thumb_url: "",
+      prompt: "Prompt 0, documentary",
+      seed: 42,
+      model: "sdxl-lightning",
+      path: "media/comfyui_abc.png",
+    });
+    const file = { candidate_id: "comfyui:abc", path: "media/comfyui_abc.png", kind: "image", width: 1344, height: 768, duration_us: null };
+    const result = {
+      items: [
+        { id: scenes[0]!.id, candidates: [made], chosen: file, error: null },
+        { id: scenes[1]!.id, candidates: [], chosen: null, error: "comfyui: bad_response: CUDA out of memory" },
+      ],
+    };
+    p = applySceneJob(p, job("g1", "image.generate", request!.params, result))!;
+    const [s1, s2] = scenesOf(p);
+    expect(s1!.candidates.map((c) => c.id)).toEqual(["comfyui:abc", "wikimedia:1"]);
+    expect([s1!.chosen_candidate, s1!.media_job_id, s1!.media_error]).toEqual(["comfyui:abc", null, null]);
+    const asset = p.assets[s1!.chosen!] as { origin: { type: string; seed: number; model: string; license: string } };
+    expect(asset.origin).toMatchObject({ type: "generated", seed: 42, model: "sdxl-lightning", license: "Generated" });
+    expect([s2!.chosen, s2!.media_error, s2!.media_job_id]).toEqual([null, "comfyui: bad_response: CUDA out of memory", null]);
+    // A generated picture needs no attribution.
+    expect(attributionLines(p)).toEqual([]);
   });
 });

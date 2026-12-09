@@ -31,6 +31,8 @@ export const SCENE_TINY_US = 3_000_000;
 /** Scenes planned by one storyboard.describe job, and searched by one media.search job. */
 export const DESCRIBE_BATCH = 20;
 export const SEARCH_BATCH = 8;
+/** Scenes per image.generate job (a picture takes 15–90 s on the reference laptop). */
+export const GENERATE_BATCH = 10;
 /** The same picture is not used again closer than this (docs/media-sources.md). */
 export const REPEAT_WINDOW_US = 120_000_000;
 
@@ -477,6 +479,31 @@ export const downloadRequest = (scene: Scene, candidate: MediaCandidate, directo
   params: { directory, candidate, scene_id: scene.id },
 });
 
+// -- image.generate (ADR 0042) -----------------------------------------------------------------
+
+/** Whether the scene has a prompt for an image generator. */
+export const canGenerate = (scene: Scene): boolean => !!scene.image_prompt.trim();
+
+/** image.generate requests: batches of consecutive scenes with prompts; a new seed each time. */
+export function generateRequests(targets: Scene[], directory: string): SceneJobRequest[] {
+  const usable = targets.filter(canGenerate);
+  const requests: SceneJobRequest[] = [];
+  for (let i = 0; i < usable.length; i += GENERATE_BATCH) {
+    const batch = usable.slice(i, i + GENERATE_BATCH);
+    requests.push({
+      sceneIds: batch.map((s) => s.id),
+      params: { directory, scenes: batch.map((s) => ({ id: s.id, prompt: s.image_prompt.trim() })) },
+    });
+  }
+  return requests;
+}
+
+/** Puts a generated picture first among the scene's candidates. */
+export const withGenerated = (scene: Scene, candidate: MediaCandidate): MediaCandidate[] => [
+  candidate,
+  ...scene.candidates.filter((c) => c.id !== candidate.id),
+];
+
 export const markSceneJob = (project: Project, ids: string[], jobId: string, field: "describe" | "media"): Project =>
   patchScenes(project, ids, (s) =>
     field === "describe" ? { ...s, describe_job_id: jobId, describe_error: null } : { ...s, media_job_id: jobId, media_error: null },
@@ -551,6 +578,23 @@ export function applyMediaJob(project: Project, job: Job): Project | null {
   }
 
   const items = new Map(((job.result?.items as SearchItem[] | undefined) ?? []).map((i) => [i.id, i]));
+  if (job.kind === "image.generate") {
+    // Every new picture becomes the scene's choice; the earlier ones stay as candidates.
+    const next = patchScenes(
+      project,
+      waiting.map((s) => s.id),
+      (scene) => {
+        const item = items.get(scene.id);
+        const made = item?.candidates[0];
+        if (!item || !made || !item.chosen) {
+          return { ...scene, media_job_id: null, media_error: item?.error ?? (ok ? "no answer for the scene" : failure(job)) };
+        }
+        const chosen = assetFor(assets, made, item.chosen);
+        return { ...scene, candidates: withGenerated(scene, made), chosen, chosen_candidate: made.id, media_job_id: null, media_error: null };
+      },
+    );
+    return { ...next, assets };
+  }
   const next = patchScenes(
     project,
     waiting.map((s) => s.id),
@@ -578,7 +622,9 @@ export function sceneJobIds(project: Project): string[] {
 }
 
 export const applySceneJob = (project: Project, job: Job): Project | null =>
-  job.kind === "storyboard.describe" ? applyDescribeJob(project, job) : job.kind.startsWith("media.") ? applyMediaJob(project, job) : null;
+  job.kind === "storyboard.describe" ? applyDescribeJob(project, job) : job.kind.startsWith("media.") || job.kind === "image.generate"
+      ? applyMediaJob(project, job)
+      : null;
 
 // -- attribution ----------------------------------------------------------------------------
 

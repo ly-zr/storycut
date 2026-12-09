@@ -62,6 +62,8 @@ class MediaCandidate(BaseModel):
     prompt: str | None = None
     seed: int | None = None
     model: str | None = None
+    # A generated picture (ADR 0042): its file in the project, shown instead of `thumb_url`.
+    path: str | None = None
 
 
 class SearchRequest(BaseModel):

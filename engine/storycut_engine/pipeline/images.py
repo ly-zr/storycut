@@ -1,0 +1,160 @@
+"""Step 7: pictures generated for scenes (ADR 0042).
+
+`image.generate` takes scenes with their image prompts (written in English by the storyboard,
+`image_prompt`) and makes one picture per scene with the first enabled image generator
+(ComfyUI). Each picture is downloaded into <project>/media/ at once and returned as a new
+candidate of the scene, with its prompt, seed and model, so it can be made again. Like
+media.search, the job only returns results; the interface writes them into the project.
+"""
+
+from __future__ import annotations
+
+import logging
+import random
+import uuid
+from typing import Any
+
+import httpx
+from pydantic import BaseModel, ConfigDict, Field
+
+from ..jobs.models import JobPool
+from ..jobs.queue import JobContext, JobQueue
+from ..models import ModelManager
+from ..providers.base import ProviderError
+from ..providers.image import GeneratedImage, ImageGenerators
+from ..providers.media import MediaCandidate
+from .media import download
+from .voice import project_folder
+
+log = logging.getLogger(__name__)
+
+MAX_PROMPT = 1500
+# The look every generated scene shares until the project's style bible (stage 4) adds its own.
+STYLE_TAIL = "documentary film still, highly detailed, natural light, wide 16:9 composition"
+LICENSE = "Generated"
+
+
+class SceneImage(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    prompt: str = Field(min_length=1, max_length=MAX_PROMPT)
+    # Empty: a new random seed (another variant).
+    seed: int | None = Field(None, ge=0, le=2**32 - 1)
+
+
+class GenerateParams(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    directory: str
+    scenes: list[SceneImage] = Field(min_length=1, max_length=50)
+    # Added after every prompt; empty: STYLE_TAIL.
+    style: str = Field("", max_length=500)
+
+
+def full_prompt(prompt: str, style: str) -> str:
+    """The scene's prompt and the shared look, without repeating a trailing comma."""
+    head = " ".join(prompt.split()).rstrip(" ,.")
+    tail = " ".join((style or STYLE_TAIL).split()).strip(" ,")
+    return f"{head}, {tail}" if tail else head
+
+
+def generated_candidate(image: GeneratedImage, provider_id: str) -> MediaCandidate:
+    """A generated picture as a candidate of the scene: no author, free to use (ADR 0042)."""
+    return MediaCandidate(
+        id=f"{provider_id}:{uuid.uuid4().hex[:12]}",
+        provider=provider_id,
+        kind="image",
+        title=f"{image.model} · {image.seed}",
+        page_url="",
+        thumb_url="",
+        download_url=image.download_url,
+        width=image.width,
+        height=image.height,
+        author="",
+        license=LICENSE,
+        license_url=None,
+        attribution="",
+        prompt=image.prompt,
+        seed=image.seed,
+        model=image.model,
+    )
+
+
+def make_handlers(
+    generators: ImageGenerators, http: httpx.AsyncClient, models: ModelManager | None = None
+) -> dict[str, Any]:
+    async def generate(ctx: JobContext) -> dict[str, Any]:
+        params = GenerateParams(**ctx.params)
+        folder = project_folder(params.directory)
+        active = generators.active()
+        if active is None:
+            raise ValueError(
+                "no image generator is enabled — open Settings → AI providers → Image generation"
+            )
+        provider, options = active
+        if models is not None:
+            # The generator runs in its own process: free the VRAM our idle models hold.
+            await models.unload_all()
+        done: dict[str, Any] = dict((ctx.checkpoint or {}).get("done", {}))
+        total = len(params.scenes)
+        # Set when the server stops answering: the other scenes would fail the same way.
+        down: str | None = None
+        try:
+            for index, scene in enumerate(params.scenes):
+                if scene.id in done:
+                    continue
+                item: dict[str, Any] = {
+                    "id": scene.id,
+                    "candidates": [],
+                    "chosen": None,
+                    "error": None,
+                }
+                if down is not None:
+                    done[scene.id] = {**item, "error": down}
+                    continue
+                seed = scene.seed if scene.seed is not None else random.randint(0, 2**31 - 1)
+
+                def progress(part: float, message: str, index: int = index) -> None:
+                    ctx.progress((index + 0.9 * part) / total, f"{index + 1}/{total} · {message}")
+
+                try:
+                    image = await provider.generate(
+                        full_prompt(scene.prompt, params.style),
+                        seed=seed,
+                        options=options,
+                        progress=progress,
+                    )
+                    ctx.check_cancelled()
+                    candidate = generated_candidate(image, provider.info.id)
+                    item["chosen"] = await download(http, folder, candidate)
+                    candidate.path = item["chosen"]["path"]
+                    item["candidates"] = [candidate.model_dump()]
+                except ProviderError as exc:
+                    log.warning("Scene %s: no picture: %s", scene.id, exc)
+                    item["error"] = f"{exc.provider}: {exc.kind}: {exc.message}"[:500]
+                    if exc.kind == "unavailable":
+                        down = item["error"]
+                done[scene.id] = item
+                ctx.save_checkpoint({"done": done})
+        finally:
+            # The next job may need the VRAM (Whisper, voices): ComfyUI lets its models go.
+            await provider.free(options)
+        if down is not None and not any(d.get("chosen") for d in done.values()):
+            # Nothing was made: the job fails with the reason (no server, no model).
+            raise ValueError(down)
+        ctx.progress(1.0, f"{total} scene(s)")
+        return {"items": [done[s.id] for s in params.scenes if s.id in done]}
+
+    return {"image.generate": generate}
+
+
+def register_images(
+    queue: JobQueue,
+    generators: ImageGenerators,
+    http: httpx.AsyncClient,
+    models: ModelManager | None = None,
+) -> None:
+    for kind, handler in make_handlers(generators, http, models).items():
+        # Generation holds the GPU: one heavy job at a time.
+        queue.register(kind, handler, JobPool.GPU)

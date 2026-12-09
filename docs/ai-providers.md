@@ -82,7 +82,7 @@ faster-whisper (large-v3-turbo int8_float16 на GPU ≈ 1,8 ГБ VRAM или sm
 
 | Режим | Провайдеры |
 |---|---|
-| **Авто, бесплатно, локально** | Stable Diffusion через `diffusers`: SDXL-Turbo / SD 1.5 (быстро), SDXL (качество, с offload), FLUX.1-schnell в GGUF (медленнее, лучшие детали). IP-Adapter для постоянных персонажей |
+| **Авто, бесплатно, локально** | ComfyUI — локальный сервер, который пользователь ставит сам ([ADR 0042](decisions/0042-comfyui-images.md)): SDXL-Lightning 4 шага (быстро), SDXL base (качество), FLUX.1-schnell в GGUF (медленнее, лучшие детали). SDXL-Turbo не используется — лицензия некоммерческая. IP-Adapter для постоянных персонажей — позже |
 | **Авто, бесплатно, онлайн** | Pollinations, Cloudflare Workers AI (дневная бесплатная квота), Hugging Face Inference |
 | **Свой ключ** | Gemini, OpenAI, xAI (Grok) и другие — если ключ введён |
 | **Ручной режим** | Любая веб-нейросеть: ChatGPT, Grok, Gemini, Copilot, Midjourney… |
@@ -109,6 +109,7 @@ faster-whisper (large-v3-turbo int8_float16 на GPU ≈ 1,8 ГБ VRAM или sm
 
 - Минимум 1344×768 (16:9). Иначе апскейл через Real-ESRGAN.
 - Промпт, seed и модель сохраняются в ассете для воспроизводимости.
+- Только модели, чьи картинки можно использовать в монетизируемых роликах (OpenRAIL++, Apache 2.0).
 
 ## Видео
 
