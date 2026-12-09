@@ -324,12 +324,16 @@ export function normalizeSettings(
   settings: ProviderSettings,
   knownLlm: string[],
   knownMedia: string[] = DEFAULT_MEDIA_CHAIN,
+  knownImage: string[] = [],
 ): ProviderSettings {
   const media = settings.media ?? DEFAULT_MEDIA_CHAIN.map((id) => ({ id, enabled: true, model: "", base_url: "" }));
-  return {
+  const normalized: ProviderSettings = {
     llm: normalizeChain(settings.llm, knownLlm, false),
     media: normalizeChain(media, knownMedia, true),
   };
+  // Image generators send prompts to a service: they start disabled (ADR 0044).
+  if (knownImage.length) normalized.image = normalizeChain(settings.image, knownImage, false);
+  return normalized;
 }
 
 export class NoProviderError extends Error {

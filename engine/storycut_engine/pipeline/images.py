@@ -2,10 +2,11 @@
 
 `image.generate` takes scenes with their image prompts (written in English by the storyboard,
 `image_prompt`) and makes one picture per scene with the first enabled image generator
-(ComfyUI); a scene may name a picture of the project as a reference, whose look the new one
-follows (IP-Adapter). Each picture is downloaded into <project>/media/ at once and returned as a new
-candidate of the scene, with its prompt, seed and model, so it can be made again. Like
-media.search, the job only returns results; the interface writes them into the project.
+(ComfyUI or Pollinations); a scene may name a picture of the project as a reference, whose
+look the new one follows (IP-Adapter). Each picture is downloaded into <project>/media/ at
+once and returned as a new candidate of the scene, with its prompt, seed and model, so it can
+be made again. Like media.search, the job only returns results; the interface writes them
+into the project.
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ from ..models import ModelManager
 from ..providers.base import ProviderError
 from ..providers.image import GeneratedImage, ImageGenerators
 from ..providers.media import MediaCandidate
-from .media import download
+from .media import MEDIA_DIR, download, file_stem
 from .voice import project_folder
 
 log = logging.getLogger(__name__)
@@ -102,6 +103,27 @@ def generated_candidate(image: GeneratedImage, provider_id: str) -> MediaCandida
     )
 
 
+def save_generated(
+    folder: Path, candidate: MediaCandidate, image: GeneratedImage
+) -> dict[str, Any]:
+    """Writes a picture the provider has downloaded already; the same fields as download()."""
+    assert image.data is not None
+    out = folder / MEDIA_DIR
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / f"{file_stem(candidate.id)}.{image.extension}"
+    part = path.with_name(path.name + ".part")
+    part.write_bytes(image.data)
+    part.replace(path)
+    return {
+        "candidate_id": candidate.id,
+        "path": f"{MEDIA_DIR}/{path.name}",
+        "kind": candidate.kind,
+        "width": candidate.width,
+        "height": candidate.height,
+        "duration_us": candidate.duration_us,
+    }
+
+
 def make_handlers(
     generators: ImageGenerators, http: httpx.AsyncClient, models: ModelManager | None = None
 ) -> dict[str, Any]:
@@ -114,7 +136,7 @@ def make_handlers(
                 "no image generator is enabled — open Settings → AI providers → Image generation"
             )
         provider, options = active
-        if models is not None:
+        if models is not None and provider.info.mode == "local":
             # The generator runs in its own process: free the VRAM our idle models hold.
             await models.unload_all()
         done: dict[str, Any] = dict((ctx.checkpoint or {}).get("done", {}))
@@ -151,7 +173,10 @@ def make_handlers(
                     )
                     ctx.check_cancelled()
                     candidate = generated_candidate(image, provider.info.id)
-                    item["chosen"] = await download(http, folder, candidate)
+                    if image.data is not None:
+                        item["chosen"] = save_generated(folder, candidate, image)
+                    else:
+                        item["chosen"] = await download(http, folder, candidate)
                     candidate.path = item["chosen"]["path"]
                     item["candidates"] = [candidate.model_dump()]
                 except ProviderError as exc:

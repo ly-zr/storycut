@@ -257,6 +257,7 @@
     "removeKey": "Удалить ключ",
     "getKey": "Получить бесплатный ключ",
     "install": "Скачать и установить",
+    "site": "Сайт",
     "model": "Модель (пусто — по умолчанию)",
     "serverUrl": "Адрес сервера",
     "ollamaHint": "Установите Ollama и скачайте модель командой «ollama pull qwen3:8b». Работает без интернета.",
@@ -271,8 +272,9 @@
     "mediaTitle": "Архивы и стоки",
     "mediaHint": "Где искать картинки и видео для сцен, по порядку. Wikimedia Commons работает без ключа; для Pexels и Pixabay нужны бесплатные ключи. Freesound (бесплатный ключ) даёт записи атмосферы. Источник без ключа пропускается.",
     "imageTitle": "Генерация картинок",
-    "imageHint": "Локальные модели, которые рисуют картинки сцен по промптам раскадровки. Работают отдельной программой на этом компьютере; предлагаются только модели, чьи картинки можно использовать в монетизируемых роликах.",
-    "comfyuiHint": "Скачайте ComfyUI portable для Windows (ссылка выше), распакуйте и запустите run_nvidia_gpu.bat: сервер слушает http://127.0.0.1:8188.\nМодель (поле выше): sdxl-lightning — быстро, около 15 с на картинку (sdxl_lightning_4step.safetensors из ByteDance/SDXL-Lightning в ComfyUI/models/checkpoints); sdxl — богаче, около минуты (sd_xl_base_1.0.safetensors); flux-schnell — лучшие детали, медленнее всего (flux1-schnell-Q4_K_S.gguf в models/unet с узлом ComfyUI-GGUF, t5xxl_fp8_e4m3fn.safetensors и clip_l.safetensors в models/text_encoders, ae.safetensors в models/vae). Или имя файла своей модели.\nSDXL-Turbo не предлагается: его лицензия запрещает коммерческое использование. После каждой задачи ComfyUI освобождает видеопамять."
+    "imageHint": "Модели, которые рисуют картинки сцен по промптам раскадровки: локальная программа на этом компьютере или бесплатный онлайн-сервис. Предлагаются только модели, чьи картинки можно использовать в монетизируемых роликах.",
+    "comfyuiHint": "Скачайте ComfyUI portable для Windows (ссылка выше), распакуйте и запустите run_nvidia_gpu.bat: сервер слушает http://127.0.0.1:8188.\nМодель (поле выше): sdxl-lightning — быстро, около 15 с на картинку (sdxl_lightning_4step.safetensors из ByteDance/SDXL-Lightning в ComfyUI/models/checkpoints); sdxl — богаче, около минуты (sd_xl_base_1.0.safetensors); flux-schnell — лучшие детали, медленнее всего (flux1-schnell-Q4_K_S.gguf в models/unet с узлом ComfyUI-GGUF, t5xxl_fp8_e4m3fn.safetensors и clip_l.safetensors в models/text_encoders, ae.safetensors в models/vae). Или имя файла своей модели.\nSDXL-Turbo не предлагается: его лицензия запрещает коммерческое использование. После каждой задачи ComfyUI освобождает видеопамять.",
+    "pollinationsHint": "Бесплатно, без ключа и без видеокарты: промпт сцены уходит на pollinations.ai, где его рисует FLUX.1-schnell (Apache 2.0). Без регистрации сервис делает по одной картинке, поэтому пачка сцен идёт небыстро. Модель turbo не допускается: её лицензия запрещает коммерческое использование."
   },
   "direction": {
     "placeholder": "Например: что-то про средневековье",
@@ -558,7 +560,8 @@
       "incompetech": "Incompetech",
       "freesound": "Freesound",
       "ace_step": "ACE-Step",
-      "comfyui": "сгенерировано (ComfyUI)"
+      "comfyui": "сгенерировано (ComfyUI)",
+      "pollinations": "сгенерировано (Pollinations)"
     },
     "openPage": "Открыть страницу файла",
     "ownQuery": "Свой запрос",

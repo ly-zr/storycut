@@ -24,7 +24,7 @@ DEFAULT_MUSIC_CHAIN = ("ace_step",)
 # Local voice servers with settings (Chatterbox, ADR 0038); Edge TTS and Piper need none.
 DEFAULT_TTS_CHAIN = ("chatterbox",)
 # Image generators: local servers installed separately (ComfyUI, ADR 0042), disabled at first.
-DEFAULT_IMAGE_CHAIN = ("comfyui",)
+DEFAULT_IMAGE_CHAIN = ("comfyui", "pollinations")
 
 
 class ChainEntry(BaseModel):
