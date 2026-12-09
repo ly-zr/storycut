@@ -1,8 +1,10 @@
 import { useEffect } from "react";
-import type { Job } from "../engine/types";
+import { create } from "zustand";
+import type { AutoStress, Job } from "../engine/types";
 import { setBordersSource, type BordersSnapshot } from "../motion/map/history";
 import { requireClient, useEngine } from "../state/engineStore";
 import { useProject } from "../state/projectStore";
+import { autoStressOn, uncheckedWords, withStressAnswer } from "./stress";
 import { applyJobs } from "./wizard";
 
 /** Submits a job for the open project and puts it into the job list right away. */
@@ -69,4 +71,44 @@ export function useBordersSource(): void {
       return read(req.path);
     });
   }, [client, directory]);
+}
+
+interface StressJobState {
+  /** The running pronunciation.stress job, if any. */
+  jobId: string | null;
+  error: string | null;
+}
+
+export const useStressJob = create<StressJobState>(() => ({ jobId: null, error: null }));
+
+let stressRun: Promise<void> | null = null;
+
+/**
+ * Looks up the script's new words for automatic stress (ADR 0041) and keeps the answer in the
+ * project. Does nothing when automatic stress is off or every word is known; a second call
+ * while one runs waits for it. A failure is kept in useStressJob, not thrown: voicing goes on
+ * without the marks.
+ */
+export function checkStress(): Promise<void> {
+  stressRun ??= (async () => {
+    const project = useProject.getState().project;
+    if (!project || !autoStressOn(project)) return;
+    const words = uncheckedWords(project);
+    if (!words.length) return;
+    useStressJob.setState({ error: null });
+    try {
+      const job = await submitProjectJob("pronunciation.stress", { language: project.language, words });
+      useStressJob.setState({ jobId: job.id });
+      const done = await waitForJob(job.id);
+      if (done.status !== "done") throw new Error(done.error || done.status);
+      useProject.getState().update((p) => withStressAnswer(p, (done.result ?? {}) as Partial<AutoStress>));
+    } catch (e) {
+      useStressJob.setState({ error: e instanceof Error ? e.message : String(e) });
+    } finally {
+      useStressJob.setState({ jobId: null });
+    }
+  })().finally(() => {
+    stressRun = null;
+  });
+  return stressRun;
 }

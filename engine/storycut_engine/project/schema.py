@@ -172,6 +172,8 @@ class Project(_Model):
     script: dict[str, Any] = Field(default_factory=lambda: {"chapters": []})
     facts: list[dict[str, Any]] = Field(default_factory=list)
     pronunciation: dict[str, dict[str, str]] = Field(default_factory=dict)
+    # Automatic stress marks by language: words of the script looked up (ADR 0041).
+    stress: dict[str, dict[str, Any]] = Field(default_factory=dict)
     voices: dict[str, dict[str, Any]] = Field(default_factory=dict)
     scenes: list[dict[str, Any]] = Field(default_factory=list)
     assets: dict[str, Asset] = Field(default_factory=dict)

@@ -95,12 +95,13 @@
 - [x] SFX и атмосферные подложки (Freesound)
   (источник Freesound, подложки по разметке сцен на своей дорожке → [ADR 0036](decisions/0036-ambience-beds.md);
   точечные эффекты на словах-якорях, «вжух» на переходах, ползунок плотности → [ADR 0037](decisions/0037-spot-effects.md))
-- [ ] Chatterbox: несколько голосов, эмоции; словарь произношения, ударения для ru
+- [x] Chatterbox: несколько голосов, эмоции; словарь произношения, ударения для ru
   (Chatterbox Multilingual через локальный сервер, эмоциональность, клонирование голоса
   → [ADR 0038](decisions/0038-chatterbox.md); голоса ролей и эмоции фрагментов по разметке
   `[[voice:роль:эмоция]]` → [ADR 0039](decisions/0039-role-voices.md); словари произношения трёх
   уровней, ударения щелчком по слову, переозвучка только изменившихся фрагментов
-  → [ADR 0040](decisions/0040-pronunciation.md))
+  → [ADR 0040](decisions/0040-pronunciation.md); авторасстановка ударений и «ё» по словарям RUAccent,
+  омографы на выбор → [ADR 0041](decisions/0041-auto-stress.md))
 
 ## Этап 4 — Генерация и качество
 - [ ] Stable Diffusion локально (SDXL-Turbo / SDXL / FLUX-schnell GGUF), IP-Adapter

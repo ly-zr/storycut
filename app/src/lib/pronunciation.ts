@@ -58,7 +58,7 @@ const unmark = (s: string) => Number([...s].map((c) => c.charCodeAt(0) - 0xe010)
  * longest first. A key written in lowercase also matches a capitalized word ("замок" at the
  * start of a sentence), and the replacement keeps the capital.
  */
-export function applyPronunciation(text: string, dictionary: Dictionary | undefined): string {
+export function applyPronunciation(text: string, dictionary: Dictionary | undefined, stress?: Dictionary): string {
   const entries = Object.entries(dictionary ?? {})
     .map(([from, to]) => [from.trim(), normalizeStress(to.trim())] as const)
     .filter(([from, to]) => from && to)
@@ -75,7 +75,43 @@ export function applyPronunciation(text: string, dictionary: Dictionary | undefi
       return mark(done.length - 1);
     });
   }
+  // Automatic stress goes only to words no dictionary replaced (they are placeholders now).
+  if (stress) result = applyAutoStress(result, stress);
   return result.replace(/([-]+)/g, (_, i: string) => done[unmark(i)] ?? "");
+}
+
+/**
+ * A written word with a dictionary form put on it, its case kept: "Черный" + "чёрный" →
+ * "Чёрный", "Замок" + "за́мок" → "За́мок". Null when the form is of another word.
+ */
+export function stressedWord(word: string, form: string): string | null {
+  const chars = [...word];
+  const plain = [...stripStress(form)];
+  if (chars.length !== plain.length) return null;
+  const out: string[] = [];
+  for (const [i, ch] of chars.entries()) {
+    const want = plain[i]!;
+    const lower = ch.toLocaleLowerCase();
+    if (lower === want) out.push(ch);
+    else if (lower === "е" && want === "ё") out.push(ch === lower ? "ё" : "Ё");
+    else return null;
+  }
+  // Every mark of the form: a compound word has one on each part.
+  let letter = -1;
+  for (const ch of normalizeStress(form)) {
+    if (ch === ACUTE) out[letter] += ACUTE;
+    else letter += 1;
+  }
+  return out.join("");
+}
+
+/** Puts the stressed forms of `stress` (lowercase word → form) on the words of a text. */
+export function applyAutoStress(text: string, stress: Dictionary): string {
+  return text.replace(/[\p{L}\p{M}'’-]+/gu, (word) => {
+    if (word.includes(ACUTE)) return word;
+    const form = Object.prototype.hasOwnProperty.call(stress, word.toLocaleLowerCase()) ? stress[word.toLocaleLowerCase()] : undefined;
+    return (form && stressedWord(word, form)) || word;
+  });
 }
 
 /** Dictionaries in the order they apply: all projects, the project, the paragraph. */

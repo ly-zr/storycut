@@ -111,7 +111,7 @@ export function parseProject(raw: unknown): Project {
 }
 
 // Sections with the user's own writing; only their shape goes into a diagnostics report.
-const PRIVATE_SECTIONS = ["brief", "script", "facts", "publish", "pronunciation", "variants", "title"];
+const PRIVATE_SECTIONS = ["brief", "script", "facts", "publish", "pronunciation", "stress", "variants", "title"];
 
 function redact(value: unknown): unknown {
   if (typeof value === "string") return `<${value.length} chars>`;

@@ -15,6 +15,7 @@ import type {
   WordTiming,
 } from "../engine/types";
 import { applyPronunciation, mergedDictionary, type Dictionary } from "./pronunciation";
+import { autoStressWords } from "./stress";
 import { newId, scriptOf, withScript } from "./wizard";
 
 export { applyPronunciation };
@@ -294,7 +295,7 @@ export function voiceStatus(paragraph: Paragraph, key: string, spoken?: (segment
 }
 
 /** Fragments whose dictionary result changed since they were voiced. */
-export const respokenSegments = (paragraph: Paragraph, ctx: Pick<VoiceContext, "pronunciation">): VoiceSegment[] =>
+export const respokenSegments = (paragraph: Paragraph, ctx: Pick<VoiceContext, "pronunciation" | "stress">): VoiceSegment[] =>
   (paragraph.audio?.segments ?? []).filter((s) => s.spoken !== undefined && s.spoken !== spokenText(s.text, ctx, paragraph));
 
 export const audioDurationUs = (audio: ParagraphAudio | null | undefined): number =>
@@ -316,6 +317,8 @@ export interface VoiceContext {
   keyOf?: (paragraph: Paragraph) => string;
   /** The dictionaries for all projects and of the project, merged (ADR 0040). */
   pronunciation: Dictionary | undefined;
+  /** Automatic stress: lowercase word → stressed form, when it is on (ADR 0041). */
+  stress?: Dictionary;
   licenseUrl: string | null;
 }
 
@@ -336,8 +339,8 @@ const voiceParams = (ctx: VoiceContext) => ({
 const settingsOf = (ctx: VoiceContext, speaker: Speaker): VoiceSettings => ctx.settingsOf?.(speaker) ?? ctx.settings;
 
 /** The text a fragment is read as: the dictionaries and the paragraph's own words applied. */
-export const spokenText = (text: string, ctx: Pick<VoiceContext, "pronunciation">, paragraph?: Paragraph): string =>
-  applyPronunciation(text, mergedDictionary(ctx.pronunciation, paragraph?.pronunciation));
+export const spokenText = (text: string, ctx: Pick<VoiceContext, "pronunciation" | "stress">, paragraph?: Paragraph): string =>
+  applyPronunciation(text, mergedDictionary(ctx.pronunciation, paragraph?.pronunciation), ctx.stress);
 
 /** A fragment for the engine: its own `voice` only when it differs from the narrator's. */
 function engineItem(segment: VoiceSegment, ctx: VoiceContext) {
@@ -360,6 +363,7 @@ export const voiceContext = (
   settingsOf: (speaker) => speakerSettings(project, speaker),
   keyOf: (paragraph) => paragraphVoiceKey(project, paragraph),
   pronunciation: mergedDictionary(global, project.pronunciation[project.language]),
+  stress: autoStressWords(project),
   licenseUrl,
 });
 
