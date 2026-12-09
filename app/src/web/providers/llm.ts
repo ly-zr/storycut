@@ -297,7 +297,7 @@ export function buildLlmProviders(fetchFn: FetchFn): Map<string, LlmProvider> {
 // -- settings and chain ---------------------------------------------------------------------
 export const DEFAULT_LLM_CHAIN = ["gemini", "groq", "openrouter", "ollama"];
 /** Search order of media sources: archives first (docs/pipeline.md, step 7). */
-export const DEFAULT_MEDIA_CHAIN = ["wikimedia", "pexels", "pixabay", "freesound"];
+export const DEFAULT_MEDIA_CHAIN = ["wikimedia", "met", "pexels", "pixabay", "nasa", "freesound"];
 
 export function defaultProviderSettings(): ProviderSettings {
   return {

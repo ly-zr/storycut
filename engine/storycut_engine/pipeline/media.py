@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..jobs.models import JobPool
@@ -108,19 +109,21 @@ def score(
 ) -> float:
     """Higher is better: relevance first, then 16:9 landscape, resolution and license."""
     value = -candidate.rank - 3.0 * query_index - 1.5 * source_index
-    ratio = candidate.width / max(1, candidate.height)
-    if 1.3 <= ratio <= 2.0:
-        value += 4
-    elif ratio >= 1.0:
-        value += 1
-    else:
-        value -= 4
-    if candidate.width >= 1920:
-        value += 3
-    elif candidate.width >= 1280:
-        value += 1
-    elif candidate.width < 1000:
-        value -= 3
+    # Unknown size (museum APIs, ADR 0047): neither a bonus nor a penalty for shape and size.
+    if candidate.width and candidate.height:
+        ratio = candidate.width / candidate.height
+        if 1.3 <= ratio <= 2.0:
+            value += 4
+        elif ratio >= 1.0:
+            value += 1
+        else:
+            value -= 4
+        if candidate.width >= 1920:
+            value += 3
+        elif candidate.width >= 1280:
+            value += 1
+        elif candidate.width < 1000:
+            value -= 3
     if candidate.license in ("PD", "CC0"):
         value += 2
     if candidate.kind == preferred:
@@ -128,8 +131,27 @@ def score(
     return value
 
 
+def unknown_size(candidate: MediaCandidate) -> bool:
+    return candidate.kind == "image" and candidate.width == 0 and candidate.height == 0
+
+
 def usable(candidate: MediaCandidate) -> bool:
-    return license_allowed(candidate.license) and candidate.width >= MIN_WIDTH
+    return license_allowed(candidate.license) and (
+        candidate.width >= MIN_WIDTH or unknown_size(candidate)
+    )
+
+
+def image_size(path: Path) -> tuple[int, int]:
+    """Pixel size of a downloaded picture, (0, 0) if it cannot be read."""
+    try:
+        with Image.open(path) as image:
+            width, height = image.size
+            # EXIF orientations 5 to 8 turn the picture by 90°.
+            if image.getexif().get(0x0112) in (5, 6, 7, 8):
+                width, height = height, width
+            return width, height
+    except (OSError, UnidentifiedImageError):
+        return 0, 0
 
 
 # -- download -------------------------------------------------------------------------------
@@ -153,12 +175,15 @@ async def download(
         path = existing[0]
     else:
         path = await _fetch(http, out, stem, candidate)
+    width, height = candidate.width, candidate.height
+    if unknown_size(candidate):
+        width, height = image_size(path)
     return {
         "candidate_id": candidate.id,
         "path": f"{MEDIA_DIR}/{path.name}",
         "kind": candidate.kind,
-        "width": candidate.width,
-        "height": candidate.height,
+        "width": width,
+        "height": height,
         "duration_us": candidate.duration_us,
     }
 

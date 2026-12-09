@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { MediaCandidate } from "../../engine/types";
 import { ProviderError } from "../providers/llm";
-import { normalizeLicense, pexelsPhoto, wikimediaCandidate, type MediaProvider } from "../providers/media";
+import { metCandidate, nasaCandidate, normalizeLicense, pexelsPhoto, wikimediaCandidate, type MediaProvider } from "../providers/media";
 import { MemoryStore } from "../storage";
-import { download, fileStem, mediaKey, SceneSearch, score, SearchCache } from "./media";
+import { download, fileStem, mediaKey, SceneSearch, score, SearchCache, usable } from "./media";
 
 const candidate = (patch: Partial<MediaCandidate>): MediaCandidate => ({
   id: "wikimedia:1",
@@ -146,5 +146,31 @@ describe("media download", () => {
 
     const html = (async () => new Response("<html>", { status: 200, headers: { "content-type": "text/html" } })) as typeof fetch;
     await expect(download(html, store, "p1", candidate({ id: "other" }))).rejects.toThrow(/unexpected file type/);
+  });
+});
+
+describe("archives of ADR 0047", () => {
+  it("reads a NASA item with its large copy", () => {
+    const item = {
+      data: [{ media_type: "image", nasa_id: "as11", title: "Moon", center: "JSC" }],
+      links: [
+        { href: "https://images-assets.nasa.gov/image/as11/as11~thumb.jpg", render: "image", width: 640, height: 480 },
+        { href: "https://images-assets.nasa.gov/image/as11/as11~large.jpg", render: "image", width: 1920, height: 1440 },
+      ],
+    };
+    const moon = nasaCandidate(item, 0)!;
+    expect(moon.id).toBe("nasa:as11");
+    expect(moon.download_url).toMatch(/~large\.jpg$/);
+    expect([moon.width, moon.height, moon.license, moon.author]).toEqual([1920, 1440, "PD", "NASA/JSC"]);
+    expect(nasaCandidate({ data: [{ media_type: "video", nasa_id: "v" }], links: [] }, 0)).toBeNull();
+  });
+
+  it("keeps only public-domain Met objects, with an unknown size", () => {
+    const obj = { objectID: 1, isPublicDomain: true, primaryImage: "https://images.metmuseum.org/a.jpg", title: "Socrates", objectDate: "1787" };
+    const socrates = metCandidate(obj, 0)!;
+    expect([socrates.id, socrates.license, socrates.title, socrates.width]).toEqual(["met:1", "CC0", "Socrates (1787)", 0]);
+    expect(usable(socrates)).toBe(true);
+    expect(score(socrates, { queryIndex: 0, sourceIndex: 0, preferred: "image" })).toBe(5);
+    expect(metCandidate({ ...obj, isPublicDomain: false }, 0)).toBeNull();
   });
 });

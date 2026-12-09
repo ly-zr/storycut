@@ -18,7 +18,15 @@ DEFAULT_LLM_CHAIN = ("gemini", "groq", "openrouter", "ollama")
 # Search order of media sources: archives first (docs/pipeline.md, step 7). Music sources
 # and sound sources (Freesound) are in the same list; each source is asked only for the kinds
 # of media it has.
-DEFAULT_MEDIA_CHAIN = ("wikimedia", "pexels", "pixabay", "incompetech", "freesound")
+DEFAULT_MEDIA_CHAIN = (
+    "wikimedia",
+    "met",
+    "pexels",
+    "pixabay",
+    "nasa",
+    "incompetech",
+    "freesound",
+)
 # Music generators are local servers installed separately (ADR 0035), so they start disabled.
 DEFAULT_MUSIC_CHAIN = ("ace_step",)
 # Local voice servers with settings (Chatterbox, ADR 0038); Edge TTS and Piper need none.

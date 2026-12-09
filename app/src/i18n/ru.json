@@ -555,6 +555,8 @@
     "chapterProgress": "{{done}} из {{total}}",
     "providers": {
       "wikimedia": "Wikimedia Commons",
+      "met": "Метрополитен-музей",
+      "nasa": "NASA",
       "pexels": "Pexels",
       "pixabay": "Pixabay",
       "incompetech": "Incompetech",

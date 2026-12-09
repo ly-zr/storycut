@@ -52,6 +52,8 @@
 | Wikimedia Commons API | Условия Wikimedia, лицензия каждого файла | Политика User-Agent; берутся только PD, CC0, CC BY, CC BY-SA |
 | Wikimedia Commons, аудио (записи Musopen и др.) | Лицензия каждого файла | Для музыки только PD, CC0, CC BY (без SA); скачивается MP3-копия Commons ([ADR 0033](decisions/0033-music-by-chapters.md)) |
 | Incompetech (Kevin MacLeod), каталог `pieces.json` и MP3 | CC BY 4.0 | Атрибуция обязательна (строка «"Название" Kevin MacLeod (incompetech.com), Licensed under Creative Commons: By Attribution 4.0» попадает в описание); монетизация разрешена; заявки Content ID на его музыку оспариваются по инструкции сайта |
+| The Met Collection API | Open Access, CC0 | Берутся только объекты `isPublicDomain`; размер картинки измеряется после загрузки ([ADR 0047](decisions/0047-met-and-nasa.md)) |
+| NASA Image and Video Library API | Материалы NASA не охраняются авторским правом в США (NASA media usage guidelines) | Нельзя намекать на одобрение NASA и использовать эмблемы; атрибуция «NASA/центр» сохраняется ([ADR 0047](decisions/0047-met-and-nasa.md)) |
 | Pexels / Pixabay | Собственные лицензии; API — бесплатный ключ | Нельзя продавать файлы как есть; Pexels — 200 запросов в час, Pixabay — кэш на 24 ч |
 | Freesound API | Условия API (бесплатный ключ); лицензия каждого звука | Берутся только CC0 и CC BY (без NC, SA и Sampling+), скачивается MP3-превью высокого качества; атрибуция CC BY попадает в описание ([ADR 0036](decisions/0036-ambience-beds.md), [ADR 0037](decisions/0037-spot-effects.md)) |
 
