@@ -269,7 +269,10 @@
     "ollamaWeb": "For the web version to reach Ollama on your computer, start Ollama with OLLAMA_ORIGINS including this site's address.",
     "vram": "Needs about {{gb}} GB of video memory",
     "mediaTitle": "Archives and stock",
-    "mediaHint": "Where to look for pictures and clips for scenes, in order. Wikimedia Commons needs no key; Pexels and Pixabay need free keys. Freesound (free key) gives ambience recordings. A source without a key is skipped."
+    "mediaHint": "Where to look for pictures and clips for scenes, in order. Wikimedia Commons needs no key; Pexels and Pixabay need free keys. Freesound (free key) gives ambience recordings. A source without a key is skipped.",
+    "imageTitle": "Image generation",
+    "imageHint": "Local models that draw pictures for the scenes from the storyboard's prompts. They run as a separate program on this computer; only models whose pictures may be used in monetized videos are offered.",
+    "comfyuiHint": "Download ComfyUI portable for Windows (link above), unpack it and run run_nvidia_gpu.bat: the server listens at http://127.0.0.1:8188.\nModel (field above): sdxl-lightning — fast, about 15 s a picture (sdxl_lightning_4step.safetensors from ByteDance/SDXL-Lightning into ComfyUI/models/checkpoints); sdxl — richer, about a minute (sd_xl_base_1.0.safetensors); flux-schnell — the best details, slowest (flux1-schnell-Q4_K_S.gguf into models/unet with the ComfyUI-GGUF node, t5xxl_fp8_e4m3fn.safetensors and clip_l.safetensors into models/text_encoders, ae.safetensors into models/vae). Or the name of your own model file.\nSDXL-Turbo is not offered: its license forbids commercial use. ComfyUI frees the GPU after each job."
   },
   "direction": {
     "placeholder": "For example: something about the Middle Ages",
@@ -548,7 +551,8 @@
       "pixabay": "Pixabay",
       "incompetech": "Incompetech",
       "freesound": "Freesound",
-      "ace_step": "ACE-Step"
+      "ace_step": "ACE-Step",
+      "comfyui": "generated (ComfyUI)"
     },
     "openPage": "Open the file page",
     "ownQuery": "Your own query",
@@ -558,7 +562,10 @@
       "nothing": "Nothing found — try another query (in English).",
       "stockLimit": "The stock site refused the request: check the key or wait — the free hourly limit is used up.",
       "wikimediaBlocked": "Wikimedia Commons refused the request: it wants a contact in the User-Agent (STORYCUT_CONTACT variable). Meanwhile search Pexels and Pixabay."
-    }
+    },
+    "generate": "Generate",
+    "generateMissing": "Generate missing ({{count}})",
+    "generateHint": "Draw a picture for every scene without one, from its image prompt (storyboard). Scenes of the “generated” kind are drawn by “Find missing” too."
   },
   "player": {
     "play": "Play",
@@ -813,7 +820,10 @@
     "fileHint": "A picture or video from your computer goes into the project's media folder and into this clip.",
     "chooseFile": "Choose a file…",
     "ownLicense": "You are responsible for the rights to your own files.",
-    "nothingImported": "Nothing was imported."
+    "nothingImported": "Nothing was imported.",
+    "generate": "Generate a new picture",
+    "generateHint": "From the scene's image prompt; it goes into the clip and stays among the candidates.",
+    "nothingMade": "The generator made no picture."
   },
   "subtitles": {
     "button": "Subtitles",

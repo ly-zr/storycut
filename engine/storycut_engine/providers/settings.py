@@ -23,6 +23,8 @@ DEFAULT_MEDIA_CHAIN = ("wikimedia", "pexels", "pixabay", "incompetech", "freesou
 DEFAULT_MUSIC_CHAIN = ("ace_step",)
 # Local voice servers with settings (Chatterbox, ADR 0038); Edge TTS and Piper need none.
 DEFAULT_TTS_CHAIN = ("chatterbox",)
+# Image generators: local servers installed separately (ComfyUI, ADR 0042), disabled at first.
+DEFAULT_IMAGE_CHAIN = ("comfyui",)
 
 
 class ChainEntry(BaseModel):
@@ -49,6 +51,10 @@ def _default_tts() -> list[ChainEntry]:
     return [ChainEntry(id=pid, enabled=False) for pid in DEFAULT_TTS_CHAIN]
 
 
+def _default_image() -> list[ChainEntry]:
+    return [ChainEntry(id=pid, enabled=False) for pid in DEFAULT_IMAGE_CHAIN]
+
+
 def _normalize_chain(
     chain: list[ChainEntry], known: list[str], new_enabled: bool
 ) -> list[ChainEntry]:
@@ -62,6 +68,7 @@ class ProviderSettings(BaseModel):
     media: list[ChainEntry] = Field(default_factory=_default_media)
     music: list[ChainEntry] = Field(default_factory=_default_music)
     tts: list[ChainEntry] = Field(default_factory=_default_tts)
+    image: list[ChainEntry] = Field(default_factory=_default_image)
 
     def normalized(
         self,
@@ -69,12 +76,14 @@ class ProviderSettings(BaseModel):
         known_media: list[str] | None = None,
         known_music: list[str] | None = None,
         known_tts: list[str] | None = None,
+        known_image: list[str] | None = None,
     ) -> ProviderSettings:
         """Drops unknown providers and appends newly added ones at the end.
 
         A new text provider starts disabled (it may need a key or an install); a new media
         source starts enabled, since sources without a key are skipped anyway; a new music
-        generator and a new local voice server start disabled (a separate install).
+        generator, a new local voice server and a new image generator start disabled (a
+        separate install).
         """
         media = (
             _normalize_chain(self.media, known_media, True)
@@ -91,8 +100,17 @@ class ProviderSettings(BaseModel):
             if known_tts is not None
             else list(self.tts)
         )
+        image = (
+            _normalize_chain(self.image, known_image, False)
+            if known_image is not None
+            else list(self.image)
+        )
         return ProviderSettings(
-            llm=_normalize_chain(self.llm, known_llm, False), media=media, music=music, tts=tts
+            llm=_normalize_chain(self.llm, known_llm, False),
+            media=media,
+            music=music,
+            tts=tts,
+            image=image,
         )
 
 

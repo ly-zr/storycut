@@ -13,6 +13,7 @@ from ..jobs.builtin import register_builtin
 from ..models import ModelManager
 from ..pipeline.align import register_align
 from ..pipeline.borders import register_borders
+from ..pipeline.images import register_images
 from ..pipeline.library import register_library
 from ..pipeline.media import register_media
 from ..pipeline.music import register_music
@@ -23,6 +24,7 @@ from ..pipeline.stress import register_stress
 from ..pipeline.voice import register_voice
 from ..pipeline.writing import register_writing
 from ..project import ProjectStore
+from ..providers.image import ImageGenerators, build_image_providers
 from ..providers.llm import LlmChain, build_llm_providers
 from ..providers.media import MediaSources, build_media_providers
 from ..providers.music import MusicGenerators, build_music_providers
@@ -51,6 +53,7 @@ class EngineContext:
     stt: SttChain = field(init=False)
     media: MediaSources = field(init=False)
     music: MusicGenerators = field(init=False)
+    images: ImageGenerators = field(init=False)
     _provider_settings: ProviderSettings | None = None
 
     def __post_init__(self) -> None:
@@ -59,6 +62,7 @@ class EngineContext:
             build_media_providers(self.http), self.provider_settings, self.secrets
         )
         self.music = MusicGenerators(build_music_providers(self.http), self.provider_settings)
+        self.images = ImageGenerators(build_image_providers(self.http), self.provider_settings)
         self.tts = build_tts_providers(
             self.http, self.settings.data_dir / "models", self.provider_settings
         )
@@ -74,6 +78,7 @@ class EngineContext:
             list(self.media.providers),
             list(self.music.providers),
             self.tts_servers(),
+            list(self.images.providers),
         )
 
     def tts_servers(self) -> list[str]:
@@ -87,6 +92,7 @@ class EngineContext:
             list(self.media.providers),
             list(self.music.providers),
             self.tts_servers(),
+            list(self.images.providers),
         )
         self.settings_store.save(normalized)
         self._provider_settings = normalized
@@ -137,6 +143,7 @@ class EngineContext:
             ctx.http,
             settings.ffmpeg_dir,
         )
+        register_images(queue, ctx.images, ctx.http, ctx.models)
         register_library(queue)
         register_borders(queue, ctx.http)
         register_stress(queue, ctx.http, settings.data_dir / "cache" / "stress")

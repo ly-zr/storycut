@@ -1,9 +1,10 @@
-import { FileUp, Loader2, Search, Video } from "lucide-react";
-import { useMemo, useState } from "react";
+import { FileUp, Loader2, Search, Sparkles, Video } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { MediaAsset, MediaCandidate } from "../engine/types";
 import { submitProjectJob, waitForJob } from "../lib/jobs";
 import { clipScenes, fileName, IMPORT_TYPES, libraryAssets, replaceable } from "../lib/library";
+import { assetFor, canGenerate, generateRequests, patchScenes, withGenerated } from "../lib/storyboard";
 import { downloadCandidate, importFiles, replaceWith } from "../lib/libraryActions";
 import { pickMediaFiles } from "../lib/platform";
 import { formatDuration } from "../lib/time";
@@ -11,6 +12,7 @@ import { useEngine } from "../state/engineStore";
 import { useEditor } from "../state/editor";
 import { useProject } from "../state/projectStore";
 import { AssetThumb } from "./AssetThumb";
+import { CandidateThumb } from "./CandidateThumb";
 import { Modal } from "./Modal";
 
 type Tab = "candidates" | "search" | "library" | "file";
@@ -36,6 +38,16 @@ export function ReplaceDialog({ clipId }: { clipId: string }) {
   const [found, setFound] = useState<MediaCandidate[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [canPaint, setCanPaint] = useState(false);
+
+  useEffect(() => {
+    if (!client?.capabilities.mediaSearch) return;
+    // An image generator is enabled (ComfyUI, ADR 0042): the dialog can make a new picture.
+    client.providers().then(
+      (s) => setCanPaint((s.settings.image ?? []).some((e) => e.enabled && s.providers.some((p) => p.id === e.id))),
+      () => setCanPaint(false),
+    );
+  }, [client]);
 
   if (!target) return null;
   const current = target.clip.asset_id;
@@ -59,6 +71,26 @@ export function ReplaceDialog({ clipId }: { clipId: string }) {
   };
 
   const pickCandidate = (c: MediaCandidate) => attempt(c.id, async () => put(await downloadCandidate(c), c.id));
+
+  const paintScene = scenes.find(canGenerate);
+  const generate = () =>
+    attempt("generate", async () => {
+      const request = generateRequests([paintScene!], directory)[0]!;
+      const job = await submitProjectJob("image.generate", request.params);
+      const done = await waitForJob(job.id);
+      if (done.status !== "done") throw new Error(done.error || done.status);
+      type Made = { candidates: MediaCandidate[]; chosen: Parameters<typeof assetFor>[2] | null; error: string | null };
+      const item = ((done.result?.items as Made[] | undefined) ?? [])[0];
+      const made = item?.candidates[0];
+      if (!made || !item?.chosen) throw new Error(item?.error || t("replace.nothingMade"));
+      let assetId = "";
+      useProject.getState().update((p) => {
+        const assets: Record<string, unknown> = { ...p.assets };
+        assetId = assetFor(assets, made, item.chosen!);
+        return { ...patchScenes(p, [paintScene!.id], (s) => ({ ...s, candidates: withGenerated(s, made) })), assets };
+      });
+      put(assetId, made.id);
+    });
 
   const search = () =>
     attempt("search", async () => {
@@ -100,6 +132,15 @@ export function ReplaceDialog({ clipId }: { clipId: string }) {
         </div>
         {scenes[0] && <p className="faint small replace-scene">{scenes[0].visual_description || scenes[0].text}</p>}
 
+        {tab === "candidates" && canPaint && paintScene && (
+          <div className="row">
+            <button className="btn" disabled={!!busy} title={paintScene.image_prompt} onClick={() => void generate()}>
+              {busy === "generate" ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />}
+              {t("replace.generate")}
+            </button>
+            <span className="faint small">{t("replace.generateHint")}</span>
+          </div>
+        )}
         {tab === "candidates" &&
           (candidates.length ? (
             <CandidateGrid items={candidates} selected={chosenCandidate} busy={busy} onPick={(c) => void pickCandidate(c)} />
@@ -193,20 +234,12 @@ function CandidateGrid({
           title={[c.title, c.author, c.license, `${c.width}×${c.height}`, t(`visuals.providers.${c.provider}`, { defaultValue: c.provider })].filter(Boolean).join(" · ")}
           onClick={() => onPick(c)}
         >
-          <span className="thumb">
-            <img src={c.thumb_url} alt={c.title} loading="lazy" referrerPolicy="no-referrer" />
-            {c.kind === "video" && (
-              <span className="thumb-badge">
-                <Video size={10} />
-                {c.duration_us ? Math.round(c.duration_us / 1e6) : ""}
-              </span>
-            )}
-            {busy === c.id && (
-              <span className="thumb-busy">
-                <Loader2 size={18} className="spin" />
-              </span>
-            )}
-          </span>
+          <CandidateThumb candidate={c} />
+          {busy === c.id && (
+            <span className="thumb-busy">
+              <Loader2 size={18} className="spin" />
+            </span>
+          )}
         </button>
       ))}
     </div>

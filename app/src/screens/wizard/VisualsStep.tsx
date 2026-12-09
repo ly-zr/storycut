@@ -1,12 +1,15 @@
-import { ChevronDown, ChevronRight, ExternalLink, ImageOff, Images, Search, Settings2, Video, X } from "lucide-react";
+import { ChevronDown, ChevronRight, ExternalLink, ImageOff, Images, Search, Settings2, Sparkles, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { CandidateThumb } from "../../components/CandidateThumb";
 import type { MediaCandidate, ProvidersState, Scene } from "../../engine/types";
 import { submitProjectJob, useJob } from "../../lib/jobs";
 import { openUrl } from "../../lib/platform";
 import {
+  canGenerate,
   customSearchRequest,
   downloadRequest,
+  generateRequests,
   hasVisual,
   markSceneJob,
   scenesOf,
@@ -64,7 +67,15 @@ export function VisualsStep({
   const chapters = scriptOf(project).chapters;
   const withVisual = scenes.filter((s) => hasVisual(project, s)).length;
   const noQueries = scenes.filter((s) => !s.search_queries.length).length;
-  const missing = scenes.filter((s) => !hasVisual(project, s) && s.search_queries.length && !s.media_job_id);
+  // The first enabled image generator (ComfyUI, ADR 0042); the web version has none.
+  const generator = (sources?.settings.image ?? []).find((e) => e.enabled && sources?.providers.some((p) => p.id === e.id));
+  const generatorName = generator ? sources?.providers.find((p) => p.id === generator.id)?.name : undefined;
+  const pending = scenes.filter((s) => !hasVisual(project, s) && !s.media_job_id);
+  // "Generated" shots are made by the generator when it is on; the others are searched for.
+  const toGenerate = generator ? pending.filter((s) => s.shot_type === "generated" && canGenerate(s)) : [];
+  const toSearch = pending.filter((s) => !toGenerate.includes(s) && s.search_queries.length);
+  const missing = [...toGenerate, ...toSearch];
+  const missingGenerable = generator ? pending.filter(canGenerate) : [];
   const working = scenes.filter((s) => s.media_job_id).length;
 
   const submit = async (kind: string, requests: SceneJobRequest[]) => {
@@ -77,6 +88,11 @@ export function VisualsStep({
     } catch (e) {
       setError(message(e));
     }
+  };
+
+  const findMissing = async () => {
+    await submit("image.generate", generateRequests(toGenerate, directory));
+    await submit("media.search", searchRequests(project, toSearch, directory));
   };
 
   const cancelAll = async () => {
@@ -92,6 +108,7 @@ export function VisualsStep({
       return info.needs_key && !info.has_key ? `${info.name} (${t("providers.noKey")})` : info.name;
     })
     .filter(Boolean)
+    .concat(generatorName ? [generatorName] : [])
     .join(" · ");
   const isOpen = (chapterId: string, index: number) => (open ? open.has(chapterId) : index === 0);
   const toggle = (chapterId: string, index: number) => {
@@ -121,11 +138,18 @@ export function VisualsStep({
               {t("voice.stop")}
             </button>
           )}
-          <button
-            className="btn primary"
-            disabled={!missing.length}
-            onClick={() => void submit("media.search", searchRequests(project, missing, directory))}
-          >
+          {generator && (
+            <button
+              className="btn"
+              disabled={!missingGenerable.length}
+              title={t("visuals.generateHint")}
+              onClick={() => void submit("image.generate", generateRequests(missingGenerable, directory))}
+            >
+              <Sparkles size={15} />
+              {t("visuals.generateMissing", { count: missingGenerable.length })}
+            </button>
+          )}
+          <button className="btn primary" disabled={!missing.length} onClick={() => void findMissing()}>
             <Images size={15} />
             {t("visuals.findMissing", { count: missing.length })}
           </button>
@@ -164,6 +188,9 @@ export function VisualsStep({
                   number={first + i + 1}
                   onOpenSettings={onOpenSettings}
                   onPick={(c) => void submit("media.download", [downloadRequest(scene, c, directory)])}
+                  onGenerate={
+                    generator && canGenerate(scene) ? () => void submit("image.generate", generateRequests([scene], directory)) : undefined
+                  }
                   onSearch={(query) =>
                     void submit("media.search", [customSearchRequest(project, scene, query, directory)])
                   }
@@ -182,12 +209,15 @@ function VisualCard({
   onOpenSettings,
   onPick,
   onSearch,
+  onGenerate,
 }: {
   scene: Scene;
   number: number;
   onOpenSettings: () => void;
   onPick: (candidate: MediaCandidate) => void;
   onSearch: (query: string) => void;
+  /** A new picture from the image generator (when one is enabled and the scene has a prompt). */
+  onGenerate?: () => void;
 }) {
   const { t } = useTranslation();
   const job = useJob(scene.media_job_id);
@@ -200,7 +230,7 @@ function VisualCard({
       <div className="visual-main">
         <div className="visual-preview">
           {chosen ? (
-            <Thumb candidate={chosen} />
+            <CandidateThumb candidate={chosen} />
           ) : (
             <div className="visual-empty">
               <ImageOff size={20} />
@@ -217,13 +247,15 @@ function VisualCard({
           </div>
           <span className="small">{scene.visual_description || <span className="faint">{scene.text}</span>}</span>
           {chosen && (
-            <span className="faint small visual-credit">
+            <span className="faint small visual-credit" title={chosen.prompt ?? undefined}>
               {[chosen.author, chosen.license, t(`visuals.providers.${chosen.provider}`, { defaultValue: chosen.provider })]
                 .filter(Boolean)
                 .join(" · ")}
-              <button className="btn ghost icon small" title={t("visuals.openPage")} onClick={() => void openUrl(chosen.page_url)}>
-                <ExternalLink size={12} />
-              </button>
+              {chosen.page_url && (
+                <button className="btn ghost icon small" title={t("visuals.openPage")} onClick={() => void openUrl(chosen.page_url)}>
+                  <ExternalLink size={12} />
+                </button>
+              )}
             </span>
           )}
         </div>
@@ -238,7 +270,7 @@ function VisualCard({
               title={[c.title, c.author, c.license, `${c.width}×${c.height}`].filter(Boolean).join(" · ")}
               onClick={() => c.id !== scene.chosen_candidate && onPick(c)}
             >
-              <Thumb candidate={c} />
+              <CandidateThumb candidate={c} />
             </button>
           ))}
         </div>
@@ -260,23 +292,15 @@ function VisualCard({
           <Search size={13} />
           {t("visuals.search")}
         </button>
+        {onGenerate && (
+          <button className="btn small" type="button" disabled={busy} title={scene.image_prompt} onClick={onGenerate}>
+            <Sparkles size={13} />
+            {t("visuals.generate")}
+          </button>
+        )}
       </form>
       {job && <JobLine job={job} />}
       {scene.media_error && !busy && <JobLine error={scene.media_error} onOpenSettings={onOpenSettings} />}
     </div>
-  );
-}
-
-function Thumb({ candidate }: { candidate: MediaCandidate }) {
-  return (
-    <span className="thumb">
-      <img src={candidate.thumb_url} alt={candidate.title} loading="lazy" referrerPolicy="no-referrer" />
-      {candidate.kind === "video" && (
-        <span className="thumb-badge">
-          <Video size={10} />
-          {candidate.duration_us ? Math.round(candidate.duration_us / 1e6) : ""}
-        </span>
-      )}
-    </span>
   );
 }

@@ -34,7 +34,7 @@ export function ProvidersCard() {
     );
   }
 
-  const chainList = (field: "llm" | "media" | "music" | "tts") => {
+  const chainList = (field: "llm" | "media" | "music" | "tts" | "image") => {
     const chain = state.settings[field] ?? [];
     const save = (entries: ChainEntry[]) =>
       run(() => requireClient().saveProviderSettings({ ...state.settings, [field]: entries }));
@@ -70,6 +70,7 @@ export function ProvidersCard() {
   };
   const hasMedia = state.providers.some((p) => p.category === "media");
   const hasMusic = state.providers.some((p) => p.category === "music");
+  const hasImage = (state.settings.image ?? []).some((e) => state.providers.some((p) => p.id === e.id));
   const hasTts = (state.settings.tts ?? []).some((e) => state.providers.some((p) => p.id === e.id));
 
   return (
@@ -97,6 +98,13 @@ export function ProvidersCard() {
           {chainList("music")}
         </section>
       )}
+      {hasImage && (
+        <section className="card">
+          <h3>{t("providers.imageTitle")}</h3>
+          <p className="muted">{t("providers.imageHint")}</p>
+          {chainList("image")}
+        </section>
+      )}
       {hasTts && (
         <section className="card">
           <h3>{t("providers.ttsTitle")}</h3>
@@ -112,6 +120,7 @@ export function ProvidersCard() {
 const LOCAL_URLS: Record<string, string> = {
   ace_step: "http://127.0.0.1:8001",
   chatterbox: "http://127.0.0.1:8000",
+  comfyui: "http://127.0.0.1:8188",
 };
 
 interface RowProps {
@@ -216,7 +225,7 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
               {info.needs_key ? t("providers.getKey") : t("providers.install")}
             </button>
           )}
-          {(info.category === "llm" || info.category === "music") && (
+          {(info.category === "llm" || info.category === "music" || info.category === "image") && (
           <label className="field">
             <span>{t("providers.model")}</span>
             <input
@@ -247,6 +256,7 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
           {info.id === "ollama" && <p className="muted small">{web ? t("providers.ollamaWeb") : t("providers.ollamaHint")}</p>}
           {info.id === "ace_step" && <p className="muted small">{t("providers.aceStepHint")}</p>}
           {info.id === "chatterbox" && <p className="muted small">{t("providers.chatterboxHint")}</p>}
+          {info.id === "comfyui" && <p className="muted small pre">{t("providers.comfyuiHint")}</p>}
           {info.vram_mb && <p className="faint small">{t("providers.vram", { gb: (info.vram_mb / 1024).toFixed(1) })}</p>}
         </div>
       )}
