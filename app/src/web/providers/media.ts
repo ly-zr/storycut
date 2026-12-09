@@ -1,6 +1,6 @@
 // Media sources of the web version: the TypeScript twin of
 // engine/storycut_engine/providers/media. Same ids, candidate fields, licenses and ranks.
-// Wikimedia Commons, Pexels, Pixabay and Freesound all answer cross-origin requests from the
+// Wikimedia Commons, the Met, NASA, Internet Archive, Pexels, Pixabay and Freesound all answer cross-origin requests from the
 // browser; Incompetech does not, so the web version has no such music source.
 
 import type { HealthStatus, MediaCandidate, ProviderInfo } from "../../engine/types";
@@ -291,6 +291,263 @@ export function wikimedia(fetchFn: FetchFn): MediaProvider {
     },
     async health(key) {
       const found = await self.search({ query: "Constantinople", kind: "image", limit: 3 }, key);
+      return { ok: true, message: `${found.length} result(s)`, models: [] };
+    },
+  };
+  return self;
+}
+
+// -- NASA Image and Video Library ------------------------------------------------------------
+const NASA_API = "https://images-api.nasa.gov/search";
+const NASA_GUIDELINES = "https://www.nasa.gov/nasa-brand-center/images-and-media/";
+const NASA_COPIES = ["large", "medium", "orig"];
+
+/** Copies of a NASA item by name ("large", "thumb"...), from ".../id~large.jpg". */
+function nasaCopies(links: unknown[]): Map<string, Obj> {
+  const out = new Map<string, Obj>();
+  for (const link of links) {
+    if (!isObj(link) || link.render !== "image") continue;
+    const href = str(link.href);
+    const name = href.includes("~") ? href.slice(href.lastIndexOf("~") + 1).replace(/\.[^.]*$/, "") : "";
+    if (name && /\.(jpe?g|png)$/i.test(href)) out.set(name, link);
+  }
+  return out;
+}
+
+/** A NASA picture (mirrors nasa.nasa_candidate). */
+export function nasaCandidate(item: Obj, rank: number): MediaCandidate | null {
+  const data = Array.isArray(item.data) ? item.data[0] : null;
+  if (!isObj(data) || data.media_type !== "image") return null;
+  const nasaId = str(data.nasa_id);
+  const copies = nasaCopies(Array.isArray(item.links) ? item.links : []);
+  const best = NASA_COPIES.map((name) => copies.get(name)).find((c): c is Obj => !!c);
+  if (!nasaId || !best) return null;
+  const width = int(best.width);
+  const height = int(best.height);
+  if (!width || !height) return null;
+  const thumb = copies.get("thumb") ?? copies.get("small") ?? best;
+  const title = (str(data.title) || nasaId).slice(0, 200);
+  const center = str(data.center);
+  const photographer = str(data.photographer).slice(0, 200);
+  const credit = center ? `NASA/${center}` : "NASA";
+  const author = photographer ? `${credit}, ${photographer}` : credit;
+  const pageUrl = `https://images.nasa.gov/details/${nasaId}`;
+  return {
+    id: `nasa:${nasaId}`,
+    provider: "nasa",
+    kind: "image",
+    title,
+    page_url: pageUrl,
+    thumb_url: str(thumb.href),
+    download_url: str(best.href),
+    width,
+    height,
+    duration_us: null,
+    author,
+    license: "PD",
+    license_url: NASA_GUIDELINES,
+    attribution: `"${title}", ${author}, via NASA Image and Video Library, ${pageUrl}`,
+    rank,
+    tags: [],
+  };
+}
+
+export function nasa(fetchFn: FetchFn): MediaProvider {
+  const self: MediaProvider = {
+    info: info({ id: "nasa", name: "NASA Image and Video Library", needs_key: false, key_url: null }),
+    kinds: ["image"],
+    async search(request, _key, signal) {
+      if (request.kind !== "image") return [];
+      const params = { q: request.query, media_type: "image", page_size: String(Math.min(50, request.limit)) };
+      const data = await getJson(fetchFn, "nasa", `${NASA_API}?${query(params)}`, {}, signal);
+      const items = isObj(data.collection) && Array.isArray(data.collection.items) ? data.collection.items : [];
+      const out: MediaCandidate[] = [];
+      for (const item of items) {
+        const candidate = isObj(item) ? nasaCandidate(item, out.length) : null;
+        if (candidate) out.push(candidate);
+      }
+      return out;
+    },
+    async health(key) {
+      const found = await self.search({ query: "Apollo 11", kind: "image", limit: 3 }, key);
+      return { ok: true, message: `${found.length} result(s)`, models: [] };
+    },
+  };
+  return self;
+}
+
+// -- The Metropolitan Museum of Art ----------------------------------------------------------
+const MET_API = "https://collectionapi.metmuseum.org/public/collection/v1.1";
+const MET_OBJECTS = 10;
+const CC0_URL = "https://creativecommons.org/publicdomain/zero/1.0/";
+
+/** A public-domain object of the Met (mirrors met.met_candidate); its size is unknown (0). */
+export function metCandidate(obj: Obj, rank: number): MediaCandidate | null {
+  const image = str(obj.primaryImage);
+  if (!obj.isPublicDomain || !image) return null;
+  const objectId = str(obj.objectID);
+  const title = str(obj.title).slice(0, 200);
+  const date = str(obj.objectDate);
+  const author = str(obj.artistDisplayName).slice(0, 200);
+  const pageUrl = str(obj.objectURL) || `https://www.metmuseum.org/art/collection/search/${objectId}`;
+  const shown = date ? `${title} (${date})` : title;
+  const by = author ? ` by ${author}` : "";
+  return {
+    id: `met:${objectId}`,
+    provider: "met",
+    kind: "image",
+    title: shown,
+    page_url: pageUrl,
+    thumb_url: str(obj.primaryImageSmall) || image,
+    download_url: image,
+    width: 0,
+    height: 0,
+    duration_us: null,
+    author,
+    license: "CC0",
+    license_url: CC0_URL,
+    attribution: `"${shown}"${by}, CC0, The Metropolitan Museum of Art, ${pageUrl}`,
+    rank,
+    tags: [],
+  };
+}
+
+export function met(fetchFn: FetchFn): MediaProvider {
+  const self: MediaProvider = {
+    info: info({ id: "met", name: "The Metropolitan Museum of Art", needs_key: false, key_url: null }),
+    kinds: ["image"],
+    async search(request, _key, signal) {
+      if (request.kind !== "image") return [];
+      const params = { q: request.query, hasImages: "true", isPublicDomain: "true", limit: String(Math.min(MET_OBJECTS, request.limit)) };
+      const found = await getJson(fetchFn, "met", `${MET_API}/search?${query(params)}`, {}, signal);
+      const ids = (Array.isArray(found.objectIDs) ? found.objectIDs : []).filter((i): i is number => Number.isInteger(i));
+      const objects = await Promise.all(
+        // One missing object does not spoil the search.
+        ids.slice(0, MET_OBJECTS).map((id) => getJson(fetchFn, "met", `${MET_API}/objects/${id}`, {}, signal).catch((error: unknown) => {
+          if (signal?.aborted) throw error;
+          return null;
+        })),
+      );
+      const out: MediaCandidate[] = [];
+      for (const obj of objects) {
+        const candidate = obj ? metCandidate(obj, out.length) : null;
+        if (candidate) out.push(candidate);
+      }
+      return out;
+    },
+    async health(key) {
+      const found = await self.search({ query: "Socrates", kind: "image", limit: 3 }, key);
+      return { ok: true, message: `${found.length} result(s)`, models: [] };
+    },
+  };
+  return self;
+}
+
+// -- Internet Archive ------------------------------------------------------------------------
+const ARCHIVE_SEARCH = "https://archive.org/advancedsearch.php";
+const ARCHIVE_METADATA = "https://archive.org/metadata";
+const ARCHIVE_ITEMS = 10;
+/** Smaller originals are icons and thumbnails rather than pictures for a 1080p frame. */
+const ARCHIVE_MIN_FILE_BYTES = 40_000;
+const ARCHIVE_LICENSE_QUERY = "(licenseurl:*publicdomain* OR licenseurl:*\\/by\\/* OR licenseurl:*\\/by-sa\\/*)";
+const CC_URL = /creativecommons\.org\/licenses\/([a-z-]+)\/([\d.]+)/i;
+
+/** '…/licenses/by-sa/2.0/' → 'CC-BY-SA-2.0', '…/publicdomain/zero/1.0/' → 'CC0' (mirrors license_from_url). */
+export function licenseFromUrl(url: string): string {
+  const lower = url.toLowerCase();
+  if (lower.includes("creativecommons.org/publicdomain/zero")) return "CC0";
+  if (lower.includes("creativecommons.org/publicdomain/mark")) return "PD";
+  const match = CC_URL.exec(lower);
+  return match ? ["CC", ...match[1]!.toUpperCase().split("-"), match[2]!].join("-") : "unknown";
+}
+
+/** Python's urllib.parse.quote: "/" stays, everything else outside A-Z a-z 0-9 _.-~ is escaped. */
+const pyQuote = (text: string): string =>
+  encodeURIComponent(text)
+    .replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
+    .replace(/%2F/g, "/");
+
+/** Metadata fields may be lists: the first value is used. */
+const firstText = (v: unknown): string => str(Array.isArray(v) ? v[0] : v);
+
+/** An image item of the Internet Archive (mirrors internet_archive.archive_candidate); size unknown (0). */
+export function archiveCandidate(item: Obj, rank: number): MediaCandidate | null {
+  const meta = item.metadata;
+  if (!isObj(meta)) return null;
+  const identifier = firstText(meta.identifier);
+  const licenseUrl = firstText(meta.licenseurl);
+  const license = licenseFromUrl(licenseUrl);
+  let picture: { name: string; size: number } | null = null;
+  for (const file of Array.isArray(item.files) ? item.files : []) {
+    if (!isObj(file) || file.source !== "original") continue;
+    const name = str(file.name);
+    if (name.startsWith("__ia_") || !/\.(jpe?g|png)$/i.test(name)) continue;
+    const sizeText = str(file.size);
+    const size = /^\d+$/.test(sizeText) ? Number(sizeText) : 0;
+    if (size < ARCHIVE_MIN_FILE_BYTES) continue;
+    if (!picture || size > picture.size) picture = { name, size };
+  }
+  if (!identifier || !picture || !licenseAllowed(license)) return null;
+  const title = (firstText(meta.title) || identifier).slice(0, 200);
+  let date = firstText(meta.date).slice(0, 10);
+  if (!/^\d{3,4}(-\d\d){0,2}$/.test(date)) date = ""; // "n/a", "1892%", "c1900?" and the like
+  const author = firstText(meta.creator).slice(0, 200);
+  const shown = date && !title.includes(date) ? `${title} (${date})` : title;
+  const pageUrl = `https://archive.org/details/${identifier}`;
+  const by = author ? ` by ${author}` : "";
+  return {
+    id: `internet_archive:${identifier}`,
+    provider: "internet_archive",
+    kind: "image",
+    title: shown,
+    page_url: pageUrl,
+    thumb_url: `https://archive.org/services/img/${identifier}`,
+    download_url: `https://archive.org/download/${identifier}/${pyQuote(picture.name)}`,
+    width: 0,
+    height: 0,
+    duration_us: null,
+    author,
+    license,
+    license_url: licenseUrl,
+    attribution: `"${shown}"${by}, ${license}, via Internet Archive, ${pageUrl}`,
+    rank,
+    tags: [],
+  };
+}
+
+export function internetArchive(fetchFn: FetchFn): MediaProvider {
+  const self: MediaProvider = {
+    info: info({ id: "internet_archive", name: "Internet Archive", needs_key: false, key_url: null }),
+    kinds: ["image"],
+    async search(request, _key, signal) {
+      if (request.kind !== "image") return [];
+      const params = {
+        q: `(${request.query}) AND mediatype:image AND ${ARCHIVE_LICENSE_QUERY}`,
+        "fl[]": "identifier",
+        rows: String(Math.min(ARCHIVE_ITEMS, request.limit)),
+        output: "json",
+      };
+      const found = await getJson(fetchFn, "internet_archive", `${ARCHIVE_SEARCH}?${query(params)}`, {}, signal);
+      const docs = isObj(found.response) && Array.isArray(found.response.docs) ? found.response.docs : [];
+      const ids = docs.filter(isObj).map((d) => str(d.identifier)).filter(Boolean);
+      const items = await Promise.all(
+        // One missing item does not spoil the search.
+        ids.slice(0, ARCHIVE_ITEMS).map((id) =>
+          getJson(fetchFn, "internet_archive", `${ARCHIVE_METADATA}/${pyQuote(id)}`, {}, signal).catch((error: unknown) => {
+            if (signal?.aborted) throw error;
+            return null;
+          }),
+        ),
+      );
+      const out: MediaCandidate[] = [];
+      for (const item of items) {
+        const candidate = item ? archiveCandidate(item, out.length) : null;
+        if (candidate) out.push(candidate);
+      }
+      return out;
+    },
+    async health(key) {
+      const found = await self.search({ query: "castle", kind: "image", limit: 3 }, key);
       return { ok: true, message: `${found.length} result(s)`, models: [] };
     },
   };
@@ -599,5 +856,5 @@ export function freesound(fetchFn: FetchFn): MediaProvider {
 
 // -- registry -------------------------------------------------------------------------------
 export function buildMediaProviders(fetchFn: FetchFn): Map<string, MediaProvider> {
-  return new Map([wikimedia(fetchFn), pexels(fetchFn), pixabay(fetchFn), freesound(fetchFn)].map((p) => [p.info.id, p]));
+  return new Map([wikimedia(fetchFn), met(fetchFn), pexels(fetchFn), pixabay(fetchFn), nasa(fetchFn), internetArchive(fetchFn), freesound(fetchFn)].map((p) => [p.info.id, p]));
 }

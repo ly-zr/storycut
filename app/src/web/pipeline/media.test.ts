@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { MediaCandidate } from "../../engine/types";
 import { ProviderError } from "../providers/llm";
-import { normalizeLicense, pexelsPhoto, wikimediaCandidate, type MediaProvider } from "../providers/media";
+import { archiveCandidate, licenseFromUrl, metCandidate, nasaCandidate, normalizeLicense, pexelsPhoto, wikimediaCandidate, type MediaProvider } from "../providers/media";
 import { MemoryStore } from "../storage";
-import { download, fileStem, mediaKey, SceneSearch, score, SearchCache } from "./media";
+import { download, fileStem, mediaKey, SceneSearch, score, SearchCache, usable } from "./media";
 
 const candidate = (patch: Partial<MediaCandidate>): MediaCandidate => ({
   id: "wikimedia:1",
@@ -146,5 +146,50 @@ describe("media download", () => {
 
     const html = (async () => new Response("<html>", { status: 200, headers: { "content-type": "text/html" } })) as typeof fetch;
     await expect(download(html, store, "p1", candidate({ id: "other" }))).rejects.toThrow(/unexpected file type/);
+  });
+});
+
+describe("archives of ADR 0047", () => {
+  it("reads a NASA item with its large copy", () => {
+    const item = {
+      data: [{ media_type: "image", nasa_id: "as11", title: "Moon", center: "JSC" }],
+      links: [
+        { href: "https://images-assets.nasa.gov/image/as11/as11~thumb.jpg", render: "image", width: 640, height: 480 },
+        { href: "https://images-assets.nasa.gov/image/as11/as11~large.jpg", render: "image", width: 1920, height: 1440 },
+      ],
+    };
+    const moon = nasaCandidate(item, 0)!;
+    expect(moon.id).toBe("nasa:as11");
+    expect(moon.download_url).toMatch(/~large\.jpg$/);
+    expect([moon.width, moon.height, moon.license, moon.author]).toEqual([1920, 1440, "PD", "NASA/JSC"]);
+    expect(nasaCandidate({ data: [{ media_type: "video", nasa_id: "v" }], links: [] }, 0)).toBeNull();
+  });
+
+  it("reads an Internet Archive item: license from its URL, largest original picture", () => {
+    expect(licenseFromUrl("http://creativecommons.org/licenses/by-sa/2.0/")).toBe("CC-BY-SA-2.0");
+    expect(licenseFromUrl("https://creativecommons.org/publicdomain/zero/1.0/")).toBe("CC0");
+    expect(licenseFromUrl("http://creativecommons.org/publicdomain/mark/1.0/")).toBe("PD");
+    const by = "http://creativecommons.org/licenses/by/4.0/";
+    const item = {
+      metadata: { identifier: "GIB1", title: "Bolton Castle", creator: ["Gibson, Adrian"], date: "n/a", licenseurl: by },
+      files: [
+        { name: "__ia_thumb.jpg", source: "original", size: "90000" },
+        { name: "small.jpg", source: "original", size: "2000" },
+        { name: "GIB 1's.JPG", source: "original", size: "302494" },
+      ],
+    };
+    const castle = archiveCandidate(item, 0)!;
+    expect([castle.id, castle.license, castle.title, castle.author, castle.width]).toEqual(["internet_archive:GIB1", "CC-BY-4.0", "Bolton Castle", "Gibson, Adrian", 0]);
+    expect(castle.download_url).toBe("https://archive.org/download/GIB1/GIB%201%27s.JPG");
+    expect(archiveCandidate({ ...item, metadata: { ...item.metadata, licenseurl: "https://creativecommons.org/licenses/by-nc/4.0/" } }, 0)).toBeNull();
+  });
+
+  it("keeps only public-domain Met objects, with an unknown size", () => {
+    const obj = { objectID: 1, isPublicDomain: true, primaryImage: "https://images.metmuseum.org/a.jpg", title: "Socrates", objectDate: "1787" };
+    const socrates = metCandidate(obj, 0)!;
+    expect([socrates.id, socrates.license, socrates.title, socrates.width]).toEqual(["met:1", "CC0", "Socrates (1787)", 0]);
+    expect(usable(socrates)).toBe(true);
+    expect(score(socrates, { queryIndex: 0, sourceIndex: 0, preferred: "image" })).toBe(5);
+    expect(metCandidate({ ...obj, isPublicDomain: false }, 0)).toBeNull();
   });
 });

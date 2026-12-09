@@ -92,19 +92,37 @@ export function score(
   { queryIndex, sourceIndex, preferred }: { queryIndex: number; sourceIndex: number; preferred: MediaKind },
 ): number {
   let value = -candidate.rank - 3 * queryIndex - 1.5 * sourceIndex;
-  const ratio = candidate.width / Math.max(1, candidate.height);
-  if (ratio >= 1.3 && ratio <= 2.0) value += 4;
-  else if (ratio >= 1.0) value += 1;
-  else value -= 4;
-  if (candidate.width >= 1920) value += 3;
-  else if (candidate.width >= 1280) value += 1;
-  else if (candidate.width < 1000) value -= 3;
+  // Unknown size (museum APIs, ADR 0047): neither a bonus nor a penalty for shape and size.
+  if (candidate.width && candidate.height) {
+    const ratio = candidate.width / candidate.height;
+    if (ratio >= 1.3 && ratio <= 2.0) value += 4;
+    else if (ratio >= 1.0) value += 1;
+    else value -= 4;
+    if (candidate.width >= 1920) value += 3;
+    else if (candidate.width >= 1280) value += 1;
+    else if (candidate.width < 1000) value -= 3;
+  }
   if (candidate.license === "PD" || candidate.license === "CC0") value += 2;
   if (candidate.kind === preferred) value += 3;
   return value;
 }
 
-export const usable = (c: MediaCandidate) => licenseAllowed(c.license) && c.width >= MIN_WIDTH;
+export const unknownSize = (c: MediaCandidate) => c.kind === "image" && c.width === 0 && c.height === 0;
+
+export const usable = (c: MediaCandidate) => licenseAllowed(c.license) && (c.width >= MIN_WIDTH || unknownSize(c));
+
+/** Pixel size of a downloaded picture, [0, 0] if the browser cannot read it. */
+export async function imageSize(blob: Blob): Promise<[number, number]> {
+  if (typeof createImageBitmap !== "function") return [0, 0];
+  try {
+    const bitmap = await createImageBitmap(blob);
+    const size: [number, number] = [bitmap.width, bitmap.height];
+    bitmap.close();
+    return size;
+  } catch {
+    return [0, 0];
+  }
+}
 
 // -- download -------------------------------------------------------------------------------
 export function fileStem(candidateId: string): string {
@@ -188,12 +206,17 @@ export async function download(
     path = `${MEDIA_DIR}/${stem}.${ext}`;
     await store.put("media", mediaKey(projectId, path), new Blob([blob], { type: mediaType }));
   }
+  let { width, height } = candidate;
+  if (unknownSize(candidate)) {
+    const blob = await store.get<Blob>("media", mediaKey(projectId, path));
+    if (blob) [width, height] = await imageSize(blob);
+  }
   return {
     candidate_id: candidate.id,
     path,
     kind: candidate.kind,
-    width: candidate.width,
-    height: candidate.height,
+    width,
+    height,
     duration_us: candidate.duration_us,
   };
 }

@@ -8,15 +8,19 @@ from typing import Any
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from storycut_engine import __version__
 from storycut_engine.api import EngineContext, create_app
 from storycut_engine.config import Settings
 from storycut_engine.pipeline import storyboard
-from storycut_engine.pipeline.media import SearchCache, file_stem, score
+from storycut_engine.pipeline.media import SearchCache, download, file_stem, score, usable
 from storycut_engine.providers.base import ProviderError
 from storycut_engine.providers.media import (
+    InternetArchiveProvider,
     MediaCandidate,
+    MetProvider,
+    NasaProvider,
     PexelsProvider,
     PixabayProvider,
     SearchRequest,
@@ -25,6 +29,7 @@ from storycut_engine.providers.media import (
     normalize_license,
 )
 from storycut_engine.providers.media.base import plain_text, user_agent
+from storycut_engine.providers.media.internet_archive import license_from_url
 from storycut_engine.providers.secrets import MemorySecretStore
 from storycut_engine.providers.settings import ChainEntry, ProviderSettings
 
@@ -390,6 +395,12 @@ def test_storyboard_and_media_jobs(tmp_path: Path) -> None:
             return httpx.Response(429, text="quota")
         if host == "pixabay.com":
             return httpx.Response(200, json={"hits": []})
+        if host == "collectionapi.metmuseum.org":
+            return httpx.Response(200, json={"total": 0, "objectIDs": []})
+        if host == "images-api.nasa.gov":
+            return httpx.Response(200, json={"collection": {"items": []}})
+        if host == "archive.org":
+            return httpx.Response(200, json={"response": {"docs": []}})
         if host == "upload.wikimedia.org":
             if "F2" in request.url.path:
                 return httpx.Response(404)
@@ -405,12 +416,24 @@ def test_storyboard_and_media_jobs(tmp_path: Path) -> None:
         client.headers["Authorization"] = f"Bearer {TOKEN}"
         state = client.get("/api/providers").json()
         media = {p["id"]: p for p in state["providers"] if p["category"] == "media"}
-        assert set(media) == {"wikimedia", "pexels", "pixabay", "incompetech", "freesound"}
+        assert set(media) == {
+            "wikimedia",
+            "met",
+            "nasa",
+            "internet_archive",
+            "pexels",
+            "pixabay",
+            "incompetech",
+            "freesound",
+        }
         assert media["pexels"]["has_key"] and not media["pixabay"]["has_key"]
         assert [e["id"] for e in state["settings"]["media"]] == [
             "wikimedia",
+            "met",
             "pexels",
             "pixabay",
+            "nasa",
+            "internet_archive",
             "incompetech",
             "freesound",
         ]
@@ -490,3 +513,169 @@ def test_storyboard_and_media_jobs(tmp_path: Path) -> None:
         [item] = done["result"]["items"]
         assert item["error"].startswith("media: unavailable: pexels: quota")
         assert "pexels" in done["result"]["failed"]
+
+
+# -- archives of ADR 0047 --------------------------------------------------------------------
+NASA_ITEM: dict[str, Any] = {
+    "data": [
+        {
+            "media_type": "image",
+            "nasa_id": "as11-40-5903",
+            "title": "Apollo 11 Mission image",
+            "center": "JSC",
+        }
+    ],
+    "links": [
+        {
+            "href": "https://images-assets.nasa.gov/image/as11-40-5903/as11-40-5903~thumb.jpg",
+            "render": "image",
+            "width": 640,
+            "height": 640,
+        },
+        {
+            "href": "https://images-assets.nasa.gov/image/as11-40-5903/as11-40-5903~large.jpg",
+            "render": "image",
+            "width": 1920,
+            "height": 1920,
+        },
+    ],
+}
+
+
+async def test_nasa_search() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        video = {"data": [{"media_type": "video", "nasa_id": "v"}], "links": []}
+        return httpx.Response(200, json={"collection": {"items": [video, NASA_ITEM]}})
+
+    found = await NasaProvider(mock_http(handler)).search(SearchRequest(query="Moon"), key=None)
+    assert seen[0].url.params["media_type"] == "image"
+    [moon] = found
+    assert moon.id == "nasa:as11-40-5903" and moon.license == "PD" and moon.rank == 0
+    assert moon.download_url.endswith("~large.jpg") and moon.thumb_url.endswith("~thumb.jpg")
+    assert (moon.width, moon.height) == (1920, 1920) and moon.author == "NASA/JSC"
+    assert "via NASA Image and Video Library" in moon.attribution
+
+
+def archive_item(identifier: str, license_url: str, files: list[dict[str, Any]]) -> Any:
+    return {
+        "metadata": {
+            "identifier": identifier,
+            "title": "Bolton Castle",
+            "creator": ["Gibson, Adrian"],
+            "date": "1965-05-01",
+            "licenseurl": license_url,
+        },
+        "files": files,
+    }
+
+
+def test_license_from_url() -> None:
+    assert license_from_url("http://creativecommons.org/licenses/by-sa/2.0/") == "CC-BY-SA-2.0"
+    assert (
+        license_from_url("https://creativecommons.org/licenses/by-nc-nd/4.0/") == "CC-BY-NC-ND-4.0"
+    )
+    assert license_from_url("https://creativecommons.org/publicdomain/zero/1.0/") == "CC0"
+    assert license_from_url("http://creativecommons.org/publicdomain/mark/1.0/") == "PD"
+    assert license_from_url("https://example.org/rights") == "unknown"
+
+
+async def test_internet_archive_search_checks_license_and_picks_original() -> None:
+    by = "http://creativecommons.org/licenses/by/4.0/"
+    items = {
+        "GIB1": archive_item(
+            "GIB1",
+            by,
+            [
+                {"name": "__ia_thumb.jpg", "source": "original", "size": "90000"},
+                {"name": "GIB1_thumb.jpg", "source": "derivative", "size": "6000"},
+                {"name": "small.jpg", "source": "original", "size": "2000"},
+                {"name": "GIB 1.JPG", "source": "original", "size": "302494"},
+            ],
+        ),
+        "NC": archive_item(
+            "NC",
+            "https://creativecommons.org/licenses/by-nc/4.0/",
+            [{"name": "a.jpg", "source": "original", "size": "500000"}],
+        ),
+        "NOPIC": archive_item("NOPIC", by, [{"name": "a.pdf", "source": "original"}]),
+    }
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.url.path == "/advancedsearch.php":
+            docs = [{"identifier": i} for i in ("GIB1", "NC", "NOPIC", "GONE")]
+            return httpx.Response(200, json={"response": {"docs": docs}})
+        identifier = request.url.path.rsplit("/", 1)[-1]
+        if identifier in items:
+            return httpx.Response(200, json=items[identifier])
+        return httpx.Response(404)
+
+    provider = InternetArchiveProvider(mock_http(handler))
+    found = await provider.search(SearchRequest(query="castle"), key=None)
+    query = seen[0].url.params["q"]
+    assert query.startswith("(castle) AND mediatype:image") and "licenseurl" in query
+    assert [c.id for c in found] == ["internet_archive:GIB1"]
+    castle = found[0]
+    assert castle.license == "CC-BY-4.0" and castle.license_url == by
+    assert castle.download_url == "https://archive.org/download/GIB1/GIB%201.JPG"
+    assert castle.thumb_url == "https://archive.org/services/img/GIB1"
+    assert (castle.width, castle.height) == (0, 0) and castle.author == "Gibson, Adrian"
+    assert castle.title == "Bolton Castle (1965-05-01)"
+    assert "via Internet Archive" in castle.attribution
+    assert await provider.search(SearchRequest(query="x", kind="video"), key=None) == []
+
+
+async def test_met_search_reads_public_domain_objects() -> None:
+    objects = {
+        1: {
+            "objectID": 1,
+            "isPublicDomain": True,
+            "primaryImage": "https://images.metmuseum.org/a.jpg",
+            "primaryImageSmall": "https://images.metmuseum.org/small/a.jpg",
+            "title": "The Death of Socrates",
+            "objectDate": "1787",
+            "artistDisplayName": "Jacques Louis David",
+            "objectURL": "https://www.metmuseum.org/art/collection/search/1",
+        },
+        2: {"objectID": 2, "isPublicDomain": False, "primaryImage": "https://x/b.jpg"},
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/search"):
+            assert request.url.params["isPublicDomain"] == "true"
+            return httpx.Response(200, json={"total": 3, "objectIDs": [1, 2, 3]})
+        object_id = int(request.url.path.rsplit("/", 1)[-1])
+        if object_id not in objects:
+            return httpx.Response(404, json={"message": "not found"})
+        return httpx.Response(200, json=objects[object_id])
+
+    found = await MetProvider(mock_http(handler)).search(SearchRequest(query="Socrates"), key=None)
+    [socrates] = found
+    assert socrates.id == "met:1" and socrates.license == "CC0"
+    assert socrates.title == "The Death of Socrates (1787)"
+    assert (socrates.width, socrates.height) == (0, 0)
+    assert socrates.thumb_url.endswith("/small/a.jpg")
+
+
+async def test_unknown_size_is_usable_and_measured_on_download(tmp_path: Path) -> None:
+    unknown = candidate("met:7", 0, 0, license="CC0").model_copy(
+        update={"download_url": "https://x/a.jpg"}
+    )
+    assert usable(unknown) and not usable(candidate("small", 300, 200))
+    neutral = score(unknown, query_index=0, source_index=0, preferred="image")
+    assert neutral == -unknown.rank + 2 + 3  # license and kind only
+
+    picture = tmp_path / "picture.jpg"
+    Image.new("RGB", (1200, 800), "gray").save(picture)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, content=picture.read_bytes(), headers={"content-type": "image/jpeg"}
+        )
+
+    asset = await download(mock_http(handler), tmp_path, unknown)
+    assert (asset["width"], asset["height"]) == (1200, 800)

@@ -539,6 +539,9 @@ export interface Downloaded {
   duration_us: number | null;
 }
 
+/** Media sources that are archives and museums rather than stocks. */
+const ARCHIVES = new Set(["wikimedia", "met", "nasa", "internet_archive"]);
+
 /** The asset of a downloaded candidate; an existing asset of the same file is reused. */
 export function assetFor(assets: Record<string, unknown>, candidate: MediaCandidate, file: Downloaded): string {
   for (const [id, asset] of Object.entries(assets)) {
@@ -554,7 +557,7 @@ export function assetFor(assets: Record<string, unknown>, candidate: MediaCandid
     height: file.height,
     duration_us: file.duration_us,
     origin: {
-      type: candidate.prompt ? "generated" : candidate.provider === "wikimedia" ? "archive" : "stock",
+      type: candidate.prompt ? "generated" : ARCHIVES.has(candidate.provider) ? "archive" : "stock",
       provider: candidate.provider,
       url: candidate.page_url || null,
       author: candidate.author || null,

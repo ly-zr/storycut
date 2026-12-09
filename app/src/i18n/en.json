@@ -549,6 +549,9 @@
     "chapterProgress": "{{done}} of {{total}}",
     "providers": {
       "wikimedia": "Wikimedia Commons",
+      "met": "The Met",
+      "nasa": "NASA",
+      "internet_archive": "Internet Archive",
       "pexels": "Pexels",
       "pixabay": "Pixabay",
       "incompetech": "Incompetech",

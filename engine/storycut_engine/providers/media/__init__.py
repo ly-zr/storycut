@@ -20,6 +20,9 @@ from .base import (
 )
 from .freesound import FreesoundProvider
 from .incompetech import IncompetechProvider
+from .internet_archive import InternetArchiveProvider
+from .met import MetProvider
+from .nasa import NasaProvider
 from .pexels import PexelsProvider
 from .pixabay import PixabayProvider
 from .wikimedia import WikimediaProvider
@@ -28,6 +31,9 @@ from .wikimedia import WikimediaProvider
 def build_media_providers(http: httpx.AsyncClient) -> dict[str, MediaProvider]:
     providers: list[MediaProvider] = [
         WikimediaProvider(http),
+        MetProvider(http),
+        NasaProvider(http),
+        InternetArchiveProvider(http),
         PexelsProvider(http),
         PixabayProvider(http),
         IncompetechProvider(http),
@@ -72,10 +78,13 @@ __all__ = [
     "USER_AGENT",
     "FreesoundProvider",
     "IncompetechProvider",
+    "InternetArchiveProvider",
     "MediaCandidate",
     "MediaKind",
     "MediaProvider",
     "MediaSources",
+    "MetProvider",
+    "NasaProvider",
     "PexelsProvider",
     "PixabayProvider",
     "SearchKind",
