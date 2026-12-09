@@ -7,10 +7,14 @@ results; the interface writes candidates and assets into the project (ADR 0006).
 
 Quotas are small (Pexels: 200 requests an hour), so sources are asked in the user's order and
 only until a scene has enough candidates, and every answer is cached for a day.
+
+When a ranker is on (CLIP, ADR 0050), the best candidates are ranked again by how well their
+previews match the English description of the shot.
 """
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -21,11 +25,12 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import numpy as np
 from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..jobs.models import JobPool
-from ..jobs.queue import JobContext, JobQueue
+from ..jobs.queue import JobCancelledError, JobContext, JobQueue
 from ..providers.base import ProviderError
 from ..providers.media import (
     USER_AGENT,
@@ -36,6 +41,7 @@ from ..providers.media import (
     SearchRequest,
     license_allowed,
 )
+from ..providers.ranking import ClipRanker, Rankers
 from .voice import project_folder
 
 log = logging.getLogger(__name__)
@@ -129,6 +135,33 @@ def score(
     if candidate.kind == preferred:
         value += 3
     return value
+
+
+# -- ranking by meaning (CLIP, ADR 0050) ------------------------------------------------------
+CLIP_TOP = 16  # candidates whose previews are compared
+CLIP_WEIGHT = 100.0  # points per unit of cosine similarity above the scene's mean
+RANK_RELIEF = 0.7  # share of the provider's own rank penalty that CLIP replaces
+THUMB_MAX_BYTES = 6 * 1024 * 1024
+THUMB_CONCURRENCY = 6
+
+
+def latin_text(text: str) -> bool:
+    """Whether most letters are Latin: the English CLIP model does not read other scripts."""
+    letters = [c for c in text if c.isalpha()]
+    return bool(letters) and sum(c <= "\u024f" for c in letters) >= 0.7 * len(letters)
+
+
+def match_texts(scene: SceneQuery) -> list[str]:
+    """English texts the pictures of a scene are compared with: its shot, else its queries."""
+    texts = [t.strip() for t in scene.describe if t.strip() and latin_text(t)]
+    if not texts:
+        texts = [q.strip() for q in scene.queries if q.strip() and latin_text(q)]
+    return texts[:4]
+
+
+def clip_value(value: float, candidate: MediaCandidate, similarity: float, mean: float) -> float:
+    """A candidate's score after CLIP: what it sees replaces most of the source's own order."""
+    return value + RANK_RELIEF * candidate.rank + CLIP_WEIGHT * (similarity - mean)
 
 
 def unknown_size(candidate: MediaCandidate) -> bool:
@@ -247,6 +280,8 @@ class SceneQuery(BaseModel):
     id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
     queries: list[str] = Field(min_length=1, max_length=6)
     shot_type: str = "archive_photo"
+    # English texts of the shot (the image prompt, ADR 0050) its pictures are compared with.
+    describe: list[str] = Field(default_factory=list, max_length=4)
     # Candidate ids not to choose (used by nearby scenes).
     avoid: list[str] = Field(default_factory=list, max_length=500)
 
@@ -271,10 +306,93 @@ class DownloadParams(BaseModel):
 class SceneSearch:
     """Finds and ranks candidates for scenes; remembers sources that failed in this job."""
 
-    def __init__(self, sources: MediaSources, cache: SearchCache) -> None:
+    def __init__(
+        self,
+        sources: MediaSources,
+        cache: SearchCache,
+        ranker: ClipRanker | None = None,
+        http: httpx.AsyncClient | None = None,
+        embeddings: dict[str, np.ndarray | None] | None = None,
+    ) -> None:
         self.sources, self.skipped = sources.usable()
         self.cache = cache
         self.failed: dict[str, str] = {}
+        self.ranker = ranker
+        self.http = http
+        # Preview vectors by candidate id (None: the preview could not be read).
+        self.embeddings = embeddings if embeddings is not None else {}
+        self.ranking_error: str | None = None
+
+    async def prepare(self, ctx: JobContext | None = None) -> None:
+        """Gets the ranker ready (downloads the model once); without it ranking is skipped."""
+        if self.ranker is None:
+            return
+        try:
+            await self.ranker.ensure(
+                (lambda share, what: ctx.progress(0.1 * share, f"{what}: {share:.0%}"))
+                if ctx
+                else None,
+                ctx.check_cancelled if ctx else None,
+            )
+        except JobCancelledError:
+            raise
+        except ProviderError as exc:
+            log.warning("Ranking is off for this job: %s", exc)
+            self.ranking_error = f"{exc.kind}: {exc.message}"[:300]
+            self.ranker = None
+        except Exception as exc:  # a broken model file or runtime: search without ranking
+            log.exception("CLIP could not start")
+            self.ranking_error = f"{type(exc).__name__}: {exc}"[:300]
+            self.ranker = None
+
+    async def _thumb(self, candidate: MediaCandidate) -> bytes | None:
+        assert self.http is not None
+        try:
+            response = await self.http.get(
+                candidate.thumb_url, headers={"User-Agent": USER_AGENT}, timeout=20
+            )
+        except httpx.HTTPError:
+            return None
+        kind = response.headers.get("content-type", "")
+        if response.status_code != 200 or not kind.startswith("image/"):
+            return None
+        return response.content if len(response.content) <= THUMB_MAX_BYTES else None
+
+    async def rerank(
+        self, scene: SceneQuery, scored: dict[str, tuple[float, MediaCandidate]]
+    ) -> None:
+        """Adds CLIP's opinion to the scores of the best candidates (in place)."""
+        ranker = self.ranker
+        texts = match_texts(scene)
+        if ranker is None or self.http is None or not texts or len(scored) < 2:
+            return
+        top = sorted(scored.values(), key=lambda item: -item[0])[:CLIP_TOP]
+        todo = [c for _, c in top if c.id not in self.embeddings and c.thumb_url]
+        gate = asyncio.Semaphore(THUMB_CONCURRENCY)
+
+        async def fetch(candidate: MediaCandidate) -> bytes | None:
+            async with gate:
+                return await self._thumb(candidate)
+
+        previews = await asyncio.gather(*(fetch(c) for c in todo))
+        got = [(c, data) for c, data in zip(todo, previews, strict=True) if data]
+        vectors = await asyncio.to_thread(ranker.embed_images, [data for _, data in got])
+        for (candidate, _), vector in zip(got, vectors, strict=True):
+            self.embeddings[candidate.id] = vector
+        text = await asyncio.to_thread(ranker.embed_texts, texts)
+        target = text.mean(axis=0)
+        target /= max(float(np.linalg.norm(target)), 1e-8)
+        similarity = {
+            c.id: float(vector @ target)
+            for _, c in top
+            if (vector := self.embeddings.get(c.id)) is not None
+        }
+        if len(similarity) < 2:
+            return
+        mean = sum(similarity.values()) / len(similarity)
+        for cid, sim in similarity.items():
+            value, candidate = scored[cid]
+            scored[cid] = (clip_value(value, candidate, sim, mean), candidate)
 
     async def ask(
         self, provider: MediaProvider, key: str | None, request: SearchRequest
@@ -339,19 +457,37 @@ class SceneSearch:
                 errors = [f"{pid}: {why}" for pid, why in self.failed.items()]
             if errors:
                 raise ProviderError("media", "unavailable", "; ".join(errors[:6]))
+        try:
+            await self.rerank(scene, scored)
+        except Exception as exc:  # a broken model or file must not break the search
+            log.warning("CLIP ranking failed for scene %s: %s", scene.id, exc)
+            self.ranking_error = f"{type(exc).__name__}: {exc}"[:300]
         ranked = sorted(scored.values(), key=lambda item: -item[0])
         return [candidate for _, candidate in ranked]
 
 
+EMBEDDINGS_KEPT = 20_000
+
+
 def make_handlers(
-    sources: MediaSources, cache: SearchCache, http: httpx.AsyncClient
+    sources: MediaSources,
+    cache: SearchCache,
+    http: httpx.AsyncClient,
+    rankers: Rankers | None = None,
 ) -> dict[str, Any]:
+    # Preview vectors live as long as the engine: searches of nearby scenes share candidates.
+    embeddings: dict[str, np.ndarray | None] = {}
+
     async def search(ctx: JobContext) -> dict[str, Any]:
         params = SearchParams(**ctx.params)
         folder = project_folder(params.directory)
-        finder = SceneSearch(sources, cache)
+        if len(embeddings) > EMBEDDINGS_KEPT:
+            embeddings.clear()
+        ranker = rankers.active() if rankers else None
+        finder = SceneSearch(sources, cache, ranker, http, embeddings)
         if not finder.sources:
             raise ValueError("no media source is enabled — open Settings → AI providers")
+        await finder.prepare(ctx)
         done: dict[str, Any] = dict((ctx.checkpoint or {}).get("done", {}))
         # Media chosen earlier in this job are not repeated in the following scenes.
         used = {d["chosen"]["candidate_id"] for d in done.values() if d.get("chosen")}
@@ -382,6 +518,7 @@ def make_handlers(
             "items": [done[s.id] for s in params.scenes],
             "skipped": finder.skipped,
             "failed": finder.failed,
+            "ranking_error": finder.ranking_error,
         }
 
     async def download_one(ctx: JobContext) -> dict[str, Any]:
@@ -410,8 +547,13 @@ async def _download_first(
 
 
 def register_media(
-    queue: JobQueue, sources: MediaSources, cache_dir: Path, http: httpx.AsyncClient
+    queue: JobQueue,
+    sources: MediaSources,
+    cache_dir: Path,
+    http: httpx.AsyncClient,
+    rankers: Rankers | None = None,
 ) -> None:
-    # Network work: the CPU pool.
-    for kind, handler in make_handlers(sources, SearchCache(cache_dir), http).items():
+    # Network work and CLIP on the CPU: the CPU pool.
+    handlers = make_handlers(sources, SearchCache(cache_dir), http, rankers)
+    for kind, handler in handlers.items():
         queue.register(kind, handler, JobPool.CPU)

@@ -455,6 +455,8 @@ export function searchRequests(project: Project, targets: Scene[], directory: st
           queries: s.search_queries,
           shot_type: s.shot_type,
           avoid: nearbyChosen(all, s),
+          // Found pictures are compared with the English image prompt (CLIP, ADR 0050).
+          describe: s.image_prompt.trim() ? [s.image_prompt.trim().slice(0, 1000)] : [],
         })),
       },
     });

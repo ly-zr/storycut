@@ -110,7 +110,7 @@ describe("media search", () => {
     const first = provider("wikimedia", [candidate({ id: "a" }), candidate({ id: "b" })], calls);
     const second = provider("pexels", [candidate({ id: "c", provider: "pexels" })], calls);
     const list = { usable: () => ({ sources: [[first, null], [second, null]] as [MediaProvider, null][], skipped: {} }) };
-    const scene = { id: "s1", queries: ["castle"], shot_type: "archive_photo", avoid: [] };
+    const scene = { id: "s1", queries: ["castle"], shot_type: "archive_photo", avoid: [], describe: [] };
 
     const found = await new SceneSearch(list, new SearchCache(store)).find(scene, 2);
     expect(found.map((c) => c.id)).toEqual(["a", "b"]);
@@ -124,7 +124,7 @@ describe("media search", () => {
     const failing = provider("pexels", new ProviderError("pexels", "auth", "bad key"));
     const list = { usable: () => ({ sources: [[failing, "k"]] as [MediaProvider, string][], skipped: {} }) };
     const search = new SceneSearch(list, new SearchCache(new MemoryStore()));
-    await expect(search.find({ id: "s", queries: ["x"], shot_type: "archive_photo", avoid: [] }, 3)).rejects.toThrow(/pexels: auth/);
+    await expect(search.find({ id: "s", queries: ["x"], shot_type: "archive_photo", avoid: [], describe: [] }, 3)).rejects.toThrow(/pexels: auth/);
     expect(search.failed.pexels).toMatch(/^auth/);
   });
 });

@@ -1,12 +1,14 @@
 // Step 7 of the web engine: visuals from archives and stocks (media.search / media.download).
 // Mirrors engine/storycut_engine/pipeline/media.py: same params, ranking and results. Files go
 // into the "media" collection under "<project id>/media/<name>", the web twin of the project
-// folder; answers of sources are cached for a day in the "cache" collection.
+// folder; answers of sources are cached for a day in the "cache" collection. With a ranker on
+// (CLIP, ADR 0050) the best candidates are ranked again by what their previews show.
 
 import type { MediaCandidate } from "../../engine/types";
 import { CancelledError, type JobHandler } from "../jobQueue";
 import { ProviderError } from "../providers/llm";
 import { licenseAllowed, type MediaKind, type MediaProvider, type SearchRequest } from "../providers/media";
+import { dot, unit, type Ranker, type RankerList } from "../providers/ranking";
 import type { KeyValueStore } from "../storage";
 
 export const MEDIA_DIR = "media";
@@ -39,6 +41,7 @@ export function urlExtension(candidate: MediaCandidate): string | null {
 const KINDS_FOR_SHOT: Record<string, MediaKind[]> = { footage: ["video", "image"] };
 
 type Obj = Record<string, unknown>;
+type Fetch = typeof fetch;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** The usable media sources of the user's settings, in order, and why others are skipped. */
@@ -106,6 +109,31 @@ export function score(
   if (candidate.kind === preferred) value += 3;
   return value;
 }
+
+// -- ranking by meaning (CLIP, ADR 0050) ------------------------------------------------------
+const CLIP_TOP = 16; // candidates whose previews are compared
+export const CLIP_WEIGHT = 100; // points per unit of cosine similarity above the scene's mean
+const RANK_RELIEF = 0.7; // share of the provider's own rank penalty that CLIP replaces
+const THUMB_MAX_BYTES = 6 * 1024 * 1024;
+const THUMB_CONCURRENCY = 6;
+const EMBEDDINGS_KEPT = 20_000;
+
+/** Whether most letters are Latin: the English CLIP model does not read other scripts. */
+export function latinText(text: string): boolean {
+  const letters = [...text].filter((c) => /\p{L}/u.test(c));
+  return letters.length > 0 && letters.filter((c) => c <= "\u024f").length >= 0.7 * letters.length;
+}
+
+/** English texts the pictures of a scene are compared with: its shot, else its queries. */
+export function matchTexts(scene: SceneQuery): string[] {
+  let texts = scene.describe.map((t) => t.trim()).filter((t) => t && latinText(t));
+  if (!texts.length) texts = scene.queries.map((q) => q.trim()).filter((q) => q && latinText(q));
+  return texts.slice(0, 4);
+}
+
+/** A candidate's score after CLIP: what it sees replaces most of the source's own order. */
+export const clipValue = (value: number, candidate: MediaCandidate, similarity: number, mean: number) =>
+  value + RANK_RELIEF * candidate.rank + CLIP_WEIGHT * (similarity - mean);
 
 export const unknownSize = (c: MediaCandidate) => c.kind === "image" && c.width === 0 && c.height === 0;
 
@@ -222,11 +250,13 @@ export async function download(
 }
 
 // -- params ---------------------------------------------------------------------------------
-interface SceneQuery {
+export interface SceneQuery {
   id: string;
   queries: string[];
   shot_type: string;
   avoid: string[];
+  /** English texts of the shot (the image prompt, ADR 0050) its pictures are compared with. */
+  describe: string[];
 }
 
 function toScene(value: unknown): SceneQuery {
@@ -237,7 +267,9 @@ function toScene(value: unknown): SceneQuery {
   if (queries.length < 1 || queries.length > 6) throw new Error("scene queries: 1–6 expected");
   const avoid = Array.isArray(s.avoid) ? s.avoid.map(String) : [];
   if (avoid.length > 500) throw new Error("scene avoid: at most 500");
-  return { id, queries, shot_type: typeof s.shot_type === "string" ? s.shot_type : "archive_photo", avoid };
+  const describe = Array.isArray(s.describe) ? s.describe.map(String) : [];
+  if (describe.length > 4) throw new Error("scene describe: at most 4");
+  return { id, queries, shot_type: typeof s.shot_type === "string" ? s.shot_type : "archive_photo", avoid, describe };
 }
 
 export function toCandidate(value: unknown): MediaCandidate {
@@ -265,15 +297,85 @@ export class SceneSearch {
   readonly sources: [MediaProvider, string | null][];
   readonly skipped: Record<string, string>;
   readonly failed: Record<string, string> = {};
+  rankingError: string | null = null;
 
   constructor(
     list: MediaSourceList,
     private readonly cache: SearchCache,
     private readonly signal?: AbortSignal,
+    private ranker: Ranker | null = null,
+    private readonly fetchFn: Fetch | null = null,
+    /** Preview vectors by candidate id (null: the preview could not be read). */
+    private readonly embeddings: Map<string, Float32Array | null> = new Map(),
   ) {
     const { sources, skipped } = list.usable();
     this.sources = sources;
     this.skipped = skipped;
+  }
+
+  get ranking(): Ranker | null {
+    return this.ranker;
+  }
+
+  /** Gets the ranker ready (downloads the model once); without it ranking is skipped. */
+  async prepare(progress?: (share: number, what: string) => void): Promise<void> {
+    if (!this.ranker) return;
+    try {
+      await this.ranker.ensure(progress, this.signal);
+    } catch (error) {
+      if (error instanceof CancelledError || this.signal?.aborted) throw new CancelledError();
+      console.warn("Ranking is off for this job:", error);
+      this.rankingError = (error instanceof ProviderError ? `${error.kind}: ${error.detail}` : String(error)).slice(0, 300);
+      this.ranker = null;
+    }
+  }
+
+  private async thumb(candidate: MediaCandidate): Promise<Blob | null> {
+    if (!this.fetchFn) return null;
+    try {
+      const response = await this.fetchFn(candidate.thumb_url, {
+        signal: this.signal,
+        referrerPolicy: "no-referrer",
+        credentials: "omit",
+      });
+      const type = response.headers.get("content-type") ?? "";
+      if (response.status !== 200 || !type.startsWith("image/")) return null;
+      const blob = await response.blob();
+      return blob.size <= THUMB_MAX_BYTES ? blob : null;
+    } catch {
+      // Many archives give no CORS to their files: such a preview is just not compared.
+      return null;
+    }
+  }
+
+  /** Adds CLIP's opinion to the scores of the best candidates (in place). */
+  async rerank(scene: SceneQuery, scored: Map<string, [number, MediaCandidate]>): Promise<void> {
+    const ranker = this.ranker;
+    const texts = matchTexts(scene);
+    if (!ranker || !texts.length || scored.size < 2) return;
+    const top = [...scored.values()].sort((a, b) => b[0] - a[0]).slice(0, CLIP_TOP);
+    const todo = top.map(([, c]) => c).filter((c) => !this.embeddings.has(c.id) && c.thumb_url);
+    const previews: (Blob | null)[] = [];
+    for (let i = 0; i < todo.length; i += THUMB_CONCURRENCY) {
+      previews.push(...(await Promise.all(todo.slice(i, i + THUMB_CONCURRENCY).map((c) => this.thumb(c)))));
+    }
+    if (this.signal?.aborted) throw new CancelledError();
+    const got = todo.flatMap((c, i) => (previews[i] ? [[c, previews[i]!] as const] : []));
+    const vectors = got.length ? await ranker.embedImages(got.map(([, blob]) => blob)) : [];
+    got.forEach(([c], i) => this.embeddings.set(c.id, vectors[i] ?? null));
+    const textVectors = await ranker.embedTexts(texts);
+    const target = unit(textVectors.reduce((sum, v) => sum.map((x, i) => x + v[i]!), new Float32Array(textVectors[0]!.length)));
+    const similarity = new Map<string, number>();
+    for (const [, c] of top) {
+      const vector = this.embeddings.get(c.id);
+      if (vector) similarity.set(c.id, dot(vector, target));
+    }
+    if (similarity.size < 2) return;
+    const mean = [...similarity.values()].reduce((a, b) => a + b, 0) / similarity.size;
+    for (const [id, sim] of similarity) {
+      const [value, candidate] = scored.get(id)!;
+      scored.set(id, [clipValue(value, candidate, sim, mean), candidate]);
+    }
   }
 
   async ask(provider: MediaProvider, key: string | null, request: SearchRequest): Promise<MediaCandidate[]> {
@@ -331,6 +433,14 @@ export class SceneSearch {
       const reasons = errors.length ? errors : Object.entries(this.failed).map(([id, why]) => `${id}: ${why}`);
       if (reasons.length) throw new ProviderError("media", "unavailable", reasons.slice(0, 6).join("; "));
     }
+    try {
+      await this.rerank(scene, scored);
+    } catch (error) {
+      // A broken model or file must not break the search.
+      if (error instanceof CancelledError || this.signal?.aborted) throw new CancelledError();
+      console.warn(`CLIP ranking failed for scene ${scene.id}:`, error);
+      this.rankingError = String(error).slice(0, 300);
+    }
     // A stable sort keeps the order of equal scores, as in Python.
     return [...scored.values()].sort((a, b) => b[0] - a[0]).map(([, c]) => c);
   }
@@ -350,7 +460,10 @@ export function mediaHandlers(
   store: KeyValueStore,
   fetchFn: typeof fetch,
   projectIdOf: (directory: string) => string,
+  rankers: RankerList | null = null,
 ): Record<string, JobHandler> {
+  // Preview vectors live as long as the engine: searches of nearby scenes share candidates.
+  const embeddings = new Map<string, Float32Array | null>();
   const downloadFirst = async (projectId: string, ranked: MediaCandidate[], signal: AbortSignal) => {
     // A broken file falls back to the next candidate (up to 3).
     let last: unknown = null;
@@ -377,8 +490,10 @@ export function mediaHandlers(
     if (!Number.isInteger(perScene) || perScene < 1 || perScene > 24) throw new Error("per_scene: 1–24");
     const wantDownload = params.download !== false;
 
-    const finder = new SceneSearch(list, cache, ctx.signal);
+    if (embeddings.size > EMBEDDINGS_KEPT) embeddings.clear();
+    const finder = new SceneSearch(list, cache, ctx.signal, rankers?.active() ?? null, fetchFn, embeddings);
     if (!finder.sources.length) throw new Error("no media source is enabled — open Settings → AI providers");
+    await finder.prepare((share, what) => ctx.progress(0.1 * share, `${what}: ${Math.round(share * 100)}%`));
     const done: Record<string, SceneResult> = { ...((ctx.checkpoint?.done as Record<string, SceneResult>) ?? {}) };
     // Media chosen earlier in this job are not repeated in the following scenes.
     const used = new Set(Object.values(done).flatMap((d) => (d.chosen ? [d.chosen.candidate_id] : [])));
@@ -407,7 +522,12 @@ export function mediaHandlers(
       await ctx.saveCheckpoint({ done });
     }
     ctx.progress(1, `${total} scene(s)`);
-    return { items: scenes.map((s) => done[s.id]!), skipped: finder.skipped, failed: finder.failed };
+    return {
+      items: scenes.map((s) => done[s.id]!),
+      skipped: finder.skipped,
+      failed: finder.failed,
+      ranking_error: finder.rankingError,
+    };
   };
 
   const downloadOne: JobHandler = async (ctx) => {

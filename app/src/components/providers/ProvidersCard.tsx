@@ -34,7 +34,7 @@ export function ProvidersCard() {
     );
   }
 
-  const chainList = (field: "llm" | "media" | "music" | "tts" | "image") => {
+  const chainList = (field: "llm" | "media" | "music" | "tts" | "image" | "ranking") => {
     const chain = state.settings[field] ?? [];
     const save = (entries: ChainEntry[]) =>
       run(() => requireClient().saveProviderSettings({ ...state.settings, [field]: entries }));
@@ -72,6 +72,7 @@ export function ProvidersCard() {
   const hasMusic = state.providers.some((p) => p.category === "music");
   const hasImage = (state.settings.image ?? []).some((e) => state.providers.some((p) => p.id === e.id));
   const hasTts = (state.settings.tts ?? []).some((e) => state.providers.some((p) => p.id === e.id));
+  const hasRanking = (state.settings.ranking ?? []).some((e) => state.providers.some((p) => p.id === e.id));
 
   return (
     <>
@@ -89,6 +90,13 @@ export function ProvidersCard() {
           <h3>{t("providers.mediaTitle")}</h3>
           <p className="muted">{t("providers.mediaHint")}</p>
           {chainList("media")}
+        </section>
+      )}
+      {hasRanking && (
+        <section className="card">
+          <h3>{t("providers.rankingTitle")}</h3>
+          <p className="muted">{t("providers.rankingHint")}</p>
+          {chainList("ranking")}
         </section>
       )}
       {hasMusic && (
@@ -241,7 +249,7 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
             </datalist>
           </label>
           )}
-          {info.mode === "local" && (
+          {info.mode === "local" && info.category !== "ranking" && (
             <label className="field">
               <span>{t("providers.serverUrl")}</span>
               <input

@@ -20,7 +20,8 @@
 | Piper (`piper-tts` ≥ 1.3, piper1-gpl) | GPL-3.0 (код); голоса — своя лицензия у каждого | ⚠️ GPL: движок ставится из PyPI отдельным процессом; при распространении — исходники. Лицензию голоса показывает ссылка «Лицензия голоса» (MODEL_CARD) |
 | edge-tts (Python) | LGPL-3.0 | Библиотека неофициального доступа к Edge TTS. Вычисление токена Sec-MS-GEC v2 перенесено в веб-версию (`app/src/web/providers/edgeToken.ts`, LGPL-3.0, исходник открыт) |
 | Словари ударений RUAccent (`ruaccent/accentuator`, ревизия `b78ae5e`, Den4ikAI) | MIT | Авторасстановка ударений и «ё» для русского ([ADR 0041](decisions/0041-auto-stress.md)); 22 МБ скачиваются с Hugging Face один раз, в проект попадают только слова сценария. Нейросети RUAccent не используются |
-| onnxruntime | MIT | Запуск моделей Piper на CPU |
+| onnxruntime | MIT | Запуск моделей Piper и CLIP на CPU |
+| CLIP ViT-B/32 (OpenAI; ONNX 8 бит `Xenova/clip-vit-base-patch32`, ревизия `6b7c523`) | MIT | Сравнение превью найденных картинок с промптом сцены ([ADR 0050](decisions/0050-clip-ranking.md)); 145 МБ скачиваются с Hugging Face один раз, работает на CPU (VRAM не нужна), в вебе — через onnxruntime-web |
 | piper-tts-web (`@mintplex-labs/piper-tts-web`), onnxruntime-web | MIT | Piper в веб-версии (WebAssembly). Фонемизатор espeak-ng (GPL-3.0) загружается браузером с jsDelivr, голоса — с Hugging Face (зеркало `diffusionstudio/piper-voices`). Двоичный файл onnxruntime-web (1.31.1, точная версия) отдаётся вместе с сайтом |
 | mp4-muxer | MIT | Сборка MP4 при экспорте в веб-версии |
 | Шрифты PT Sans, PT Serif (ParaType) | SIL Open Font License 1.1 | Шрифты субтитров; файлы и текст лицензии лежат в `app/src/assets/fonts/` и `engine/storycut_engine/render/fonts/`; продавать сами шрифты отдельно нельзя |

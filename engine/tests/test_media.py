@@ -402,6 +402,8 @@ def test_storyboard_and_media_jobs(tmp_path: Path) -> None:
             return httpx.Response(200, json={"collection": {"items": []}})
         if host == "archive.org":
             return httpx.Response(200, json={"response": {"docs": []}})
+        if host == "huggingface.co":  # the CLIP model (ADR 0050): offline here
+            return httpx.Response(404)
         if host == "upload.wikimedia.org":
             if "F2" in request.url.path:
                 return httpx.Response(404)
@@ -441,6 +443,8 @@ def test_storyboard_and_media_jobs(tmp_path: Path) -> None:
             "incompetech",
             "freesound",
         ]
+        assert [(e["id"], e["enabled"]) for e in state["settings"]["ranking"]] == [("clip", True)]
+        assert any(p["id"] == "clip" and p["category"] == "ranking" for p in state["providers"])
         assert client.put("/api/providers/pixabay/key", json={"key": "pb"}).status_code == 200
         assert client.post("/api/providers/wikimedia/test").json()["ok"] is True
         assert client.post("/api/providers/pexels/test").json()["message"].startswith("quota")
@@ -490,6 +494,8 @@ def test_storyboard_and_media_jobs(tmp_path: Path) -> None:
         assert s3["candidates"][0]["id"] == "wikimedia:2"
         assert s3["chosen"]["candidate_id"] == "wikimedia:1"
         assert done["result"]["failed"] == {"pexels": "quota: quota"}
+        # The CLIP model could not be fetched: the search went on without it.
+        assert "HTTP 404" in done["result"]["ranking_error"]
         # Provider tests + one search each, then the cache answers.
         assert calls["commons.wikimedia.org"] == 2
         assert calls["api.pexels.com"] == 2 and calls["pixabay.com"] == 1

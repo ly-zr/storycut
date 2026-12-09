@@ -46,6 +46,7 @@ import {
 import { buildMediaProviders, type MediaProvider } from "./providers/media";
 import { buildImageProviders, type ImageOptions, type ImageProvider } from "./providers/image";
 import { imageHandlers, type ImageGeneratorList } from "./pipeline/images";
+import { ClipRanker, type Ranker, type RankerList } from "./providers/ranking";
 import { buildTtsProviders, isEdgeBrowser, TTS_LANGUAGES, type SocketFactory, type TtsProvider } from "./providers/tts";
 import { newProject, nowSeconds, parseProject, redactProject } from "./project";
 import type { KeyValueStore } from "./storage";
@@ -93,6 +94,8 @@ export interface BrowserEnvironment {
   socket?: SocketFactory;
   /** Picture and audio decoding for thumbnails, waveforms and proxies; the page's own when not given. */
   pictures?: PictureOps;
+  /** The picture ranker (CLIP, ADR 0050); the WebAssembly model when not given. */
+  ranker?: Ranker;
 }
 
 class LocalEvents implements EngineEvents {
@@ -145,6 +148,7 @@ export class BrowserEngine implements EngineApi {
   private readonly llm: LlmChain;
   private readonly media: Map<string, MediaProvider>;
   private readonly images: Map<string, ImageProvider>;
+  private readonly rankers: Map<string, Ranker>;
   private readonly tts: Map<VoiceProviderId, TtsProvider>;
   private providerSettings: ProviderSettings = defaultProviderSettings();
   /** API keys, loaded from the "settings" collection at start (see ADR 0003). */
@@ -168,6 +172,8 @@ export class BrowserEngine implements EngineApi {
     );
     this.media = buildMediaProviders((...args) => env.fetch(...args));
     this.images = buildImageProviders((...args) => env.fetch(...args));
+    this.rankers = new Map<string, Ranker>([["clip", env.ranker ?? new ClipRanker(store, (...args) => env.fetch(...args))]]);
+    const rankers: RankerList = { active: () => this.activeRanker() };
     const sources: MediaSourceList = { usable: () => this.usableMedia() };
     this.cache = new SearchCache(store);
     this.tts = buildTtsProviders(
@@ -178,7 +184,7 @@ export class BrowserEngine implements EngineApi {
       ...writingHandlers(this.llm),
       ...storyboardHandlers(this.llm),
       ...overlaysHandlers(this.llm),
-      ...mediaHandlers(sources, this.cache, store, (...args) => env.fetch(...args), projectIdOf),
+      ...mediaHandlers(sources, this.cache, store, (...args) => env.fetch(...args), projectIdOf, rankers),
       ...musicHandlers(this.llm, sources, this.cache, store, (...args) => env.fetch(...args), projectIdOf),
       ...sfxHandlers(this.llm, sources, this.cache, store, (...args) => env.fetch(...args), projectIdOf),
       ...voiceHandlers(this.tts, store, projectIdOf),
@@ -220,7 +226,13 @@ export class BrowserEngine implements EngineApi {
   }
 
   private normalize(settings: ProviderSettings): ProviderSettings {
-    return normalizeSettings(settings, [...this.llm.providers.keys()], [...this.media.keys()], [...this.images.keys()]);
+    return normalizeSettings(
+      settings,
+      [...this.llm.providers.keys()],
+      [...this.media.keys()],
+      [...this.images.keys()],
+      [...this.rankers.keys()],
+    );
   }
 
   /** Enabled media sources that can work, in the user's order; and why the others are skipped. */
@@ -532,7 +544,12 @@ export class BrowserEngine implements EngineApi {
   async providers(): Promise<ProvidersState> {
     return {
       settings: structuredClone(this.providerSettings),
-      providers: [...this.llm.providers.values(), ...this.media.values(), ...this.images.values()].map((p) => ({
+      providers: [
+        ...this.llm.providers.values(),
+        ...this.media.values(),
+        ...this.images.values(),
+        ...this.rankers.values(),
+      ].map((p) => ({
         ...p.info,
         has_key: this.keys.has(p.info.id),
       })),
@@ -572,7 +589,24 @@ export class BrowserEngine implements EngineApi {
     return null;
   }
 
+  private activeRanker(): Ranker | null {
+    for (const entry of this.providerSettings.ranking ?? []) {
+      const ranker = this.rankers.get(entry.id);
+      if (ranker && entry.enabled) return ranker;
+    }
+    return null;
+  }
+
   async testProvider(providerId: string): Promise<HealthStatus> {
+    const ranker = this.rankers.get(providerId);
+    if (ranker) {
+      try {
+        return await ranker.health();
+      } catch (error) {
+        if (error instanceof ProviderError) return { ok: false, message: `${error.kind}: ${error.detail}`, models: [] };
+        return { ok: false, message: error instanceof Error ? error.message : String(error), models: [] };
+      }
+    }
     const painter = this.images.get(providerId);
     if (painter) {
       try {

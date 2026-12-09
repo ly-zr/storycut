@@ -219,7 +219,7 @@ export type EngineEvent =
 
 // -- AI providers (engine/storycut_engine/providers, api/routes_providers.py) --------------
 
-export type ProviderCategory = "llm" | "tts" | "stt" | "image" | "video" | "music" | "media" | "sfx";
+export type ProviderCategory = "llm" | "tts" | "stt" | "image" | "video" | "music" | "media" | "sfx" | "ranking";
 
 export interface ProviderInfo {
   id: string;
@@ -257,6 +257,8 @@ export interface ProviderSettings {
   tts?: ChainEntry[];
   /** Image generators (local servers, ComfyUI, ADR 0042); the first enabled one makes the pictures. */
   image?: ChainEntry[];
+  /** Rankers of found pictures (CLIP, ADR 0050); the first enabled one compares them. */
+  ranking?: ChainEntry[];
 }
 
 export interface ProvidersState {
