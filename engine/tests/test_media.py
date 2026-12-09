@@ -17,6 +17,7 @@ from storycut_engine.pipeline import storyboard
 from storycut_engine.pipeline.media import SearchCache, download, file_stem, score, usable
 from storycut_engine.providers.base import ProviderError
 from storycut_engine.providers.media import (
+    ClevelandProvider,
     InternetArchiveProvider,
     MediaCandidate,
     MetProvider,
@@ -398,6 +399,8 @@ def test_storyboard_and_media_jobs(tmp_path: Path) -> None:
             return httpx.Response(200, json={"hits": []})
         if host == "collectionapi.metmuseum.org":
             return httpx.Response(200, json={"total": 0, "objectIDs": []})
+        if host == "openaccess-api.clevelandart.org":
+            return httpx.Response(200, json={"info": {"total": 0}, "data": []})
         if host == "images-api.nasa.gov":
             return httpx.Response(200, json={"collection": {"items": []}})
         if host == "archive.org":
@@ -422,6 +425,7 @@ def test_storyboard_and_media_jobs(tmp_path: Path) -> None:
         assert set(media) == {
             "wikimedia",
             "met",
+            "cleveland",
             "europeana",
             "nasa",
             "internet_archive",
@@ -435,6 +439,7 @@ def test_storyboard_and_media_jobs(tmp_path: Path) -> None:
         assert [e["id"] for e in state["settings"]["media"]] == [
             "wikimedia",
             "met",
+            "cleveland",
             "europeana",
             "pexels",
             "pixabay",
@@ -669,6 +674,43 @@ async def test_met_search_reads_public_domain_objects() -> None:
     assert socrates.title == "The Death of Socrates (1787)"
     assert (socrates.width, socrates.height) == (0, 0)
     assert socrates.thumb_url.endswith("/small/a.jpg")
+
+
+async def test_cleveland_search_takes_cc0_print_copies() -> None:
+    cdn = "https://openaccess-cdn.clevelandart.org/1972.17.2"
+    gros = {
+        "id": 146727,
+        "accession_number": "1972.17.2",
+        "share_license_status": "CC0",
+        "title": "Egyptian Family",
+        "creation_date": "c. 1835",
+        "creators": [{"description": "Antoine-Jean Gros (French, 1771–1835)"}],
+        "url": "https://clevelandart.org/art/1972.17.2",
+        "images": {
+            "web": {"url": f"{cdn}/1972.17.2_web.jpg", "width": "326", "height": "893"},
+            "print": {"url": f"{cdn}/1972.17.2_print.jpg", "width": "1242", "height": "3400"},
+            "full": {"url": f"{cdn}/1972.17.2_full.tif", "width": "2155", "height": "5897"},
+        },
+    }
+    copyrighted = {**gros, "id": 2, "share_license_status": "Copyrighted"}
+    tiff_only = {
+        **gros,
+        "id": 3,
+        "images": {"full": {"url": "https://x/a.tif", "width": "10", "height": "10"}},
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.params["cc0"] == "1" and request.url.params["has_image"] == "1"
+        return httpx.Response(200, json={"data": [gros, copyrighted, tiff_only]})
+
+    provider = ClevelandProvider(mock_http(handler))
+    [found] = await provider.search(SearchRequest(query="pyramids"), key=None)
+    assert found.id == "cleveland:146727" and found.license == "CC0"
+    assert found.download_url.endswith("_print.jpg") and (found.width, found.height) == (1242, 3400)
+    assert found.thumb_url.endswith("_web.jpg")
+    assert found.title == "Egyptian Family (c. 1835)" and found.author == "Antoine-Jean Gros"
+    assert "The Cleveland Museum of Art" in found.attribution
+    assert await provider.search(SearchRequest(query="x", kind="video"), key=None) == []
 
 
 async def test_unknown_size_is_usable_and_measured_on_download(tmp_path: Path) -> None:

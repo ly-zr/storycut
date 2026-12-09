@@ -21,6 +21,7 @@ DEFAULT_LLM_CHAIN = ("gemini", "groq", "openrouter", "ollama")
 DEFAULT_MEDIA_CHAIN = (
     "wikimedia",
     "met",
+    "cleveland",
     "europeana",
     "pexels",
     "pixabay",
