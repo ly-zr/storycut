@@ -17,6 +17,7 @@ from storycut_engine.pipeline import storyboard
 from storycut_engine.pipeline.media import SearchCache, download, file_stem, score, usable
 from storycut_engine.providers.base import ProviderError
 from storycut_engine.providers.media import (
+    InternetArchiveProvider,
     MediaCandidate,
     MetProvider,
     NasaProvider,
@@ -28,6 +29,7 @@ from storycut_engine.providers.media import (
     normalize_license,
 )
 from storycut_engine.providers.media.base import plain_text, user_agent
+from storycut_engine.providers.media.internet_archive import license_from_url
 from storycut_engine.providers.secrets import MemorySecretStore
 from storycut_engine.providers.settings import ChainEntry, ProviderSettings
 
@@ -397,6 +399,8 @@ def test_storyboard_and_media_jobs(tmp_path: Path) -> None:
             return httpx.Response(200, json={"total": 0, "objectIDs": []})
         if host == "images-api.nasa.gov":
             return httpx.Response(200, json={"collection": {"items": []}})
+        if host == "archive.org":
+            return httpx.Response(200, json={"response": {"docs": []}})
         if host == "upload.wikimedia.org":
             if "F2" in request.url.path:
                 return httpx.Response(404)
@@ -416,6 +420,7 @@ def test_storyboard_and_media_jobs(tmp_path: Path) -> None:
             "wikimedia",
             "met",
             "nasa",
+            "internet_archive",
             "pexels",
             "pixabay",
             "incompetech",
@@ -428,6 +433,7 @@ def test_storyboard_and_media_jobs(tmp_path: Path) -> None:
             "pexels",
             "pixabay",
             "nasa",
+            "internet_archive",
             "incompetech",
             "freesound",
         ]
@@ -551,6 +557,76 @@ async def test_nasa_search() -> None:
     assert moon.download_url.endswith("~large.jpg") and moon.thumb_url.endswith("~thumb.jpg")
     assert (moon.width, moon.height) == (1920, 1920) and moon.author == "NASA/JSC"
     assert "via NASA Image and Video Library" in moon.attribution
+
+
+def archive_item(identifier: str, license_url: str, files: list[dict[str, Any]]) -> Any:
+    return {
+        "metadata": {
+            "identifier": identifier,
+            "title": "Bolton Castle",
+            "creator": ["Gibson, Adrian"],
+            "date": "1965-05-01",
+            "licenseurl": license_url,
+        },
+        "files": files,
+    }
+
+
+def test_license_from_url() -> None:
+    assert license_from_url("http://creativecommons.org/licenses/by-sa/2.0/") == "CC-BY-SA-2.0"
+    assert (
+        license_from_url("https://creativecommons.org/licenses/by-nc-nd/4.0/") == "CC-BY-NC-ND-4.0"
+    )
+    assert license_from_url("https://creativecommons.org/publicdomain/zero/1.0/") == "CC0"
+    assert license_from_url("http://creativecommons.org/publicdomain/mark/1.0/") == "PD"
+    assert license_from_url("https://example.org/rights") == "unknown"
+
+
+async def test_internet_archive_search_checks_license_and_picks_original() -> None:
+    by = "http://creativecommons.org/licenses/by/4.0/"
+    items = {
+        "GIB1": archive_item(
+            "GIB1",
+            by,
+            [
+                {"name": "__ia_thumb.jpg", "source": "original", "size": "90000"},
+                {"name": "GIB1_thumb.jpg", "source": "derivative", "size": "6000"},
+                {"name": "small.jpg", "source": "original", "size": "2000"},
+                {"name": "GIB 1.JPG", "source": "original", "size": "302494"},
+            ],
+        ),
+        "NC": archive_item(
+            "NC",
+            "https://creativecommons.org/licenses/by-nc/4.0/",
+            [{"name": "a.jpg", "source": "original", "size": "500000"}],
+        ),
+        "NOPIC": archive_item("NOPIC", by, [{"name": "a.pdf", "source": "original"}]),
+    }
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.url.path == "/advancedsearch.php":
+            docs = [{"identifier": i} for i in ("GIB1", "NC", "NOPIC", "GONE")]
+            return httpx.Response(200, json={"response": {"docs": docs}})
+        identifier = request.url.path.rsplit("/", 1)[-1]
+        if identifier in items:
+            return httpx.Response(200, json=items[identifier])
+        return httpx.Response(404)
+
+    provider = InternetArchiveProvider(mock_http(handler))
+    found = await provider.search(SearchRequest(query="castle"), key=None)
+    query = seen[0].url.params["q"]
+    assert query.startswith("(castle) AND mediatype:image") and "licenseurl" in query
+    assert [c.id for c in found] == ["internet_archive:GIB1"]
+    castle = found[0]
+    assert castle.license == "CC-BY-4.0" and castle.license_url == by
+    assert castle.download_url == "https://archive.org/download/GIB1/GIB%201.JPG"
+    assert castle.thumb_url == "https://archive.org/services/img/GIB1"
+    assert (castle.width, castle.height) == (0, 0) and castle.author == "Gibson, Adrian"
+    assert castle.title == "Bolton Castle (1965-05-01)"
+    assert "via Internet Archive" in castle.attribution
+    assert await provider.search(SearchRequest(query="x", kind="video"), key=None) == []
 
 
 async def test_met_search_reads_public_domain_objects() -> None:

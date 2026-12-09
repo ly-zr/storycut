@@ -24,6 +24,7 @@ DEFAULT_MEDIA_CHAIN = (
     "pexels",
     "pixabay",
     "nasa",
+    "internet_archive",
     "incompetech",
     "freesound",
 )
