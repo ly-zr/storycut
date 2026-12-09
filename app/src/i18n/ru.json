@@ -411,6 +411,14 @@
       "uploading": "Отправляю образец…",
       "cancel": "Отмена"
     },
+    "roles": {
+      "title": "Голоса ролей",
+      "hint": "Цитаты персонажей можно выделить в сценарии разметкой [[voice:quote]]…[[/voice]] (или [[voice:имя]] для отдельного персонажа) и озвучить другим голосом.",
+      "emotionHint": "Эмоция фрагмента: [[voice:quote:tense]] — calm, solemn, sad, tense, excited, angry или число 0.25–2. Её слышно только у Chatterbox.",
+      "quote": "Цитаты",
+      "sameAsNarrator": "Голосом рассказчика",
+      "paragraphs": "абзацев: {{count}}"
+    },
     "voice": "Голос ({{language}})",
     "chooseVoice": "Выберите голос",
     "gender": {

@@ -41,6 +41,21 @@ const rethrowIfCancelled = (signal: AbortSignal) => {
 };
 
 // -- synthesis ------------------------------------------------------------------------------
+interface ItemVoice {
+  provider: string;
+  voice: string;
+  speed: number;
+}
+
+function voiceOf(value: unknown): ItemVoice {
+  const settings = isObj(value) ? value : {};
+  const voice = String(settings.voice ?? "");
+  if (!voice) throw new Error("voice: required");
+  const speed = Number(settings.speed ?? 1);
+  if (!(speed >= 0.5 && speed <= 2)) throw new Error("speed: 0.5–2");
+  return { provider: String(settings.provider ?? ""), voice, speed };
+}
+
 interface Written extends Obj {
   id: string;
   path: string;
@@ -56,16 +71,17 @@ export function voiceHandlers(
   const synthesize: JobHandler = async (ctx) => {
     const params = ctx.params;
     const projectId = projectIdOf(String(params.directory ?? ""));
-    const settings = isObj(params.voice) ? params.voice : {};
-    const provider = providerOf(providers, settings.provider);
-    const voice = String(settings.voice ?? "");
-    if (!voice) throw new Error("voice: required");
-    const speed = Number(settings.speed ?? 1);
-    if (!(speed >= 0.5 && speed <= 2)) throw new Error("speed: 0.5–2");
     const items = toItems(params.items, []);
+    // A fragment may carry its own voice: a role from [[voice:…]] markup (ADR 0039).
+    const settingsOf = new Map(items.map((i) => [String(i.id), voiceOf(isObj(i.voice) ? i.voice : params.voice)]));
+    const used = new Map<string, { provider: TtsProvider; voice: string }>();
+    for (const s of settingsOf.values()) used.set(`${s.provider}|${s.voice}`, { provider: providerOf(providers, s.provider), voice: s.voice });
 
-    if (await provider.needsDownload(voice)) {
-      await provider.download(voice, (f, m) => ctx.progress(f * 0.3, m));
+    const pending: { provider: TtsProvider; voice: string }[] = [];
+    for (const u of used.values()) if (await u.provider.needsDownload(u.voice)) pending.push(u);
+    for (const [index, u] of pending.entries()) {
+      const share = 0.3 / pending.length;
+      await u.provider.download(u.voice, (f, m) => ctx.progress((index + f) * share, m));
     }
     // Fragments already written before a reload are not synthesized again.
     const done: Record<string, Written> = { ...((ctx.checkpoint?.done as Record<string, Written>) ?? {}) };
@@ -75,9 +91,11 @@ export function voiceHandlers(
       const previous = done[id];
       if (previous && (await store.keys("media", mediaKey(projectId, previous.path))).length) continue;
       ctx.progress(0.3 + (0.7 * index) / total, `fragment ${index + 1}/${total}`);
+      const settings = settingsOf.get(id)!;
+      const { provider } = used.get(`${settings.provider}|${settings.voice}`)!;
       let audio;
       try {
-        audio = await provider.synthesize(String(item.text), voice, speed, ctx.signal);
+        audio = await provider.synthesize(String(item.text), settings.voice, settings.speed, ctx.signal);
       } catch (error) {
         rethrowIfCancelled(ctx.signal);
         throw error;
@@ -85,11 +103,12 @@ export function voiceHandlers(
       rethrowIfCancelled(ctx.signal);
       const path = `${VOICE_DIR}/${ctx.jobId.slice(0, 12)}_${id}.${audio.ext}`;
       await store.put("media", mediaKey(projectId, path), audio.blob);
-      done[id] = { id, path, duration_us: audio.duration_us, format: audio.ext };
+      done[id] = { id, path, duration_us: audio.duration_us, format: audio.ext, provider: provider.info.id, voice: settings.voice };
       await ctx.saveCheckpoint({ done });
     }
     ctx.progress(1, `${total} fragment(s)`);
-    return { items: items.map((i) => done[String(i.id)]!), provider: provider.info.id, voice };
+    const main = voiceOf(params.voice);
+    return { items: items.map((i) => done[String(i.id)]!), provider: main.provider, voice: main.voice };
   };
 
   const download: JobHandler = async (ctx) => {

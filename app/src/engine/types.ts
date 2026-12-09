@@ -362,6 +362,10 @@ export interface VoiceSegment {
   duration_us: number;
   /** Silence after the fragment, from [[pause:ms]] markup. */
   pause_after_us: number;
+  /** Who reads it, from [[voice:role]] markup; the narrator when absent (ADR 0039). */
+  role?: string | null;
+  /** Emotion from [[voice:role:emotion]] markup: a preset name or an exaggeration value. */
+  emotion?: string | null;
   /** A voice.synthesize job regenerating only this fragment. */
   job_id?: string | null;
   error?: string | null;
@@ -380,7 +384,8 @@ export interface WordTiming {
 export interface ParagraphAudio {
   /** The paragraph text the audio was made from: a different text means the audio is stale. */
   source_text: string;
-  /** provider|voice|speed|split of the audio: a different voice means the audio is stale. */
+  /** provider|voice|speed|split of the audio (and of its roles' voices): a different voice means
+   * the audio is stale. */
   voice_key: string;
   segments: VoiceSegment[];
   /** A voice.synthesize job voicing the whole paragraph. */

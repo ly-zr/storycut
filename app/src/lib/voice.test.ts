@@ -9,7 +9,12 @@ import {
   audioDurationUs,
   markVoiceJob,
   paragraphJob,
+  paragraphVoiceKey,
+  rolesIn,
   segmentJob,
+  speakerSettings,
+  voiceContext,
+  withRoleVoice,
   splitFragments,
   stripMarkup,
   voiceKey,
@@ -24,6 +29,7 @@ const project = (p: Paragraph): Project =>
   ({
     language: "ru",
     voices: {},
+    pronunciation: {},
     assets: {},
     brief: {},
     script: { chapters: [{ id: "c1", title: "C", beats: [], paragraphs: [p] }] },
@@ -187,5 +193,72 @@ describe("word timings", () => {
     const failed = applyJobs(p, { j1: alignDone(params, "failed") })!;
     const audio = scriptOf(failed).chapters[0]!.paragraphs[0]!.audio!;
     expect([audio.align_job_id, audio.align_error]).toEqual([null, "no recognizer"]);
+  });
+});
+
+describe("voices of roles and emotions (ADR 0039)", () => {
+  const text = "Он сказал: [[voice:quote]]«Вперёд!»[[/voice]] И войска пошли. [[voice:Наполеон:tense]]Солдаты![[/voice]]";
+
+  it("finds roles and cuts fragments at a change of speaker", () => {
+    expect(rolesIn(text)).toEqual(["quote", "наполеон"]);
+    expect(splitFragments(text, "paragraph", "ru")).toEqual([
+      { text: "Он сказал:", pause_after_us: 0 },
+      { text: "«Вперёд!»", pause_after_us: 0, role: "quote" },
+      { text: "И войска пошли.", pause_after_us: 0 },
+      { text: "Солдаты!", pause_after_us: 0, role: "наполеон", emotion: "tense" },
+    ]);
+    // Speakers that sound the same are read on as one fragment.
+    expect(splitFragments(text, "paragraph", "ru", () => true)).toEqual([
+      { text: "Он сказал: «Вперёд!» И войска пошли. Солдаты!", pause_after_us: 0 },
+    ]);
+    expect(splitFragments("[[voice:x:1,4]]Да.[[pause:500]][[/voice]]Нет.", "sentence", "ru")).toEqual([
+      { text: "Да.", pause_after_us: 500_000, role: "x", emotion: "1.4" },
+      { text: "Нет.", pause_after_us: 0 },
+    ]);
+  });
+
+  it("voices roles with their own voice and keeps old audio of plain paragraphs ready", () => {
+    const plain = paragraph("Просто текст.");
+    const marked = { ...paragraph(text), id: "p2" };
+    let current = project(plain);
+    const before = paragraphVoiceKey(current, plain);
+    expect(before).toBe("edge|ru-RU-DmitryNeural|1|paragraph");
+    // A quote role with no voice of its own reads with the narrator's: one fragment, one key.
+    expect(paragraphVoiceKey(current, paragraph("А [[voice:quote]]б.[[/voice]]"))).toBe(before);
+    let request = paragraphJob(paragraph("А [[voice:quote]]б.[[/voice]]"), voiceContext(current, "/p", null))!;
+    expect(request.segments.map((s) => s.text)).toEqual(["А б."]);
+
+    current = withRoleVoice(current, "quote", { provider: "piper", voice: "ru_RU-denis-medium" });
+    expect(speakerSettings(current, { role: "quote" })).toEqual({ provider: "piper", voice: "ru_RU-denis-medium", speed: 1, split: "paragraph" });
+    expect(paragraphVoiceKey(current, plain)).toBe(before);
+    const key = paragraphVoiceKey(current, marked);
+    expect(key).toBe(`${before}||piper|ru_RU-denis-medium|1|paragraph`);
+
+    request = paragraphJob(marked, voiceContext(current, "/p", null))!;
+    expect(request.params.voice_key).toBe(key);
+    const items = request.params.items as { text: string; voice?: { provider: string } }[];
+    // Emotions mean nothing to Edge: the narrator's lines and Napoleon's read on together.
+    expect(items.map((i) => [i.text, i.voice?.provider ?? null])).toEqual([
+      ["Он сказал:", null],
+      ["«Вперёд!»", "piper"],
+      ["И войска пошли. Солдаты!", null],
+    ]);
+
+    // The asset of a role's fragment records the role's voice.
+    const results = request.segments.map((s, i) => ({ id: s.id, path: `generated/voice/${i}.wav`, duration_us: 1 }));
+    current = applyJobs(markVoiceJob(project(marked), "p2", "j1"), { j1: job("j1", request.params, { items: results }) })!;
+    const models = Object.values(current.assets).map((a) => (a as { origin: { model: string } }).origin.model);
+    expect(models).toEqual(["ru-RU-DmitryNeural", "ru_RU-denis-medium", "ru-RU-DmitryNeural"]);
+    current = withRoleVoice(current, "quote", null);
+    expect(current.voices.quote).toBeUndefined();
+  });
+
+  it("gives Chatterbox fragments the emotion of their markup", () => {
+    const base = withRoleVoice(project(paragraph(text)), "наполеон", { provider: "chatterbox", voice: "p:Emily.wav" });
+    expect(speakerSettings(base, { role: "наполеон", emotion: "tense" })).toMatchObject({ exaggeration: 0.8, cfg_weight: 0.4 });
+    expect(speakerSettings(base, { role: "наполеон", emotion: "1.4" })).toMatchObject({ exaggeration: 1.4, cfg_weight: 0.5 });
+    expect(speakerSettings(base, { role: "наполеон" })).toMatchObject({ exaggeration: 0.5, cfg_weight: 0.5 });
+    const items = paragraphJob(paragraph(text), voiceContext(base, "/p", null))!.params.items as { voice?: Record<string, unknown> }[];
+    expect(items.at(-1)!.voice).toEqual({ provider: "chatterbox", voice: "p:Emily.wav", speed: 1, exaggeration: 0.8, cfg_weight: 0.4 });
   });
 });
