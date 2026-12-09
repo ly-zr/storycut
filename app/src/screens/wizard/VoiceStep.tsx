@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Paragraph, Project, TtsVoice, VoiceCatalog, VoiceSegment, VoiceSettings } from "../../engine/types";
 import { cachedUrl, play, stopPlayback, usePlayer } from "../../lib/audioPlayer";
-import { submitProjectJob, useJob } from "../../lib/jobs";
+import { checkStress, submitProjectJob, useJob } from "../../lib/jobs";
 import { isTauri, pickMediaFiles } from "../../lib/platform";
 import { formatDuration } from "../../lib/time";
 import {
@@ -38,7 +38,7 @@ import { requireClient, useEngine } from "../../state/engineStore";
 import { usePronunciation } from "../../state/pronunciationStore";
 import { useProject } from "../../state/projectStore";
 import { JobLine } from "./JobLine";
-import { ClickableText, PronunciationCard, WordEditor } from "./Pronunciation";
+import { ClickableText, PronunciationCard, StressCard, WordEditor } from "./Pronunciation";
 
 const SPEEDS = [0.8, 0.85, 0.9, 0.95, 1, 1.05, 1.1, 1.15, 1.2, 1.3];
 /** Below this share of exactly heard words the voice may have misread the text. */
@@ -79,8 +79,8 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
 
   const ctx = useMemo(
     () => voiceContext(project, directory, voice?.license_url ?? null, global),
-    // The context reads only the project's language, voices and pronunciation dictionary.
-    [directory, project.language, project.voices, project.pronunciation, voice?.license_url, global],
+    // The context reads only the project's language, voices, dictionaries and stress marks.
+    [directory, project.language, project.voices, project.pronunciation, project.stress, voice?.license_url, global],
   );
 
   // A project without a chosen voice gets the engine's preferred provider (Piper in the web
@@ -110,17 +110,24 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
   const setSettings = (change: Partial<VoiceSettings>) =>
     update((p) => withVoiceSettings(p, { ...voiceSettingsOf(p), ...change }));
 
-  const voiceParagraph = async (paragraph: Paragraph) => {
-    const request = paragraphJob(paragraph, ctx);
+  /** The voice context after the script's new words got their stress (ADR 0041). */
+  const freshContext = async (): Promise<VoiceContext> => {
+    await checkStress();
+    const fresh = useProject.getState().project;
+    return fresh ? voiceContext(fresh, directory, voice?.license_url ?? null, global) : ctx;
+  };
+
+  const voiceParagraph = async (paragraph: Paragraph, context?: VoiceContext) => {
+    const request = paragraphJob(paragraph, context ?? (await freshContext()));
     if (!request) return;
     const job = await submitProjectJob("voice.synthesize", request.params);
     update((p) => markVoiceJob(p, paragraph.id, job.id));
   };
 
-  const voiceSegment = async (paragraph: Paragraph, segment: VoiceSegment) => {
+  const voiceSegment = async (paragraph: Paragraph, segment: VoiceSegment, context: VoiceContext = ctx) => {
     setError(null);
     try {
-      const job = await submitProjectJob("voice.synthesize", segmentJob(paragraph, segment, ctx).params);
+      const job = await submitProjectJob("voice.synthesize", segmentJob(paragraph, segment, context).params);
       update((p) => markVoiceJob(p, paragraph.id, job.id, segment.id));
     } catch (e) {
       setError(message(e));
@@ -137,11 +144,13 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
   const voiceAll = async () => {
     setError(null);
     try {
+      const context = await freshContext();
+      const fresh = useProject.getState().project ?? project;
       for (const paragraph of missing) {
         // Audio stale only because a dictionary changed: just the fragments that read otherwise.
-        const respoken = onlyRespoken(project, paragraph, ctx);
-        if (respoken.length) for (const segment of respoken) await voiceSegment(paragraph, segment);
-        else await voiceParagraph(paragraph);
+        const respoken = onlyRespoken(fresh, paragraph, context);
+        if (respoken.length) for (const segment of respoken) await voiceSegment(paragraph, segment, context);
+        else await voiceParagraph(paragraph, context);
       }
     } catch (e) {
       setError(message(e));
@@ -187,6 +196,7 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
       />
       <RoleVoicesCard project={project} paragraphs={paragraphs} catalog={catalog} />
       <PronunciationCard project={project} settings={settings} />
+      <StressCard project={project} />
 
       <div className="script-head">
         <div className="grow">

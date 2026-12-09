@@ -25,6 +25,7 @@ import type {
 } from "../engine/types";
 import { BrowserJobQueue, debugCountdown } from "./jobQueue";
 import { bordersHandlers } from "./pipeline/borders";
+import { stressHandlers } from "./pipeline/stress";
 import { ImportStaging, libraryHandlers } from "./pipeline/library";
 import { mediaHandlers, mediaKey, SearchCache, type MediaSourceList } from "./pipeline/media";
 import { musicHandlers } from "./pipeline/music";
@@ -179,6 +180,7 @@ export class BrowserEngine implements EngineApi {
       ...voiceHandlers(this.tts, store, projectIdOf),
       ...libraryHandlers(store, this.pictures, this.staging, projectIdOf),
       ...bordersHandlers(store, (...args) => env.fetch(...args), projectIdOf),
+      ...stressHandlers(store, (...args) => env.fetch(...args)),
     };
     for (const [kind, handler] of Object.entries(handlers)) {
       this.queue.register(kind, handler, "cpu");

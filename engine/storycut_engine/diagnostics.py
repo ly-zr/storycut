@@ -12,7 +12,7 @@ from .logging_setup import mask_secrets
 from .project.store import PROJECT_FILE, project_dir
 
 # Project sections with the user's own writing; only their shape goes into the report.
-_PRIVATE_SECTIONS = ("brief", "script", "facts", "publish", "pronunciation", "variants")
+_PRIVATE_SECTIONS = ("brief", "script", "facts", "publish", "pronunciation", "stress", "variants")
 
 
 def redact(value: Any) -> Any:

@@ -482,6 +482,22 @@
       "afterSave": "Fragments that now read differently are marked stale: “Voice missing” regenerates only them. Piper ignores stress marks.",
       "open": "Paragraph text: click a word to set its stress and reading",
       "revoice": "Re-voice fragments with the new reading: {{count}}"
+    },
+    "stress": {
+      "title": "Stress marks",
+      "off": "off",
+      "summary": "{{words}} words · homographs: {{homographs}}",
+      "hint": "Russian words get stress marks from the RUAccent dictionary (MIT) before the text goes to the voice; \"е\" becomes \"ё\" where that is certain. The dictionary (22 MB) is downloaded once. Homographs (за́мок / замо́к) are left to the voice: choose their stress here for the whole project, or click a word for one paragraph.",
+      "auto": "Add stress marks automatically",
+      "unchecked_one": "{{count}} new word not checked yet",
+      "unchecked_other": "{{count}} new words not checked yet",
+      "checked": "All words of the script checked; not in the dictionary: {{missing}}",
+      "check": "Check new words",
+      "homographs": "Homographs without a chosen stress (click: for the whole project):",
+      "settle": "Read like this in the whole project",
+      "more": "{{count}} more",
+      "variants": "Variants",
+      "fromAuto": "Stress from the RUAccent dictionary; save to change it."
     }
   },
   "storyboard": {

@@ -27,6 +27,12 @@
               "sfx_density": "moderate" },                 // minimal | moderate | cinematic
   "facts": [ /* Claim: text, status, sources[] */ ],
   "pronunciation": { "ru": { "Константин XI": "Константи́н Оди́ннадцатый" } },
+  "stress": { "ru": {                    // авторасстановка ударений (ADR 0041), только слова сценария
+    "auto": true,                        // голос читает слова с этими ударениями
+    "words": { "москва": "москва́", "черный": "чёрный" },
+    "homographs": { "замок": ["за́мок", "замо́к"] },   // ударение по смыслу: решают голос или словарь
+    "missing": ["абырвалг"],             // нет в словаре — читаются как написаны
+    "source": "ruaccent@b78ae5e" } },
   "voices": { "narrator": { "provider": "piper", "voice": "ru_RU-denis-medium", "speed": 1.0 },
               "quote":    { "provider": "chatterbox", "voice": "…" } },
   "scenes": [ /* Scene */ ],

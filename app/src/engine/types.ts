@@ -85,12 +85,28 @@ export interface Project {
   script: Record<string, unknown>;
   facts: Record<string, unknown>[];
   pronunciation: Record<string, Record<string, string>>;
+  /** Automatic stress marks by language: the script's words looked up (ADR 0041). */
+  stress?: Record<string, AutoStress>;
   voices: Record<string, Record<string, unknown>>;
   scenes: Record<string, unknown>[];
   assets: Record<string, unknown>;
   timeline: Timeline;
   variants: Record<string, Record<string, unknown>>;
   publish: Record<string, unknown>;
+}
+
+/** project.stress[language]: the answer of pronunciation.stress for the script's words. */
+export interface AutoStress {
+  /** Whether the voice reads the words with these marks. */
+  auto: boolean;
+  /** Word (lowercase) → its stressed form, "ё" restored ("черный" → "чёрный"). */
+  words: Record<string, string>;
+  /** Words whose stress depends on meaning (за́мок / замо́к): left to the voice or the user. */
+  homographs: Record<string, string[]>;
+  /** Words the dictionary does not have. */
+  missing: string[];
+  /** The dictionary and its revision ("ruaccent@b78ae5e"). */
+  source?: string;
 }
 
 export interface ProjectResponse {

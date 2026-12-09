@@ -1,7 +1,7 @@
 // Pronunciation in step 5 (ADR 0040): the dictionary card, a paragraph with clickable words and
 // the word editor that sets a word's stress or reading for the paragraph, project or all projects.
 
-import { BookA, ChevronDown, ChevronRight, Play, Plus, Square, X } from "lucide-react";
+import { BookA, ChevronDown, ChevronRight, Play, Plus, RefreshCw, Square, SpellCheck, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Paragraph, Project, VoiceSettings } from "../../engine/types";
@@ -19,6 +19,16 @@ import {
   withProjectEntry,
   withStress,
 } from "../../lib/pronunciation";
+import { checkStress, useJob, useStressJob } from "../../lib/jobs";
+import {
+  autoStressOn,
+  homographOf,
+  openHomographs,
+  STRESS_LANGUAGE,
+  stressOf,
+  uncheckedWords,
+  withAutoStress,
+} from "../../lib/stress";
 import { patchParagraph } from "../../lib/voice";
 import { usePronunciation } from "../../state/pronunciationStore";
 import { requireClient } from "../../state/engineStore";
@@ -150,6 +160,9 @@ export function ClickableText({
 }) {
   const global = usePronunciation((s) => s.dictionaries[project.language]);
   const dictionary = mergedDictionary(global, projectDictionary(project), paragraph.pronunciation);
+  const auto = autoStressOn(project);
+  // A homograph no dictionary settles: the voice decides, the user may want to.
+  const open = (word: string) => auto && !entryOf(dictionary, word) && Boolean(homographOf(project, word));
   let key = 0;
   return (
     <div className="voice-words">
@@ -163,8 +176,8 @@ export function ClickableText({
             tok.word ? (
               <span
                 key={key++}
-                className={`voice-word ${entryOf(dictionary, tok.text) ? "has-entry" : ""} ${selected?.toLocaleLowerCase() === tok.text.toLocaleLowerCase() ? "selected" : ""}`}
-                title={entryOf(dictionary, tok.text)}
+                className={`voice-word ${entryOf(dictionary, tok.text) ? "has-entry" : ""} ${open(tok.text) ? "homograph" : ""} ${selected?.toLocaleLowerCase() === tok.text.toLocaleLowerCase() ? "selected" : ""}`}
+                title={entryOf(dictionary, tok.text) ?? (open(tok.text) ? homographOf(project, tok.text)!.join(" / ") : undefined)}
                 onClick={() => onPick(tok.text)}
               >
                 {tok.text}
@@ -204,7 +217,9 @@ export function WordEditor({
   ];
   const current = levels.find(([, value]) => value !== undefined);
   const lower = word.toLocaleLowerCase();
-  const [reading, setReading] = useState(current?.[1] ?? lower);
+  const autoForm = autoStressOn(project) ? stressOf(project)?.words[lower] : undefined;
+  const variants = homographOf(project, lower);
+  const [reading, setReading] = useState(current?.[1] ?? autoForm ?? lower);
   const [scope, setScope] = useState<Scope>(current?.[0] ?? "paragraph");
   const { playing, listen, error } = useListen(settings, project);
 
@@ -237,6 +252,17 @@ export function WordEditor({
           <X size={13} />
         </button>
       </div>
+      {variants && (
+        <div className="row">
+          <span className="muted small">{t("voice.stress.variants")}</span>
+          {variants.map((v) => (
+            <button key={v} className={`btn small ${normalizeStress(reading) === v ? "primary" : ""}`} onClick={() => setReading(v)}>
+              {v}
+            </button>
+          ))}
+        </div>
+      )}
+      {!current && autoForm && autoForm !== lower && <span className="faint small">{t("voice.stress.fromAuto")}</span>}
       {single && canStress(reading) && (
         <div className="row">
           <span className="muted small">{t("voice.dictionary.stress")}</span>
@@ -283,6 +309,86 @@ export function WordEditor({
       </div>
       <span className="faint small">{t("voice.dictionary.afterSave")}</span>
       {error && <JobLine error={error} />}
+    </div>
+  );
+}
+
+/** Automatic stress for Russian (ADR 0041): on or off, new words, homographs to settle. */
+export function StressCard({ project }: { project: Project }) {
+  const { t } = useTranslation();
+  const update = useProject((s) => s.update);
+  const global = usePronunciation((s) => s.dictionaries[project.language]);
+  const { jobId, error } = useStressJob();
+  const job = useJob(jobId);
+  const [open, setOpen] = useState(false);
+  const [all, setAll] = useState(false);
+  if (project.language !== STRESS_LANGUAGE) return null;
+
+  const on = autoStressOn(project);
+  const known = stressOf(project);
+  const unchecked = on ? uncheckedWords(project).length : 0;
+  const homographs = on ? openHomographs(project, mergedDictionary(global, projectDictionary(project))) : [];
+  const shown = all ? homographs : homographs.slice(0, 24);
+  const settle = (word: string, form: string) => update((p) => withProjectEntry(p, word, form));
+
+  return (
+    <div className="card">
+      <div className="row clickable" onClick={() => setOpen(!open)}>
+        {open ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+        <SpellCheck size={15} />
+        <strong className="grow">{t("voice.stress.title")}</strong>
+        <span className="faint small">
+          {on ? t("voice.stress.summary", { words: Object.keys(known?.words ?? {}).length, homographs: homographs.length }) : t("voice.stress.off")}
+        </span>
+      </div>
+      {open && (
+        <>
+          <p className="faint small">{t("voice.stress.hint")}</p>
+          <label className="row small">
+            <input type="checkbox" checked={on} onChange={(e) => update((p) => withAutoStress(p, e.target.checked))} />
+            {t("voice.stress.auto")}
+          </label>
+          {on && (
+            <div className="row">
+              <span className="muted small grow">
+                {unchecked
+                  ? t("voice.stress.unchecked", { count: unchecked })
+                  : t("voice.stress.checked", { missing: known?.missing.length ?? 0 })}
+              </span>
+              <button className="btn small" disabled={!unchecked || Boolean(jobId)} onClick={() => void checkStress()}>
+                <RefreshCw size={12} />
+                {t("voice.stress.check")}
+              </button>
+            </div>
+          )}
+          {job && <JobLine job={job} />}
+          {error && <JobLine error={error} />}
+          {on && homographs.length > 0 && (
+            <>
+              <span className="muted small">{t("voice.stress.homographs")}</span>
+              <div className="homograph-list">
+                {shown.map((h) => (
+                  <div className="homograph-row" key={h.word}>
+                    <span className="small grow">
+                      {h.word} <span className="faint">×{h.paragraphs}</span>
+                    </span>
+                    {h.variants.map((v) => (
+                      <button key={v} className="btn small ghost" title={t("voice.stress.settle")} onClick={() => settle(h.word, v)}>
+                        {v}
+                      </button>
+                    ))}
+                  </div>
+                ))}
+              </div>
+              {homographs.length > shown.length && (
+                <button className="btn small ghost" onClick={() => setAll(true)}>
+                  {t("voice.stress.more", { count: homographs.length - shown.length })}
+                </button>
+              )}
+            </>
+          )}
+        </>
+      )}
     </div>
   );
 }

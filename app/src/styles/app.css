@@ -508,3 +508,6 @@ body.dragging-asset, body.dragging-asset * { cursor: copy !important; }
 .subtitle-colors { display: flex; gap: 14px; flex-wrap: wrap; }
 .subtitle-color { width: 26px; height: 20px; padding: 0; border: 1px solid var(--border); border-radius: 4px; background: none; cursor: pointer; }
 .subtitle-text { width: 100%; resize: vertical; font: inherit; line-height: 1.35; }
+.voice-word.homograph { border-bottom: 1px dotted var(--warning); }
+.homograph-list { display: flex; flex-direction: column; gap: 2px; max-height: 260px; overflow-y: auto; }
+.homograph-row { display: flex; align-items: center; gap: 6px; }

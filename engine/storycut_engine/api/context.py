@@ -19,6 +19,7 @@ from ..pipeline.music import register_music
 from ..pipeline.overlays import register_overlays
 from ..pipeline.sfx import register_sfx
 from ..pipeline.storyboard import register_storyboard
+from ..pipeline.stress import register_stress
 from ..pipeline.voice import register_voice
 from ..pipeline.writing import register_writing
 from ..project import ProjectStore
@@ -138,6 +139,7 @@ class EngineContext:
         )
         register_library(queue)
         register_borders(queue, ctx.http)
+        register_stress(queue, ctx.http, settings.data_dir / "cache" / "stress")
         register_render(queue, settings.ffmpeg_dir)
         register_exact(queue, settings.ffmpeg_dir)
         register_preview_media(queue, settings.ffmpeg_dir)
