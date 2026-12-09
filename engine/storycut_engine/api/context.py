@@ -19,6 +19,7 @@ from ..pipeline.media import register_media
 from ..pipeline.music import register_music
 from ..pipeline.overlays import register_overlays
 from ..pipeline.parallax import register_parallax
+from ..pipeline.restore import register_restore
 from ..pipeline.sfx import register_sfx
 from ..pipeline.storyboard import register_storyboard
 from ..pipeline.stress import register_stress
@@ -35,6 +36,7 @@ from ..providers.secrets import SecretStore, open_secret_store
 from ..providers.settings import ProviderSettings, SettingsStore
 from ..providers.stt import SttChain, build_stt_chain
 from ..providers.tts import TtsProvider, build_tts_providers
+from ..providers.upscale import build_upscalers
 from ..render.exact import register_exact
 from ..render.export import register_render
 from ..render.preview_media import register_preview_media
@@ -156,6 +158,7 @@ class EngineContext:
         )
         register_images(queue, ctx.images, ctx.http, ctx.models)
         register_parallax(queue, build_depth(ctx.http, settings.data_dir / "cache"))
+        register_restore(queue, build_upscalers(ctx.http, settings.data_dir / "cache"))
         register_library(queue)
         register_borders(queue, ctx.http)
         register_stress(queue, ctx.http, settings.data_dir / "cache" / "stress")

@@ -183,7 +183,9 @@
     "musicAccents": "Swells and pauses of the music",
     "musicGenerate": "Generated music",
     "autoSpots": "Effects",
-    "clearSpots": "Remove effects"
+    "clearSpots": "Remove effects",
+    "upscale": "Upscale picture",
+    "restoreOff": "Back to the original picture"
   },
   "settings": {
     "title": "Settings",
@@ -829,6 +831,17 @@
       "medium": "medium",
       "high": "high"
     }
+  },
+  "restore": {
+    "title": "Photo restoration",
+    "upscale": "Upscale (Real-ESRGAN)",
+    "making": "Upscaling…",
+    "hint": "Real-ESRGAN draws in the details of a small picture and removes compression noise. The result is a new picture of the same shape; the clip keeps its motion, filters and fades. Runs on the CPU, no video memory.",
+    "small": "The picture is {{size}}: the frame needs it {{factor}}× larger",
+    "enough": "The picture is already large enough for the frame",
+    "made": "Upscaled: {{from}} → {{to}}",
+    "remove": "Back to the original",
+    "changed": "The clip changed while it was being upscaled — try again"
   },
   "replace": {
     "title": "Replace picture",
