@@ -107,9 +107,10 @@
 атмосферу и эффекты, выразительные голоса с правильными ударениями — автоматически по сценарию.
 
 ## Этап 4 — Генерация и качество
-- [ ] Stable Diffusion локально (SDXL-Lightning / SDXL / FLUX-schnell GGUF), IP-Adapter
+- [x] Stable Diffusion локально (SDXL-Lightning / SDXL / FLUX-schnell GGUF), IP-Adapter
   (ComfyUI как локальный сервер, пресеты моделей с коммерческой лицензией, генерация в шаге
-  «Визуал» и в диалоге замены → [ADR 0042](decisions/0042-comfyui-images.md); IP-Adapter — следующая часть)
+  «Визуал» и в диалоге замены → [ADR 0042](decisions/0042-comfyui-images.md); IP-Adapter Plus для SDXL:
+  «Сгенерировать похожую» по картинке клипа → [ADR 0043](decisions/0043-ip-adapter.md))
 - [ ] Онлайн-провайдеры картинок, ручной режим для веб-нейросетей
 - [ ] Библия стиля и постоянные персонажи
 - [ ] Остальные архивы (Europeana, LoC, музеи, NASA, Internet Archive), CLIP-ранжирование

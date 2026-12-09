@@ -82,7 +82,7 @@ faster-whisper (large-v3-turbo int8_float16 на GPU ≈ 1,8 ГБ VRAM или sm
 
 | Режим | Провайдеры |
 |---|---|
-| **Авто, бесплатно, локально** | ComfyUI — локальный сервер, который пользователь ставит сам ([ADR 0042](decisions/0042-comfyui-images.md)): SDXL-Lightning 4 шага (быстро), SDXL base (качество), FLUX.1-schnell в GGUF (медленнее, лучшие детали). SDXL-Turbo не используется — лицензия некоммерческая. IP-Adapter для постоянных персонажей — позже |
+| **Авто, бесплатно, локально** | ComfyUI — локальный сервер, который пользователь ставит сам ([ADR 0042](decisions/0042-comfyui-images.md)): SDXL-Lightning 4 шага (быстро), SDXL base (качество), FLUX.1-schnell в GGUF (медленнее, лучшие детали). SDXL-Turbo не используется — лицензия некоммерческая. IP-Adapter Plus (SDXL) рисует картинку, похожую на опорную ([ADR 0043](decisions/0043-ip-adapter.md)) |
 | **Авто, бесплатно, онлайн** | Pollinations, Cloudflare Workers AI (дневная бесплатная квота), Hugging Face Inference |
 | **Свой ключ** | Gemini, OpenAI, xAI (Grok) и другие — если ключ введён |
 | **Ручной режим** | Любая веб-нейросеть: ChatGPT, Grok, Gemini, Copilot, Midjourney… |

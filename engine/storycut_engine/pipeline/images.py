@@ -2,7 +2,8 @@
 
 `image.generate` takes scenes with their image prompts (written in English by the storyboard,
 `image_prompt`) and makes one picture per scene with the first enabled image generator
-(ComfyUI). Each picture is downloaded into <project>/media/ at once and returned as a new
+(ComfyUI); a scene may name a picture of the project as a reference, whose look the new one
+follows (IP-Adapter). Each picture is downloaded into <project>/media/ at once and returned as a new
 candidate of the scene, with its prompt, seed and model, so it can be made again. Like
 media.search, the job only returns results; the interface writes them into the project.
 """
@@ -12,6 +13,7 @@ from __future__ import annotations
 import logging
 import random
 import uuid
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -41,6 +43,9 @@ class SceneImage(BaseModel):
     prompt: str = Field(min_length=1, max_length=MAX_PROMPT)
     # Empty: a new random seed (another variant).
     seed: int | None = Field(None, ge=0, le=2**32 - 1)
+    # A picture of the project (e.g. media/x.png) whose look the new one follows (IP-Adapter).
+    reference: str | None = Field(None, max_length=300)
+    reference_weight: float = Field(0.6, ge=0, le=1)
 
 
 class GenerateParams(BaseModel):
@@ -57,6 +62,22 @@ def full_prompt(prompt: str, style: str) -> str:
     head = " ".join(prompt.split()).rstrip(" ,.")
     tail = " ".join((style or STYLE_TAIL).split()).strip(" ,")
     return f"{head}, {tail}" if tail else head
+
+
+REFERENCE_TYPES = {".png", ".jpg", ".jpeg", ".webp"}
+MAX_REFERENCE_BYTES = 30 * 1024 * 1024
+
+
+def read_reference(folder: Path, path: str) -> tuple[str, bytes]:
+    """A reference picture of the project: its name and bytes (only files inside the project)."""
+    target = (folder / path).resolve()
+    if not target.is_relative_to(folder.resolve()):
+        raise ProviderError("comfyui", "bad_request", f"reference outside the project: {path}")
+    if target.suffix.lower() not in REFERENCE_TYPES or not target.is_file():
+        raise ProviderError("comfyui", "bad_request", f"no reference picture {path}")
+    if target.stat().st_size > MAX_REFERENCE_BYTES:
+        raise ProviderError("comfyui", "bad_request", f"reference too large: {path}")
+    return target.name, target.read_bytes()
 
 
 def generated_candidate(image: GeneratedImage, provider_id: str) -> MediaCandidate:
@@ -119,11 +140,14 @@ def make_handlers(
                     ctx.progress((index + 0.9 * part) / total, f"{index + 1}/{total} · {message}")
 
                 try:
+                    reference = read_reference(folder, scene.reference) if scene.reference else None
                     image = await provider.generate(
                         full_prompt(scene.prompt, params.style),
                         seed=seed,
                         options=options,
                         progress=progress,
+                        reference=reference,
+                        reference_weight=scene.reference_weight,
                     )
                     ctx.check_cancelled()
                     candidate = generated_candidate(image, provider.info.id)

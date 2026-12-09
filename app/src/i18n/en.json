@@ -823,6 +823,8 @@
     "nothingImported": "Nothing was imported.",
     "generate": "Generate a new picture",
     "generateHint": "From the scene's image prompt; it goes into the clip and stays among the candidates.",
+    "generateLike": "Generate a similar one",
+    "generateLikeHint": "A new picture from the scene's prompt that looks like the clip's current one (faces, costumes, place). Needs IP-Adapter in ComfyUI; works with SDXL models.",
     "nothingMade": "The generator made no picture."
   },
   "subtitles": {

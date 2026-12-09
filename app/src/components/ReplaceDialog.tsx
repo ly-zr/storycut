@@ -73,9 +73,12 @@ export function ReplaceDialog({ clipId }: { clipId: string }) {
   const pickCandidate = (c: MediaCandidate) => attempt(c.id, async () => put(await downloadCandidate(c), c.id));
 
   const paintScene = scenes.find(canGenerate);
-  const generate = () =>
-    attempt("generate", async () => {
-      const request = generateRequests([paintScene!], directory)[0]!;
+  // The clip's picture can steer a new one (IP-Adapter, ADR 0043): the same face, place, look.
+  const currentAsset = current ? (project.assets[current] as MediaAsset | undefined) : undefined;
+  const reference = currentAsset?.kind === "image" ? currentAsset.path : undefined;
+  const generate = (like?: string) =>
+    attempt(like ? "generateLike" : "generate", async () => {
+      const request = generateRequests([paintScene!], directory, like)[0]!;
       const job = await submitProjectJob("image.generate", request.params);
       const done = await waitForJob(job.id);
       if (done.status !== "done") throw new Error(done.error || done.status);
@@ -138,6 +141,12 @@ export function ReplaceDialog({ clipId }: { clipId: string }) {
               {busy === "generate" ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />}
               {t("replace.generate")}
             </button>
+            {reference && (
+              <button className="btn" disabled={!!busy} title={t("replace.generateLikeHint")} onClick={() => void generate(reference)}>
+                {busy === "generateLike" ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />}
+                {t("replace.generateLike")}
+              </button>
+            )}
             <span className="faint small">{t("replace.generateHint")}</span>
           </div>
         )}

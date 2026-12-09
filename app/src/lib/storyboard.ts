@@ -484,15 +484,21 @@ export const downloadRequest = (scene: Scene, candidate: MediaCandidate, directo
 /** Whether the scene has a prompt for an image generator. */
 export const canGenerate = (scene: Scene): boolean => !!scene.image_prompt.trim();
 
-/** image.generate requests: batches of consecutive scenes with prompts; a new seed each time. */
-export function generateRequests(targets: Scene[], directory: string): SceneJobRequest[] {
+/**
+ * image.generate requests: batches of consecutive scenes with prompts; a new seed each time.
+ * `reference`: a picture of the project the new ones look like (IP-Adapter, ADR 0043).
+ */
+export function generateRequests(targets: Scene[], directory: string, reference?: string): SceneJobRequest[] {
   const usable = targets.filter(canGenerate);
   const requests: SceneJobRequest[] = [];
   for (let i = 0; i < usable.length; i += GENERATE_BATCH) {
     const batch = usable.slice(i, i + GENERATE_BATCH);
     requests.push({
       sceneIds: batch.map((s) => s.id),
-      params: { directory, scenes: batch.map((s) => ({ id: s.id, prompt: s.image_prompt.trim() })) },
+      params: {
+        directory,
+        scenes: batch.map((s) => ({ id: s.id, prompt: s.image_prompt.trim(), ...(reference ? { reference } : {}) })),
+      },
     });
   }
   return requests;
