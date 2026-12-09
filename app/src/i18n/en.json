@@ -552,6 +552,7 @@
     "providers": {
       "wikimedia": "Wikimedia Commons",
       "met": "The Met",
+      "cleveland": "The Cleveland Museum",
       "europeana": "Europeana",
       "nasa": "NASA",
       "internet_archive": "Internet Archive",
