@@ -96,25 +96,125 @@ export function sentences(text: string, language: Language): string[] {
   return [...segmenter.segment(text)].map((s) => s.segment.trim()).filter(Boolean);
 }
 
+/** The narrator's role: text outside [[voice:…]] markup. */
+export const NARRATOR = "narrator";
+/** The role of characters' quotes, the one the script prompt marks (ADR 0039). */
+export const QUOTE = "quote";
+
+/**
+ * Emotion presets of [[voice:role:emotion]] markup: Chatterbox expressiveness (ADR 0039).
+ * A number (0.25–2) instead of a name sets `exaggeration` directly.
+ */
+export const EMOTIONS: Record<string, { exaggeration: number; cfg_weight: number }> = {
+  calm: { exaggeration: 0.3, cfg_weight: 0.6 },
+  solemn: { exaggeration: 0.4, cfg_weight: 0.35 },
+  sad: { exaggeration: 0.55, cfg_weight: 0.35 },
+  tense: { exaggeration: 0.8, cfg_weight: 0.4 },
+  excited: { exaggeration: 1.2, cfg_weight: 0.35 },
+  angry: { exaggeration: 1.6, cfg_weight: 0.3 },
+};
+
+const ROLE = /^[\p{L}\p{N}_-]{1,32}$/u;
+
+/** A role name from markup: lowercase letters, digits, _ and -; anything else is the narrator. */
+export const roleName = (raw: string | undefined): string => {
+  const name = (raw ?? "").trim().toLowerCase();
+  return ROLE.test(name) ? name : NARRATOR;
+};
+
+/** An emotion from markup: a known preset or a number; anything else is no emotion. */
+export function emotionName(raw: string | undefined): string | undefined {
+  const name = (raw ?? "").trim().toLowerCase();
+  if (!name) return undefined;
+  if (name in EMOTIONS) return name;
+  const value = Number(name.replace(",", "."));
+  return Number.isFinite(value) && value > 0 ? String(Math.min(2, Math.max(0.25, value))) : undefined;
+}
+
 export interface Fragment {
+  text: string;
+  pause_after_us: number;
+  /** Set only for a role other than the narrator. */
+  role?: string;
+  /** Set only when markup gives an emotion. */
+  emotion?: string;
+}
+
+/** Who speaks a run of text, and how. */
+export interface Speaker {
+  role: string;
+  emotion?: string;
+}
+
+/** Roles used in a text's [[voice:…]] markup, the narrator excluded. */
+export function rolesIn(text: string): string[] {
+  const roles = new Set<string>();
+  for (const m of text.matchAll(/\[\[voice:([^\]:]*)(?::[^\]]*)?\]\]/gi)) {
+    const role = roleName(m[1]);
+    if (role !== NARRATOR) roles.add(role);
+  }
+  return [...roles];
+}
+
+interface Run extends Speaker {
   text: string;
   pause_after_us: number;
 }
 
-/** Splits a paragraph into voice fragments; [[pause:ms]] always ends a fragment. */
-export function splitFragments(text: string, split: VoiceSettings["split"], language: Language): Fragment[] {
-  const fragments: Fragment[] = [];
-  const parts = text.split(/\[\[pause:(\d+)\]\]/i);
-  for (let i = 0; i < parts.length; i += 2) {
-    const chunk = stripMarkup(parts[i] ?? "");
-    const pause = Number(parts[i + 1] ?? 0) * 1000;
-    if (!chunk) {
-      const last = fragments.at(-1);
-      if (last) last.pause_after_us += pause;
+/** Cuts text at [[pause:ms]], [[voice:role(:emotion)]] and [[/voice]]: runs of one speaker. */
+function speakerRuns(text: string): Run[] {
+  const runs: Run[] = [];
+  let speaker: Speaker = { role: NARRATOR };
+  const tokens = text.split(/(\[\[(?:pause:\d+|voice:[^\]]*|\/voice)\]\])/i);
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i] ?? "";
+    if (i % 2 === 0) {
+      runs.push({ ...speaker, text: token, pause_after_us: 0 });
       continue;
     }
+    const pause = /^\[\[pause:(\d+)\]\]$/i.exec(token);
+    if (pause) {
+      runs[runs.length - 1]!.pause_after_us += Number(pause[1]) * 1000;
+      continue;
+    }
+    const voice = /^\[\[voice:([^\]:]*)(?::([^\]]*))?\]\]$/i.exec(token);
+    const emotion = voice ? emotionName(voice[2]) : undefined;
+    speaker = voice ? { role: roleName(voice[1]), ...(emotion ? { emotion } : {}) } : { role: NARRATOR };
+  }
+  return runs;
+}
+
+/**
+ * Splits a paragraph into voice fragments; [[pause:ms]] always ends a fragment, and so does a
+ * change of speaker, unless `sameVoice` says both speakers sound the same (a quote role with no
+ * voice of its own is read on by the narrator, without a cut in the middle of a sentence).
+ */
+export function splitFragments(
+  text: string,
+  split: VoiceSettings["split"],
+  language: Language,
+  sameVoice: (a: Speaker, b: Speaker) => boolean = (a, b) => a.role === b.role && a.emotion === b.emotion,
+): Fragment[] {
+  // Runs of one voice with no pause between them are read as one chunk.
+  const chunks: Run[] = [];
+  for (const run of speakerRuns(text)) {
+    const words = stripMarkup(run.text);
+    const last = chunks.at(-1);
+    if (!words) {
+      if (last) last.pause_after_us += run.pause_after_us;
+      continue;
+    }
+    if (last && !last.pause_after_us && sameVoice(last, run)) {
+      last.text = `${last.text} ${words}`;
+      last.pause_after_us = run.pause_after_us;
+    } else {
+      chunks.push({ ...run, text: words });
+    }
+  }
+  const fragments: Fragment[] = [];
+  for (const chunk of chunks) {
     const groups: string[] = [];
-    for (const sentence of sentences(chunk, language)) {
+    for (const sentence of sentences(chunk.text, language)) {
       const current = groups.at(-1);
       if (split === "paragraph" && current !== undefined && current.length + 1 + sentence.length <= MAX_FRAGMENT_CHARS) {
         groups[groups.length - 1] = `${current} ${sentence}`;
@@ -122,9 +222,70 @@ export function splitFragments(text: string, split: VoiceSettings["split"], lang
         groups.push(sentence);
       }
     }
-    groups.forEach((g, index) => fragments.push({ text: g, pause_after_us: index === groups.length - 1 ? pause : 0 }));
+    const extra = {
+      ...(chunk.role !== NARRATOR ? { role: chunk.role } : {}),
+      ...(chunk.emotion ? { emotion: chunk.emotion } : {}),
+    };
+    groups.forEach((g, index) =>
+      fragments.push({ text: g, pause_after_us: index === groups.length - 1 ? chunk.pause_after_us : 0, ...extra }),
+    );
   }
   return fragments;
+}
+
+// -- voices of roles (ADR 0039) ---------------------------------------------------------------
+
+/** The voice a role was given; null when it reads with the narrator's voice. */
+export function roleVoiceOf(project: Project, role: string): Pick<VoiceSettings, "provider" | "voice"> | null {
+  if (role === NARRATOR) return null;
+  const saved = (project.voices[role] ?? {}) as Partial<VoiceSettings>;
+  const provider = saved.provider === "piper" || saved.provider === "chatterbox" || saved.provider === "edge" ? saved.provider : null;
+  return provider && saved.voice ? { provider, voice: saved.voice } : null;
+}
+
+export function withRoleVoice(project: Project, role: string, voice: Pick<VoiceSettings, "provider" | "voice"> | null): Project {
+  const voices = { ...project.voices };
+  if (voice) voices[role] = { provider: voice.provider, voice: voice.voice };
+  else delete voices[role];
+  return { ...project, voices };
+}
+
+/** Settings a speaker is voiced with: its role's voice, the narrator's pace, its emotion. */
+export function speakerSettings(project: Project, speaker: Speaker): VoiceSettings {
+  const narrator = voiceSettingsOf(project);
+  const own = roleVoiceOf(project, speaker.role);
+  const settings: VoiceSettings = own ? { provider: own.provider, voice: own.voice, speed: narrator.speed, split: narrator.split } : { ...narrator };
+  if (settings.provider !== "chatterbox") {
+    delete settings.exaggeration;
+    delete settings.cfg_weight;
+    return settings;
+  }
+  settings.exaggeration = narrator.exaggeration ?? DEFAULT_EXAGGERATION;
+  settings.cfg_weight = narrator.cfg_weight ?? DEFAULT_CFG_WEIGHT;
+  const emotion = speaker.emotion;
+  if (emotion && EMOTIONS[emotion]) Object.assign(settings, EMOTIONS[emotion]);
+  else if (emotion) settings.exaggeration = Number(emotion);
+  return settings;
+}
+
+const speakerOf = (f: { role?: string | null; emotion?: string | null }): Speaker => ({
+  role: f.role || NARRATOR,
+  ...(f.emotion ? { emotion: f.emotion } : {}),
+});
+
+/**
+ * The paragraph's voice key: the narrator's, plus every other voice its markup uses. A paragraph
+ * without markup keeps the narrator's key, so audio made before roles existed stays ready.
+ */
+export function paragraphVoiceKey(project: Project, paragraph: Paragraph): string {
+  const narrator = voiceKey(voiceSettingsOf(project));
+  const others = new Set<string>();
+  for (const run of speakerRuns(paragraph.text)) {
+    if (run.role === NARRATOR && !run.emotion) continue;
+    const key = voiceKey(speakerSettings(project, run));
+    if (key !== narrator) others.add(key);
+  }
+  return [narrator, ...[...others].sort()].join("||");
 }
 
 export type VoiceStatus = "none" | "working" | "error" | "stale" | "ready";
@@ -146,60 +307,93 @@ export interface VoiceJobRequest {
   segments: VoiceSegment[];
 }
 
-interface Context {
+export interface VoiceContext {
   directory: string;
   language: Language;
+  /** The narrator's settings. */
   settings: VoiceSettings;
+  /** Settings of any speaker; the narrator's when the project has no roles. */
+  settingsOf?: (speaker: Speaker) => VoiceSettings;
+  /** The voice key a paragraph's audio is made with; the narrator's when not given. */
+  keyOf?: (paragraph: Paragraph) => string;
   pronunciation: Record<string, string> | undefined;
   licenseUrl: string | null;
 }
 
-const voiceParams = (ctx: Context) => ({
+const engineVoice = (s: VoiceSettings) => ({
+  provider: s.provider,
+  voice: s.voice,
+  speed: s.speed,
+  ...(s.provider === "chatterbox" ? { exaggeration: s.exaggeration, cfg_weight: s.cfg_weight } : {}),
+});
+
+const voiceParams = (ctx: VoiceContext) => ({
   directory: ctx.directory,
   language: ctx.language,
-  voice: {
-    provider: ctx.settings.provider,
-    voice: ctx.settings.voice,
-    speed: ctx.settings.speed,
-    ...(ctx.settings.provider === "chatterbox"
-      ? { exaggeration: ctx.settings.exaggeration, cfg_weight: ctx.settings.cfg_weight }
-      : {}),
-  },
-  voice_key: voiceKey(ctx.settings),
+  voice: engineVoice(ctx.settings),
   license_url: ctx.licenseUrl,
 });
 
+const settingsOf = (ctx: VoiceContext, speaker: Speaker): VoiceSettings => ctx.settingsOf?.(speaker) ?? ctx.settings;
+
+/** A fragment for the engine: its own `voice` only when it differs from the narrator's. */
+function engineItem(segment: VoiceSegment, ctx: VoiceContext) {
+  const item: Record<string, unknown> = { id: segment.id, text: applyPronunciation(segment.text, ctx.pronunciation) };
+  const own = settingsOf(ctx, speakerOf(segment));
+  if (voiceKey(own) !== voiceKey(ctx.settings)) item.voice = engineVoice(own);
+  return item;
+}
+
+/** Context of a project's voice jobs. */
+export const voiceContext = (
+  project: Project,
+  directory: string,
+  licenseUrl: string | null,
+): VoiceContext => ({
+  directory,
+  language: project.language,
+  settings: voiceSettingsOf(project),
+  settingsOf: (speaker) => speakerSettings(project, speaker),
+  keyOf: (paragraph) => paragraphVoiceKey(project, paragraph),
+  pronunciation: project.pronunciation[project.language],
+  licenseUrl,
+});
+
 /** A voice.synthesize request for the whole paragraph. */
-export function paragraphJob(paragraph: Paragraph, ctx: Context): VoiceJobRequest | null {
-  const segments: VoiceSegment[] = splitFragments(paragraph.text, ctx.settings.split, ctx.language).map((f) => ({
+export function paragraphJob(paragraph: Paragraph, ctx: VoiceContext): VoiceJobRequest | null {
+  const same = (a: Speaker, b: Speaker) => voiceKey(settingsOf(ctx, a)) === voiceKey(settingsOf(ctx, b));
+  const segments: VoiceSegment[] = splitFragments(paragraph.text, ctx.settings.split, ctx.language, same).map((f) => ({
     id: newId(),
     text: f.text,
     asset_id: null,
     duration_us: 0,
     pause_after_us: f.pause_after_us,
+    ...(f.role ? { role: f.role } : {}),
+    ...(f.emotion ? { emotion: f.emotion } : {}),
   }));
   if (!segments.length) return null;
   return {
     segments,
     params: {
       ...voiceParams(ctx),
+      voice_key: ctx.keyOf?.(paragraph) ?? voiceKey(ctx.settings),
       paragraph_id: paragraph.id,
       source_text: paragraph.text,
       segments,
-      items: segments.map((s) => ({ id: s.id, text: applyPronunciation(s.text, ctx.pronunciation) })),
+      items: segments.map((s) => engineItem(s, ctx)),
     },
   };
 }
 
 /** A voice.synthesize request regenerating one fragment of the paragraph. */
-export function segmentJob(paragraph: Paragraph, segment: VoiceSegment, ctx: Context): VoiceJobRequest {
+export function segmentJob(paragraph: Paragraph, segment: VoiceSegment, ctx: VoiceContext): VoiceJobRequest {
   return {
     segments: [segment],
     params: {
       ...voiceParams(ctx),
       paragraph_id: paragraph.id,
       segment_id: segment.id,
-      items: [{ id: segment.id, text: applyPronunciation(segment.text, ctx.pronunciation) }],
+      items: [engineItem(segment, ctx)],
     },
   };
 }
@@ -255,8 +449,13 @@ interface ResultItem {
 }
 
 function makeAsset(item: ResultItem, text: string, job: Job): AudioAsset {
-  const provider = String((job.params.voice as { provider?: string } | undefined)?.provider ?? "");
-  const voice = String((job.params.voice as { voice?: string } | undefined)?.voice ?? "");
+  // A fragment voiced by a role has its own voice in the job's items (ADR 0039).
+  const sent = ((job.params.items as { id: string; voice?: { provider?: string; voice?: string } }[] | undefined) ?? []).find(
+    (i) => i.id === item.id,
+  );
+  const settings = (sent?.voice ?? job.params.voice) as { provider?: string; voice?: string } | undefined;
+  const provider = String(settings?.provider ?? "");
+  const voice = String(settings?.voice ?? "");
   return {
     id: newId(),
     kind: "audio",

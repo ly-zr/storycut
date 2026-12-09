@@ -407,6 +407,14 @@
       "uploading": "Sending the sample…",
       "cancel": "Cancel"
     },
+    "roles": {
+      "title": "Role voices",
+      "hint": "Mark characters' quotes in the script with [[voice:quote]]…[[/voice]] (or [[voice:name]] for a particular character) to read them in another voice.",
+      "emotionHint": "A fragment's emotion: [[voice:quote:tense]] — calm, solemn, sad, tense, excited, angry or a number 0.25–2. Only Chatterbox voices it.",
+      "quote": "Quotes",
+      "sameAsNarrator": "Narrator's voice",
+      "paragraphs": "paragraphs: {{count}}"
+    },
     "voice": "Voice ({{language}})",
     "chooseVoice": "Choose a voice",
     "gender": {

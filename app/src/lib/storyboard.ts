@@ -16,7 +16,7 @@ import type {
   WordTiming,
 } from "../engine/types";
 import { SHOT_TYPES } from "../engine/types";
-import { audioDurationUs, stripMarkup, voiceKey, voiceSettingsOf, voiceStatus } from "./voice";
+import { audioDurationUs, paragraphVoiceKey, stripMarkup, voiceStatus } from "./voice";
 import { briefOf, narrationOf, newId, scriptOf, WORDS_PER_MINUTE } from "./wizard";
 
 /** Silence between paragraphs and between chapters on the narration timeline. */
@@ -128,7 +128,6 @@ function paragraphTimes(paragraph: Paragraph, key: string, wpm: number): { words
 
 /** Lays the whole voice-over out on one timeline: paragraphs and chapters one after another. */
 export function narrationLayout(project: Project): NarrationLayout {
-  const key = voiceKey(voiceSettingsOf(project));
   const wpm = WORDS_PER_MINUTE[narrationOf(project).pace];
   const words: LayoutWord[] = [];
   let at = 0;
@@ -139,7 +138,7 @@ export function narrationLayout(project: Project): NarrationLayout {
   chapters.forEach((chapter, ci) => {
     const paragraphs = chapter.paragraphs.filter((p) => paragraphWords(p.text).length);
     paragraphs.forEach((paragraph, pi) => {
-      const timed = paragraphTimes(paragraph, key, wpm);
+      const timed = paragraphTimes(paragraph, paragraphVoiceKey(project, paragraph), wpm);
       if (timed.kind === "estimated") estimated += 1;
       if (timed.kind === "untimed") untimed += 1;
       placed.push({ id: paragraph.id, chapter_id: chapter.id, start_us: at, duration_us: timed.duration, voiced: timed.kind !== "estimated" });

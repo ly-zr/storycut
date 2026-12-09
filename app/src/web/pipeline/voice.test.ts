@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { displayName, isEdgeBrowser, rateOf, secMsGec, splitBytes, ssml, wavDurationUs } from "../providers/tts";
+import type { VoiceProviderId } from "../../engine/types";
+import type { JobContext } from "../jobQueue";
+import { displayName, isEdgeBrowser, rateOf, secMsGec, splitBytes, ssml, wavDurationUs, type TtsProvider } from "../providers/tts";
+import { MemoryStore } from "../storage";
 import { SequenceMatcher } from "./difflib";
-import { alignWords, normalize } from "./voice";
+import { alignWords, normalize, voiceHandlers } from "./voice";
 
 describe("difflib port", () => {
   it("gives Python's opcodes", () => {
@@ -100,5 +103,51 @@ describe("Piper audio", () => {
     ascii(36, "data");
     view.setUint32(40, samples * 2, true);
     expect(wavDurationUs(buffer)).toBe(500_000);
+  });
+});
+
+describe("voice.synthesize", () => {
+  it("voices a fragment with its own voice (ADR 0039) and downloads every voice it needs", async () => {
+    const calls: string[] = [];
+    const fake = (id: VoiceProviderId, ext: "mp3" | "wav"): TtsProvider =>
+      ({
+        info: { id },
+        needsDownload: async (voice: string) => voice === "piper-voice",
+        download: async (voice: string) => void calls.push(`download ${voice}`),
+        synthesize: async (text: string, voice: string, speed: number) => {
+          calls.push(`${id} ${voice} ${speed} ${text}`);
+          return { blob: new Blob(["x"]), ext, duration_us: 1 };
+        },
+      }) as unknown as TtsProvider;
+    const providers = new Map<VoiceProviderId, TtsProvider>([
+      ["edge", fake("edge", "mp3")],
+      ["piper", fake("piper", "wav")],
+    ]);
+    const handler = voiceHandlers(providers, new MemoryStore(), () => "proj")["voice.synthesize"]!;
+    const ctx = (params: Record<string, unknown>): JobContext => ({
+      jobId: "job123456789abc",
+      params,
+      checkpoint: null,
+      signal: new AbortController().signal,
+      progress: () => undefined,
+      saveCheckpoint: async () => undefined,
+    });
+    const params = {
+      directory: "/p",
+      voice: { provider: "edge", voice: "edge-voice", speed: 1 },
+      items: [
+        { id: "a", text: "Один." },
+        { id: "b", text: "Два.", voice: { provider: "piper", voice: "piper-voice", speed: 1.1 } },
+      ],
+    };
+    const result = await handler(ctx(params));
+    expect(calls).toEqual(["download piper-voice", "edge edge-voice 1 Один.", "piper piper-voice 1.1 Два."]);
+    expect((result.items as { provider: string; format: string }[]).map((i) => [i.provider, i.format])).toEqual([
+      ["edge", "mp3"],
+      ["piper", "wav"],
+    ]);
+    expect(result.provider).toBe("edge");
+    const bad = { ...params, items: [{ id: "c", text: "Три.", voice: { provider: "chatterbox", voice: "v" } }] };
+    await expect(handler(ctx(bad))).rejects.toThrow("unknown voice provider");
   });
 });

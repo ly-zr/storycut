@@ -49,6 +49,8 @@ class VoiceItem(BaseModel):
 
     id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
     text: str = Field(min_length=1, max_length=5000)
+    # Another voice for this fragment: a role from [[voice:…]] markup or an emotion (ADR 0039).
+    voice: VoiceSettings | None = None
 
 
 class SynthesizeParams(BaseModel):
@@ -99,12 +101,16 @@ def make_handlers(
     async def synthesize(ctx: JobContext) -> dict[str, Any]:
         params = SynthesizeParams(**ctx.params)
         folder = project_folder(params.directory)
-        provider = provider_of(providers, params.voice.provider)
-        voice = params.voice.voice
+        settings_of = {item.id: item.voice or params.voice for item in params.items}
+        used: dict[tuple[str, str], TtsProvider] = {}
+        for settings in settings_of.values():
+            used[(settings.provider, settings.voice)] = provider_of(providers, settings.provider)
 
-        if provider.needs_download(voice):
-            await provider.download(voice, lambda f, m: ctx.progress(f * 0.3, m))
-        if models is not None and uses_gpu(provider):
+        pending = [(p, v) for (_, v), p in used.items() if p.needs_download(v)]
+        share = 0.3 / max(len(pending), 1)
+        for index, (provider, voice) in enumerate(pending):
+            await provider.download(voice, lambda f, m, i=index: ctx.progress((i + f) * share, m))
+        if models is not None and any(uses_gpu(p) for p in used.values()):
             # The voice server runs in its own process: free the VRAM our idle models hold.
             await models.unload_all()
         out = folder / VOICE_DIR
@@ -118,12 +124,14 @@ def make_handlers(
             if previous and (folder / previous["path"]).is_file():
                 continue
             ctx.progress(0.3 + 0.7 * index / total, f"fragment {index + 1}/{total}")
+            settings = settings_of[item.id]
+            provider = used[(settings.provider, settings.voice)]
             audio = await provider.synthesize(
                 item.text,
-                voice,
-                speed=params.voice.speed,
+                settings.voice,
+                speed=settings.speed,
                 language=params.language,
-                style=params.voice.style(),
+                style=settings.style(),
             )
             ctx.check_cancelled()
             name = f"{ctx.job_id[:12]}_{item.id}.{audio.ext}"
@@ -133,13 +141,15 @@ def make_handlers(
                 "path": f"{VOICE_DIR}/{name}",
                 "duration_us": audio.duration_us,
                 "format": audio.ext,
+                "provider": provider.info.id,
+                "voice": settings.voice,
             }
             ctx.save_checkpoint({"done": done})
         ctx.progress(1.0, f"{total} fragment(s)")
         return {
             "items": [done[item.id] for item in params.items],
-            "provider": provider.info.id,
-            "voice": voice,
+            "provider": params.voice.provider,
+            "voice": params.voice.voice,
         }
 
     async def download(ctx: JobContext) -> dict[str, Any]:

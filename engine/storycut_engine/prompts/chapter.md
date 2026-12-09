@@ -20,6 +20,8 @@ Requirements:
   directions or emojis. Write numbers and dates the way they are read.
 - Do not repeat what earlier chapters already told; continue the story smoothly.
 - Split the text into paragraphs of 2–5 sentences; one paragraph is one thought.
+- When a person or a document is quoted word for word, wrap only the quoted words in
+  [[voice:quote]]…[[/voice]]: another voice reads them. Use it for real quotations only.
 {{previous}}
 Answer in JSON:
 {"paragraphs": ["first paragraph", "second paragraph", "..."]}

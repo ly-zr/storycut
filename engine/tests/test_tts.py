@@ -302,3 +302,37 @@ def test_voice_routes_and_jobs(voice_client: TestClient, tmp_path: Path) -> None
         ).json()
         assert "unknown voice" in wait_job(client, job["id"])["error"]
         assert json.loads(json.dumps(done))  # the job result is plain JSON
+
+
+def test_fragments_with_their_own_voice(voice_client: TestClient, tmp_path: Path) -> None:
+    # [[voice:quote]] markup (ADR 0039): one fragment of the job is voiced by another provider.
+    with voice_client as client:
+        project_dir = tmp_path / "proj"
+        client.post(
+            "/api/projects/create", json={"directory": str(project_dir), "title": "T"}
+        ).raise_for_status()
+        params = {
+            "directory": str(project_dir),
+            "voice": {"provider": "piper", "voice": "ru_RU-denis-medium", "speed": 1.0},
+            "items": [
+                {"id": "s1", "text": "0123456789"},
+                {
+                    "id": "s2",
+                    "text": "Да",
+                    "voice": {"provider": "edge", "voice": "ru-RU-DmitryNeural", "speed": 1.1},
+                },
+            ],
+        }
+        job = client.post("/api/jobs", json={"kind": "voice.synthesize", "params": params}).json()
+        done = wait_job(client, job["id"])
+        assert done["status"] == "done", done
+        items = done["result"]["items"]
+        assert [(i["provider"], i["voice"], i["format"]) for i in items] == [
+            ("piper", "ru_RU-denis-medium", "wav"),
+            ("edge", "ru-RU-DmitryNeural", "mp3"),
+        ]
+        assert done["result"]["provider"] == "piper"
+
+        params["items"][1]["voice"]["provider"] = "nope"  # type: ignore[index]
+        job = client.post("/api/jobs", json={"kind": "voice.synthesize", "params": params}).json()
+        assert "unknown voice provider" in wait_job(client, job["id"])["error"]

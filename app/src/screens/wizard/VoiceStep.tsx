@@ -15,12 +15,18 @@ import {
   markVoiceJob,
   needsTimings,
   paragraphJob,
+  paragraphVoiceKey,
+  QUOTE,
+  rolesIn,
+  roleVoiceOf,
   SAMPLE_TEXT,
   segmentJob,
+  speakerSettings,
   timingProgress,
-  voiceKey,
+  voiceContext,
   voiceSettingsOf,
   voiceStatus,
+  withRoleVoice,
   withVoiceSettings,
   type VoiceStatus,
 } from "../../lib/voice";
@@ -43,7 +49,6 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
   const directory = useProject((s) => s.directory)!;
   const update = useProject((s) => s.update);
   const settings = voiceSettingsOf(project);
-  const key = voiceKey(settings);
   const [catalog, setCatalog] = useState<VoiceCatalog | null>(null);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -67,15 +72,9 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
   const voice = catalog?.voices.find((v) => v.provider === settings.provider && v.id === settings.voice);
 
   const ctx = useMemo(
-    () => ({
-      directory,
-      language: project.language,
-      settings,
-      pronunciation: project.pronunciation[project.language],
-      licenseUrl: voice?.license_url ?? null,
-    }),
-    // `settings` is derived from project.voices on every render; `key` stands for it.
-    [directory, project.language, project.pronunciation, key, voice?.license_url],
+    () => voiceContext(project, directory, voice?.license_url ?? null),
+    // The context reads only the project's language, voices and pronunciation dictionary.
+    [directory, project.language, project.voices, project.pronunciation, voice?.license_url],
   );
 
   // A project without a chosen voice gets the engine's preferred provider (Piper in the web
@@ -122,7 +121,7 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
     }
   };
 
-  const statuses = paragraphs.map((p) => voiceStatus(p, key));
+  const statuses = paragraphs.map((p) => voiceStatus(p, paragraphVoiceKey(project, p)));
   const missing = paragraphs.filter((_, i) => NEEDS_VOICE.includes(statuses[i]!));
   const working = statuses.filter((s) => s === "working").length;
   const ready = statuses.filter((s) => s === "ready").length;
@@ -174,6 +173,7 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
         onChange={setSettings}
         onReload={() => setReload((n) => n + 1)}
       />
+      <RoleVoicesCard project={project} paragraphs={paragraphs} catalog={catalog} />
 
       <div className="script-head">
         <div className="grow">
@@ -223,7 +223,7 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
               <ParagraphVoice
                 key={paragraph.id}
                 paragraph={paragraph}
-                status={voiceStatus(paragraph, key)}
+                status={voiceStatus(paragraph, paragraphVoiceKey(project, paragraph))}
                 directory={directory}
                 canVoice={!!voice}
                 onVoice={() => void voiceParagraph(paragraph).catch((e: unknown) => setError(message(e)))}
@@ -373,6 +373,102 @@ function VoiceSettingsCard({
       {(previewError || providerError || catalogError) && (
         <JobLine error={previewError ?? providerError ?? catalogError} />
       )}
+    </div>
+  );
+}
+
+/** Voices of the roles marked in the script with [[voice:role]] (ADR 0039). */
+function RoleVoicesCard({
+  project,
+  paragraphs,
+  catalog,
+}: {
+  project: Project;
+  paragraphs: Paragraph[];
+  catalog: VoiceCatalog | null;
+}) {
+  const { t } = useTranslation();
+  const update = useProject((s) => s.update);
+  const playing = usePlayer((s) => s.playing);
+  const [error, setError] = useState<string | null>(null);
+  const roles = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of paragraphs) for (const role of rolesIn(p.text)) counts.set(role, (counts.get(role) ?? 0) + 1);
+    return [...counts].sort(([a], [b]) => (a === QUOTE ? -1 : b === QUOTE ? 1 : a.localeCompare(b)));
+  }, [paragraphs]);
+
+  if (!roles.length) return <p className="faint small">{t("voice.roles.hint")}</p>;
+
+  const providers = catalog?.providers ?? [];
+  const preview = async (role: string) => {
+    const client = requireClient();
+    if (!client.ttsPreview) return;
+    setError(null);
+    try {
+      const settings = speakerSettings(project, { role });
+      await play(`role:${role}`, [
+        { url: async () => URL.createObjectURL(await client.ttsPreview!(settings, SAMPLE_TEXT[project.language], project.language)) },
+      ]);
+    } catch (e) {
+      setError(message(e));
+      stopPlayback();
+    }
+  };
+
+  return (
+    <div className="card">
+      <strong>{t("voice.roles.title")}</strong>
+      {roles.map(([role, count]) => {
+        const own = roleVoiceOf(project, role);
+        const id = `role:${role}`;
+        const settings = speakerSettings(project, { role });
+        const entry = catalog?.voices.find((v) => v.provider === settings.provider && v.id === settings.voice);
+        return (
+          <div className="row" key={role}>
+            <span className="grow">
+              {role === QUOTE ? t("voice.roles.quote") : role}
+              <span className="faint small"> · {t("voice.roles.paragraphs", { count })}</span>
+            </span>
+            <select
+              className="select"
+              value={own ? `${own.provider}|${own.voice}` : ""}
+              onChange={(e) => {
+                const [provider, ...rest] = e.target.value.split("|");
+                const voice = rest.join("|");
+                update((p) => withRoleVoice(p, role, voice ? { provider: provider as VoiceSettings["provider"], voice } : null));
+              }}
+            >
+              <option value="">{t("voice.roles.sameAsNarrator")}</option>
+              {providers.map((p) => {
+                const voices = (catalog?.voices ?? []).filter((v) => v.provider === p.id);
+                if (!voices.length) return null;
+                return (
+                  <optgroup key={p.id} label={t(`voice.providers.${p.id}`, { defaultValue: p.name })}>
+                    {voices.map((v) => (
+                      <option key={v.id} value={`${v.provider}|${v.id}`}>
+                        {v.name}
+                        {v.gender ? ` · ${t(`voice.gender.${v.gender}`)}` : ""}
+                        {v.cloned ? ` · ${t("voice.chatterbox.cloned")}` : ""}
+                        {!v.installed && v.size_mb ? ` · ${t("voice.notDownloaded", { mb: Math.round(v.size_mb) })}` : ""}
+                      </option>
+                    ))}
+                  </optgroup>
+                );
+              })}
+            </select>
+            <button
+              className="btn ghost icon small"
+              disabled={!entry?.installed}
+              title={t("voice.listen")}
+              onClick={() => (playing === id ? stopPlayback() : void preview(role))}
+            >
+              {playing === id ? <Square size={13} /> : <Play size={13} />}
+            </button>
+          </div>
+        );
+      })}
+      <span className="faint small">{t("voice.roles.emotionHint")}</span>
+      {error && <JobLine error={error} />}
     </div>
   );
 }

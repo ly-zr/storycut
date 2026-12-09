@@ -82,10 +82,14 @@ Paragraph { "id", "text", "stale": false,
 voices.narrator { "provider": "edge|piper|chatterbox", "voice": "ru-RU-DmitryNeural", "speed": 1.0,
                   "split": "paragraph|sentence",
                   "exaggeration": 0.5, "cfg_weight": 0.5 }   // последние два — только Chatterbox (ADR 0038)
+voices.<роль> { "provider", "voice" }   // голос роли из разметки [[voice:роль]]; темп и
+                                        // выразительность — как у рассказчика (ADR 0039)
 ParagraphAudio {
   "source_text": "текст абзаца на момент озвучки",
-  "voice_key": "edge|ru-RU-DmitryNeural|1|paragraph",   // другой текст или голос → «устарело»
+  "voice_key": "edge|ru-RU-DmitryNeural|1|paragraph",   // другой текст или голос → «устарело»;
+                     // у абзаца с ролями через «||» добавлены ключи их голосов (ADR 0039)
   "segments": [ { "id", "text", "asset_id", "duration_us", "pause_after_us",
+                  "role": "quote" | null, "emotion": "tense" | "1.4" | null,   // из разметки
                   "job_id": null, "error": null,
                   "words": [ { "text": "Город", "start_us": 0, "end_us": 400000 } ] | null,
                   "words_match": 0.95 } ],   // доля слов, распознанных как в тексте
