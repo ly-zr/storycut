@@ -177,6 +177,27 @@ def _copy(source: Path, target: Path, stop: Any) -> None:
         raise
 
 
+def save_pasted(folder: Path, name: str, data: bytes) -> Path:
+    """Writes a picture the interface sent as bytes (pasted or dropped without a path, ADR 0045)
+    into media/ and returns the file. The same bytes again give the same file."""
+    ext = Path(name).suffix.lower()
+    if KIND_OF_EXTENSION.get(ext) != "image":
+        raise ImportFailed(f"unsupported file type: {ext or 'none'}")
+    if not data:
+        raise ImportFailed("the file is empty")
+    if len(data) > MAX_BYTES["image"]:
+        raise ImportFailed(f"the file is over {MAX_BYTES['image'] >> 20} MB")
+    digest = hashlib.sha256(data).hexdigest()[:16]
+    out = folder / MEDIA_DIR
+    out.mkdir(parents=True, exist_ok=True)
+    target = out / f"{PREFIX}{safe_stem(name)[:40]}_{digest}{ext}"
+    if not target.is_file():
+        part = target.with_name(f".{target.name}.part")
+        part.write_bytes(data)
+        os.replace(part, target)
+    return target
+
+
 class ImportParams(BaseModel):
     model_config = ConfigDict(extra="ignore")
 

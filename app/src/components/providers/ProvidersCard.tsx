@@ -222,7 +222,7 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
           {info.key_url && (
             <button className="btn ghost link" onClick={() => void openUrl(info.key_url!)}>
               <ExternalLink size={13} />
-              {info.needs_key ? t("providers.getKey") : t("providers.install")}
+              {info.needs_key ? t("providers.getKey") : info.mode === "local" ? t("providers.install") : t("providers.site")}
             </button>
           )}
           {(info.category === "llm" || info.category === "music" || info.category === "image") && (
@@ -257,6 +257,7 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
           {info.id === "ace_step" && <p className="muted small">{t("providers.aceStepHint")}</p>}
           {info.id === "chatterbox" && <p className="muted small">{t("providers.chatterboxHint")}</p>}
           {info.id === "comfyui" && <p className="muted small pre">{t("providers.comfyuiHint")}</p>}
+          {info.id === "pollinations" && <p className="muted small">{t("providers.pollinationsHint")}</p>}
           {info.vram_mb && <p className="faint small">{t("providers.vram", { gb: (info.vram_mb / 1024).toFixed(1) })}</p>}
         </div>
       )}

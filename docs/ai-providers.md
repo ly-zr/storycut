@@ -83,7 +83,7 @@ faster-whisper (large-v3-turbo int8_float16 на GPU ≈ 1,8 ГБ VRAM или sm
 | Режим | Провайдеры |
 |---|---|
 | **Авто, бесплатно, локально** | ComfyUI — локальный сервер, который пользователь ставит сам ([ADR 0042](decisions/0042-comfyui-images.md)): SDXL-Lightning 4 шага (быстро), SDXL base (качество), FLUX.1-schnell в GGUF (медленнее, лучшие детали). SDXL-Turbo не используется — лицензия некоммерческая. IP-Adapter Plus (SDXL) рисует картинку, похожую на опорную ([ADR 0043](decisions/0043-ip-adapter.md)) |
-| **Авто, бесплатно, онлайн** | Pollinations, Cloudflare Workers AI (дневная бесплатная квота), Hugging Face Inference |
+| **Авто, бесплатно, онлайн** | Pollinations — без ключа, FLUX.1-schnell, и в веб-версии ([ADR 0044](decisions/0044-online-images.md)); позже Cloudflare Workers AI (дневная бесплатная квота), Hugging Face Inference |
 | **Свой ключ** | Gemini, OpenAI, xAI (Grok) и другие — если ключ введён |
 | **Ручной режим** | Любая веб-нейросеть: ChatGPT, Grok, Gemini, Copilot, Midjourney… |
 
@@ -99,7 +99,8 @@ faster-whisper (large-v3-turbo int8_float16 на GPU ≈ 1,8 ГБ VRAM или sm
    карточку сцены. Окно «Входящие» ждёт результат.
 4. Ассет получает `origin.type = "manual_ai"` и имя сервиса.
 
-Пакетный вариант: программа показывает очередь промптов «1 из 20», а вставленные
+Сделано во вкладке «Веб-нейросеть» диалога «Заменить» ([ADR 0045](decisions/0045-manual-web-images.md)).
+Пакетный вариант (позже): программа показывает очередь промптов «1 из 20», а вставленные
 картинки раскладывает по сценам по порядку.
 
 > Claude генерирует не картинки, а векторную графику (SVG): схемы, диаграммы,

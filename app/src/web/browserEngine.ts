@@ -44,6 +44,8 @@ import {
   ProviderError,
 } from "./providers/llm";
 import { buildMediaProviders, type MediaProvider } from "./providers/media";
+import { buildImageProviders, type ImageOptions, type ImageProvider } from "./providers/image";
+import { imageHandlers, type ImageGeneratorList } from "./pipeline/images";
 import { buildTtsProviders, isEdgeBrowser, TTS_LANGUAGES, type SocketFactory, type TtsProvider } from "./providers/tts";
 import { newProject, nowSeconds, parseProject, redactProject } from "./project";
 import type { KeyValueStore } from "./storage";
@@ -142,6 +144,7 @@ export class BrowserEngine implements EngineApi {
   private readonly queue: BrowserJobQueue;
   private readonly llm: LlmChain;
   private readonly media: Map<string, MediaProvider>;
+  private readonly images: Map<string, ImageProvider>;
   private readonly tts: Map<VoiceProviderId, TtsProvider>;
   private providerSettings: ProviderSettings = defaultProviderSettings();
   /** API keys, loaded from the "settings" collection at start (see ADR 0003). */
@@ -164,6 +167,7 @@ export class BrowserEngine implements EngineApi {
       (id) => this.keys.get(id) ?? null,
     );
     this.media = buildMediaProviders((...args) => env.fetch(...args));
+    this.images = buildImageProviders((...args) => env.fetch(...args));
     const sources: MediaSourceList = { usable: () => this.usableMedia() };
     this.cache = new SearchCache(store);
     this.tts = buildTtsProviders(
@@ -194,6 +198,9 @@ export class BrowserEngine implements EngineApi {
     // Heavy work: one export at a time, like the GPU pool.
     this.queue.register("render.export", exportHandler(store, (id) => this.readProject(id), projectIdOf), "gpu");
     this.queue.register("media.proxy", proxyHandler(store, this.pictures, projectIdOf), "cpu");
+    // Same pool as the desktop engine, where the generator holds the GPU.
+    const generators: ImageGeneratorList = { active: () => this.activeImageGenerator() };
+    this.queue.register("image.generate", imageHandlers(generators, store, projectIdOf)["image.generate"]!, "gpu");
   }
 
   static async create(store: KeyValueStore, env: BrowserEnvironment): Promise<BrowserEngine> {
@@ -213,7 +220,7 @@ export class BrowserEngine implements EngineApi {
   }
 
   private normalize(settings: ProviderSettings): ProviderSettings {
-    return normalizeSettings(settings, [...this.llm.providers.keys()], [...this.media.keys()]);
+    return normalizeSettings(settings, [...this.llm.providers.keys()], [...this.media.keys()], [...this.images.keys()]);
   }
 
   /** Enabled media sources that can work, in the user's order; and why the others are skipped. */
@@ -525,7 +532,7 @@ export class BrowserEngine implements EngineApi {
   async providers(): Promise<ProvidersState> {
     return {
       settings: structuredClone(this.providerSettings),
-      providers: [...this.llm.providers.values(), ...this.media.values()].map((p) => ({
+      providers: [...this.llm.providers.values(), ...this.media.values(), ...this.images.values()].map((p) => ({
         ...p.info,
         has_key: this.keys.has(p.info.id),
       })),
@@ -552,7 +559,29 @@ export class BrowserEngine implements EngineApi {
     return this.providers();
   }
 
+  private imageOptions(providerId: string): ImageOptions {
+    const entry = (this.providerSettings.image ?? []).find((e) => e.id === providerId);
+    return { model: entry?.model, base_url: entry?.base_url };
+  }
+
+  private activeImageGenerator(): [ImageProvider, ImageOptions] | null {
+    for (const entry of this.providerSettings.image ?? []) {
+      const provider = this.images.get(entry.id);
+      if (provider && entry.enabled) return [provider, this.imageOptions(entry.id)];
+    }
+    return null;
+  }
+
   async testProvider(providerId: string): Promise<HealthStatus> {
+    const painter = this.images.get(providerId);
+    if (painter) {
+      try {
+        return await painter.health(this.imageOptions(providerId));
+      } catch (error) {
+        if (error instanceof ProviderError) return { ok: false, message: `${error.kind}: ${error.detail}`, models: [] };
+        throw error;
+      }
+    }
     const source = this.media.get(providerId);
     if (source) {
       try {

@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+from ..pipeline.library import ImportFailed, save_pasted
 from ..project import Project, ProjectStoreError, ProjectTooNewError
 from ..project.history import SnapshotRequest
 from ..project.schema import Language
@@ -294,6 +295,21 @@ async def graphics_commit(body: CommitGraphics, ctx: Ctx) -> dict[str, bool]:
     except graphics.GraphicsError as exc:
         raise HTTPException(400, str(exc)) from exc
     return {"ok": True}
+
+
+# -- pictures sent as bytes: pasted or dropped without a path (ADR 0045) --------------------------
+
+
+@router.put("/media/file")
+async def media_file(directory: str, name: str, request: Request, ctx: Ctx) -> dict[str, str]:
+    """Saves a picture into media/; returns its full path for `media.import`."""
+    folder = _project_folder(directory)
+    data = await request.body()
+    try:
+        path = await asyncio.to_thread(save_pasted, folder, name, data)
+    except ImportFailed as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"path": str(path)}
 
 
 # -- sounds of graphics for the render (ADR 0030) ------------------------------------------------

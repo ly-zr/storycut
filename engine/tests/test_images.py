@@ -336,3 +336,78 @@ def test_generate_job_without_server(tmp_path: Path) -> None:
         job = client.post("/api/jobs", json={"kind": "image.generate", "params": params}).json()
         failed = wait_job(client, job["id"])
         assert failed["status"] == "failed" and "no ComfyUI server" in failed["error"]
+
+
+JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 2000
+
+
+class FakePollinations:
+    """Pollinations: busy once, then a picture."""
+
+    def __init__(self, busy: int = 1) -> None:
+        self.busy = busy
+        self.urls: list[httpx.URL] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        assert request.url.host == "image.pollinations.ai"
+        if request.url.path == "/models":
+            return httpx.Response(200, json=["flux", "turbo"])
+        self.urls.append(request.url)
+        if self.busy:
+            self.busy -= 1
+            return httpx.Response(429, text="busy")
+        return httpx.Response(200, content=JPEG, headers={"content-type": "image/jpeg"})
+
+
+async def test_pollinations_provider() -> None:
+    from storycut_engine.providers.image import PollinationsProvider
+
+    waits: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        waits.append(seconds)
+
+    server = FakePollinations()
+    async with httpx.AsyncClient(transport=httpx.MockTransport(server)) as http:
+        provider = PollinationsProvider(http, sleep=sleep)
+        health = await provider.health({})
+        assert health.ok and health.models == ["flux"]
+        image = await provider.generate("A ship, at sea", seed=5)
+        assert image.data == JPEG and image.extension == "jpg" and image.model == "flux"
+        assert waits and len(server.urls) == 2
+        url = server.urls[-1]
+        assert url.path == "/prompt/A ship, at sea"
+        assert url.params["seed"] == "5" and url.params["width"] == "1344"
+        assert url.params["private"] == "true" and url.params["model"] == "flux"
+        with pytest.raises(ProviderError) as refused:
+            await provider.generate("x", seed=1, options={"model": "turbo"})
+        assert refused.value.kind == "bad_request"
+
+
+def test_generate_job_online(tmp_path: Path) -> None:
+    settings = Settings(token=TOKEN, data_dir=tmp_path / "data", log_dir=tmp_path / "logs")
+    server = FakePollinations(busy=0)
+    ctx = EngineContext.build(
+        settings, secrets=MemorySecretStore(), transport=httpx.MockTransport(server)
+    )
+    with TestClient(create_app(ctx)) as client:
+        client.headers["Authorization"] = f"Bearer {TOKEN}"
+        project_dir = tmp_path / "proj"
+        client.post(
+            "/api/projects/create", json={"directory": str(project_dir), "title": "T"}
+        ).raise_for_status()
+        state = client.get("/api/providers").json()
+        chain = [{**e, "enabled": e["id"] == "pollinations"} for e in state["settings"]["image"]]
+        assert [e["id"] for e in chain] == ["comfyui", "pollinations"]
+        client.put(
+            "/api/providers/settings", json={**state["settings"], "image": chain}
+        ).raise_for_status()
+        assert client.post("/api/providers/pollinations/test").json()["ok"] is True
+        params = {"directory": str(project_dir), "scenes": [{"id": "s1", "prompt": "A ship"}]}
+        job = client.post("/api/jobs", json={"kind": "image.generate", "params": params}).json()
+        done = wait_job(client, job["id"])
+        assert done["status"] == "done", done
+        item = done["result"]["items"][0]
+        assert item["candidates"][0]["provider"] == "pollinations"
+        assert item["chosen"]["path"].endswith(".jpg")
+        assert (project_dir / item["chosen"]["path"]).read_bytes() == JPEG

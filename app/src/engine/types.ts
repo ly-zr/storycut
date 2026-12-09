@@ -650,10 +650,11 @@ export interface MediaAsset {
   duration_us: number | null;
   /**
    * Found in archives and stocks, the user's own file ("user": no license known, ADR 0015), or
-   * music or a picture made by a generator ("generated": its prompt, seed and model, ADR 0035, 0042).
+   * music or a picture made by a generator ("generated": its prompt, seed and model, ADR 0035, 0042),
+   * or by a web generator the user ran by hand ("manual_ai": the service and the prompt, ADR 0045).
    */
   origin: {
-    type: "archive" | "stock" | "user" | "generated";
+    type: "archive" | "stock" | "user" | "generated" | "manual_ai";
     provider: string | null;
     url: string | null;
     author: string | null;

@@ -274,6 +274,9 @@ class GeneratedImage(BaseModel):
     seed: int
     model: str
     prompt: str
+    # Set when the provider has downloaded the picture already (online services).
+    data: bytes | None = None
+    extension: str = "png"
 
 
 class ComfyUiProvider:
