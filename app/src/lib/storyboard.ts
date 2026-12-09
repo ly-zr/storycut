@@ -4,6 +4,7 @@
 // and a picture from archives or stocks (media.search / media.download). Jobs only return
 // results; this module writes them into the project (ADR 0006).
 
+import { bibleStyle, scenePaint, type StyleBible } from "./styleBible";
 import type {
   Job,
   MediaAsset,
@@ -487,9 +488,17 @@ export const canGenerate = (scene: Scene): boolean => !!scene.image_prompt.trim(
 /**
  * image.generate requests: batches of consecutive scenes with prompts; a new seed each time.
  * `reference`: a picture of the project the new ones look like (IP-Adapter, ADR 0043).
+ * `bible`: the project's style bible (ADR 0046): its look, its rules and the characters of each
+ * scene (their appearance, reference picture and fixed seed).
  */
-export function generateRequests(targets: Scene[], directory: string, reference?: string): SceneJobRequest[] {
+export function generateRequests(
+  targets: Scene[],
+  directory: string,
+  { reference, bible }: { reference?: string; bible?: StyleBible } = {},
+): SceneJobRequest[] {
   const usable = targets.filter(canGenerate);
+  const style = bible ? bibleStyle(bible) : "";
+  const negative = bible?.negative.trim() ?? "";
   const requests: SceneJobRequest[] = [];
   for (let i = 0; i < usable.length; i += GENERATE_BATCH) {
     const batch = usable.slice(i, i + GENERATE_BATCH);
@@ -497,7 +506,13 @@ export function generateRequests(targets: Scene[], directory: string, reference?
       sceneIds: batch.map((s) => s.id),
       params: {
         directory,
-        scenes: batch.map((s) => ({ id: s.id, prompt: s.image_prompt.trim(), ...(reference ? { reference } : {}) })),
+        ...(style ? { style } : {}),
+        ...(negative ? { negative } : {}),
+        scenes: batch.map((s) => {
+          const paint = bible ? scenePaint(s, bible) : { prompt: s.image_prompt.trim(), reference: null, seed: null };
+          const ref = reference ?? paint.reference;
+          return { id: s.id, prompt: paint.prompt, ...(ref ? { reference: ref } : {}), ...(paint.seed !== null ? { seed: paint.seed } : {}) };
+        }),
       },
     });
   }

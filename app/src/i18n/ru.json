@@ -1354,5 +1354,32 @@
       "camera": "Затвор фотоаппарата",
       "whoosh": "«Вжух» на переходах"
     }
+  },
+  "bible": {
+    "title": "Библия стиля",
+    "summary": "Заполнено {{fields}} из 4 · персонажей: {{characters}}",
+    "hint": "Задаётся один раз на проект и добавляется к каждой генерируемой картинке (и к промпту ручного режима). Персонаж, названный в сцене, приносит описание внешности, опорную картинку и seed — лицо совпадает от сцены к сцене.",
+    "technique": "Техника",
+    "techniquePlaceholder": "17th-century oil painting",
+    "era": "Эпоха и место",
+    "eraPlaceholder": "Napoleonic Europe, 1805",
+    "palette": "Палитра",
+    "palettePlaceholder": "muted earth tones, warm candlelight",
+    "negative": "Никогда не показывать",
+    "negativePlaceholder": "modern clothes, wristwatches, plastic, cars",
+    "characters": "Персонажи",
+    "addCharacter": "Добавить персонажа",
+    "noCharacters": "Персонажей пока нет.",
+    "name": "Имя",
+    "aliases": "Другие имена",
+    "aliasesPlaceholder": "Бонапарт, император",
+    "reference": "Опорная картинка",
+    "noReference": "Нет",
+    "seed": "Seed",
+    "seedPlaceholder": "каждый раз новый",
+    "appearance": "Внешность (по-английски, для промпта)",
+    "appearancePlaceholder": "short man in his 30s, dark hair, grey greatcoat, bicorne hat",
+    "inScenes": "Упоминается в сценах: {{count}}",
+    "remove": "Удалить персонажа"
   }
 }

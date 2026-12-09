@@ -32,7 +32,7 @@ from .voice import project_folder
 log = logging.getLogger(__name__)
 
 MAX_PROMPT = 1500
-# The look every generated scene shares until the project's style bible (stage 4) adds its own.
+# The look every generated scene shares when the project's style bible gives none (ADR 0046).
 STYLE_TAIL = "documentary film still, highly detailed, natural light, wide 16:9 composition"
 LICENSE = "Generated"
 
@@ -54,15 +54,23 @@ class GenerateParams(BaseModel):
 
     directory: str
     scenes: list[SceneImage] = Field(min_length=1, max_length=50)
-    # Added after every prompt; empty: STYLE_TAIL.
+    # Added after every prompt; empty: STYLE_TAIL (the style bible's look, ADR 0046).
     style: str = Field("", max_length=500)
+    # What the style bible forbids (anachronisms): the negative prompt where the model takes
+    # one, otherwise "without ..." at the end of the prompt.
+    negative: str = Field("", max_length=500)
 
 
-def full_prompt(prompt: str, style: str) -> str:
-    """The scene's prompt and the shared look, without repeating a trailing comma."""
+def full_prompt(prompt: str, style: str, negative: str = "") -> str:
+    """The scene's prompt and the shared look, without repeating a trailing comma.
+
+    `negative`: rules for a model without a negative prompt, added as "without ...".
+    """
     head = " ".join(prompt.split()).rstrip(" ,.")
     tail = " ".join((style or STYLE_TAIL).split()).strip(" ,")
-    return f"{head}, {tail}" if tail else head
+    text = f"{head}, {tail}" if tail else head
+    rules = " ".join(negative.split()).strip(" ,.")
+    return f"{text}, without {rules}" if rules else text
 
 
 REFERENCE_TYPES = {".png", ".jpg", ".jpeg", ".webp"}
@@ -136,6 +144,9 @@ def make_handlers(
                 "no image generator is enabled — open Settings → AI providers → Image generation"
             )
         provider, options = active
+        # ComfyUI has a negative prompt; for the others the rules go into the prompt.
+        takes_negative = provider.info.id == "comfyui"
+        negative = params.negative if not takes_negative else ""
         if models is not None and provider.info.mode == "local":
             # The generator runs in its own process: free the VRAM our idle models hold.
             await models.unload_all()
@@ -164,12 +175,13 @@ def make_handlers(
                 try:
                     reference = read_reference(folder, scene.reference) if scene.reference else None
                     image = await provider.generate(
-                        full_prompt(scene.prompt, params.style),
+                        full_prompt(scene.prompt, params.style, negative),
                         seed=seed,
                         options=options,
                         progress=progress,
                         reference=reference,
                         reference_weight=scene.reference_weight,
+                        negative=params.negative if takes_negative else "",
                     )
                     ctx.check_cancelled()
                     candidate = generated_candidate(image, provider.info.id)

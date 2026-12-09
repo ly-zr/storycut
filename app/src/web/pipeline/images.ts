@@ -11,7 +11,7 @@ import { fileStem, MEDIA_DIR, mediaKey } from "./media";
 
 const MAX_PROMPT = 1500;
 const MAX_SCENES = 50;
-/** The look every generated scene shares until the project's style bible adds its own. */
+/** The look every generated scene shares when the project's style bible gives none (ADR 0046). */
 export const STYLE_TAIL = "documentary film still, highly detailed, natural light, wide 16:9 composition";
 export const LICENSE = "Generated";
 
@@ -26,11 +26,16 @@ interface SceneImage {
   seed: number | null;
 }
 
-/** The scene's prompt and the shared look, without repeating a trailing comma. */
-export function fullPrompt(prompt: string, style: string): string {
+/**
+ * The scene's prompt and the shared look, without repeating a trailing comma. `negative`: the
+ * style bible's rules (ADR 0046), added as "without ..." (online generators take no negative prompt).
+ */
+export function fullPrompt(prompt: string, style: string, negative = ""): string {
   const head = prompt.split(/\s+/).filter(Boolean).join(" ").replace(/[ ,.]+$/, "");
   const tail = (style || STYLE_TAIL).split(/\s+/).filter(Boolean).join(" ").replace(/^[ ,]+|[ ,]+$/g, "");
-  return tail ? `${head}, ${tail}` : head;
+  const text = tail ? `${head}, ${tail}` : head;
+  const rules = negative.split(/\s+/).filter(Boolean).join(" ").replace(/^[ ,.]+|[ ,.]+$/g, "");
+  return rules ? `${text}, without ${rules}` : text;
 }
 
 function toScene(value: unknown): SceneImage {
@@ -87,6 +92,7 @@ export function imageHandlers(
     if (raw.length < 1 || raw.length > MAX_SCENES) throw new Error(`scenes: 1–${MAX_SCENES} expected`);
     const scenes = raw.map(toScene);
     const style = typeof ctx.params.style === "string" ? ctx.params.style.slice(0, 500) : "";
+    const negative = typeof ctx.params.negative === "string" ? ctx.params.negative.slice(0, 500) : "";
     const active = generators.active();
     if (!active) throw new Error("no image generator is enabled — open Settings → AI providers → Image generation");
     const [provider, options] = active;
@@ -102,7 +108,7 @@ export function imageHandlers(
       }
       const seed = scene.seed ?? Math.floor(random() * 2 ** 31);
       try {
-        const picture = await provider.generate(fullPrompt(scene.prompt, style), seed, options, ctx.signal, (message) =>
+        const picture = await provider.generate(fullPrompt(scene.prompt, style, negative), seed, options, ctx.signal, (message) =>
           ctx.progress((index + 0.3) / total, `${index + 1}/${total} · ${message}`),
         );
         const candidate = generatedCandidate(picture, provider.info.id);

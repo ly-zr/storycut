@@ -411,3 +411,16 @@ def test_generate_job_online(tmp_path: Path) -> None:
         assert item["candidates"][0]["provider"] == "pollinations"
         assert item["chosen"]["path"].endswith(".jpg")
         assert (project_dir / item["chosen"]["path"]).read_bytes() == JPEG
+
+
+def test_style_bible_negative_rules() -> None:
+    # ComfyUI: the project's rules join the shared negative prompt; FLUX takes none.
+    graph = workflow(PRESETS["sdxl"], "a knight", 5, 1344, 768, negative=" wristwatch, plastic ,")
+    assert graph["3"]["inputs"]["text"].endswith("cartoon, wristwatch, plastic")
+    flux = workflow(PRESETS["flux-schnell"], "x", 5, 1344, 768, negative="wristwatch")
+    assert "wristwatch" not in str(flux)
+    # Other generators: "without ..." at the end of the prompt.
+    assert images.full_prompt("a knight.", "oil painting", "watches, plastic.") == (
+        "a knight, oil painting, without watches, plastic"
+    )
+    assert images.full_prompt("a knight", "oil painting") == "a knight, oil painting"

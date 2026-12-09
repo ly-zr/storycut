@@ -20,7 +20,8 @@
     "sample_rate": 48000
   },
   "brief": { /* шаги 1–3: тема, параметры повествования, выбранная концепция */ },
-  "style_bible": { /* эпоха, техника, палитра, lut, negative, characters[] */ },
+  "style_bible": { /* technique, era, palette, negative, characters[]: id, name, aliases,
+                     appearance, reference, seed — ADR 0046 */ },
   "script": { "chapters": [ /* Chapter */ ],
               "ambience": { "<kind>": AmbienceSound },     // записи атмосферы (ADR 0036)
               "spot_sounds": { "<kind>": AmbienceSound },  // записи точечных эффектов (ADR 0037)

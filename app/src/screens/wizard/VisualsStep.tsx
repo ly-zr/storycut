@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronRight, ExternalLink, ImageOff, Images, Search, Settings2, Sparkles, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { StyleBiblePanel } from "../../components/StyleBiblePanel";
 import { CandidateThumb } from "../../components/CandidateThumb";
 import type { MediaCandidate, ProvidersState, Scene } from "../../engine/types";
 import { submitProjectJob, useJob } from "../../lib/jobs";
@@ -16,6 +17,7 @@ import {
   searchRequests,
   type SceneJobRequest,
 } from "../../lib/storyboard";
+import { bibleOf } from "../../lib/styleBible";
 import { formatDuration } from "../../lib/time";
 import { scriptOf } from "../../lib/wizard";
 import { requireClient, useEngine } from "../../state/engineStore";
@@ -65,6 +67,7 @@ export function VisualsStep({
   }
 
   const chapters = scriptOf(project).chapters;
+  const bible = bibleOf(project);
   const withVisual = scenes.filter((s) => hasVisual(project, s)).length;
   const noQueries = scenes.filter((s) => !s.search_queries.length).length;
   // The first enabled image generator (ComfyUI, ADR 0042); the web version has none.
@@ -91,7 +94,7 @@ export function VisualsStep({
   };
 
   const findMissing = async () => {
-    await submit("image.generate", generateRequests(toGenerate, directory));
+    await submit("image.generate", generateRequests(toGenerate, directory, { bible }));
     await submit("media.search", searchRequests(project, toSearch, directory));
   };
 
@@ -143,7 +146,7 @@ export function VisualsStep({
               className="btn"
               disabled={!missingGenerable.length}
               title={t("visuals.generateHint")}
-              onClick={() => void submit("image.generate", generateRequests(missingGenerable, directory))}
+              onClick={() => void submit("image.generate", generateRequests(missingGenerable, directory, { bible }))}
             >
               <Sparkles size={15} />
               {t("visuals.generateMissing", { count: missingGenerable.length })}
@@ -165,6 +168,7 @@ export function VisualsStep({
         )}
         {error && <JobLine error={error} onOpenSettings={onOpenSettings} />}
       </div>
+      <StyleBiblePanel />
 
       {chapters.map((chapter, index) => {
         const own = scenes.filter((s) => s.chapter_id === chapter.id);
@@ -189,7 +193,7 @@ export function VisualsStep({
                   onOpenSettings={onOpenSettings}
                   onPick={(c) => void submit("media.download", [downloadRequest(scene, c, directory)])}
                   onGenerate={
-                    generator && canGenerate(scene) ? () => void submit("image.generate", generateRequests([scene], directory)) : undefined
+                    generator && canGenerate(scene) ? () => void submit("image.generate", generateRequests([scene], directory, { bible })) : undefined
                   }
                   onSearch={(query) =>
                     void submit("media.search", [customSearchRequest(project, scene, query, directory)])
