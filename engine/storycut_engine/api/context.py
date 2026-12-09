@@ -28,6 +28,7 @@ from ..providers.image import ImageGenerators, build_image_providers
 from ..providers.llm import LlmChain, build_llm_providers
 from ..providers.media import MediaSources, build_media_providers
 from ..providers.music import MusicGenerators, build_music_providers
+from ..providers.ranking import Rankers, build_rankers
 from ..providers.secrets import SecretStore, open_secret_store
 from ..providers.settings import ProviderSettings, SettingsStore
 from ..providers.stt import SttChain, build_stt_chain
@@ -54,6 +55,7 @@ class EngineContext:
     media: MediaSources = field(init=False)
     music: MusicGenerators = field(init=False)
     images: ImageGenerators = field(init=False)
+    rankers: Rankers = field(init=False)
     _provider_settings: ProviderSettings | None = None
 
     def __post_init__(self) -> None:
@@ -63,6 +65,9 @@ class EngineContext:
         )
         self.music = MusicGenerators(build_music_providers(self.http), self.provider_settings)
         self.images = ImageGenerators(build_image_providers(self.http), self.provider_settings)
+        self.rankers = Rankers(
+            build_rankers(self.http, self.settings.data_dir / "cache"), self.provider_settings
+        )
         self.tts = build_tts_providers(
             self.http, self.settings.data_dir / "models", self.provider_settings
         )
@@ -79,6 +84,7 @@ class EngineContext:
             list(self.music.providers),
             self.tts_servers(),
             list(self.images.providers),
+            list(self.rankers.providers),
         )
 
     def tts_servers(self) -> list[str]:
@@ -93,6 +99,7 @@ class EngineContext:
             list(self.music.providers),
             self.tts_servers(),
             list(self.images.providers),
+            list(self.rankers.providers),
         )
         self.settings_store.save(normalized)
         self._provider_settings = normalized
@@ -124,7 +131,9 @@ class EngineContext:
         register_align(queue, ctx.stt)
         register_storyboard(queue, ctx.llm)
         register_overlays(queue, ctx.llm)
-        register_media(queue, ctx.media, settings.data_dir / "cache" / "media_search", ctx.http)
+        register_media(
+            queue, ctx.media, settings.data_dir / "cache" / "media_search", ctx.http, ctx.rankers
+        )
         register_music(
             queue,
             ctx.llm,

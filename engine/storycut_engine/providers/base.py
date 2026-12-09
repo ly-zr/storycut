@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-Category = Literal["llm", "tts", "stt", "image", "video", "music", "media", "sfx"]
+Category = Literal["llm", "tts", "stt", "image", "video", "music", "media", "sfx", "ranking"]
 Mode = Literal["local", "free_api", "user_key", "manual"]
 
 

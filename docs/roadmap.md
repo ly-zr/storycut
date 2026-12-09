@@ -120,7 +120,8 @@
 - [ ] Остальные архивы (Europeana, LoC, музеи, NASA, Internet Archive), CLIP-ранжирование
   (Метрополитен-музей и NASA без ключа → [ADR 0047](decisions/0047-met-and-nasa.md); Internet Archive
   по ссылке на лицензию → [ADR 0048](decisions/0048-internet-archive.md); Europeana с бесплатным
-  ключом → [ADR 0049](decisions/0049-europeana.md))
+  ключом → [ADR 0049](decisions/0049-europeana.md); CLIP-ранжирование по промпту сцены на CPU, и
+  в веб-версии → [ADR 0050](decisions/0050-clip-ranking.md))
 - [ ] 2.5D-параллакс, апскейл, колоризация
 - [ ] Проверка фактов (Wikipedia/Wikidata) и список источников
 - [ ] Карта темпа, шаблоны жанров, пресеты серии

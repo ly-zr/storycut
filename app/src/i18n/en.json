@@ -271,6 +271,8 @@
     "vram": "Needs about {{gb}} GB of video memory",
     "mediaTitle": "Archives and stock",
     "mediaHint": "Where to look for pictures and clips for scenes, in order. Wikimedia Commons needs no key; Pexels and Pixabay need free keys. Freesound (free key) gives ambience recordings. A source without a key is skipped.",
+    "rankingTitle": "Matching pictures by meaning",
+    "rankingHint": "CLIP looks at the previews of found pictures and moves up the ones that match the scene's prompt best. It runs on the processor, without a graphics card or keys; the model (145 MB) is downloaded once at the first search. Turn it off to keep the archives' own order.",
     "imageTitle": "Image generation",
     "imageHint": "Models that draw pictures for the scenes from the storyboard's prompts: a local program on this computer or a free online service. Only models whose pictures may be used in monetized videos are offered.",
     "comfyuiHint": "Download ComfyUI portable for Windows (link above), unpack it and run run_nvidia_gpu.bat: the server listens at http://127.0.0.1:8188.\nModel (field above): sdxl-lightning — fast, about 15 s a picture (sdxl_lightning_4step.safetensors from ByteDance/SDXL-Lightning into ComfyUI/models/checkpoints); sdxl — richer, about a minute (sd_xl_base_1.0.safetensors); flux-schnell — the best details, slowest (flux1-schnell-Q4_K_S.gguf into models/unet with the ComfyUI-GGUF node, t5xxl_fp8_e4m3fn.safetensors and clip_l.safetensors into models/text_encoders, ae.safetensors into models/vae). Or the name of your own model file.\nSDXL-Turbo is not offered: its license forbids commercial use. ComfyUI frees the GPU after each job.",

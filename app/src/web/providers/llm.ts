@@ -299,10 +299,14 @@ export const DEFAULT_LLM_CHAIN = ["gemini", "groq", "openrouter", "ollama"];
 /** Search order of media sources: archives first (docs/pipeline.md, step 7). */
 export const DEFAULT_MEDIA_CHAIN = ["wikimedia", "met", "europeana", "pexels", "pixabay", "nasa", "internet_archive", "freesound"];
 
+/** Rankers of found pictures (CLIP in WebAssembly, ADR 0050): on by default. */
+export const DEFAULT_RANKING_CHAIN = ["clip"];
+
 export function defaultProviderSettings(): ProviderSettings {
   return {
     llm: DEFAULT_LLM_CHAIN.map((id) => ({ id, enabled: id !== "ollama", model: "", base_url: "" })),
     media: DEFAULT_MEDIA_CHAIN.map((id) => ({ id, enabled: true, model: "", base_url: "" })),
+    ranking: DEFAULT_RANKING_CHAIN.map((id) => ({ id, enabled: true, model: "", base_url: "" })),
   };
 }
 
@@ -325,6 +329,7 @@ export function normalizeSettings(
   knownLlm: string[],
   knownMedia: string[] = DEFAULT_MEDIA_CHAIN,
   knownImage: string[] = [],
+  knownRanking: string[] = [],
 ): ProviderSettings {
   const media = settings.media ?? DEFAULT_MEDIA_CHAIN.map((id) => ({ id, enabled: true, model: "", base_url: "" }));
   const normalized: ProviderSettings = {
@@ -333,6 +338,8 @@ export function normalizeSettings(
   };
   // Image generators send prompts to a service: they start disabled (ADR 0044).
   if (knownImage.length) normalized.image = normalizeChain(settings.image, knownImage, false);
+  // Rankers run in the browser and send nothing anywhere: they start enabled.
+  if (knownRanking.length) normalized.ranking = normalizeChain(settings.ranking, knownRanking, true);
   return normalized;
 }
 
