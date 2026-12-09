@@ -133,6 +133,27 @@ def test_import_job(client: TestClient, tmp_path: Path) -> None:
     assert (directory / "media" / "own_a.webp").is_file()
 
 
+def test_pasted_picture_is_saved_then_imported(client: TestClient, tmp_path: Path) -> None:
+    import io
+
+    directory = _project(client, tmp_path)
+    buffer = io.BytesIO()
+    Image.new("RGB", (1344, 768)).save(buffer, "PNG")
+    query = {"directory": str(directory), "name": "pasted-1.png"}
+    first = client.put("/api/projects/media/file", params=query, content=buffer.getvalue())
+    assert first.status_code == 200, first.text
+    again = client.put("/api/projects/media/file", params=query, content=buffer.getvalue())
+    assert again.json() == first.json()
+    path = Path(first.json()["path"])
+    assert path.parent == (directory / "media").resolve() and path.name.startswith("own_pasted-1_")
+    params = {"directory": str(directory), "files": [str(path)]}
+    job = client.post("/api/jobs", json={"kind": "media.import", "params": params}).json()
+    item = _wait(client, job["id"])["result"]["items"][0]
+    assert item["path"] == f"media/{path.name}" and item["width"] == 1344
+    bad = client.put("/api/projects/media/file", params={**query, "name": "x.exe"}, content=b"1")
+    assert bad.status_code == 400
+
+
 def test_file_types_match_the_interface() -> None:
     """The web engine and the file pickers use app/src/lib/library.ts: the same list."""
     source = Path(__file__).parents[2] / "app" / "src" / "lib" / "library.ts"

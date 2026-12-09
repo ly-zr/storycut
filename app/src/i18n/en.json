@@ -814,7 +814,8 @@
       "candidates": "Candidates",
       "search": "Search",
       "library": "Library",
-      "file": "File"
+      "file": "File",
+      "manual": "Web AI"
     },
     "doesNotFit": "This file does not fit the clip (a video too short, or the track is locked).",
     "noCandidates": "The scene has no candidates yet: search for them.",
@@ -828,7 +829,13 @@
     "generateHint": "From the scene's image prompt; it goes into the clip and stays among the candidates.",
     "generateLike": "Generate a similar one",
     "generateLikeHint": "A new picture from the scene's prompt that looks like the clip's current one (faces, costumes, place). Needs IP-Adapter in ComfyUI; works with SDXL models.",
-    "nothingMade": "The generator made no picture."
+    "nothingMade": "The generator made no picture.",
+    "manualHint": "The free ChatGPT, Gemini, Grok and Copilot sites have no API. StoryCut copies a ready prompt and opens the site: paste the prompt, generate a picture, copy it and paste it here (Ctrl+V) or drop the file.",
+    "manualOpen": "Copy prompt and open",
+    "manualCopied": "Prompt copied.",
+    "manualDrop": "Paste a picture (Ctrl+V) or drop it here",
+    "manualNoPicture": "This is not a PNG, JPEG, WebP or GIF picture.",
+    "manualTerms": "The rights to the picture follow the chosen service's terms; they are kept with the asset."
   },
   "subtitles": {
     "button": "Subtitles",

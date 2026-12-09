@@ -1,12 +1,13 @@
-import { FileUp, Loader2, Search, Sparkles, Video } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { ClipboardPaste, ExternalLink, FileUp, Loader2, Search, Sparkles, Video } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { MediaAsset, MediaCandidate } from "../engine/types";
 import { submitProjectJob, waitForJob } from "../lib/jobs";
 import { clipScenes, fileName, IMPORT_TYPES, libraryAssets, replaceable } from "../lib/library";
 import { assetFor, canGenerate, generateRequests, patchScenes, withGenerated } from "../lib/storyboard";
 import { downloadCandidate, importFiles, replaceWith } from "../lib/libraryActions";
-import { pickMediaFiles } from "../lib/platform";
+import { MANUAL_SERVICES, manualPrompt, manualService, markManual, pastedPicture } from "../lib/manualAi";
+import { openUrl, pickMediaFiles } from "../lib/platform";
 import { formatDuration } from "../lib/time";
 import { useEngine } from "../state/engineStore";
 import { useEditor } from "../state/editor";
@@ -15,7 +16,7 @@ import { AssetThumb } from "./AssetThumb";
 import { CandidateThumb } from "./CandidateThumb";
 import { Modal } from "./Modal";
 
-type Tab = "candidates" | "search" | "library" | "file";
+type Tab = "candidates" | "search" | "library" | "manual" | "file";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -39,6 +40,8 @@ export function ReplaceDialog({ clipId }: { clipId: string }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [canPaint, setCanPaint] = useState(false);
+  const [serviceId, setServiceId] = useState(MANUAL_SERVICES[0]!.id);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (!client?.capabilities.mediaSearch) return;
@@ -48,6 +51,19 @@ export function ReplaceDialog({ clipId }: { clipId: string }) {
       () => setCanPaint(false),
     );
   }, [client]);
+
+  // A picture pasted anywhere in the window while the manual tab is open (ADR 0045).
+  const pasteRef = useRef<(files: ArrayLike<File>) => void>(() => {});
+  useEffect(() => {
+    if (tab !== "manual") return;
+    const onPaste = (e: ClipboardEvent) => {
+      if (!e.clipboardData?.files.length) return;
+      e.preventDefault();
+      pasteRef.current(e.clipboardData.files);
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [tab]);
 
   if (!target) return null;
   const current = target.clip.asset_id;
@@ -120,8 +136,33 @@ export function ReplaceDialog({ clipId }: { clipId: string }) {
       put(assetIds[0]!, null);
     });
 
+  // Manual mode (ADR 0045): the prompt goes to a web generator, the picture comes back by paste or drop.
+  const manualScene = scenes[0];
+  const prompt = manualScene ? manualPrompt(manualScene) : "";
+  const service = manualService(serviceId);
+  const openService = () =>
+    attempt("manualOpen", async () => {
+      await navigator.clipboard.writeText(prompt);
+      setCopied(true);
+      await openUrl(service.url);
+    });
+  const takePicture = (files: ArrayLike<File>) => {
+    const picture = pastedPicture(files);
+    if (!picture) {
+      setError(t("replace.manualNoPicture"));
+      return;
+    }
+    void attempt("manualPaste", async () => {
+      const { assetIds, failed } = await importFiles([picture]);
+      if (!assetIds.length) throw new Error(failed.map((f) => `${f.name}: ${f.error}`).join("\n") || t("replace.nothingImported"));
+      useProject.getState().update((p) => markManual(p, assetIds[0]!, service, prompt));
+      put(assetIds[0]!, null);
+    });
+  };
+  pasteRef.current = takePicture;
+
   const visuals = libraryAssets(project).filter((a): a is MediaAsset => a.kind !== "audio");
-  const tabs: Tab[] = ["candidates", ...(searchable ? (["search"] as Tab[]) : []), "library", ...(client?.importMedia ? (["file"] as Tab[]) : [])];
+  const tabs: Tab[] = ["candidates", ...(searchable ? (["search"] as Tab[]) : []), "library", ...(client?.importMedia && manualScene ? (["manual"] as Tab[]) : []), ...(client?.importMedia ? (["file"] as Tab[]) : [])];
 
   return (
     <Modal title={t("replace.title")} onClose={close} wide>
@@ -201,6 +242,39 @@ export function ReplaceDialog({ clipId }: { clipId: string }) {
           ) : (
             <p className="note">{t("library.nothing")}</p>
           ))}
+
+        {tab === "manual" && manualScene && (
+          <div className="column">
+            <p className="small">{t("replace.manualHint")}</p>
+            <div className="row">
+              <select className="input" value={serviceId} onChange={(e) => setServiceId(e.target.value)}>
+                {MANUAL_SERVICES.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+              <button className="btn primary" disabled={!!busy} onClick={() => void openService()}>
+                <ExternalLink size={14} />
+                {t("replace.manualOpen")}
+              </button>
+              {copied && <span className="faint small">{t("replace.manualCopied")}</span>}
+            </div>
+            <textarea className="input" readOnly rows={4} value={prompt} onFocus={(e) => e.currentTarget.select()} />
+            <div
+              className="drop-zone"
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                takePicture(e.dataTransfer.files);
+              }}
+            >
+              {busy === "manualPaste" ? <Loader2 size={18} className="spin" /> : <ClipboardPaste size={18} />}
+              {t("replace.manualDrop")}
+            </div>
+            <p className="faint small">{t("replace.manualTerms")}</p>
+          </div>
+        )}
 
         {tab === "file" && (
           <div className="column">
