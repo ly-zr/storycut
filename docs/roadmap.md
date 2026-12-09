@@ -117,14 +117,17 @@
 - [x] Библия стиля и постоянные персонажи
   (панель в шаге «Визуал»: стиль и запреты в каждом промпте, персонажи по имени в сцене
   приносят внешность, опору IP-Adapter и seed → [ADR 0046](decisions/0046-style-bible.md))
-- [ ] Остальные архивы (Europeana, LoC, музеи, NASA, Internet Archive), CLIP-ранжирование
+- [x] Остальные архивы (Europeana, LoC, музеи, NASA, Internet Archive), CLIP-ранжирование
   (Метрополитен-музей и NASA без ключа → [ADR 0047](decisions/0047-met-and-nasa.md); Internet Archive
   по ссылке на лицензию → [ADR 0048](decisions/0048-internet-archive.md); Europeana с бесплатным
   ключом → [ADR 0049](decisions/0049-europeana.md); CLIP-ранжирование по промпту сцены на CPU, и
   в веб-версии → [ADR 0050](decisions/0050-clip-ranking.md); Кливлендский музей искусства без
   ключа, только в приложении → [ADR 0051](decisions/0051-cleveland.md); Smithsonian с бесплатным
-  ключом api.data.gov, и в веб-версии → [ADR 0052](decisions/0052-smithsonian.md))
+  ключом api.data.gov, и в веб-версии → [ADR 0052](decisions/0052-smithsonian.md); Library of Congress
+  закрыт Cloudflare, у SMK не скачиваются картинки → [ADR 0053](decisions/0053-parallax.md))
 - [ ] 2.5D-параллакс, апскейл, колоризация
+  (параллакс клипа: глубина Depth Anything V2 Small на CPU, 2–4 слоя с дорисовкой фона, видео
+  вместо картинки, возврат к картинке → [ADR 0053](decisions/0053-parallax.md))
 - [ ] Проверка фактов (Wikipedia/Wikidata) и список источников
 - [ ] Карта темпа, шаблоны жанров, пресеты серии
 - [ ] (эксперимент) image-to-video

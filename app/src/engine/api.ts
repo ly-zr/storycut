@@ -47,6 +47,8 @@ export interface EngineCapabilities {
    * compositor, so there is nothing to compare there.
    */
   exactPreview: boolean;
+  /** 2.5D parallax of a picture clip: image.parallax jobs (ADR 0053). */
+  parallax?: boolean;
   /**
    * Voice provider for projects that have not chosen one (default: "edge"). The web version
    * outside Microsoft Edge prefers Piper: Edge TTS refuses other browsers (ADR 0009).

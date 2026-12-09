@@ -18,12 +18,14 @@ from ..pipeline.library import register_library
 from ..pipeline.media import register_media
 from ..pipeline.music import register_music
 from ..pipeline.overlays import register_overlays
+from ..pipeline.parallax import register_parallax
 from ..pipeline.sfx import register_sfx
 from ..pipeline.storyboard import register_storyboard
 from ..pipeline.stress import register_stress
 from ..pipeline.voice import register_voice
 from ..pipeline.writing import register_writing
 from ..project import ProjectStore
+from ..providers.depth import build_depth
 from ..providers.image import ImageGenerators, build_image_providers
 from ..providers.llm import LlmChain, build_llm_providers
 from ..providers.media import MediaSources, build_media_providers
@@ -153,6 +155,7 @@ class EngineContext:
             settings.ffmpeg_dir,
         )
         register_images(queue, ctx.images, ctx.http, ctx.models)
+        register_parallax(queue, build_depth(ctx.http, settings.data_dir / "cache"))
         register_library(queue)
         register_borders(queue, ctx.http)
         register_stress(queue, ctx.http, settings.data_dir / "cache" / "stress")
