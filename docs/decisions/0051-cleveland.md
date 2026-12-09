@@ -27,5 +27,5 @@
 ## Последствия
 - Ещё один музей CC0 с живописью и графикой XIX века и раньше — сильная сторона для исторических
   роликов; кандидатов разных музеев сравнивает CLIP-ранжирование ([ADR 0050](0050-clip-ranking.md)).
-- Library of Congress, Art Institute of Chicago остаются закрытыми; Rijksmuseum и Smithsonian
-  (ключ api.data.gov) — кандидаты на следующие части пункта.
+- Library of Congress, Art Institute of Chicago остаются закрытыми; Smithsonian — следующая
+  часть ([ADR 0052](0052-smithsonian.md)).

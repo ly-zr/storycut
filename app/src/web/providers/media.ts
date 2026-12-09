@@ -1,7 +1,8 @@
 // Media sources of the web version: the TypeScript twin of
 // engine/storycut_engine/providers/media. Same ids, candidate fields, licenses and ranks.
-// Wikimedia Commons, the Met, Europeana, NASA, Internet Archive, Pexels, Pixabay and Freesound all answer cross-origin requests from the
-// browser; Incompetech does not, so the web version has no such music source.
+// Wikimedia Commons, the Met, the Smithsonian, Europeana, NASA, Internet Archive, Pexels, Pixabay and Freesound all answer cross-origin requests from the
+// browser; Incompetech and the Cleveland Museum of Art
+// (ADR 0051) do not, so the web version has no such sources.
 
 import type { HealthStatus, MediaCandidate, ProviderInfo } from "../../engine/types";
 import { classify, ProviderError } from "./llm";
@@ -650,6 +651,115 @@ export function europeana(fetchFn: FetchFn): MediaProvider {
   return self;
 }
 
+// -- Smithsonian Open Access (ADR 0052) -----------------------------------------------------
+const SMITHSONIAN_API = "https://api.si.edu/openaccess/api/v1.0/search";
+const SMITHSONIAN_DELIVERY = "https://ids.si.edu/ids/deliveryService";
+const SMITHSONIAN_ROWS = 20;
+const SMITHSONIAN_MAX_SIDE = 2560;
+const SMITHSONIAN_THUMB_SIDE = 400;
+/** Labels of `freetext.name` entries that name the maker of an object (compared in lower case). */
+const SMITHSONIAN_AUTHOR_LABELS = new Set([
+  "artist", "author", "creator", "maker", "print maker", "designer", "photographer", "photograph by",
+  "engraver", "lithographer", "printer", "original artist", "written by", "manufacturer",
+]);
+const IDS_ID = /^[\w.-]+$/;
+
+function labelledText(entries: unknown, labels?: Set<string>): string {
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    if (!isObj(entry)) continue;
+    if (!labels || labels.has(str(entry.label).trim().toLowerCase())) {
+      const text = str(entry.content).trim();
+      if (text) return text;
+    }
+  }
+  return "";
+}
+
+/** The maker's name without nationality and lifespan (mirrors smithsonian._name). */
+export function smithsonianName(text: string): string {
+  const parts = text.replace(/[\s,]*\d.*$/s, "").split(",").map((p) => p.trim()).filter(Boolean);
+  if (!parts.length) return "";
+  const name = parts[0]!.includes(" ") || parts.length === 1 ? parts[0]! : parts.slice(0, 2).join(", ");
+  return name.slice(0, 200);
+}
+
+/** Size of a picture delivered with `max`: the longer side at most maxSide, never enlarged. */
+export function scaledSize(width: number, height: number, maxSide = SMITHSONIAN_MAX_SIDE): [number, number] {
+  if (!width || !height) return [0, 0];
+  const factor = Math.min(1, maxSide / Math.max(width, height));
+  return [pyRound(width * factor), pyRound(height * factor)];
+}
+
+/** An object with a CC0 picture (mirrors smithsonian.smithsonian_candidate). */
+export function smithsonianCandidate(row: Obj, rank: number): MediaCandidate | null {
+  const content = isObj(row.content) ? row.content : {};
+  const described = isObj(content.descriptiveNonRepeating) ? content.descriptiveNonRepeating : null;
+  const freetext = isObj(content.freetext) ? content.freetext : null;
+  if (!described || !freetext) return null;
+  const online = isObj(described.online_media) ? described.online_media : {};
+  const picture = (Array.isArray(online.media) ? online.media : []).find(
+    (m): m is Obj => isObj(m) && m.type === "Images" && isObj(m.usage) && m.usage.access === "CC0" && IDS_ID.test(str(m.idsId)),
+  );
+  if (!picture) return null;
+  const idsId = str(picture.idsId);
+  const [width, height] = scaledSize(int(picture.width), int(picture.height));
+  const recordId = str(described.record_ID) || str(row.id) || idsId;
+  const title = (plainText(str(row.title)) || recordId).slice(0, 200);
+  const date = labelledText(freetext.date).slice(0, 60);
+  const shown = date && !title.includes(date) ? `${title} (${date})` : title;
+  const author = smithsonianName(labelledText(freetext.name, SMITHSONIAN_AUTHOR_LABELS));
+  const museum = str(described.data_source).trim().slice(0, 200);
+  const pageUrl = str(described.record_link) || `https://collections.si.edu/search/detail/${str(row.url)}`;
+  const by = author ? ` by ${author}` : "";
+  const holder = museum ? `${museum}, Smithsonian Institution` : "Smithsonian Institution";
+  return {
+    id: `smithsonian:${recordId}`,
+    provider: "smithsonian",
+    kind: "image",
+    title: shown,
+    page_url: pageUrl,
+    thumb_url: `${SMITHSONIAN_DELIVERY}?id=${idsId}&max=${SMITHSONIAN_THUMB_SIDE}`,
+    download_url: `${SMITHSONIAN_DELIVERY}?id=${idsId}&max=${SMITHSONIAN_MAX_SIDE}`,
+    width,
+    height,
+    duration_us: null,
+    author,
+    license: "CC0",
+    license_url: CC0_URL,
+    attribution: `"${shown}"${by}, CC0, ${holder}, ${pageUrl}`,
+    rank,
+    tags: [],
+  };
+}
+
+export const smithsonianQuery = (query: string) => `(${query}) AND online_media_type:"Images" AND media_usage:"CC0"`;
+
+export function smithsonian(fetchFn: FetchFn): MediaProvider {
+  const self: MediaProvider = {
+    info: info({ id: "smithsonian", name: "Smithsonian Open Access", needs_key: true, key_url: "https://api.data.gov/signup/" }),
+    kinds: ["image"],
+    async search(request, key, signal) {
+      if (request.kind !== "image") return [];
+      const apiKey = requireKey("smithsonian", key);
+      const params = query({ q: smithsonianQuery(request.query), rows: String(Math.min(SMITHSONIAN_ROWS, request.limit)), api_key: apiKey });
+      // The key travels in the URL: getJson hides any echo of it in errors.
+      const data = await getJson(fetchFn, "smithsonian", `${SMITHSONIAN_API}?${params}`, {}, signal, apiKey);
+      const found = isObj(data.response) ? data.response : {};
+      const out: MediaCandidate[] = [];
+      for (const row of Array.isArray(found.rows) ? found.rows : []) {
+        const candidate = isObj(row) ? smithsonianCandidate(row, out.length) : null;
+        if (candidate) out.push(candidate);
+      }
+      return out;
+    },
+    async health(key) {
+      const found = await self.search({ query: "Lincoln", kind: "image", limit: 3 }, key);
+      return { ok: true, message: `${found.length} result(s)`, models: [] };
+    },
+  };
+  return self;
+}
+
 // -- Pexels ---------------------------------------------------------------------------------
 const PEXELS_PHOTOS = "https://api.pexels.com/v1/search";
 const PEXELS_VIDEOS = "https://api.pexels.com/videos/search";
@@ -952,5 +1062,5 @@ export function freesound(fetchFn: FetchFn): MediaProvider {
 
 // -- registry -------------------------------------------------------------------------------
 export function buildMediaProviders(fetchFn: FetchFn): Map<string, MediaProvider> {
-  return new Map([wikimedia(fetchFn), met(fetchFn), europeana(fetchFn), pexels(fetchFn), pixabay(fetchFn), nasa(fetchFn), internetArchive(fetchFn), freesound(fetchFn)].map((p) => [p.info.id, p]));
+  return new Map([wikimedia(fetchFn), met(fetchFn), smithsonian(fetchFn), europeana(fetchFn), pexels(fetchFn), pixabay(fetchFn), nasa(fetchFn), internetArchive(fetchFn), freesound(fetchFn)].map((p) => [p.info.id, p]));
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MediaCandidate } from "../../engine/types";
 import { ProviderError } from "../providers/llm";
-import { archiveCandidate, europeana, europeanaCandidate, licenseFromUrl, metCandidate, nasaCandidate, normalizeLicense, pexelsPhoto, wikimediaCandidate, type MediaProvider } from "../providers/media";
+import { archiveCandidate, europeana, europeanaCandidate, licenseFromUrl, metCandidate, nasaCandidate, normalizeLicense, pexelsPhoto, smithsonian, smithsonianCandidate, smithsonianName, wikimediaCandidate, type MediaProvider } from "../providers/media";
 import { MemoryStore } from "../storage";
 import { download, fileStem, mediaKey, SceneSearch, score, SearchCache, usable } from "./media";
 
@@ -201,6 +201,54 @@ describe("archives of ADR 0047", () => {
     const refused = await provider.search({ query: "x", kind: "image", limit: 5 }, "bad").catch((e: unknown) => String(e));
     expect(refused).toMatch(/auth/);
     expect(refused).not.toMatch(/bad"/);
+  });
+
+  it("reads a Smithsonian object with a CC0 picture and hides the key", async () => {
+    const row = (idsId = "NPG-NPG_77_99", access = "CC0") => ({
+      id: "ld1-1",
+      title: "Napoleon Sarony <I>Self-Portrait</I>",
+      url: "edanmdm:npg_NPG.77.99",
+      content: {
+        freetext: {
+          date: [{ label: "Date", content: "c. 1874" }],
+          name: [
+            { label: "Sitter", content: "Someone Else" },
+            { label: "Artist", content: "Napoleon Sarony, 9 Mar 1821 - 9 Nov 1896" },
+          ],
+        },
+        descriptiveNonRepeating: {
+          record_ID: "npg_NPG.77.99",
+          data_source: "National Portrait Gallery",
+          record_link: "https://npg.si.edu/object/npg_NPG.77.99",
+          online_media: { media: [{ type: "Images", idsId, usage: { access }, width: 5705, height: 7360 }] },
+        },
+      },
+    });
+    const found = smithsonianCandidate(row(), 0)!;
+    expect([found.id, found.license, found.title, found.author, found.width, found.height]).toEqual([
+      "smithsonian:npg_NPG.77.99", "CC0", "Napoleon Sarony Self-Portrait (c. 1874)", "Napoleon Sarony", 1984, 2560,
+    ]);
+    expect(found.download_url).toBe("https://ids.si.edu/ids/deliveryService?id=NPG-NPG_77_99&max=2560");
+    expect(found.attribution).toContain("National Portrait Gallery, Smithsonian Institution");
+    expect(smithsonianCandidate(row("NPG-1", "usage conditions apply"), 0)).toBeNull();
+    expect(smithsonianCandidate(row("bad id/../x"), 0)).toBeNull();
+    expect(["Allen Carter Redwood, American, 1844 - 1922", "Luxton, J", "Barbelle 1888-1957"].map(smithsonianName)).toEqual([
+      "Allen Carter Redwood", "Luxton, J", "Barbelle",
+    ]);
+
+    const urls: string[] = [];
+    const fetchFn = (async (url: string) => {
+      urls.push(url);
+      if (url.includes("api_key=bad")) return new Response(JSON.stringify({ error: { code: "API_KEY_INVALID", key: "bad" } }), { status: 403 });
+      return new Response(JSON.stringify({ response: { rows: [row()] } }), { status: 200 });
+    }) as typeof fetch;
+    const provider = smithsonian(fetchFn);
+    expect(await provider.search({ query: "Sarony", kind: "image", limit: 20 }, "si-key")).toHaveLength(1);
+    expect(new URL(urls[0]!).searchParams.get("q")).toBe('(Sarony) AND online_media_type:"Images" AND media_usage:"CC0"');
+    await expect(provider.search({ query: "x", kind: "image", limit: 5 }, null)).rejects.toThrow(/no_key/);
+    const refused = await provider.search({ query: "x", kind: "image", limit: 5 }, "bad").catch((e: unknown) => String(e));
+    expect(refused).toMatch(/auth/);
+    expect(refused).not.toMatch(/"bad"/);
   });
 
   it("reads an Internet Archive item: license from its URL, largest original picture", () => {

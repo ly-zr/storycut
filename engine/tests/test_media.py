@@ -25,6 +25,7 @@ from storycut_engine.providers.media import (
     PexelsProvider,
     PixabayProvider,
     SearchRequest,
+    SmithsonianProvider,
     WikimediaProvider,
     license_allowed,
     normalize_license,
@@ -426,6 +427,7 @@ def test_storyboard_and_media_jobs(tmp_path: Path) -> None:
             "wikimedia",
             "met",
             "cleveland",
+            "smithsonian",
             "europeana",
             "nasa",
             "internet_archive",
@@ -440,6 +442,7 @@ def test_storyboard_and_media_jobs(tmp_path: Path) -> None:
             "wikimedia",
             "met",
             "cleveland",
+            "smithsonian",
             "europeana",
             "pexels",
             "pixabay",
@@ -711,6 +714,70 @@ async def test_cleveland_search_takes_cc0_print_copies() -> None:
     assert found.title == "Egyptian Family (c. 1835)" and found.author == "Antoine-Jean Gros"
     assert "The Cleveland Museum of Art" in found.attribution
     assert await provider.search(SearchRequest(query="x", kind="video"), key=None) == []
+
+
+def smithsonian_row(ids_id: str = "NPG-NPG_77_99", access: str = "CC0") -> dict[str, Any]:
+    return {
+        "id": "ld1-1",
+        "title": "Napoleon Sarony <I>Self-Portrait</I>",
+        "url": "edanmdm:npg_NPG.77.99",
+        "content": {
+            "freetext": {
+                "date": [{"label": "Date", "content": "c. 1874"}],
+                "name": [
+                    {"label": "Sitter", "content": "Someone Else"},
+                    {"label": "Artist", "content": "Napoleon Sarony, 9 Mar 1821 - 9 Nov 1896"},
+                ],
+            },
+            "descriptiveNonRepeating": {
+                "record_ID": "npg_NPG.77.99",
+                "data_source": "National Portrait Gallery",
+                "record_link": "https://npg.si.edu/object/npg_NPG.77.99",
+                "online_media": {
+                    "media": [
+                        {
+                            "type": "Images",
+                            "idsId": ids_id,
+                            "usage": {"access": access},
+                            "width": 5705,
+                            "height": 7360,
+                        }
+                    ]
+                },
+            },
+        },
+    }
+
+
+async def test_smithsonian_search_takes_cc0_pictures_and_hides_the_key() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.url.params["api_key"] == "bad":
+            return httpx.Response(403, json={"error": {"code": "API_KEY_INVALID", "key": "bad"}})
+        rows = [smithsonian_row(), smithsonian_row(access="usage conditions apply")]
+        rows.append(smithsonian_row(ids_id="bad id/../x"))
+        return httpx.Response(200, json={"response": {"rows": rows, "rowCount": 3}})
+
+    provider = SmithsonianProvider(mock_http(handler))
+    [found] = await provider.search(SearchRequest(query="Sarony"), key="si-key")
+    assert seen[0].url.params["q"] == (
+        '(Sarony) AND online_media_type:"Images" AND media_usage:"CC0"'
+    )
+    assert found.id == "smithsonian:npg_NPG.77.99" and found.license == "CC0"
+    assert found.download_url.endswith("?id=NPG-NPG_77_99&max=2560")
+    assert (found.width, found.height) == (1984, 2560)
+    assert found.title == "Napoleon Sarony Self-Portrait (c. 1874)"
+    assert found.author == "Napoleon Sarony"
+    assert "National Portrait Gallery, Smithsonian Institution" in found.attribution
+
+    with pytest.raises(ProviderError) as refused:
+        await provider.search(SearchRequest(query="x"), key="bad")
+    assert refused.value.kind == "auth" and '"bad"' not in str(refused.value)
+    with pytest.raises(ProviderError) as no_key:
+        await provider.search(SearchRequest(query="x"), key=None)
+    assert no_key.value.kind == "no_key"
 
 
 async def test_unknown_size_is_usable_and_measured_on_download(tmp_path: Path) -> None:

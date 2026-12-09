@@ -122,7 +122,8 @@
   по ссылке на лицензию → [ADR 0048](decisions/0048-internet-archive.md); Europeana с бесплатным
   ключом → [ADR 0049](decisions/0049-europeana.md); CLIP-ранжирование по промпту сцены на CPU, и
   в веб-версии → [ADR 0050](decisions/0050-clip-ranking.md); Кливлендский музей искусства без
-  ключа, только в приложении → [ADR 0051](decisions/0051-cleveland.md))
+  ключа, только в приложении → [ADR 0051](decisions/0051-cleveland.md); Smithsonian с бесплатным
+  ключом api.data.gov, и в веб-версии → [ADR 0052](decisions/0052-smithsonian.md))
 - [ ] 2.5D-параллакс, апскейл, колоризация
 - [ ] Проверка фактов (Wikipedia/Wikidata) и список источников
 - [ ] Карта темпа, шаблоны жанров, пресеты серии

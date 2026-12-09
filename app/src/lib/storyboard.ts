@@ -542,7 +542,7 @@ export interface Downloaded {
 }
 
 /** Media sources that are archives and museums rather than stocks. */
-const ARCHIVES = new Set(["wikimedia", "met", "cleveland", "europeana", "nasa", "internet_archive"]);
+const ARCHIVES = new Set(["wikimedia", "met", "cleveland", "smithsonian", "europeana", "nasa", "internet_archive"]);
 
 /** The asset of a downloaded candidate; an existing asset of the same file is reused. */
 export function assetFor(assets: Record<string, unknown>, candidate: MediaCandidate, file: Downloaded): string {

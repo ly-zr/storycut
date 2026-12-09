@@ -22,6 +22,7 @@ DEFAULT_MEDIA_CHAIN = (
     "wikimedia",
     "met",
     "cleveland",
+    "smithsonian",
     "europeana",
     "pexels",
     "pixabay",
