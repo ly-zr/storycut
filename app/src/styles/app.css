@@ -390,6 +390,20 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
 .voice-dot.working { background: var(--accent); }
 .voice-segments { display: flex; flex-direction: column; gap: 4px; padding-left: 32px; }
 .voice-segment { display: flex; flex-direction: column; gap: 4px; padding: 4px 6px; border-radius: var(--radius); background: var(--bg-2); }
+.voice-words { padding-left: 32px; line-height: 1.7; color: var(--text-1); }
+.voice-word { cursor: pointer; border-radius: 3px; }
+.voice-word:hover { background: var(--bg-3, var(--bg-2)); color: var(--accent); }
+.voice-word.has-entry { border-bottom: 1px dashed var(--accent); }
+.voice-word.selected { background: var(--accent-deep); }
+.voice-markup { color: var(--text-3); font-size: 12px; }
+.word-editor { margin-left: 32px; }
+.stress-letters { display: inline-flex; gap: 2px; font-size: 16px; }
+.stress-letter { min-width: 22px; height: 28px; padding: 0 4px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--text-2); font: inherit; }
+.stress-letter.vowel { border-color: var(--border); color: var(--text-1); cursor: pointer; }
+.stress-letter.vowel:hover { border-color: var(--accent); }
+.stress-letter.on { background: var(--accent-deep); border-color: var(--accent); }
+.dict-row { display: grid; grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr) auto auto; align-items: center; gap: 6px; }
+.dict-list { display: flex; flex-direction: column; gap: 4px; max-height: 280px; overflow-y: auto; }
 
 /* Step 6: storyboard */
 .clickable { cursor: pointer; user-select: none; }

@@ -14,7 +14,10 @@ import type {
   VoiceSettings,
   WordTiming,
 } from "../engine/types";
+import { applyPronunciation, mergedDictionary, type Dictionary } from "./pronunciation";
 import { newId, scriptOf, withScript } from "./wizard";
+
+export { applyPronunciation };
 
 /** Voices that read long documentary narration well; any other voice can be chosen. */
 export const DEFAULT_VOICES: Record<Language, string> = {
@@ -74,21 +77,6 @@ export function stripMarkup(text: string): string {
     .replace(/\[\[\/?voice(:[^\]]*)?\]\]/gi, " ")
     .replace(/\s+/g, " ")
     .trim();
-}
-
-const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/** Replaces whole words and phrases by their pronunciation ("Людовик XIV" → "…Четырнадцатый"). */
-export function applyPronunciation(text: string, dictionary: Record<string, string> | undefined): string {
-  const entries = Object.entries(dictionary ?? {})
-    .filter(([from, to]) => from.trim() && to.trim())
-    .sort((a, b) => b[0].length - a[0].length);
-  let result = text;
-  for (const [from, to] of entries) {
-    const pattern = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(from.trim())}(?![\\p{L}\\p{N}])`, "gu");
-    result = result.replace(pattern, to.trim());
-  }
-  return result;
 }
 
 export function sentences(text: string, language: Language): string[] {
@@ -290,14 +278,24 @@ export function paragraphVoiceKey(project: Project, paragraph: Paragraph): strin
 
 export type VoiceStatus = "none" | "working" | "error" | "stale" | "ready";
 
-export function voiceStatus(paragraph: Paragraph, key: string): VoiceStatus {
+/**
+ * `spoken` gives the text a fragment would be read as now: a fragment read from another text
+ * (a dictionary entry or a stress changed) is stale. Fragments voiced before dictionaries kept
+ * their spoken text are not checked.
+ */
+export function voiceStatus(paragraph: Paragraph, key: string, spoken?: (segment: VoiceSegment) => string): VoiceStatus {
   const audio = paragraph.audio;
   if (audio?.job_id || audio?.segments.some((s) => s.job_id)) return "working";
   if (audio?.error) return "error";
   if (!audio?.segments.length || audio.segments.some((s) => !s.asset_id)) return "none";
   if (audio.source_text !== paragraph.text || audio.voice_key !== key) return "stale";
+  if (spoken && audio.segments.some((s) => s.spoken !== undefined && s.spoken !== spoken(s))) return "stale";
   return "ready";
 }
+
+/** Fragments whose dictionary result changed since they were voiced. */
+export const respokenSegments = (paragraph: Paragraph, ctx: Pick<VoiceContext, "pronunciation">): VoiceSegment[] =>
+  (paragraph.audio?.segments ?? []).filter((s) => s.spoken !== undefined && s.spoken !== spokenText(s.text, ctx, paragraph));
 
 export const audioDurationUs = (audio: ParagraphAudio | null | undefined): number =>
   (audio?.segments ?? []).reduce((sum, s) => sum + s.duration_us + s.pause_after_us, 0);
@@ -316,7 +314,8 @@ export interface VoiceContext {
   settingsOf?: (speaker: Speaker) => VoiceSettings;
   /** The voice key a paragraph's audio is made with; the narrator's when not given. */
   keyOf?: (paragraph: Paragraph) => string;
-  pronunciation: Record<string, string> | undefined;
+  /** The dictionaries for all projects and of the project, merged (ADR 0040). */
+  pronunciation: Dictionary | undefined;
   licenseUrl: string | null;
 }
 
@@ -336,9 +335,13 @@ const voiceParams = (ctx: VoiceContext) => ({
 
 const settingsOf = (ctx: VoiceContext, speaker: Speaker): VoiceSettings => ctx.settingsOf?.(speaker) ?? ctx.settings;
 
+/** The text a fragment is read as: the dictionaries and the paragraph's own words applied. */
+export const spokenText = (text: string, ctx: Pick<VoiceContext, "pronunciation">, paragraph?: Paragraph): string =>
+  applyPronunciation(text, mergedDictionary(ctx.pronunciation, paragraph?.pronunciation));
+
 /** A fragment for the engine: its own `voice` only when it differs from the narrator's. */
 function engineItem(segment: VoiceSegment, ctx: VoiceContext) {
-  const item: Record<string, unknown> = { id: segment.id, text: applyPronunciation(segment.text, ctx.pronunciation) };
+  const item: Record<string, unknown> = { id: segment.id, text: segment.spoken ?? segment.text };
   const own = settingsOf(ctx, speakerOf(segment));
   if (voiceKey(own) !== voiceKey(ctx.settings)) item.voice = engineVoice(own);
   return item;
@@ -349,13 +352,14 @@ export const voiceContext = (
   project: Project,
   directory: string,
   licenseUrl: string | null,
+  global?: Dictionary,
 ): VoiceContext => ({
   directory,
   language: project.language,
   settings: voiceSettingsOf(project),
   settingsOf: (speaker) => speakerSettings(project, speaker),
   keyOf: (paragraph) => paragraphVoiceKey(project, paragraph),
-  pronunciation: project.pronunciation[project.language],
+  pronunciation: mergedDictionary(global, project.pronunciation[project.language]),
   licenseUrl,
 });
 
@@ -368,6 +372,7 @@ export function paragraphJob(paragraph: Paragraph, ctx: VoiceContext): VoiceJobR
     asset_id: null,
     duration_us: 0,
     pause_after_us: f.pause_after_us,
+    spoken: spokenText(f.text, ctx, paragraph),
     ...(f.role ? { role: f.role } : {}),
     ...(f.emotion ? { emotion: f.emotion } : {}),
   }));
@@ -387,6 +392,7 @@ export function paragraphJob(paragraph: Paragraph, ctx: VoiceContext): VoiceJobR
 
 /** A voice.synthesize request regenerating one fragment of the paragraph. */
 export function segmentJob(paragraph: Paragraph, segment: VoiceSegment, ctx: VoiceContext): VoiceJobRequest {
+  segment = { ...segment, spoken: spokenText(segment.text, ctx, paragraph) };
   return {
     segments: [segment],
     params: {
@@ -533,8 +539,18 @@ export function applyVoiceJob(project: Project, job: Job): Project | null {
           if (!ok || !item) return { ...s, job_id: null, error: ok ? "no audio" : failure(job) };
           const asset = makeAsset(item, s.text, job);
           assets[asset.id] = asset;
+          const sent = (job.params.items as { id: string; text?: string }[] | undefined)?.find((i) => i.id === s.id)?.text;
           // New audio: the old word timings no longer apply.
-          return { ...s, asset_id: asset.id, duration_us: item.duration_us, job_id: null, error: null, words: null, words_match: null };
+          return {
+            ...s,
+            ...(sent !== undefined ? { spoken: sent } : {}),
+            asset_id: asset.id,
+            duration_us: item.duration_us,
+            job_id: null,
+            error: null,
+            words: null,
+            words_match: null,
+          };
         }),
       },
     }));

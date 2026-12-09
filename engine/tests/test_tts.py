@@ -186,6 +186,10 @@ async def test_piper_catalog_download_and_synthesis(tmp_path: Path) -> None:
     assert (audio.ext, audio.duration_us) == ("wav", 500_000)
     assert (await provider.voices("ru"))[0].installed
 
+    # Stress marks (ADR 0040) are dropped before Piper: the same ten letters are read.
+    audio = await provider.synthesize("за\u0301мок12345", "ru_RU-denis-medium", speed=2.0)
+    assert audio.duration_us == 500_000
+
     # The catalog is cached on disk: a new provider does not fetch it again.
     requests.clear()
     await piper(tmp_path, requests).voices("en")

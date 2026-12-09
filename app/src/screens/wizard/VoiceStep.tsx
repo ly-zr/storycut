@@ -17,23 +17,28 @@ import {
   paragraphJob,
   paragraphVoiceKey,
   QUOTE,
+  respokenSegments,
   rolesIn,
   roleVoiceOf,
   SAMPLE_TEXT,
   segmentJob,
   speakerSettings,
+  spokenText,
   timingProgress,
   voiceContext,
   voiceSettingsOf,
   voiceStatus,
   withRoleVoice,
   withVoiceSettings,
+  type VoiceContext,
   type VoiceStatus,
 } from "../../lib/voice";
 import { scriptOf } from "../../lib/wizard";
 import { requireClient, useEngine } from "../../state/engineStore";
+import { usePronunciation } from "../../state/pronunciationStore";
 import { useProject } from "../../state/projectStore";
 import { JobLine } from "./JobLine";
+import { ClickableText, PronunciationCard, WordEditor } from "./Pronunciation";
 
 const SPEEDS = [0.8, 0.85, 0.9, 0.95, 1, 1.05, 1.1, 1.15, 1.2, 1.3];
 /** Below this share of exactly heard words the voice may have misread the text. */
@@ -70,11 +75,12 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
   const script = scriptOf(project);
   const paragraphs = script.chapters.flatMap((c) => c.paragraphs).filter((p) => p.text.trim());
   const voice = catalog?.voices.find((v) => v.provider === settings.provider && v.id === settings.voice);
+  const global = usePronunciation((s) => s.dictionaries[project.language]);
 
   const ctx = useMemo(
-    () => voiceContext(project, directory, voice?.license_url ?? null),
+    () => voiceContext(project, directory, voice?.license_url ?? null, global),
     // The context reads only the project's language, voices and pronunciation dictionary.
-    [directory, project.language, project.voices, project.pronunciation, voice?.license_url],
+    [directory, project.language, project.voices, project.pronunciation, voice?.license_url, global],
   );
 
   // A project without a chosen voice gets the engine's preferred provider (Piper in the web
@@ -121,7 +127,8 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
     }
   };
 
-  const statuses = paragraphs.map((p) => voiceStatus(p, paragraphVoiceKey(project, p)));
+  const statusOf = (p: Paragraph) => voiceStatus(p, paragraphVoiceKey(project, p), (s) => spokenText(s.text, ctx, p));
+  const statuses = paragraphs.map(statusOf);
   const missing = paragraphs.filter((_, i) => NEEDS_VOICE.includes(statuses[i]!));
   const working = statuses.filter((s) => s === "working").length;
   const ready = statuses.filter((s) => s === "ready").length;
@@ -130,7 +137,12 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
   const voiceAll = async () => {
     setError(null);
     try {
-      for (const paragraph of missing) await voiceParagraph(paragraph);
+      for (const paragraph of missing) {
+        // Audio stale only because a dictionary changed: just the fragments that read otherwise.
+        const respoken = onlyRespoken(project, paragraph, ctx);
+        if (respoken.length) for (const segment of respoken) await voiceSegment(paragraph, segment);
+        else await voiceParagraph(paragraph);
+      }
     } catch (e) {
       setError(message(e));
     }
@@ -174,6 +186,7 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
         onReload={() => setReload((n) => n + 1)}
       />
       <RoleVoicesCard project={project} paragraphs={paragraphs} catalog={catalog} />
+      <PronunciationCard project={project} settings={settings} />
 
       <div className="script-head">
         <div className="grow">
@@ -223,7 +236,9 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
               <ParagraphVoice
                 key={paragraph.id}
                 paragraph={paragraph}
-                status={voiceStatus(paragraph, paragraphVoiceKey(project, paragraph))}
+                status={statusOf(paragraph)}
+                respoken={onlyRespoken(project, paragraph, ctx)}
+                settings={settings}
                 directory={directory}
                 canVoice={!!voice}
                 onVoice={() => void voiceParagraph(paragraph).catch((e: unknown) => setError(message(e)))}
@@ -234,6 +249,14 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
       ))}
     </div>
   );
+}
+
+/** Fragments to re-voice when the paragraph's text and voices are unchanged but readings are not. */
+function onlyRespoken(project: Project, paragraph: Paragraph, ctx: VoiceContext): VoiceSegment[] {
+  const audio = paragraph.audio;
+  if (!audio || audio.source_text !== paragraph.text || audio.voice_key !== paragraphVoiceKey(project, paragraph)) return [];
+  if (audio.segments.some((s) => !s.asset_id)) return [];
+  return respokenSegments(paragraph, ctx);
 }
 
 function VoiceSettingsCard({
@@ -636,6 +659,8 @@ function CloneVoiceForm({ onDone, onCancel }: { onDone: (voiceId: string) => voi
 function ParagraphVoice({
   paragraph,
   status,
+  respoken,
+  settings,
   directory,
   canVoice,
   onVoice,
@@ -643,6 +668,8 @@ function ParagraphVoice({
 }: {
   paragraph: Paragraph;
   status: VoiceStatus;
+  respoken: VoiceSegment[];
+  settings: VoiceSettings;
   directory: string;
   canVoice: boolean;
   onVoice: () => void;
@@ -650,6 +677,7 @@ function ParagraphVoice({
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  const [word, setWord] = useState<string | null>(null);
   const playing = usePlayer((s) => s.playing);
   const project = useProject((s) => s.project)!;
   const job = useJob(paragraph.audio?.job_id);
@@ -674,7 +702,7 @@ function ParagraphVoice({
   return (
     <div className={`voice-paragraph ${status}`}>
       <div className="voice-row">
-        <button className="btn ghost icon small" disabled={!segments.length} onClick={() => setOpen(!open)}>
+        <button className="btn ghost icon small" title={t("voice.dictionary.open")} onClick={() => setOpen(!open)}>
           {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
         </button>
         <span className={`voice-dot ${status}`} title={t(`voice.status.${status}`)} />
@@ -683,7 +711,12 @@ function ParagraphVoice({
         <button className="btn ghost icon small" disabled={!playable.length} title={t("voice.play")} onClick={() => playSegments(paragraph.id, playable)}>
           {playing === paragraph.id ? <Square size={13} /> : <Play size={13} />}
         </button>
-        <button className="btn ghost icon small" disabled={!canVoice || status === "working"} title={t("voice.regenerate")} onClick={onVoice}>
+        <button
+          className="btn ghost icon small"
+          disabled={!canVoice || status === "working"}
+          title={respoken.length ? t("voice.dictionary.revoice", { count: respoken.length }) : t("voice.regenerate")}
+          onClick={() => (respoken.length ? respoken.forEach(onVoiceSegment) : onVoice())}
+        >
           <RefreshCw size={13} />
         </button>
       </div>
@@ -692,6 +725,12 @@ function ParagraphVoice({
       {alignJobState && <JobLine job={alignJobState} />}
       {paragraph.audio?.align_error && !paragraph.audio.align_job_id && <JobLine error={paragraph.audio.align_error} />}
       {open && (
+        <ClickableText paragraph={paragraph} project={project} selected={word} onPick={(w) => setWord(w === word ? null : w)} />
+      )}
+      {open && word && (
+        <WordEditor key={word} word={word} paragraph={paragraph} project={project} settings={settings} onClose={() => setWord(null)} />
+      )}
+      {open && segments.length > 0 && (
         <div className="voice-segments">
           {segments.map((segment) => (
             <SegmentRow

@@ -73,7 +73,8 @@ AmbienceSound { "candidates": [MediaCandidate], "asset_id", "candidate_id",
                 "loudness_lufs": -30.5 | null, "job_id": null, "error": null }
 Paragraph { "id", "text", "stale": false,
             "pending": { "job_id", "original": "переписываемый фрагмент" } | null, "error": null,
-            "audio": ParagraphAudio | null }
+            "audio": ParagraphAudio | null,
+            "pronunciation": { "замок": "за́мок" } }   // словарь абзаца, необязательно (ADR 0040)
 ```
 
 ## Озвучка (шаг 5)
@@ -90,6 +91,7 @@ ParagraphAudio {
                      // у абзаца с ролями через «||» добавлены ключи их голосов (ADR 0039)
   "segments": [ { "id", "text", "asset_id", "duration_us", "pause_after_us",
                   "role": "quote" | null, "emotion": "tense" | "1.4" | null,   // из разметки
+                  "spoken": "текст, отправленный голосу: словари и ударения применены",  // ADR 0040
                   "job_id": null, "error": null,
                   "words": [ { "text": "Город", "start_us": 0, "end_us": 400000 } ] | null,
                   "words_match": 0.95 } ],   // доля слов, распознанных как в тексте

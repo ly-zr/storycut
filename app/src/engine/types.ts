@@ -311,6 +311,8 @@ export interface Paragraph {
   error?: string | null;
   /** Voice-over of the paragraph (step 5). */
   audio?: ParagraphAudio | null;
+  /** How words of this paragraph are read, over the project's dictionary (ADR 0040). */
+  pronunciation?: Record<string, string>;
 }
 
 // -- Step 5: voice-over (docs/audio.md, ADR 0004) ------------------------------------------
@@ -366,6 +368,9 @@ export interface VoiceSegment {
   role?: string | null;
   /** Emotion from [[voice:role:emotion]] markup: a preset name or an exaggeration value. */
   emotion?: string | null;
+  /** The text sent to the voice: dictionaries and stress applied (ADR 0040). A different
+   * result of the dictionaries now means the fragment is stale. */
+  spoken?: string;
   /** A voice.synthesize job regenerating only this fragment. */
   job_id?: string | null;
   error?: string | null;
