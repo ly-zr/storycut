@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MediaCandidate } from "../../engine/types";
 import { ProviderError } from "../providers/llm";
-import { archiveCandidate, licenseFromUrl, metCandidate, nasaCandidate, normalizeLicense, pexelsPhoto, wikimediaCandidate, type MediaProvider } from "../providers/media";
+import { archiveCandidate, europeana, europeanaCandidate, licenseFromUrl, metCandidate, nasaCandidate, normalizeLicense, pexelsPhoto, wikimediaCandidate, type MediaProvider } from "../providers/media";
 import { MemoryStore } from "../storage";
 import { download, fileStem, mediaKey, SceneSearch, score, SearchCache, usable } from "./media";
 
@@ -163,6 +163,44 @@ describe("archives of ADR 0047", () => {
     expect(moon.download_url).toMatch(/~large\.jpg$/);
     expect([moon.width, moon.height, moon.license, moon.author]).toEqual([1920, 1440, "PD", "NASA/JSC"]);
     expect(nasaCandidate({ data: [{ media_type: "video", nasa_id: "v" }], links: [] }, 0)).toBeNull();
+  });
+
+  it("reads a Europeana item and hides the key", async () => {
+    const pd = "http://creativecommons.org/publicdomain/mark/1.0/";
+    const item = {
+      id: "/2048128/df_lb_1",
+      title: ["Edinburgh Castle"],
+      year: ["1872"],
+      dcCreator: ["http://data.europeana.eu/agent/1", "Wilson, George Washington"],
+      dataProvider: ["SLUB Dresden"],
+      rights: [pd],
+      edmIsShownBy: ["http://fotothek.example.org/df_lb_1.jpg"],
+      edmPreview: ["https://api.europeana.eu/thumbnail/v2/url.json?uri=x"],
+    };
+    const castle = europeanaCandidate(item, 0)!;
+    expect([castle.id, castle.license, castle.title, castle.author, castle.width]).toEqual(["europeana:2048128/df_lb_1", "PD", "Edinburgh Castle (1872)", "Wilson, George Washington", 0]);
+    expect(castle.download_url).toBe("http://fotothek.example.org/df_lb_1.jpg");
+    expect(castle.attribution).toContain("SLUB Dresden via Europeana");
+    expect(europeanaCandidate(item, 0, true)!.download_url).toBe("https://fotothek.example.org/df_lb_1.jpg");
+    expect(europeanaCandidate({ ...item, rights: ["http://creativecommons.org/licenses/by-nc/4.0/"] }, 0)).toBeNull();
+    expect(europeanaCandidate({ ...item, edmIsShownBy: [] }, 0)).toBeNull();
+
+    const urls: string[] = [];
+    const fetchFn = (async (url: string) => {
+      urls.push(url);
+      if (url.includes("wskey=bad")) return new Response(JSON.stringify({ apikey: "bad", success: false }), { status: 401 });
+      return new Response(JSON.stringify({ items: [item] }), { status: 200 });
+    }) as typeof fetch;
+    const provider = europeana(fetchFn);
+    const found = await provider.search({ query: "castle", kind: "image", limit: 20 }, "eu-key");
+    expect(found.map((c) => c.download_url)).toEqual(["https://fotothek.example.org/df_lb_1.jpg"]);
+    const params = new URL(urls[0]!).searchParams;
+    expect(params.getAll("qf")).toEqual(["TYPE:IMAGE", "IMAGE_SIZE:large", "IMAGE_SIZE:extra_large", "MIME_TYPE:image/jpeg", "MIME_TYPE:image/png"]);
+    expect(params.get("reusability")).toBe("open");
+    await expect(provider.search({ query: "x", kind: "image", limit: 5 }, null)).rejects.toThrow(/no_key/);
+    const refused = await provider.search({ query: "x", kind: "image", limit: 5 }, "bad").catch((e: unknown) => String(e));
+    expect(refused).toMatch(/auth/);
+    expect(refused).not.toMatch(/bad"/);
   });
 
   it("reads an Internet Archive item: license from its URL, largest original picture", () => {

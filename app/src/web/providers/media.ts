@@ -1,6 +1,6 @@
 // Media sources of the web version: the TypeScript twin of
 // engine/storycut_engine/providers/media. Same ids, candidate fields, licenses and ranks.
-// Wikimedia Commons, the Met, NASA, Internet Archive, Pexels, Pixabay and Freesound all answer cross-origin requests from the
+// Wikimedia Commons, the Met, Europeana, NASA, Internet Archive, Pexels, Pixabay and Freesound all answer cross-origin requests from the
 // browser; Incompetech does not, so the web version has no such music source.
 
 import type { HealthStatus, MediaCandidate, ProviderInfo } from "../../engine/types";
@@ -554,6 +554,102 @@ export function internetArchive(fetchFn: FetchFn): MediaProvider {
   return self;
 }
 
+// -- Europeana -------------------------------------------------------------------------------
+const EUROPEANA_SEARCH = "https://api.europeana.eu/record/v2/search.json";
+const EUROPEANA_ITEM_PAGE = "https://www.europeana.eu/item";
+const EUROPEANA_ROWS = 20;
+/** Facet values of IMAGE_SIZE: small (<0.5 MP), medium (0.5-1 MP), large (1-4 MP), extra_large. */
+const EUROPEANA_SIZES = ["large", "extra_large"];
+/** Files the program reads; many institutions offer only TIFF masters, which are left out. */
+const EUROPEANA_MIME_TYPES = ["image/jpeg", "image/png"];
+
+/** Europeana fields are lists: the first non-empty value that is not a link. */
+function firstPlain(value: unknown): string {
+  for (const item of Array.isArray(value) ? value : [value]) {
+    const text = str(item).trim();
+    if (text && !/^(https?:\/\/|#)/.test(text)) return text;
+  }
+  return "";
+}
+
+/**
+ * A Europeana item (mirrors europeana.europeana_candidate); size unknown (0). The page is served
+ * over HTTPS, where a plain-HTTP file is blocked as mixed content: the web version asks for it
+ * over HTTPS (servers without it fail and the next candidate is taken).
+ */
+export function europeanaCandidate(item: Obj, rank: number, upgrade = false): MediaCandidate | null {
+  const recordId = str(item.id);
+  const licenseUrl = firstText(item.rights);
+  const license = licenseFromUrl(licenseUrl);
+  let download = firstText(item.edmIsShownBy);
+  if (!/^\/[\w-]+\/\S+$/.test(recordId) || !/^https?:\/\//.test(download) || !licenseAllowed(license)) return null;
+  if (upgrade) download = download.replace(/^http:\/\//, "https://");
+  const thumb = firstText(item.edmPreview) || download;
+  const title = (firstPlain(item.title) || recordId).slice(0, 200);
+  let year = firstPlain(item.year).slice(0, 4);
+  if (!/^\d{3,4}$/.test(year)) year = "";
+  const author = firstPlain(item.dcCreator).slice(0, 200);
+  const holder = firstPlain(item.dataProvider).slice(0, 200);
+  const shown = year && !title.includes(year) ? `${title} (${year})` : title;
+  const pageUrl = `${EUROPEANA_ITEM_PAGE}${recordId}`;
+  const by = author ? ` by ${author}` : "";
+  const via = holder ? `${holder} via Europeana` : "Europeana";
+  return {
+    id: `europeana:${recordId.replace(/^\/+/, "")}`,
+    provider: "europeana",
+    kind: "image",
+    title: shown,
+    page_url: pageUrl,
+    thumb_url: thumb,
+    download_url: download,
+    width: 0,
+    height: 0,
+    duration_us: null,
+    author,
+    license,
+    license_url: licenseUrl,
+    attribution: `"${shown}"${by}, ${license}, ${via}, ${pageUrl}`,
+    rank,
+    tags: [],
+  };
+}
+
+export function europeana(fetchFn: FetchFn): MediaProvider {
+  const self: MediaProvider = {
+    info: info({ id: "europeana", name: "Europeana", needs_key: true, key_url: "https://pro.europeana.eu/page/get-api" }),
+    kinds: ["image"],
+    async search(request, key, signal) {
+      if (request.kind !== "image") return [];
+      const apiKey = requireKey("europeana", key);
+      const params = new URLSearchParams([
+        ["wskey", apiKey],
+        ["query", request.query],
+        ["qf", "TYPE:IMAGE"],
+        ...EUROPEANA_SIZES.map((size) => ["qf", `IMAGE_SIZE:${size}`]),
+        ...EUROPEANA_MIME_TYPES.map((mime) => ["qf", `MIME_TYPE:${mime}`]),
+        ["reusability", "open"],
+        ["media", "true"],
+        ["thumbnail", "true"],
+        ["profile", "minimal"],
+        ["rows", String(Math.min(EUROPEANA_ROWS, request.limit))],
+      ]);
+      // The body echoes the key ("apikey"): getJson hides it in errors.
+      const data = await getJson(fetchFn, "europeana", `${EUROPEANA_SEARCH}?${params.toString()}`, {}, signal, apiKey);
+      const out: MediaCandidate[] = [];
+      for (const item of Array.isArray(data.items) ? data.items : []) {
+        const candidate = isObj(item) ? europeanaCandidate(item, out.length, true) : null;
+        if (candidate) out.push(candidate);
+      }
+      return out;
+    },
+    async health(key) {
+      const found = await self.search({ query: "castle", kind: "image", limit: 3 }, key);
+      return { ok: true, message: `${found.length} result(s)`, models: [] };
+    },
+  };
+  return self;
+}
+
 // -- Pexels ---------------------------------------------------------------------------------
 const PEXELS_PHOTOS = "https://api.pexels.com/v1/search";
 const PEXELS_VIDEOS = "https://api.pexels.com/videos/search";
@@ -856,5 +952,5 @@ export function freesound(fetchFn: FetchFn): MediaProvider {
 
 // -- registry -------------------------------------------------------------------------------
 export function buildMediaProviders(fetchFn: FetchFn): Map<string, MediaProvider> {
-  return new Map([wikimedia(fetchFn), met(fetchFn), pexels(fetchFn), pixabay(fetchFn), nasa(fetchFn), internetArchive(fetchFn), freesound(fetchFn)].map((p) => [p.info.id, p]));
+  return new Map([wikimedia(fetchFn), met(fetchFn), europeana(fetchFn), pexels(fetchFn), pixabay(fetchFn), nasa(fetchFn), internetArchive(fetchFn), freesound(fetchFn)].map((p) => [p.info.id, p]));
 }

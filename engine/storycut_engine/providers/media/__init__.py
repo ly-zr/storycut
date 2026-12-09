@@ -18,6 +18,7 @@ from .base import (
     normalize_license,
     sound_license_allowed,
 )
+from .europeana import EuropeanaProvider
 from .freesound import FreesoundProvider
 from .incompetech import IncompetechProvider
 from .internet_archive import InternetArchiveProvider
@@ -32,6 +33,7 @@ def build_media_providers(http: httpx.AsyncClient) -> dict[str, MediaProvider]:
     providers: list[MediaProvider] = [
         WikimediaProvider(http),
         MetProvider(http),
+        EuropeanaProvider(http),
         NasaProvider(http),
         InternetArchiveProvider(http),
         PexelsProvider(http),
@@ -76,6 +78,7 @@ class MediaSources:
 
 __all__ = [
     "USER_AGENT",
+    "EuropeanaProvider",
     "FreesoundProvider",
     "IncompetechProvider",
     "InternetArchiveProvider",

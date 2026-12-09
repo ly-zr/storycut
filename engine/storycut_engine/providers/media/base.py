@@ -113,6 +113,22 @@ def normalize_license(name: str) -> str:
     return text
 
 
+_CC_URL = re.compile(r"creativecommons\.org/licenses/([a-z-]+)/([\d.]+)", re.IGNORECASE)
+
+
+def license_from_url(url: str) -> str:
+    """'…/licenses/by-sa/2.0/' → 'CC-BY-SA-2.0', '…/publicdomain/zero/1.0/' → 'CC0'."""
+    lower = url.lower()
+    if "creativecommons.org/publicdomain/zero" in lower:
+        return "CC0"
+    if "creativecommons.org/publicdomain/mark" in lower:
+        return "PD"
+    match = _CC_URL.search(lower)
+    if match:
+        return "-".join(["CC", *match.group(1).upper().split("-"), match.group(2)])
+    return "unknown"
+
+
 def license_allowed(license_name: str) -> bool:
     """Licenses usable by default: PD, CC0, CC-BY, CC-BY-SA and the stock licenses."""
     if license_name in ("PD", "CC0", "Pexels", "Pixabay"):
