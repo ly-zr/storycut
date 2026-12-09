@@ -44,7 +44,7 @@
 | Stable Audio Open | Stability AI Community License | Ограничения при крупной выручке |
 | ACE-Step 1.5 | Код MIT; веса на Hugging Face помечены MIT | Ставится пользователем отдельно (свой API-сервер, [ADR 0035](decisions/0035-ace-step-music.md)); карточка модели разрешает коммерческое использование результата |
 | Depth Anything V2 Small (ONNX fp16, onnx-community, ревизия `4472b73`) | Apache 2.0 | Карта глубины параллакса на CPU ([ADR 0053](decisions/0053-parallax.md)); Base/Large — CC-BY-NC, не используются |
-| Real-ESRGAN | BSD-3 | — |
+| Real-ESRGAN General x4v3 (ONNX, Qualcomm AI Hub `v0.68.0`) | BSD-3 | Апскейл фото на CPU ([ADR 0054](decisions/0054-upscale.md)) |
 | DDColor | Apache 2.0 | — |
 | Natural Earth (страны, озёра, реки 1:50m и 1:10m, населённые пункты) | Public Domain | Данные карт графики; собираются `app/scripts/build-maps.mjs` в `app/src/assets/maps/` ([ADR 0024](decisions/0024-maps-base.md)); атрибуция не требуется |
 | topojson-server, topojson-simplify, topojson-client | ISC | Только для сборки данных карт (devDependencies), в приложение не входят |

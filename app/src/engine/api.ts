@@ -49,6 +49,8 @@ export interface EngineCapabilities {
   exactPreview: boolean;
   /** 2.5D parallax of a picture clip: image.parallax jobs (ADR 0053). */
   parallax?: boolean;
+  /** Real-ESRGAN upscale of a small picture: image.upscale jobs (ADR 0054). */
+  upscale?: boolean;
   /**
    * Voice provider for projects that have not chosen one (default: "edge"). The web version
    * outside Microsoft Edge prefers Piper: Edge TTS refuses other browsers (ADR 0009).

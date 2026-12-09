@@ -219,7 +219,7 @@ export type EngineEvent =
 
 // -- AI providers (engine/storycut_engine/providers, api/routes_providers.py) --------------
 
-export type ProviderCategory = "llm" | "tts" | "stt" | "image" | "video" | "music" | "media" | "sfx" | "ranking" | "depth";
+export type ProviderCategory = "llm" | "tts" | "stt" | "image" | "video" | "music" | "media" | "sfx" | "ranking" | "depth" | "upscale";
 
 export interface ProviderInfo {
   id: string;
