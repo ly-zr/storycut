@@ -19,6 +19,24 @@ function errorHintKey(error: string): string | null {
   return null;
 }
 
+const LLM_NAMES: Record<string, string> = { gemini: "Gemini", groq: "Groq", openrouter: "OpenRouter", ollama: "Ollama" };
+const LLM_KINDS = ["quota", "auth", "unavailable", "bad_response", "bad_request"];
+
+/**
+ * The providers of a failed text chain that had a key but did not answer, with the error kind:
+ * "no text provider could answer: gemini: quota (HTTP 429 …); groq: no_key (…)".
+ * Empty when every provider lacked a key or none was enabled.
+ */
+export function llmFailures(error: string): { provider: string; kind: string }[] {
+  if (!error.includes("no text provider could answer:")) return [];
+  const failures: { provider: string; kind: string }[] = [];
+  for (const match of error.matchAll(/(?:^|[:;]\s)([a-z_]+): ([a-z_]+) \(/g)) {
+    const [, provider, kind] = match;
+    if (provider && kind && kind !== "no_key" && provider in LLM_NAMES) failures.push({ provider, kind });
+  }
+  return failures;
+}
+
 /** Progress of a running job, or the error of the last one, with a hint where to fix it. */
 export function JobLine({
   job,
@@ -48,11 +66,22 @@ export function JobLine({
     );
   }
   if (!error || error === "cancelled") return null;
-  const noProvider = error.includes("no text provider") || error.includes("no_key");
+  const failures = llmFailures(error);
+  const noProvider = !failures.length && (error.includes("no text provider") || error.includes("no_key"));
+  const reasons = failures
+    .map(({ provider, kind }) =>
+      t(`wizard.llmReason.${LLM_KINDS.includes(kind) ? kind : "other"}`, { name: LLM_NAMES[provider] ?? provider }),
+    )
+    .join("; ");
+  const message = failures.length
+    ? t("wizard.llmFailed", { reasons })
+    : noProvider
+      ? t("wizard.noProvider")
+      : (errorHint(error) ?? t("wizard.failed"));
   return (
     <div className="job-line error">
-      <span className="grow">{noProvider ? t("wizard.noProvider") : (errorHint(error) ?? t("wizard.failed"))}</span>
-      {noProvider && onOpenSettings && (
+      <span className="grow">{message}</span>
+      {(noProvider || failures.length > 0) && onOpenSettings && (
         <button className="btn" onClick={onOpenSettings}>
           {t("wizard.openSettings")}
         </button>

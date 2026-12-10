@@ -88,6 +88,15 @@
       "edit": "Automatic assembly, manual edits and export."
     },
     "noProvider": "No text model is available. Add a free key (Gemini, Groq or OpenRouter) or enable Ollama in Settings.",
+    "llmFailed": "The text models did not answer: {{reasons}}.",
+    "llmReason": {
+      "quota": "{{name}}: free request limit reached, wait a minute or add another service",
+      "auth": "{{name}}: the key was rejected, check it in Settings",
+      "unavailable": "{{name}}: the service is down or overloaded, try again",
+      "bad_response": "{{name}}: empty or incomplete answer, try again",
+      "bad_request": "{{name}}: the request was refused (maybe the model does not fit), see details",
+      "other": "{{name}}: error, see details"
+    },
     "failed": "Something went wrong. Please try again.",
     "openSettings": "Open settings",
     "details": "Details"
