@@ -39,7 +39,7 @@ export function NarrationStep() {
             <span>{t(`narration.${field}`)}</span>
             <select
               className="select"
-              value={narration[field]}
+              value={narration[field] ?? NARRATION_OPTIONS[field][0]}
               onChange={(e) =>
                 field === "genre" ? chooseGenre(e.target.value) : set({ [field]: e.target.value } as Partial<Narration>)
               }

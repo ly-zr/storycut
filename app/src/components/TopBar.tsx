@@ -9,6 +9,7 @@ import {
   Settings,
   Sparkles,
   Videotape,
+  Wand2,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { requireClient, useEngine } from "../state/engineStore";
@@ -23,15 +24,17 @@ interface Props {
   onOpenHistory: () => void;
   onOpenSeries: () => void;
   onOpenBookends: () => void;
+  onOpenAnimate: () => void;
 }
 
-export function TopBar({ screen, onNavigate, onToggleJobs, onOpenHistory, onOpenSeries, onOpenBookends }: Props) {
+export function TopBar({ screen, onNavigate, onToggleJobs, onOpenHistory, onOpenSeries, onOpenBookends, onOpenAnimate }: Props) {
   const { t } = useTranslation();
   const project = useProject((s) => s.project);
   const saveState = useProject((s) => s.saveState);
   const saveError = useProject((s) => s.saveError);
   const canExport = useEngine((s) => s.client?.exportProject !== undefined);
   const canSaveSeries = useEngine((s) => s.client?.saveSeriesPreset !== undefined);
+  const canAnimate = useEngine((s) => !!s.client?.capabilities.animate);
   const activeJobs = useEngine(
     (s) => Object.values(s.jobs).filter((j) => j.status === "queued" || j.status === "running").length,
   );
@@ -91,6 +94,11 @@ export function TopBar({ screen, onNavigate, onToggleJobs, onOpenHistory, onOpen
       {project && (
         <button className="btn ghost icon" title={t("bookends.title")} onClick={onOpenBookends}>
           <Videotape size={16} />
+        </button>
+      )}
+      {project && canAnimate && (
+        <button className="btn ghost icon" title={t("animateScenes.title")} onClick={onOpenAnimate}>
+          <Wand2 size={16} />
         </button>
       )}
       {project && canSaveSeries && (

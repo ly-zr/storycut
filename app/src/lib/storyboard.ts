@@ -1,6 +1,6 @@
 // Steps 6–7: the storyboard and the visuals of its scenes.
 // The voice-over is laid out on one timeline (paragraphs one after another), split into scenes
-// of 5–8 seconds at phrase boundaries, and each scene gets a planned shot (storyboard.describe)
+// of 5–8, 8–12 or 10–15 seconds (the narration's shot length) at phrase boundaries, and each scene gets a planned shot (storyboard.describe)
 // and a picture from archives or stocks (media.search / media.download). Jobs only return
 // results; this module writes them into the project (ADR 0006).
 
@@ -18,17 +18,15 @@ import type {
 } from "../engine/types";
 import { SHOT_TYPES } from "../engine/types";
 import { audioDurationUs, paragraphVoiceKey, stripMarkup, voiceStatus } from "./voice";
+import { shotLengthOf, SHOT_LENGTHS, type ShotLengthSpec } from "./shotLength";
 import { briefOf, narrationOf, newId, scriptOf, WORDS_PER_MINUTE } from "./wizard";
 
 /** Silence between paragraphs and between chapters on the narration timeline. */
 export const PARAGRAPH_GAP_US = 300_000;
 export const CHAPTER_GAP_US = 1_000_000;
 
-export const SCENE_MIN_US = 5_000_000;
-export const SCENE_MAX_US = 8_000_000;
-export const SCENE_TARGET_US = 6_500_000;
-/** A scene shorter than this is merged into the previous one when possible. */
-export const SCENE_TINY_US = 3_000_000;
+export const SCENE_MIN_US = SHOT_LENGTHS.short.min_us;
+export const SCENE_MAX_US = SHOT_LENGTHS.short.max_us;
 /** Scenes planned by one storyboard.describe job, and searched by one media.search job. */
 export const DESCRIBE_BATCH = 20;
 export const SEARCH_BATCH = 8;
@@ -173,13 +171,14 @@ export function narrationLayout(project: Project): NarrationLayout {
 // -- splitting into scenes ------------------------------------------------------------------
 
 /** [first, last) word ranges of scenes within one chapter's words. */
-export function splitRanges(words: LayoutWord[]): [number, number][] {
+export function splitRanges(words: LayoutWord[], spec: ShotLengthSpec = SHOT_LENGTHS.short): [number, number][] {
+  const { min_us: SCENE_MIN, max_us: SCENE_MAX, target_us: SCENE_TARGET_US, tiny_us: SCENE_TINY_US } = spec;
   const ranges: [number, number][] = [];
   const n = words.length;
   let i = 0;
   while (i < n) {
     const start = words[i]!.start_us;
-    if (words[n - 1]!.end_us - start <= SCENE_MAX_US) {
+    if (words[n - 1]!.end_us - start <= SCENE_MAX) {
       ranges.push([i, n]);
       break;
     }
@@ -189,11 +188,11 @@ export function splitRanges(words: LayoutWord[]): [number, number][] {
     let closest = i; // any word, closest to the target length
     for (let j = i; j < n; j++) {
       const duration = words[j]!.end_us - start;
-      if (duration > SCENE_MAX_US && j > i) break;
+      if (duration > SCENE_MAX && j > i) break;
       const strength = words[j]!.boundary;
       if (Math.abs(duration - SCENE_TARGET_US) <= Math.abs(words[closest]!.end_us - start - SCENE_TARGET_US)) closest = j;
       if (strength === 0) continue;
-      if (duration >= SCENE_MIN_US) {
+      if (duration >= SCENE_MIN) {
         const score = strength * 2 - Math.abs(duration - SCENE_TARGET_US) / 1_000_000;
         if (score > bestScore) {
           bestScore = score;
@@ -212,7 +211,7 @@ export function splitRanges(words: LayoutWord[]): [number, number][] {
     const [a, b] = ranges[ranges.length - 1]!;
     const [pa] = ranges[ranges.length - 2]!;
     const tail = words[b - 1]!.end_us - words[a]!.start_us;
-    if (tail < SCENE_TINY_US && words[b - 1]!.end_us - words[pa]!.start_us <= SCENE_MAX_US + 2_000_000) {
+    if (tail < SCENE_TINY_US && words[b - 1]!.end_us - words[pa]!.start_us <= SCENE_MAX + 2_000_000) {
       ranges.splice(ranges.length - 2, 2, [pa, b]);
     }
   }
@@ -254,13 +253,14 @@ export function buildScenes(project: Project, layout = narrationLayout(project))
     previous.set(key, [...(previous.get(key) ?? []), scene]);
   }
   const scenes: Scene[] = [];
+  const spec = SHOT_LENGTHS[shotLengthOf(narrationOf(project).shot_length)];
   let from = 0;
   while (from < layout.words.length) {
     const chapterId = layout.words[from]!.chapter_id;
     let to = from;
     while (to < layout.words.length && layout.words[to]!.chapter_id === chapterId) to++;
     const words = layout.words.slice(from, to);
-    for (const [a, b] of splitRanges(words)) {
+    for (const [a, b] of splitRanges(words, spec)) {
       const part = words.slice(a, b);
       const text = part.map((w) => w.text).join(" ");
       const reused = previous.get(`${chapterId}|${text}`)?.shift();

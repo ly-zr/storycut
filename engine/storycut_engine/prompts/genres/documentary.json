@@ -1,5 +1,5 @@
 {
-  "narration": { "style": "dramatic", "mood": "epic", "pace": "medium", "audience": "general" },
+  "narration": { "style": "dramatic", "mood": "epic", "pace": "medium", "audience": "general", "shot_length": "short" },
   "structure": "chronological or thematic chapters that build towards a turning point; each chapter adds context, a key event and its consequence",
   "opening": "open with the most striking moment or fact of the story, then step back to how it began",
   "ending": "end with the consequences and why the story still matters today",

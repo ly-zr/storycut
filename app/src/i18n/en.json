@@ -306,6 +306,7 @@
     "style": "Style",
     "mood": "Mood",
     "pace": "Pace",
+    "shot_length": "Scene length",
     "audience": "Audience",
     "language": "Video language",
     "duration": "Duration",
@@ -342,6 +343,11 @@
         "tense": "Tense",
         "nostalgic": "Nostalgic",
         "inspiring": "Inspiring"
+      },
+      "shot_length": {
+        "short": "5–8 s — dynamic",
+        "medium": "8–12 s — calmer",
+        "long": "10–15 s — slow story"
       },
       "pace": {
         "slow": "Slow (~120 words/min)",
@@ -865,12 +871,40 @@
     "promptPlaceholder": "What moves in the frame (English works best): smoke rises, waves roll, flags flutter…",
     "made": "Animated: {{model}}, seed {{seed}}",
     "remove": "Back to the picture",
-    "tooLong": "The clip is longer than 10 seconds — split it to animate a part",
+    "tooLong": "The clip is longer than 20 seconds — split it to animate a part",
     "changed": "The clip changed while the video was made — try again",
     "sizes": {
       "hd": "720p — better, slower",
       "draft": "480p — draft, about 3× faster"
-    }
+    },
+    "boomerang": "Forward and back (twice as long from one generation)",
+    "boomerangForced": "Forward and back — the clip is longer than 10 s",
+    "boomerangHint": "The video plays forward, then back: one generation covers up to 20 seconds. Good for smoke, water, flags, clouds; poor for people and vehicles — they visibly walk backwards.",
+    "madeBoomerang": "Animated (forward and back): {{model}}, seed {{seed}}",
+    "estimate": "About {{minutes}} min on an RTX 4050 (estimate)"
+  },
+  "animateScenes": {
+    "title": "Animate key scenes",
+    "hint": "The program picks the picture clips that need motion most: the opening, chapter starts, scenes with water, fire, smoke, sky or crowds. Untick the ones you don't want and queue the rest — for the night, say.",
+    "unavailable": "Animation works only in the desktop app with ComfyUI.",
+    "count_one": "Clips: {{count}}",
+    "count_other": "Clips: {{count}}",
+    "size": "Quality",
+    "boomerangAll": "Forward and back for all",
+    "boomerang": "forward and back",
+    "none": "The main video has no picture clips to animate. Assemble the video first.",
+    "queued": "already queued",
+    "reasons": {
+      "opening": "opening",
+      "chapter": "chapter start",
+      "motion": "something to move"
+    },
+    "minutes": "≈ {{minutes}} min",
+    "total_one": "{{count}} clip chosen · about {{hours}} h {{minutes}} min",
+    "total_other": "{{count}} clips chosen · about {{hours}} h {{minutes}} min",
+    "note": "The time is a rough estimate for an RTX 4050 with 6 GB. Jobs run one at a time in the queue; keep the app open, each video goes into its clip by itself.",
+    "queue_one": "Queue {{count}} clip",
+    "queue_other": "Queue {{count}} clips"
   },
   "parallax": {
     "title": "2.5D parallax",

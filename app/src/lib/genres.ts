@@ -3,13 +3,14 @@
 // (pipeline/genres.py): the LLM reads the structure, opening, ending and music; the interface
 // uses the narration defaults, the theme of graphics, the transitions and the long-shot limit.
 
-import type { Narration, Pace } from "../engine/types";
+import type { Narration, Pace, ShotLength } from "../engine/types";
 import type { ThemeId } from "../motion/types";
+import { SHOT_LENGTHS } from "./shotLength";
 import { CHAPTER_POOL, SOFT_POOL, TRANSITION_TYPES, type Pool } from "./transitions";
 
 export interface GenreTemplate {
   id: string;
-  narration: Partial<Pick<Narration, "style" | "mood" | "pace" | "audience">>;
+  narration: Partial<Pick<Narration, "style" | "mood" | "pace" | "audience" | "shot_length">>;
   structure: string;
   opening: string;
   ending: string;
@@ -65,10 +66,14 @@ export function transitionPools(id: string): { soft: Pool; chapter: Pool } {
 
 export const DEFAULT_LONG_SHOT_S = 10;
 
-/** The pace map's limit of a shot that stands too long, in microseconds. */
-export function longShotUs(id: string): number {
+/**
+ * The pace map's limit of a shot that stands too long, in microseconds: the genre's limit, but
+ * with longer scenes (8–12 or 10–15 s) never shorter than their longest scene plus 2 s.
+ */
+export function longShotUs(id: string, shotLength: ShotLength = "short"): number {
   const s = genreOf(id)?.long_shot_s;
-  return Math.round((typeof s === "number" && s >= 4 && s <= 30 ? s : DEFAULT_LONG_SHOT_S) * 1e6);
+  const genre = Math.round((typeof s === "number" && s >= 4 && s <= 30 ? s : DEFAULT_LONG_SHOT_S) * 1e6);
+  return shotLength === "short" ? genre : Math.max(genre, SHOT_LENGTHS[shotLength].max_us + 2_000_000);
 }
 
 /** The recommended theme of graphics of a genre. */
@@ -79,6 +84,7 @@ export const genreTheme = (id: string): ThemeId | null => {
 };
 
 const PACES: Pace[] = ["slow", "medium", "fast"];
+const LENGTHS: ShotLength[] = ["short", "medium", "long"];
 
 /** The narration with the genre chosen: its defaults replace style, mood, pace and audience. */
 export function narrationWithGenre(narration: Narration, id: string): Narration {
@@ -88,5 +94,6 @@ export function narrationWithGenre(narration: Narration, id: string): Narration 
   if (typeof defaults.mood === "string") out.mood = defaults.mood;
   if (typeof defaults.audience === "string") out.audience = defaults.audience;
   if (defaults.pace && PACES.includes(defaults.pace)) out.pace = defaults.pace;
+  if (defaults.shot_length && LENGTHS.includes(defaults.shot_length)) out.shot_length = defaults.shot_length;
   return out;
 }

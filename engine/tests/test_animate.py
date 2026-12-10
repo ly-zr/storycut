@@ -143,6 +143,12 @@ def test_presets_frames_and_workflow() -> None:
     assert fp16["1"]["class_type"] == "UNETLoader"
 
 
+def test_play_order() -> None:
+    assert animate.play_order(4, False) == [0, 1, 2, 3]
+    assert animate.play_order(4, True) == [0, 1, 2, 3, 2, 1, 0]
+    assert animate.play_order(1, True) == [0]
+
+
 def test_source_index() -> None:
     # The model's video is long enough: real time.
     assert [animate.source_index(i, 6, 121, 24, 30) for i in (0, 5)] == [0, 4]
@@ -256,13 +262,19 @@ def test_animate_job(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         again = wait_job(client, job["id"])
         assert again["result"]["reused"] is True and len(server.prompts) == 1
 
-        # Longer than twice the model's video: refused.
+        # Longer than twice the model's video: refused, unless it plays forward and back.
         too_long = {**params, "duration_us": 11_000_000}
-        response = client.post("/api/jobs", json={"kind": "image.animate", "params": too_long})
-        if response.status_code == 200:
-            assert wait_job(client, response.json()["id"])["status"] == "failed"
-        else:
-            assert response.status_code == 422
+        job = client.post("/api/jobs", json={"kind": "image.animate", "params": too_long}).json()
+        failed = wait_job(client, job["id"])
+        assert failed["status"] == "failed" and "forward and back" in failed["error"]
+
+        # Boomerang: the model makes half, the clip plays it forward and back.
+        there_and_back = {**params, "duration_us": 1_200_000, "boomerang": True, "seed": 12}
+        job = client.post("/api/jobs", json={"kind": "image.animate", "params": there_and_back})
+        done = wait_job(client, job.json()["id"])
+        assert done["status"] == "done", done
+        assert server.prompts[-1]["8"]["inputs"]["length"] == 17
+        assert done["result"]["frames"] == 30
 
 
 def test_animate_job_server_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -288,6 +288,8 @@ export interface Topic {
 }
 
 export type Pace = "slow" | "medium" | "fast";
+/** How long the storyboard's scenes are: 5–8 s, 8–12 s or 10–15 s (lib/storyboard.ts). */
+export type ShotLength = "short" | "medium" | "long";
 
 export interface Narration {
   genre: string;
@@ -296,6 +298,8 @@ export interface Narration {
   pace: Pace;
   audience: string;
   duration_min: number;
+  /** Length of scenes; older projects have none and keep 5–8 s ("short"). */
+  shot_length?: ShotLength;
 }
 
 export interface ConceptChapter {

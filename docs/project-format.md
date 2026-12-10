@@ -52,7 +52,8 @@ brief {
   "topics": [Topic],                       // предложенные темы
   "topic": Topic | null,                   // выбранная (или своя) тема
   "narration": { "genre": "documentary", "style": "dramatic", "mood": "epic",
-                 "pace": "slow|medium|fast", "audience": "general", "duration_min": 20 },
+                 "pace": "slow|medium|fast", "audience": "general", "duration_min": 20,
+                 "shot_length": "short|medium|long" },  // сцены 5–8 / 8–12 / 10–15 с (ADR 0062)
   "concepts": [Concept],                   // предложенные концепции
   "concept": Concept | null,               // выбранная и отредактированная концепция
   "series": { "id", "name",               // пресет серии, из которого создан проект (ADR 0059)
@@ -239,7 +240,7 @@ Clip {
                                 // например { "date": "29 мая 1453", "caption": "…" };
                                 // клип-видео из картинки помнит её: parallax { source, motion,
                                 // pattern, strength } (ADR 0053) или animate { source, motion,
-                                // prompt, seed, model, size } (ADR 0061)
+                                // prompt, seed, model, size, boomerang? } (ADR 0061, 0062)
 }
 MotionKenBurns {
   "type": "ken_burns", "pattern": "zoom_in|zoom_out|pan_left|pan_right|pan_up|pan_down|drift",
