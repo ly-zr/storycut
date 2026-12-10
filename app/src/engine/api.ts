@@ -120,6 +120,8 @@ export interface EngineApi {
   ttsCloneVoice?(path: string, name: string): Promise<TtsVoice>;
   /** A media file of the project (path relative to the project folder). */
   readMedia?(directory: string, path: string): Promise<Blob>;
+  /** Writes one file of the YouTube package into renders/<folder>/ (desktop, ADR 0065). */
+  putPublishFile?(directory: string, folder: string, name: string, data: Blob): Promise<{ path: string; absolute_path: string }>;
   /** A small cached JPEG frame of a picture or video for the timeline (ADR 0010). */
   thumbnail?(directory: string, path: string, kind: "image" | "video", atUs: number, height: number): Promise<Blob>;
   /**

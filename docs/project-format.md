@@ -45,7 +45,18 @@
                    "title_done": true, "texts_job_id": null, "texts_error": null,
                    "graphics_job_id": null, "graphics_ids": [],  // перевод текстов графики
                    "graphics_error": null } | null,                // (ADR 0064)
-  "publish": { "chapters": [], "title": "", "description": "", "tags": [] }
+  "publish": { "render": RenderState,       // последний экспорт (ADR 0008)
+               "youtube": YoutubePackage }   // пакет для YouTube (ADR 0065)
+}
+```
+
+```jsonc
+YoutubePackage {                    // своё у каждой языковой версии
+  "job_id": null, "error": null,    // задача publish.youtube
+  "titles": ["5 вариантов от ИИ"], "title": "выбранный или свой заголовок",
+  "description": "слова описания (главы, источники и атрибуции добавляются при выводе)",
+  "tags": ["…"], "thumbnail_texts": ["3 текста для превью"],
+  "saved": { "folder": "renders/youtube-ru", "absolute_path", "at" } | null
 }
 ```
 

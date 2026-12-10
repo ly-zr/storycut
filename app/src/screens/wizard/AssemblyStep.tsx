@@ -2,6 +2,7 @@ import { Film, Wand2 } from "lucide-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { ExportPanel } from "../../components/ExportPanel";
+import { YouTubePanel } from "../../components/YouTubePanel";
 import { AutoGraphics } from "../../components/AutoGraphics";
 import { AutoAmbience } from "../../components/AutoAmbience";
 import { AutoSpots } from "../../components/AutoSpots";
@@ -120,6 +121,10 @@ export function AssemblyStep({
           <div className="card">
             <strong>{t("export.title")}</strong>
             <ExportPanel />
+          </div>
+          <div className="card">
+            <strong>{t("youtube.heading")}</strong>
+            <YouTubePanel />
           </div>
         </>
       )}

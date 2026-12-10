@@ -1607,5 +1607,39 @@
     "graphicsLeft": "Graphics texts waiting for translation: {{count}} — they go after the chapters.",
     "graphicsFailed": "Graphics texts were not translated ({{count}}).",
     "graphicsRetry": "Retry"
+  },
+  "youtube": {
+    "heading": "YouTube package",
+    "generate": "Write with AI",
+    "regenerate": "Write again",
+    "noScript": "Write the script first.",
+    "writing": "The AI is writing titles, the description and tags…",
+    "title": "Title",
+    "titleLong": "Longer than 70 characters: search and phones will cut the end.",
+    "about": "About the video (start of the description)",
+    "aboutHint": "A couple of paragraphs: the first sentence shows in search.",
+    "description": "Full description",
+    "chapters": {
+      "count_one": "{{count}} chapter",
+      "count_other": "{{count}} chapters",
+      "none": "no chapter markers: assemble the video",
+      "few": "fewer than 3 chapters of 10 s: YouTube will not show chapters",
+      "dropped_one": "{{count}} chapter shorter than 10 s was joined to the one before.",
+      "dropped_other": "{{count}} chapters shorter than 10 s were joined to the ones before."
+    },
+    "sources_one": "{{count}} source",
+    "sources_other": "{{count}} sources",
+    "credits_one": "{{count}} credit",
+    "credits_other": "{{count}} credits",
+    "sourcesTrimmed": "Did not fit in 5000 characters; sources left out: {{count}}.",
+    "tooLong": "The description is over 5000 characters even without sources: shorten the text.",
+    "tags": "Tags",
+    "tagsHint": "comma-separated",
+    "tagsDropped": "Over the 500-character limit: {{tags}}",
+    "thumbnailTexts": "Thumbnail texts",
+    "copy": "Copy",
+    "copied": "Copied",
+    "save": "Save files",
+    "saved": "Saved to {{folder}}"
   }
 }

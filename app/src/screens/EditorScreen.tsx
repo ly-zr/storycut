@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { ClipInspector } from "../components/ClipInspector";
 import { ContextMenu } from "../components/ContextMenu";
 import { ExportPanel } from "../components/ExportPanel";
+import { YouTubePanel } from "../components/YouTubePanel";
 import { GraphicsLibrary } from "../components/GraphicsLibrary";
 import { HotkeysDialog } from "../components/HotkeysDialog";
 import { MediaLibrary } from "../components/MediaLibrary";
@@ -202,6 +203,8 @@ export function EditorScreen() {
       {exporting && (
         <Modal title={t("export.title")} onClose={() => setExporting(false)}>
           <ExportPanel />
+          <h3 className="youtube-heading">{t("youtube.heading")}</h3>
+          <YouTubePanel />
         </Modal>
       )}
       {menu && (

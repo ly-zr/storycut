@@ -687,5 +687,54 @@
    "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in German, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
    "Translate on-screen texts of motion graphics of a documentary video from English into German.\nVideo: (untitled)\n\nThese are short on-screen texts: dates, captions, labels, list items. Keep them as short as the original; line breaks stay line breaks.\n\nRules:\n- Every item is split into parts. Translate each part so that the parts of an item, joined\n  with spaces, read as one natural text. Keep every item id and the number of its parts.\n- Keep markup in double square brackets exactly as it is, for example [[voice:quote]],\n  [[/voice]] or [[pause:600]]; translate only the text around it.\n- Names, dates and numbers must stay correct. Write numbers and dates the way\n  German speakers write them.\n- Use these translations of names and terms:\n  (none yet)\n\nItems:\n[\n {\n  \"id\": \"c1.caption\",\n  \"parts\": [\n   \"Siege of Constantinople\\nApril 1453\"\n  ]\n }\n]\n\nAnswer in JSON:\n{\"title\": \"\",\n \"items\": [{\"id\": \"the item id\", \"parts\": [\"translated part\", \"...\"]}],\n \"terms\": [{\"source\": \"a name or term in English\", \"target\": \"its translation\"}]}\nIn \"terms\" list the proper names and special terms of this text (people, places, peoples,\ntitles, institutions) with the translation you used."
   ]
+ },
+ {
+  "kind": "youtube",
+  "language": "ru",
+  "params": {
+   "topic": {
+    "title": "Падение Константинополя",
+    "summary": "1453",
+    "hook": "Конец империи"
+   },
+   "title": "Последний  день Византии",
+   "genre": "documentary",
+   "duration_us": 1984000000,
+   "chapters": [
+    {
+     "title": "Цепь",
+     "text": "Весной  1453 года\nгород ждал."
+    },
+    {
+     "title": "",
+     "text": "Штурм начался на рассвете."
+    }
+   ]
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in Russian, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Prepare the YouTube page of a documentary video, in Russian.\nVideo topic: Падение Константинополя — 1453 — Hook: Конец империи\nThe video: \"Последний день Византии\" — documentary, about 33 minutes long.\n\nChapters:\n1. Цепь: Весной 1453 года город ждал.\n2. (untitled): Штурм начался на рассвете.\n\nWrite:\n- \"titles\": 5 different titles. Each at most 70 characters, specific and\n  intriguing, true to the video: no false promises, no clickbait words, no ALL CAPS, no emoji.\n  Mix kinds: a question, a strong statement, a \"how/why\" title, a title with a name or a date.\n- \"description\": the first part of the video description, 2–3 short paragraphs, at most\n  1000 characters. The first sentence must hook the viewer and say what the\n  video is about: YouTube shows it in search. Then what the viewer will learn. Plain text:\n  no links, no hashtags, no timecodes, no lists of chapters, no \"<\" or \">\" characters.\n- \"tags\": 15 search tags, from the most important: the subject, names, places,\n  periods, and broader topics. Each tag 1–4 words, lowercase except names, no \"#\".\n- \"thumbnail_texts\": 3 short texts for the thumbnail picture, 2–5 words\n  each, readable at a glance, different from the titles and from each other.\nEverything is in Russian.\n\nAnswer in JSON:\n{\"titles\": [\"...\"], \"description\": \"...\", \"tags\": [\"...\"], \"thumbnail_texts\": [\"...\"]}"
+  ]
+ },
+ {
+  "kind": "youtube",
+  "language": "en",
+  "params": {
+   "topic": {
+    "title": "Падение Константинополя",
+    "summary": "1453",
+    "hook": "Конец империи"
+   },
+   "chapters": [
+    {
+     "title": "One",
+     "text": "Text."
+    }
+   ]
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in English, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Prepare the YouTube page of a documentary video, in English.\nVideo topic: Падение Константинополя — 1453 — Hook: Конец империи\nThe video: \"(untitled)\" — documentary, unknown length long.\n\nChapters:\n1. One: Text.\n\nWrite:\n- \"titles\": 5 different titles. Each at most 70 characters, specific and\n  intriguing, true to the video: no false promises, no clickbait words, no ALL CAPS, no emoji.\n  Mix kinds: a question, a strong statement, a \"how/why\" title, a title with a name or a date.\n- \"description\": the first part of the video description, 2–3 short paragraphs, at most\n  1000 characters. The first sentence must hook the viewer and say what the\n  video is about: YouTube shows it in search. Then what the viewer will learn. Plain text:\n  no links, no hashtags, no timecodes, no lists of chapters, no \"<\" or \">\" characters.\n- \"tags\": 15 search tags, from the most important: the subject, names, places,\n  periods, and broader topics. Each tag 1–4 words, lowercase except names, no \"#\".\n- \"thumbnail_texts\": 3 short texts for the thumbnail picture, 2–5 words\n  each, readable at a glance, different from the titles and from each other.\nEverything is in English.\n\nAnswer in JSON:\n{\"titles\": [\"...\"], \"description\": \"...\", \"tags\": [\"...\"], \"thumbnail_texts\": [\"...\"]}"
+  ]
  }
 ]

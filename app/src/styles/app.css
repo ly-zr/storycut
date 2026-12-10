@@ -446,6 +446,15 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
 
 .export-panel { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
 
+/* YouTube package (ADR 0065) */
+.youtube-panel { display: flex; flex-direction: column; gap: 14px; margin-top: 8px; }
+.youtube-heading { margin: 18px 0 0; padding-top: 14px; border-top: 1px solid var(--border); font-size: 14px; }
+.youtube-field { display: flex; flex-direction: column; gap: 6px; }
+.youtube-field textarea { min-height: 96px; }
+.youtube-field textarea[readonly] { min-height: 170px; color: var(--text-2); }
+.youtube-titles { display: flex; flex-direction: column; gap: 4px; }
+.youtube-titles label { gap: 8px; cursor: pointer; }
+
 /* Colour filters in the inspector */
 .filter-panel { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
 .filter-panel-title { font-weight: 600; }

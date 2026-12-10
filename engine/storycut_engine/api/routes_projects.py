@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,7 @@ from ..project.history import SnapshotRequest
 from ..project.schema import Language
 from ..project.store import PROJECT_FILE, project_dir
 from ..render import graphics, preview_media, sounds
+from ..render.export import RENDERS_DIR
 from ..render.filters import LutError, parse_cube
 from .app_deps import Ctx
 
@@ -310,6 +312,47 @@ async def media_file(directory: str, name: str, request: Request, ctx: Ctx) -> d
     except ImportFailed as exc:
         raise HTTPException(400, str(exc)) from exc
     return {"path": str(path)}
+
+
+# -- files of the YouTube package (ADR 0065) -----------------------------------------------------
+
+PUBLISH_FOLDER = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
+PUBLISH_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,80}\.(txt|srt|png)$")
+MAX_PUBLISH_FILE = 20_000_000
+
+
+def save_publish_file(folder: Path, sub: str, name: str, data: bytes) -> Path:
+    """Writes one file of the package into renders/<sub>/; the names are checked."""
+    if not PUBLISH_FOLDER.match(sub) or not PUBLISH_NAME.match(name) or ".." in name:
+        raise ValueError("bad folder or file name")
+    if len(data) > MAX_PUBLISH_FILE:
+        raise ValueError("the file is too large")
+    target_dir = folder / RENDERS_DIR / sub
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target = target_dir / name
+    tmp = target.with_name(target.name + ".tmp")
+    tmp.write_bytes(data)
+    tmp.replace(target)
+    return target
+
+
+@router.put("/publish/file")
+async def publish_file(
+    directory: str, folder: str, name: str, request: Request, ctx: Ctx
+) -> dict[str, str]:
+    """One file of the YouTube package (text or PNG), written by the interface."""
+    project_folder = _project_folder(directory)
+    data = await request.body()
+    try:
+        target = await asyncio.to_thread(save_publish_file, project_folder, folder, name, data)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except OSError as exc:
+        raise _fail(exc) from exc
+    return {
+        "path": target.relative_to(project_folder).as_posix(),
+        "absolute_path": str(target.parent),
+    }
 
 
 # -- sounds of graphics for the render (ADR 0030) ------------------------------------------------

@@ -170,3 +170,19 @@ def test_luts_are_checked_and_named_safely(client: TestClient, tmp_path: Path) -
     assert bad.status_code == 422
     elsewhere = client.post("/api/projects/lut", json={**body, "directory": str(tmp_path)})
     assert elsewhere.status_code == 404
+
+
+def test_publish_files_go_to_renders(client: TestClient, tmp_path: Path) -> None:
+    directory = tmp_path / "yt_project"
+    client.post("/api/projects/create", json={"directory": str(directory), "title": "YT"})
+    query = {"directory": str(directory), "folder": "youtube-ru", "name": "description.txt"}
+    text = "Описание\n00:00 Начало\n"
+    saved = client.put("/api/projects/publish/file", params=query, content=text.encode())
+    assert saved.status_code == 200
+    assert saved.json()["path"] == "renders/youtube-ru/description.txt"
+    assert (directory / "renders" / "youtube-ru" / "description.txt").read_text("utf-8") == text
+    for bad in ({"name": "../x.txt"}, {"name": "run.exe"}, {"folder": "../up"}):
+        answer = client.put("/api/projects/publish/file", params={**query, **bad}, content=b"x")
+        assert answer.status_code == 400
+    query["directory"] = str(tmp_path)
+    assert client.put("/api/projects/publish/file", params=query, content=b"x").status_code == 404
