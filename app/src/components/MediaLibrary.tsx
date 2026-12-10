@@ -1,16 +1,17 @@
-import { Check, FileUp, Image as ImageIcon, Music, Plus, RefreshCw, Search, Video } from "lucide-react";
+import { Check, FileUp, Image as ImageIcon, Music, Play, Plus, RefreshCw, Search, Square, Video } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ImportSource } from "../engine/api";
 import type { LibraryAsset } from "../engine/types";
 import { startAssetDrag } from "../lib/assetDrag";
+import { cachedUrl, play, stopPlayback, usePlayer } from "../lib/audioPlayer";
 import { fileName, IMPORT_EXTENSIONS, libraryAssets, replaceable, usage, type LibraryFilter } from "../lib/library";
 import { importFiles, insertAtPlayhead, replaceWith } from "../lib/libraryActions";
 import { isTauri, pickMediaFiles } from "../lib/platform";
 import { useGridWindow } from "../lib/gridWindow";
 import { formatDuration } from "../lib/time";
 import { useStable } from "../lib/useStable";
-import { useEngine } from "../state/engineStore";
+import { requireClient, useEngine } from "../state/engineStore";
 import { useEditor } from "../state/editor";
 import { useProject } from "../state/projectStore";
 import { AssetThumb } from "./AssetThumb";
@@ -177,7 +178,20 @@ const LibraryItem = memo(function LibraryItem({
       ? t("library.ownFile")
       : [origin?.author, origin?.license, origin?.provider && t(`visuals.providers.${origin.provider}`, { defaultValue: origin.provider })].filter(Boolean).join(" · ");
   const size = asset.kind !== "audio" && asset.width ? `${asset.width}×${asset.height}` : "";
-  const title = [name, size, asset.duration_us ? formatDuration(asset.duration_us) : "", credit, t("library.dragHint")].filter(Boolean).join("\n");
+  const isAudio = asset.kind === "audio";
+  const title = [name, size, asset.duration_us ? formatDuration(asset.duration_us) : "", credit, t(isAudio ? "library.listenHint" : "library.dragHint")].filter(Boolean).join("\n");
+  const listening = usePlayer((s) => s.playing === `library:${asset.id}`);
+  // A click on a sound plays it (again: stops); it goes to the timeline only by "+" or a drag.
+  const listen = () => {
+    if (listening) {
+      stopPlayback();
+      return;
+    }
+    const directory = useProject.getState().directory;
+    const client = requireClient();
+    if (!directory || !client.readMedia) return;
+    void play(`library:${asset.id}`, [{ url: () => cachedUrl(`${directory}|${asset.path}`, () => client.readMedia!(directory, asset.path)) }]);
+  };
 
   return (
     <div
@@ -188,12 +202,17 @@ const LibraryItem = memo(function LibraryItem({
         e.preventDefault();
         startAssetDrag(asset, name, e.clientX, e.clientY);
       }}
-      onDoubleClick={() => insertAtPlayhead(asset)}
+      onClick={(e) => {
+        if (isAudio && !(e.target as HTMLElement).closest("button")) listen();
+      }}
+      onDoubleClick={() => {
+        if (!isAudio) insertAtPlayhead(asset);
+      }}
     >
       <div className="library-thumb">
         {asset.kind === "audio" ? (
-          <span className="library-audio">
-            <Music size={20} />
+          <span className={`library-audio ${listening ? "playing" : ""}`}>
+            {listening ? <Square size={18} /> : <Play size={20} />}
           </span>
         ) : (
           <AssetThumb asset={asset} />

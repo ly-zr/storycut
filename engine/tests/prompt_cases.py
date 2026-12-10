@@ -89,6 +89,7 @@ CASES: list[tuple[str, str, dict[str, Any]]] = [
             "genre": "top_n",
             "style": "dark",
             "chapter_title": "Die Kette",
+            "media": "video",
             "previous": "  Karte des\nBosporus ",
             "scenes": [
                 {

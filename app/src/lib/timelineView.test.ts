@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { Clip } from "../engine/types";
+import type { Clip, Track, TrackKind } from "../engine/types";
 import {
+  laneOrder,
   anchoredScroll,
   clampZoom,
   contentWidth,
@@ -80,5 +81,22 @@ describe("timeline geometry", () => {
     expect(tiles.map((t) => t.x)).toEqual([0, 50]);
     // Tile 2 starts 10 s into the clip: 20 s of source at speed 2, plus in_us.
     expect(tiles[0]!.sourceUs).toBe(21_000_000);
+  });
+});
+
+describe("lane order", () => {
+  const track = (id: string, kind: TrackKind): Track => ({ id, kind, name: "", muted: false, locked: false, hidden: false, volume_db: 0, clips: [] });
+  it("shows sound effects on top and subtitles right above the voice, keeping extra tracks together", () => {
+    const tracks = [
+      track("g", "graphics"),
+      track("o", "overlay_video"),
+      track("m", "main_video"),
+      track("v", "voice"),
+      track("mu", "music"),
+      track("sfx", "sfx"),
+      track("amb", "sfx"),
+      track("sub", "subtitles"),
+    ];
+    expect(laneOrder(tracks).map((t) => t.id)).toEqual(["sfx", "amb", "g", "o", "m", "sub", "v", "mu"]);
   });
 });

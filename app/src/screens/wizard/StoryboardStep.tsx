@@ -284,8 +284,8 @@ const SceneCard = memo(function SceneCard({
         <details className="small faint">
           <summary>{t("storyboard.imagePrompt")}</summary>
           <textarea
-            className="input textarea small"
-            rows={2}
+            className="input textarea prompt-textarea"
+            rows={promptRows(scene.image_prompt)}
             value={scene.image_prompt}
             onChange={(e) => onChange({ image_prompt: e.target.value })}
           />
@@ -296,3 +296,9 @@ const SceneCard = memo(function SceneCard({
     </div>
   );
 });
+
+/** Enough rows to show the whole prompt without scrolling (about 90 characters a row). */
+function promptRows(text: string): number {
+  const rows = text.split("\n").reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 90)), 0);
+  return Math.min(16, Math.max(4, rows + 1));
+}

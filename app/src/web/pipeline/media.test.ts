@@ -3,7 +3,7 @@ import type { MediaCandidate } from "../../engine/types";
 import { ProviderError } from "../providers/llm";
 import { archiveCandidate, europeana, europeanaCandidate, licenseFromUrl, metCandidate, nasaCandidate, normalizeLicense, pexelsPhoto, smithsonian, smithsonianCandidate, smithsonianName, wikimediaCandidate, type MediaProvider } from "../providers/media";
 import { MemoryStore } from "../storage";
-import { download, fileStem, mediaKey, SceneSearch, score, SearchCache, usable } from "./media";
+import { download, fileStem, kindsFor, mediaKey, SceneSearch, score, SearchCache, usable } from "./media";
 
 const candidate = (patch: Partial<MediaCandidate>): MediaCandidate => ({
   id: "wikimedia:1",
@@ -277,5 +277,17 @@ describe("archives of ADR 0047", () => {
     expect(usable(socrates)).toBe(true);
     expect(score(socrates, { queryIndex: 0, sourceIndex: 0, preferred: "image" })).toBe(5);
     expect(metCandidate({ ...obj, isPublicDomain: false }, 0)).toBeNull();
+  });
+});
+
+describe("media preference", () => {
+  it("looks for video first unless the shot is a still by nature (same as Python kinds_for)", () => {
+    expect(kindsFor("archive_photo", "video")).toEqual(["video", "image"]);
+    expect(kindsFor("painting", "video")).toEqual(["image"]);
+    expect(kindsFor("map", "video")).toEqual(["image"]);
+    expect(kindsFor("archive_photo", "mixed")).toEqual(["image"]);
+    expect(kindsFor("footage")).toEqual(["video", "image"]);
+    expect(kindsFor("footage", "photo")).toEqual(["image", "video"]);
+    expect(kindsFor("archive_photo", "photo")).toEqual(["image"]);
   });
 });

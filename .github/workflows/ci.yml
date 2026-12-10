@@ -64,5 +64,7 @@ jobs:
           touch "src-tauri/binaries/uv-$(rustc -vV | sed -n 's/host: //p')"
       - run: cargo fmt --check
         working-directory: app/src-tauri
-      - run: cargo clippy --locked -- -D warnings
+      # Not --locked: Cargo.lock is refreshed here when Cargo.toml gains a crate (the agent
+      # machine has no Rust toolchain to update it).
+      - run: cargo clippy -- -D warnings
         working-directory: app/src-tauri

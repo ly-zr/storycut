@@ -12,6 +12,7 @@ import { fromClipType, toClipType, TRANSITION_TYPES } from "../lib/transitions";
 import { acceptSuggestions, suggestionOf } from "../motion/autoplace";
 import { useEditor } from "../state/editor";
 import { useProject } from "../state/projectStore";
+import { ClipCandidates } from "./ClipCandidates";
 import { FilterPanel } from "./FilterPanel";
 import { GraphicsFields } from "./GraphicsFields";
 import { MusicChoice } from "./MusicChoice";
@@ -69,7 +70,8 @@ export function ClipInspector({ clips, fps }: { clips: { clip: Clip; track: Trac
           </div>
         ))}
       </dl>
-      {single && replaceable(project, clip.id) && (
+      {single && PICTURE_KINDS.has(track.kind) && replaceable(project, clip.id) && <ClipCandidates clip={clip} />}
+      {single && !PICTURE_KINDS.has(track.kind) && replaceable(project, clip.id) && (
         <button className="btn small" onClick={() => useEditor.getState().setReplacing(clip.id)}>
           <Replace size={13} />
           {t("replace.button")}

@@ -1,7 +1,7 @@
 // Geometry of the timeline canvas: what is visible, what is under the mouse, zoom anchoring.
 // Kept free of React and the DOM so it is easy to test; Timeline.tsx draws with it.
 
-import type { Clip } from "../engine/types";
+import type { Clip, Track, TrackKind } from "../engine/types";
 import { clipLength } from "./compositor";
 
 export const HEAD_W = 180;
@@ -77,6 +77,28 @@ export interface Viewport {
 
 export const timeAtX = (view: Viewport, x: number): number => ((view.scrollLeft + x) / view.pxPerSecond) * 1e6;
 export const xAtTime = (view: Viewport, us: number): number => (us / 1e6) * view.pxPerSecond - view.scrollLeft;
+
+/**
+ * Lanes from top to bottom. The project keeps its own track order (render and the engine
+ * rely on it); the editor shows sound effects on top, then text and graphics, the pictures,
+ * subtitles right above the voice, and the music at the bottom.
+ */
+const LANE_RANK: Record<TrackKind, number> = {
+  sfx: 0,
+  graphics: 1,
+  overlay_video: 2,
+  main_video: 3,
+  subtitles: 4,
+  voice: 5,
+  music: 6,
+};
+
+export function laneOrder(tracks: readonly Track[]): Track[] {
+  return tracks
+    .map((track, i) => ({ track, i }))
+    .sort((a, b) => (LANE_RANK[a.track.kind] ?? 9) - (LANE_RANK[b.track.kind] ?? 9) || a.i - b.i)
+    .map((x) => x.track);
+}
 
 /** Track index under a y coordinate of the canvas, or -1 for the ruler, or null below lanes. */
 export function laneAtY(view: Viewport, y: number, tracks: number): number | null {

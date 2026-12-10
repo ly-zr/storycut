@@ -8,7 +8,7 @@ shows what the narrator is talking about at that moment.
 
 Scenes:
 {{scenes}}
-{{previous}}
+{{previous}}{{media_hint}}
 For every scene give:
 - "visual_description": what is in the frame, 1–2 concrete sentences (people, objects,
   place, era, action), in {{language_name}}.

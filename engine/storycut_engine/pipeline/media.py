@@ -22,7 +22,7 @@ import os
 import re
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 import numpy as np
@@ -48,7 +48,7 @@ log = logging.getLogger(__name__)
 
 MEDIA_DIR = "media"
 CACHE_TTL_S = 24 * 3600
-PER_SCENE = 6
+PER_SCENE = 3
 SEARCH_LIMIT = 20
 MIN_WIDTH = 640
 MAX_BYTES: dict[MediaKind, int] = {
@@ -70,6 +70,19 @@ EXTENSIONS = {
 URL_EXTENSIONS: dict[MediaKind, tuple[str, ...]] = {"audio": ("mp3", "ogg"), "video": ("mp4",)}
 # Kinds of media to look for, in order, by kind of shot.
 KINDS_FOR_SHOT: dict[str, tuple[MediaKind, ...]] = {"footage": ("video", "image")}
+# Shots that are pictures by nature: no video is looked for them even when video is preferred.
+STILL_SHOTS = frozenset({"painting", "map", "graphic"})
+# Extra points of a video when the project prefers video (narration.media = "video").
+VIDEO_BONUS = 8.0
+
+
+def kinds_for(shot_type: str, prefer: str = "mixed") -> tuple[MediaKind, ...]:
+    """Kinds of media to look for, in order: the project's preference changes the shot's own."""
+    if prefer == "video":
+        return ("image",) if shot_type in STILL_SHOTS else ("video", "image")
+    if prefer == "photo":
+        return ("image", "video") if shot_type == "footage" else ("image",)
+    return KINDS_FOR_SHOT.get(shot_type, ("image",))
 
 
 # -- search cache ---------------------------------------------------------------------------
@@ -112,6 +125,7 @@ def score(
     query_index: int,
     source_index: int,
     preferred: MediaKind,
+    bonus: float = 3.0,
 ) -> float:
     """Higher is better: relevance first, then 16:9 landscape, resolution and license."""
     value = -candidate.rank - 3.0 * query_index - 1.5 * source_index
@@ -133,7 +147,7 @@ def score(
     if candidate.license in ("PD", "CC0"):
         value += 2
     if candidate.kind == preferred:
-        value += 3
+        value += bonus
     return value
 
 
@@ -280,6 +294,8 @@ class SceneQuery(BaseModel):
     id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
     queries: list[str] = Field(min_length=1, max_length=6)
     shot_type: str = "archive_photo"
+    # The project's choice between moving and still pictures (narration.media).
+    prefer: Literal["video", "mixed", "photo"] = "mixed"
     # English texts of the shot (the image prompt, ADR 0050) its pictures are compared with.
     describe: list[str] = Field(default_factory=list, max_length=4)
     # Candidate ids not to choose (used by nearby scenes).
@@ -416,7 +432,8 @@ class SceneSearch:
         self, scene: SceneQuery, want: int, avoid: set[str] | frozenset[str] = frozenset()
     ) -> list[MediaCandidate]:
         """Ranked candidates; sources are asked until `want` of them are not in `avoid`."""
-        kinds = KINDS_FOR_SHOT.get(scene.shot_type, ("image",))
+        kinds = kinds_for(scene.shot_type, scene.prefer)
+        bonus = VIDEO_BONUS if scene.prefer == "video" and kinds[0] == "video" else 3.0
         scored: dict[str, tuple[float, MediaCandidate]] = {}
         errors: list[str] = []
 
@@ -443,6 +460,7 @@ class SceneSearch:
                             query_index=query_index,
                             source_index=source_index,
                             preferred=kinds[0],
+                            bonus=bonus,
                         )
                         scored[candidate.id] = (value, candidate)
                     if enough():

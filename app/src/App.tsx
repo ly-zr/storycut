@@ -8,6 +8,8 @@ import { SeriesPresetDialog } from "./components/SeriesPresetDialog";
 import { JobsDrawer } from "./components/JobsDrawer";
 import { LanguageVersionsDialog, useTranslationFlow } from "./components/LanguageVersions";
 import { TopBar, type Screen } from "./components/TopBar";
+import { UpdateBanner } from "./components/UpdateBanner";
+import { isTauri } from "./lib/platform";
 import { useApplyJobResults, useBordersSource } from "./lib/jobs";
 import { useAutosave } from "./lib/useAutosave";
 import { EditorScreen } from "./screens/EditorScreen";
@@ -72,6 +74,7 @@ export function App() {
         onOpenVersions={() => setVersionsOpen(true)}
       />
       {connected === false && <div className="banner">{t("engine.disconnected")}</div>}
+      {isTauri() && <UpdateBanner />}
       <main className="main">
         {current === "home" && <StartScreen onOpened={() => setScreen("wizard")} />}
         {current === "wizard" && <WizardScreen onOpenSettings={() => setScreen("settings")} onOpenEditor={() => setScreen("editor")} />}

@@ -39,6 +39,7 @@ import {
   thumbnailTiles,
   timeAtX,
   TrackIndex,
+  laneOrder,
   xAtTime,
   type Viewport,
 } from "../lib/timelineView";
@@ -217,18 +218,20 @@ export function Timeline({
   const pendingZoom = useRef<number | null>(null);
   const overlay = useRef<Overlay>({ band: null, snapUs: null, drop: null });
 
-  const tracks = project?.timeline.tracks ?? [];
+  const projectTracks = project?.timeline.tracks;
+  // Lanes in display order (laneOrder): every lane index below is an index of `tracks`.
+  const tracks = useMemo(() => laneOrder(projectTracks ?? []), [projectTracks]);
   const indexes = useMemo(() => tracks.map((tr) => new TrackIndex(tr.clips)), [tracks]);
   const width = contentWidth(project?.timeline.duration_us ?? 0, pxPerSecond);
   const height = RULER_H + LANE_H * tracks.length;
 
   const issues = pace ?? NO_ISSUES;
-  const state = useRef({ project, indexes, pxPerSecond, selected, time, size, issues, onPaceIssue });
-  state.current = { project, indexes, pxPerSecond, selected, time, size, issues, onPaceIssue };
+  const state = useRef({ project, lanes: tracks, indexes, pxPerSecond, selected, time, size, issues, onPaceIssue });
+  state.current = { project, lanes: tracks, indexes, pxPerSecond, selected, time, size, issues, onPaceIssue };
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
-    const { project: p, indexes: idx, pxPerSecond: pps, selected: sel, time: now, size: box, issues: problems } = state.current;
+    const { project: p, lanes, indexes: idx, pxPerSecond: pps, selected: sel, time: now, size: box, issues: problems } = state.current;
     if (!canvas || !p) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
@@ -249,7 +252,7 @@ export function Timeline({
     const thumbH = LANE_H - CLIP_PAD * 2;
     const thumbPx = Math.ceil(thumbH * dpr);
 
-    p.timeline.tracks.forEach((track, i) => {
+    lanes.forEach((track, i) => {
       const y = RULER_H + i * LANE_H - view.scrollTop;
       if (y + LANE_H < RULER_H || y > box.height) return;
       ctx.fillStyle = pal.border;
@@ -415,7 +418,7 @@ export function Timeline({
     if (away) scroller.scrollLeft = Math.max(0, (time / 1e6) * pxPerSecond - 80);
   }, [time, playing, pxPerSecond]);
 
-  // Wheel: Ctrl zooms around the mouse, Shift scrolls tracks, plain wheel scrolls time.
+  // Wheel: Ctrl zooms around the mouse, Shift scrolls time, plain wheel scrolls the tracks.
   useEffect(() => {
     const scroller = scrollerRef.current;
     if (!scroller) return;
@@ -430,10 +433,11 @@ export function Timeline({
           pendingZoom.current = next;
           onZoom(next);
         }
-      } else if (!e.shiftKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      } else if (e.shiftKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
         e.preventDefault();
         scroller.scrollLeft += e.deltaY;
       }
+      // A plain wheel scrolls the lanes up and down natively; a touchpad still scrolls sideways.
     };
     scroller.addEventListener("wheel", onWheel, { passive: false });
     return () => scroller.removeEventListener("wheel", onWheel);
@@ -448,7 +452,8 @@ export function Timeline({
       const rect = scroller.getBoundingClientRect();
       const view = viewOf(scroller);
       const lane = laneAtY(view, clientY - rect.top, p.timeline.tracks.length);
-      const track = targetTrack(p.timeline, asset.kind, lane !== null && lane >= 0 ? p.timeline.tracks[lane]!.id : null);
+      const lanes = state.current.lanes;
+      const track = targetTrack(p.timeline, asset.kind, lane !== null && lane >= 0 ? lanes[lane]!.id : null);
       if (!track) return null;
       let at = Math.max(0, timeAtX(view, clientX - rect.left));
       at += snapOffset([at], snapTargets(p, new Set()), (SNAP_PX / view.pxPerSecond) * 1e6);
@@ -459,7 +464,7 @@ export function Timeline({
         trackId: track.id,
         at,
         shade: {
-          lane: p.timeline.tracks.indexOf(track),
+          lane: lanes.findIndex((tr) => tr.id === track.id),
           startUs: placed?.start_us ?? at,
           lengthUs: placed ? clipLength(placed) : nominal,
           ok: !!placed,
@@ -566,7 +571,8 @@ export function Timeline({
     const { select } = useEditor.getState();
     const hit = lane === null ? null : hitTest(viewOf(scroller), state.current.indexes[lane]!, lane, x);
     const additive = e.shiftKey || e.ctrlKey || e.metaKey;
-    if (!hit || p.timeline.tracks[hit.lane]!.locked) {
+    const lanes = state.current.lanes;
+    if (!hit || lanes[hit.lane]!.locked) {
       startBand(scroller, rect, x, y, additive);
       return;
     }
@@ -628,7 +634,9 @@ export function Timeline({
         }
         let dt = ((ev.clientX - x0) / pps) * 1e6;
         const now = laneAtY(viewOf(scroller), ev.clientY - rect.top, state.current.indexes.length);
-        const laneDelta = now !== null && now >= 0 ? now - hit.lane : 0;
+        // Lanes are shown in another order than the project keeps: move by project tracks.
+        const trackAt = (lane: number) => p.timeline.tracks.findIndex((tr) => tr.id === lanes[lane]!.id);
+        const laneDelta = now !== null && now >= 0 ? trackAt(now) - trackAt(hit.lane) : 0;
         const snap = snapOffset(edges.map((v) => v + dt), targets, (SNAP_PX / pps) * 1e6);
         dt += snap;
         overlay.current.snapUs = snap ? (edges.map((v) => v + dt).find((v) => targets.some((t) => Math.abs(t - v) < 2)) ?? null) : null;
@@ -663,7 +671,7 @@ export function Timeline({
         const laneOf = (yc: number) => Math.floor((yc - RULER_H) / LANE_H);
         const p = state.current.project!;
         const found = clipsInBox(
-          p.timeline,
+          { ...p.timeline, tracks: state.current.lanes },
           (Math.min(ox, cx) / pps) * 1e6,
           (Math.max(ox, cx) / pps) * 1e6,
           laneOf(Math.min(oy, cy)),
@@ -689,7 +697,7 @@ export function Timeline({
     const lane = laneAtY(view, e.clientY - rect.top, state.current.indexes.length);
     const p = state.current.project;
     let cursor = "default";
-    if (lane !== null && lane >= 0 && p && !p.timeline.tracks[lane]!.locked) {
+    if (lane !== null && lane >= 0 && p && !state.current.lanes[lane]!.locked) {
       const hit = hitTest(view, state.current.indexes[lane]!, lane, e.clientX - rect.left);
       if (hit?.edge) cursor = "ew-resize";
     }

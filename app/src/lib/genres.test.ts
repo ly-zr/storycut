@@ -36,7 +36,7 @@ describe("genre templates", () => {
 
   it("fills in the narration defaults and keeps the duration", () => {
     const n = narrationWithGenre({ ...DEFAULT_NARRATION, duration_min: 42 }, "top_n");
-    expect(n).toEqual({ genre: "top_n", style: "conversational", mood: "epic", pace: "fast", audience: "general", duration_min: 42, shot_length: "short" });
+    expect(n).toEqual({ genre: "top_n", style: "conversational", mood: "epic", pace: "fast", audience: "general", duration_min: 42, shot_length: "short", media: "video" });
     expect(narrationWithGenre(DEFAULT_NARRATION, "story").shot_length).toBe("long");
     expect(narrationWithGenre(DEFAULT_NARRATION, "custom")).toEqual({ ...DEFAULT_NARRATION, genre: "custom" });
   });

@@ -13,7 +13,7 @@ import type { KeyValueStore } from "../storage";
 
 export const MEDIA_DIR = "media";
 export const CACHE_TTL_S = 24 * 3600;
-export const PER_SCENE = 6;
+export const PER_SCENE = 3;
 const SEARCH_LIMIT = 20;
 const MIN_WIDTH = 640;
 const MAX_SCENES = 50;
@@ -39,6 +39,18 @@ export function urlExtension(candidate: MediaCandidate): string | null {
 }
 /** Kinds of media to look for, in order, by kind of shot. */
 const KINDS_FOR_SHOT: Record<string, MediaKind[]> = { footage: ["video", "image"] };
+/** Shots that are pictures by nature: no video is looked for them even when video is preferred. */
+const STILL_SHOTS = new Set(["painting", "map", "graphic"]);
+/** Extra points of a video when the project prefers video (narration.media = "video"). */
+export const VIDEO_BONUS = 8;
+export type MediaPreference = "video" | "mixed" | "photo";
+
+/** Kinds of media to look for, in order: the project's preference changes the shot's own. */
+export function kindsFor(shotType: string, prefer: MediaPreference = "mixed"): MediaKind[] {
+  if (prefer === "video") return STILL_SHOTS.has(shotType) ? ["image"] : ["video", "image"];
+  if (prefer === "photo") return shotType === "footage" ? ["image", "video"] : ["image"];
+  return KINDS_FOR_SHOT[shotType] ?? ["image"];
+}
 
 type Obj = Record<string, unknown>;
 type Fetch = typeof fetch;
@@ -92,7 +104,7 @@ export class SearchCache {
 /** Higher is better: relevance first, then 16:9 landscape, resolution and license. */
 export function score(
   candidate: MediaCandidate,
-  { queryIndex, sourceIndex, preferred }: { queryIndex: number; sourceIndex: number; preferred: MediaKind },
+  { queryIndex, sourceIndex, preferred, bonus = 3 }: { queryIndex: number; sourceIndex: number; preferred: MediaKind; bonus?: number },
 ): number {
   let value = -candidate.rank - 3 * queryIndex - 1.5 * sourceIndex;
   // Unknown size (museum APIs, ADR 0047): neither a bonus nor a penalty for shape and size.
@@ -106,12 +118,14 @@ export function score(
     else if (candidate.width < 1000) value -= 3;
   }
   if (candidate.license === "PD" || candidate.license === "CC0") value += 2;
-  if (candidate.kind === preferred) value += 3;
+  if (candidate.kind === preferred) value += bonus;
   return value;
 }
 
 // -- ranking by meaning (CLIP, ADR 0050) ------------------------------------------------------
-const CLIP_TOP = 16; // candidates whose previews are compared
+// Candidates whose previews are compared. The desktop engine compares 16; in the browser CLIP
+// runs in WebAssembly next to the interface, so fewer keep the page responsive.
+const CLIP_TOP = 8;
 export const CLIP_WEIGHT = 100; // points per unit of cosine similarity above the scene's mean
 const RANK_RELIEF = 0.7; // share of the provider's own rank penalty that CLIP replaces
 const THUMB_MAX_BYTES = 6 * 1024 * 1024;
@@ -254,6 +268,8 @@ export interface SceneQuery {
   id: string;
   queries: string[];
   shot_type: string;
+  /** The project's choice between moving and still pictures (narration.media). */
+  prefer?: MediaPreference;
   avoid: string[];
   /** English texts of the shot (the image prompt, ADR 0050) its pictures are compared with. */
   describe: string[];
@@ -269,7 +285,8 @@ function toScene(value: unknown): SceneQuery {
   if (avoid.length > 500) throw new Error("scene avoid: at most 500");
   const describe = Array.isArray(s.describe) ? s.describe.map(String) : [];
   if (describe.length > 4) throw new Error("scene describe: at most 4");
-  return { id, queries, shot_type: typeof s.shot_type === "string" ? s.shot_type : "archive_photo", avoid, describe };
+  const prefer: MediaPreference = s.prefer === "video" || s.prefer === "photo" ? s.prefer : "mixed";
+  return { id, queries, shot_type: typeof s.shot_type === "string" ? s.shot_type : "archive_photo", prefer, avoid, describe };
 }
 
 export function toCandidate(value: unknown): MediaCandidate {
@@ -399,7 +416,8 @@ export class SceneSearch {
 
   /** Ranked candidates; sources are asked until `want` of them are not in `avoid`. */
   async find(scene: SceneQuery, want: number, avoid: Set<string> = new Set()): Promise<MediaCandidate[]> {
-    const kinds = KINDS_FOR_SHOT[scene.shot_type] ?? ["image"];
+    const kinds = kindsFor(scene.shot_type, scene.prefer);
+    const bonus = scene.prefer === "video" && kinds[0] === "video" ? VIDEO_BONUS : 3;
     const scored = new Map<string, [number, MediaCandidate]>();
     const errors: string[] = [];
     const enough = () => [...scored.keys()].filter((id) => !avoid.has(id)).length >= want;
@@ -421,7 +439,7 @@ export class SceneSearch {
           }
           for (const candidate of found) {
             if (!usable(candidate) || scored.has(candidate.id)) continue;
-            scored.set(candidate.id, [score(candidate, { queryIndex, sourceIndex, preferred: kinds[0]! }), candidate]);
+            scored.set(candidate.id, [score(candidate, { queryIndex, sourceIndex, preferred: kinds[0]!, bonus }), candidate]);
           }
           if (enough()) break;
         }
