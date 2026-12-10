@@ -244,8 +244,10 @@ def wait_job(client: TestClient, job_id: str) -> dict[str, Any]:
 def test_voice_routes_and_jobs(voice_client: TestClient, tmp_path: Path) -> None:
     with voice_client as client:
         catalog = client.get("/api/tts/voices", params={"language": "ru"}).json()
-        assert {p["id"] for p in catalog["providers"]} == {"edge", "piper", "chatterbox", "kokoro", "gemini_tts"}
-        assert {v["id"] for v in catalog["voices"]} == {
+        providers = {p["id"] for p in catalog["providers"]}
+        assert providers == {"edge", "piper", "chatterbox", "kokoro", "gemini_tts"}
+        local = {v["id"] for v in catalog["voices"] if v["provider"] != "gemini_tts"}
+        assert local == {
             "ru-RU-DmitryNeural",
             "en-US-AndrewMultilingualNeural",
             "it-IT-GiuseppeMultilingualNeural",
