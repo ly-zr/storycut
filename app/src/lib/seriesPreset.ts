@@ -4,8 +4,9 @@
 // subtitles, music) and the density of effects. The next video of the series starts from it.
 // The engine only keeps presets and the files they need (LUTs, reference pictures).
 
-import type { Language, Narration, Project, Scene, Track } from "../engine/types";
+import type { Language, MediaAsset, Narration, Project, Scene, Track } from "../engine/types";
 import { LANGUAGES } from "../engine/types";
+import { BOOKEND_KINDS, bookendOfClip, bookendsOf, briefWithBookends, type Bookends } from "./bookends";
 import { cleanPool, transitionPools } from "./genres";
 import { fromClipType, type Pool } from "./transitions";
 import { narrationOf } from "./wizard";
@@ -37,7 +38,10 @@ export interface SeriesPreset {
   transitions: { soft: Pool; chapter: Pool } | null;
   tracks: Partial<Record<Track["kind"], TrackPreset>>;
   sfx_density: string | null;
-  /** Project files the preset needs: LUTs and reference pictures of characters. */
+  /** Intro and outro of the series (ADR 0060) and their assets; a lost file drops its bookend. */
+  bookends: Bookends;
+  bookend_assets: Record<string, MediaAsset>;
+  /** Project files the preset needs: LUTs, reference pictures of characters, the bookends. */
   files: string[];
 }
 
@@ -69,6 +73,9 @@ export const newPresetId = (): string =>
 const mainTrack = (project: Project): Track | undefined =>
   project.timeline.tracks.find((t) => t.kind === "main_video");
 
+/** Clips of the main video made from the storyboard: without the intro and outro. */
+const bodyClips = (project: Project) => (mainTrack(project)?.clips ?? []).filter((c) => !bookendOfClip(c));
+
 /** The track of a kind a preset reads and writes: for effects, the one without ambience or spots. */
 function trackOf(project: Project, kind: Track["kind"]): Track | undefined {
   return project.timeline.tracks.find(
@@ -79,7 +86,7 @@ function trackOf(project: Project, kind: Track["kind"]): Track | undefined {
 /** Counts the transitions of the main video: inside chapters and between them. */
 export function measureTransitions(project: Project): { soft: Pool; chapter: Pool } | null {
   const chapterOf = new Map((project.scenes as unknown as Scene[]).map((s) => [s.id, s.chapter_id]));
-  const clips = [...(mainTrack(project)?.clips ?? [])].sort((a, b) => a.start_us - b.start_us);
+  const clips = [...bodyClips(project)].sort((a, b) => a.start_us - b.start_us);
   const soft: Pool = {};
   const chapter: Pool = {};
   let joints = 0;
@@ -101,7 +108,7 @@ export function measureTransitions(project: Project): { soft: Pool; chapter: Poo
 /** The most common set of filters of the main video's clips (an empty set counts too). */
 export function measureLook(project: Project): SeriesPreset["look"] {
   const counts = new Map<string, { n: number; filters: SeriesPreset["look"] }>();
-  for (const clip of mainTrack(project)?.clips ?? []) {
+  for (const clip of bodyClips(project)) {
     const filters = (clip.filters ?? []).filter((f) => f.type !== "blur");
     const key = JSON.stringify(filters);
     const entry = counts.get(key) ?? { n: 0, filters };
@@ -132,6 +139,14 @@ export function presetFromProject(project: Project, name: string, id = newPreset
     .filter((r): r is string => typeof r === "string" && r.length > 0);
   const luts = look.map((f) => f.params?.path).filter((p): p is string => isLutPath(p));
   const sfx = (project.script as { sfx_density?: unknown }).sfx_density;
+  const bookends = bookendsOf(project);
+  const bookendAssets: Record<string, MediaAsset> = {};
+  for (const kind of BOOKEND_KINDS) {
+    const id = bookends[kind]?.asset_id;
+    const asset = id ? (project.assets[id] as MediaAsset) : null;
+    if (id && asset) bookendAssets[id] = { ...clone(asset), proxy_path: null };
+  }
+  const bookendFiles = Object.values(bookendAssets).map((a) => a.path);
   return {
     version: PRESET_VERSION,
     id,
@@ -146,7 +161,9 @@ export function presetFromProject(project: Project, name: string, id = newPreset
     transitions: measureTransitions(project),
     tracks,
     sfx_density: typeof sfx === "string" ? sfx : null,
-    files: [...new Set([...luts, ...references])],
+    bookends,
+    bookend_assets: bookendAssets,
+    files: [...new Set([...luts, ...references, ...bookendFiles])],
   };
 }
 
@@ -175,8 +192,20 @@ export function parsePreset(raw: unknown): SeriesPreset | null {
     transitions: p.transitions ? { soft: obj(transitions.soft) as Pool, chapter: obj(transitions.chapter) as Pool } : null,
     tracks: obj(p.tracks) as SeriesPreset["tracks"],
     sfx_density: typeof p.sfx_density === "string" ? p.sfx_density : null,
+    ...parseBookends(obj(p.bookends), obj(p.bookend_assets)),
     files: Array.isArray(p.files) ? p.files.filter((f): f is string => typeof f === "string") : [],
   };
+}
+
+/** Bookends of a preset read back: only those whose asset came with them. */
+function parseBookends(raw: Record<string, unknown>, rawAssets: Record<string, unknown>): Pick<SeriesPreset, "bookends" | "bookend_assets"> {
+  const assets: Record<string, MediaAsset> = {};
+  for (const [id, asset] of Object.entries(rawAssets)) {
+    const a = asset as Partial<MediaAsset> | null;
+    if (a && (a.kind === "image" || a.kind === "video") && typeof a.path === "string") assets[id] = { ...(a as MediaAsset), id };
+  }
+  const bookends = bookendsOf({ assets, brief: { bookends: raw } });
+  return { bookends, bookend_assets: assets };
 }
 
 /**
@@ -194,6 +223,16 @@ export function applyPreset(project: Project, preset: SeriesPreset, copied: stri
     });
   }
   const link: SeriesLink = { id: preset.id, name: preset.name, transitions: clone(preset.transitions), look };
+  // The bookends whose files came along, with their assets (the preview makes new proxies).
+  const assets: Project["assets"] = { ...project.assets };
+  const bookends: Bookends = { intro: null, outro: null };
+  for (const kind of BOOKEND_KINDS) {
+    const bookend = preset.bookends?.[kind];
+    const asset = bookend ? preset.bookend_assets?.[bookend.asset_id] : undefined;
+    if (!bookend || !asset || !have.has(asset.path)) continue;
+    assets[bookend.asset_id] = { ...clone(asset), id: bookend.asset_id, proxy_path: null };
+    bookends[kind] = { ...bookend };
+  }
   const tracks = project.timeline.tracks.map((track) => {
     const own = preset.tracks[track.kind];
     if (!own || trackOf(project, track.kind) !== track) return track;
@@ -205,11 +244,11 @@ export function applyPreset(project: Project, preset: SeriesPreset, copied: stri
   });
   return {
     ...project,
-    brief: {
-      ...project.brief,
-      narration: { ...narrationOf(project), ...clone(preset.narration) },
-      series: link,
-    },
+    brief: briefWithBookends(
+      { ...project.brief, narration: { ...narrationOf(project), ...clone(preset.narration) }, series: link },
+      bookends,
+    ),
+    assets,
     // Voices speak one language: a series video in another language picks its own.
     voices: project.language === preset.language ? clone(preset.voices) : project.voices,
     style_bible: bible,
@@ -257,6 +296,8 @@ export interface PresetSummaryData {
   subtitles: boolean;
   music: boolean;
   words: number;
+  intro: boolean;
+  outro: boolean;
 }
 
 export function presetSummary(preset: SeriesPreset): PresetSummaryData {
@@ -277,5 +318,7 @@ export function presetSummary(preset: SeriesPreset): PresetSummaryData {
     subtitles: preset.tracks.subtitles?.params.style !== undefined,
     music: Object.keys(preset.tracks.music?.params ?? {}).length > 0,
     words: Object.values(preset.pronunciation).reduce((n, words) => n + Object.keys(words ?? {}).length, 0),
+    intro: !!preset.bookends?.intro,
+    outro: !!preset.bookends?.outro,
   };
 }

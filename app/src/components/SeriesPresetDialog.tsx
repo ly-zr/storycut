@@ -20,6 +20,7 @@ export function PresetSummary({ preset }: { preset: SeriesPreset }) {
     s.subtitles ? t("series.summary.subtitles") : null,
     s.music ? t("series.summary.music") : null,
     s.words ? t("series.summary.words", { count: s.words }) : null,
+    s.intro || s.outro ? t(`series.summary.${s.intro && s.outro ? "bookends" : s.intro ? "intro" : "outro"}`) : null,
   ].filter((line): line is string => !!line);
   return (
     <ul className="small muted" style={{ margin: 0, paddingLeft: 18 }}>

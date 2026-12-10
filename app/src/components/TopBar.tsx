@@ -8,6 +8,7 @@ import {
   ListChecks,
   Settings,
   Sparkles,
+  Videotape,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { requireClient, useEngine } from "../state/engineStore";
@@ -21,9 +22,10 @@ interface Props {
   onToggleJobs: () => void;
   onOpenHistory: () => void;
   onOpenSeries: () => void;
+  onOpenBookends: () => void;
 }
 
-export function TopBar({ screen, onNavigate, onToggleJobs, onOpenHistory, onOpenSeries }: Props) {
+export function TopBar({ screen, onNavigate, onToggleJobs, onOpenHistory, onOpenSeries, onOpenBookends }: Props) {
   const { t } = useTranslation();
   const project = useProject((s) => s.project);
   const saveState = useProject((s) => s.saveState);
@@ -84,6 +86,11 @@ export function TopBar({ screen, onNavigate, onToggleJobs, onOpenHistory, onOpen
       {project && canExport && (
         <button className="btn ghost icon" title={t("web.export")} onClick={() => void exportProject()}>
           <Download size={16} />
+        </button>
+      )}
+      {project && (
+        <button className="btn ghost icon" title={t("bookends.title")} onClick={onOpenBookends}>
+          <Videotape size={16} />
         </button>
       )}
       {project && canSaveSeries && (

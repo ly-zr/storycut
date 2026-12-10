@@ -58,6 +58,8 @@ brief {
   "series": { "id", "name",               // пресет серии, из которого создан проект (ADR 0059)
               "transitions": { "soft": { "fade": 3, "cut": 2 }, "chapter": { … } } | null,
               "look": [Filter] },            // переходы и цвет кадра для автосборки
+  "bookends": { "intro": { "asset_id", "duration_us" } | null,   // интро и аутро (ADR 0060):
+                "outro": { "asset_id", "duration_us" } | null }, // видео или картинка медиатеки
   "jobs":   { "topics"?: "job_id", "concepts"?: "job_id", "concept"?: "job_id" },
   "errors": { "topics"?: "текст ошибки", … }
 }

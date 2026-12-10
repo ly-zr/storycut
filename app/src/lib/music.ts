@@ -11,7 +11,8 @@
 
 import type { ChapterMusic, Clip, Job, MediaCandidate, MusicMoment, MusicTrack, Project, ScriptChapter, Timeline, Track } from "../engine/types";
 import { anchorIndex } from "../motion/autoplace";
-import { LEAD_IN_US } from "./assembly";
+import { narrationStartUs } from "./assembly";
+import { bodySpan } from "./bookends";
 import { clipEnd } from "./compositor";
 import { finish } from "./edit";
 import { envelopeGain, SILENT_DB, type EnvelopeCorner, type EnvelopePoint } from "./envelope";
@@ -90,7 +91,8 @@ export interface ChapterSpan {
 
 /**
  * Where the chapters are on the timeline: from one chapter marker of the assembly to the next;
- * the first chapter begins with the video, the last one ends with it.
+ * the first chapter begins with the video, the last one ends with it. The intro and outro bring
+ * their own sound, so the music is between them (ADR 0060).
  */
 export function chapterSpans(project: Project, timeline: Timeline = project.timeline): ChapterSpan[] {
   const at = new Map(timeline.markers.filter((m) => m.kind === "chapter").map((m) => [m.id, m.at_us]));
@@ -98,10 +100,11 @@ export function chapterSpans(project: Project, timeline: Timeline = project.time
     .chapters.map((c) => ({ chapterId: c.id, startUs: at.get(`chapter_${c.id}`) }))
     .filter((c): c is { chapterId: string; startUs: number } => c.startUs !== undefined)
     .sort((a, b) => a.startUs - b.startUs);
+  const body = bodySpan(timeline);
   return placed.map((c, i) => ({
     chapterId: c.chapterId,
-    startUs: i === 0 ? 0 : c.startUs,
-    endUs: i + 1 < placed.length ? placed[i + 1]!.startUs : timeline.duration_us,
+    startUs: i === 0 ? body.startUs : c.startUs,
+    endUs: i + 1 < placed.length ? placed[i + 1]!.startUs : body.endUs,
   }));
 }
 
@@ -438,7 +441,7 @@ export function momentTimes(project: Project): MomentAt[] {
       const words = sceneWords(scene, layout, starts);
       if (!words?.length) continue;
       const word = words[anchorIndex(words.map((w) => w.text), moment.anchor)]!;
-      out.push({ chapterId: chapter.id, kind: moment.kind, atUs: LEAD_IN_US + word.start_us });
+      out.push({ chapterId: chapter.id, kind: moment.kind, atUs: narrationStartUs(project) + word.start_us });
     }
   }
   return out.sort((a, b) => a.atUs - b.atUs);

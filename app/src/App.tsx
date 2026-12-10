@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { EngineGate } from "./components/EngineGate";
+import { BookendsDialog } from "./components/BookendsDialog";
 import { HistoryDialog } from "./components/HistoryDialog";
 import { SeriesPresetDialog } from "./components/SeriesPresetDialog";
 import { JobsDrawer } from "./components/JobsDrawer";
@@ -27,6 +28,7 @@ export function App() {
   const [jobsOpen, setJobsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [seriesOpen, setSeriesOpen] = useState(false);
+  const [bookendsOpen, setBookendsOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -60,6 +62,7 @@ export function App() {
         onToggleJobs={() => setJobsOpen((o) => !o)}
         onOpenHistory={() => setHistoryOpen(true)}
         onOpenSeries={() => setSeriesOpen(true)}
+        onOpenBookends={() => setBookendsOpen(true)}
       />
       {connected === false && <div className="banner">{t("engine.disconnected")}</div>}
       <main className="main">
@@ -71,6 +74,7 @@ export function App() {
       </main>
       {historyOpen && <HistoryDialog onClose={() => setHistoryOpen(false)} />}
       {seriesOpen && <SeriesPresetDialog onClose={() => setSeriesOpen(false)} />}
+      {bookendsOpen && <BookendsDialog onClose={() => setBookendsOpen(false)} />}
       {toast && <div className="toast">{toast}</div>}
     </div>
   );

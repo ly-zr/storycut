@@ -8,7 +8,8 @@
 // graphics sounds keep the other effects tracks.
 
 import type { AmbienceBed, AmbienceSound, ChapterAmbience, Clip, Job, MediaCandidate, Project, ScriptChapter, Timeline, Track } from "../engine/types";
-import { LEAD_IN_US } from "./assembly";
+import { narrationStartUs } from "./assembly";
+import { bodySpan } from "./bookends";
 import { clipEnd } from "./compositor";
 import { finish } from "./edit";
 import { assetFor, narrationLayout, retimeScenes, scenesOf, type Downloaded } from "./storyboard";
@@ -333,7 +334,7 @@ export function bedSpans(project: Project): BedSpan[] {
       const first = byId.get(bed.from_scene_id);
       const last = byId.get(bed.to_scene_id);
       if (!first || !last || stale.has(first.id) || stale.has(last.id) || last.end_us <= first.start_us) continue;
-      spans.push({ kind: bed.kind, startUs: LEAD_IN_US + first.start_us, endUs: LEAD_IN_US + last.end_us });
+      spans.push({ kind: bed.kind, startUs: narrationStartUs(project) + first.start_us, endUs: narrationStartUs(project) + last.end_us });
     }
   }
   spans.sort((a, b) => a.startUs - b.startUs);
@@ -377,7 +378,8 @@ export function placeAmbience(project: Project, timeline: Timeline, newId: () =>
   const assets = project.assets as Record<string, { duration_us?: number | null } | undefined>;
   const manual = track.clips.filter((c) => !isAutoAmbience(c));
   const clips: Clip[] = [...manual];
-  const end = timeline.duration_us;
+  // The outro brings its own sound (ADR 0060).
+  const end = bodySpan(timeline).endUs;
   let placed = 0;
   let skipped = 0;
   /** The last clip laid, for a crossfade into the next bed. */
