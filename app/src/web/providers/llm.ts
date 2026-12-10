@@ -615,3 +615,29 @@ export async function generateStructured<T>(
   }
   throw new ProviderError("llm", "bad_response", `invalid JSON after retries: ${lastError}`);
 }
+
+// -- manual mode: the user asks a web chat (claude.ai, ChatGPT...) and pastes the answer ------
+export const MANUAL_TAIL = "Reply with only the JSON object described above: no introduction, no comments, no Markdown around it.";
+
+/** One text to paste into a web chat: the system rules, the task and the answer format. */
+export function manualPromptText(messages: Message[]): string {
+  return [...messages.map((m) => m.content.trim()).filter(Boolean), MANUAL_TAIL].join("\n\n");
+}
+
+/** Validates a pasted answer; plain text is accepted where the task allows it. */
+export function parseManual<T>(text: string, validate: Validator<T>, plain?: (text: string) => unknown): T {
+  if (!text.trim()) throw new ProviderError("manual", "bad_response", "the pasted answer is empty");
+  try {
+    return validate(extractJson(text));
+  } catch (error) {
+    if (plain) {
+      try {
+        return validate(plain(text));
+      } catch {
+        // fall through to the JSON error
+      }
+    }
+    const detail = (error instanceof Error ? error.message : String(error)).slice(0, 500);
+    throw new ProviderError("manual", "bad_response", `the pasted answer is not the expected JSON: ${detail}`);
+  }
+}

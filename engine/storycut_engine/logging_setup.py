@@ -13,7 +13,9 @@ _PATTERNS = [
     re.compile(r"(?i)((?:token|api[_-]?key|key|secret|password)=)[^&\s\"']+"),
     re.compile(r"(?i)(\"(?:token|api_key|apikey|key|secret|password)\"\s*:\s*\")[^\"]+"),
     # Well-known API key formats (Google, Groq, Cerebras, OpenRouter/OpenAI), wherever they appear.
-    re.compile(r"()\b(?:AIza[0-9A-Za-z_-]{30,}|gsk_[0-9A-Za-z]{20,}|csk-[0-9A-Za-z]{20,}|sk-[0-9A-Za-z_-]{20,})"),
+    re.compile(
+        r"()\b(?:AIza[0-9A-Za-z_-]{30,}|gsk_[0-9A-Za-z]{20,}|csk-[0-9A-Za-z]{20,}|sk-[0-9A-Za-z_-]{20,})"
+    ),
 ]
 
 

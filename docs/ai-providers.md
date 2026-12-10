@@ -34,6 +34,7 @@ class Provider(Protocol):
 | Cerebras (бесплатный тариф) | free_api | Очень быстро; gpt-oss, Qwen, Llama |
 | OpenRouter (бесплатные модели) | free_api | Резерв |
 | OpenAI / Anthropic / xAI | user_key | Только если пользователь сам ввёл ключ |
+| Ручной режим (claude.ai, ChatGPT, Gemini, Grok, DeepSeek) | manual | Пользователь сам переносит запрос и ответ, [ADR 0070](decisions/0070-manual-text-mode.md) |
 
 - Все промпты лежат в `engine/storycut_engine/prompts/` как шаблоны и версионируются.
   Веб-движок использует те же файлы ([ADR 0003](decisions/0003-text-ai-providers.md)).

@@ -1775,5 +1775,18 @@
       "heading": "Licenses of the material of \"{{title}}\"",
       "made": "made with: {{by}}"
     }
+  },
+  "manualScript": {
+    "button": "Via Claude manually",
+    "buttonHint": "Write chapters in your own free chat (claude.ai, ChatGPT, Gemini…) and paste the answers here",
+    "title": "Script via a web chat",
+    "hint": "StoryCut copies a ready prompt for the chapter and opens the chat. Paste the prompt into a new chat, wait for the answer, copy all of it and paste it below. Chapters go in order: each continues the previous one.",
+    "open": "Copy prompt and open {{service}}",
+    "copied": "Prompt copied: paste it into the chat (Ctrl+V)",
+    "answer": "Chat answer",
+    "answerPlaceholder": "Paste the whole answer here (JSON or plain text in paragraphs)",
+    "limits": "Free chat plans limit messages: a long script can be written over several sittings. The app does not control the site: its terms forbid that.",
+    "insert": "Insert and finish",
+    "insertNext": "Insert and go to the next chapter"
   }
 }
