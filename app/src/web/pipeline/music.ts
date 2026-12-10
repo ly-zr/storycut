@@ -11,6 +11,7 @@ import { generateStructured, ProviderError, type LlmChain } from "../providers/l
 import { musicLicenseAllowed, type MediaProvider, type SearchRequest } from "../providers/media";
 import type { KeyValueStore } from "../storage";
 import { download, mediaKey, SceneSearch, toCandidate, type DownloadedAsset, type MediaSourceList, type SearchCache } from "./media";
+import { musicLine } from "../../lib/genres";
 import { render } from "../prompts";
 import { languageName, messages, toTopic, topicBlock } from "./writing";
 
@@ -97,6 +98,7 @@ export function planPrompt(params: Obj): string {
     title: clean(params.title) || "(untitled)",
     genre: str(params.genre ?? "documentary").replace(/_/g, " "),
     style: str(params.style ?? "dramatic").replace(/_/g, " "),
+    genre_music: musicLine(str(params.genre ?? "documentary")),
     chapters: chapters.map((c, i) => `${i + 1}. ${clean(c.title) || "(untitled)"}: ${clean(c.text)}`).join("\n"),
     moods: catalogLines(MOODS),
     styles: catalogLines(STYLES),

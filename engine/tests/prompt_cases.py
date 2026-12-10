@@ -59,6 +59,7 @@ CASES: list[tuple[str, str, dict[str, Any]]] = [
     ("concepts", "de", {"topic": TOPIC, "narration": NARRATION}),
     ("refine", "ru", {"topic": TOPIC, "concept": CONCEPT, "instruction": "больше интриги"}),
     ("merge", "es", {"topic": TOPIC, "concepts": [CONCEPT, CONCEPT]}),
+    ("concepts", "en", {"topic": TOPIC, "narration": {"genre": "custom_genre"}}),
     (
         "chapter",
         "ru",
@@ -122,6 +123,15 @@ CASES: list[tuple[str, str, dict[str, Any]]] = [
                 {"id": "c1", "title": "Цепь", "text": "Весной  1453 года\nгород ждал."},
                 {"id": "c2", "title": "", "text": "Штурм начался на рассвете."},
             ],
+        },
+    ),
+    (
+        "music",
+        "en",
+        {
+            "topic": TOPIC,
+            "genre": "custom_genre",
+            "chapters": [{"id": "c1", "title": "One", "text": "Text."}],
         },
     ),
     (

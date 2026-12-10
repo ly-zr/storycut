@@ -6,6 +6,7 @@ import type { Clip, Language, MediaAsset, Project, Script, Timeline, Track } fro
 import { clipEnd } from "./compositor";
 import { finish } from "./edit";
 import { stripMarkup } from "./voice";
+import { DEFAULT_LONG_SHOT_S, longShotUs } from "./genres";
 import { countWords, narrationOf, scriptOf, WORDS_PER_MINUTE } from "./wizard";
 
 export type PaceIssueKind = "long_shot" | "dense_speech" | "silence" | "no_accents" | "no_hook";
@@ -25,8 +26,8 @@ export interface PaceIssue {
   target: number;
 }
 
-/** A picture that stays this long without a cut is a problem. */
-export const LONG_SHOT_US = 10_000_000;
+/** A picture that stays this long without a cut is a problem (unless the genre says otherwise). */
+export const LONG_SHOT_US = DEFAULT_LONG_SHOT_S * 1_000_000;
 /** Speech this much above the pace of the template is too dense. */
 export const DENSE_RATIO = 1.2;
 /** Speech density is measured over windows this long, moved by `DENSITY_STEP_US`. */
@@ -59,7 +60,7 @@ function union(ranges: [number, number][]): [number, number][] {
 const covered = (ranges: [number, number][], from: number, to: number): boolean =>
   ranges.some(([a, b]) => a <= from && b >= to);
 
-function longShots(timeline: Timeline, assets: Project["assets"]): PaceIssue[] {
+function longShots(timeline: Timeline, assets: Project["assets"], limitUs: number): PaceIssue[] {
   const main = timeline.tracks.find((t) => t.kind === "main_video" && !t.hidden);
   if (!main?.clips.length) return [];
   const points = new Set<number>();
@@ -77,7 +78,7 @@ function longShots(timeline: Timeline, assets: Project["assets"]): PaceIssue[] {
   for (let i = 1; i < sorted.length; i++) {
     const a = sorted[i - 1]!;
     const b = sorted[i]!;
-    if (b - a <= LONG_SHOT_US || a < from || b > to) continue;
+    if (b - a <= limitUs || a < from || b > to) continue;
     const mid = (a + b) / 2;
     const clip = main.clips.find((c) => c.start_us <= mid && clipEnd(c) >= mid) ?? null;
     if (!clip) continue;
@@ -228,11 +229,12 @@ function noHook(project: Project, wpm: number): PaceIssue[] {
 /** Every problem of the project's timeline, in time order. */
 export function paceIssues(project: Project): PaceIssue[] {
   const timeline = project.timeline;
-  const target = WORDS_PER_MINUTE[narrationOf(project).pace] ?? WORDS_PER_MINUTE.medium;
+  const narration = narrationOf(project);
+  const target = WORDS_PER_MINUTE[narration.pace] ?? WORDS_PER_MINUTE.medium;
   const spoken = spokenParts(timeline, project.assets, wordsByAsset(scriptOf(project)));
   return [
     ...noHook(project, target),
-    ...longShots(timeline, project.assets),
+    ...longShots(timeline, project.assets, longShotUs(narration.genre)),
     ...denseSpeech(spoken, target),
     ...silences(timeline, spoken),
     ...chaptersWithoutAccents(timeline),

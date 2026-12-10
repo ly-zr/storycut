@@ -39,7 +39,7 @@ export const fromClipType = (type: string | undefined | null): TransitionType | 
 };
 
 /** Weights of the transition sets. "cut" means no transition at all. */
-type Pool = Partial<Record<TransitionType | "cut", number>>;
+export type Pool = Partial<Record<TransitionType | "cut", number>>;
 
 /** Inside a chapter: short and soft. */
 export const SOFT_POOL: Pool = { cut: 3, fade: 4, smoothleft: 1, smoothright: 1, fadeblack: 1 };
@@ -79,16 +79,22 @@ export interface Pick {
  * type used in the last NO_REPEAT_JOINTS joints is skipped (cuts do not count), and a
  * transition is never longer than MAX_SHARE of either clip.
  */
-export function pickTransitions(joints: Joint[], random: (index: number) => () => number): (Pick | null)[] {
+export function pickTransitions(
+  joints: Joint[],
+  random: (index: number) => () => number,
+  pools: { soft: Pool; chapter: Pool } = { soft: SOFT_POOL, chapter: CHAPTER_POOL },
+): (Pick | null)[] {
   const recent: (TransitionType | null)[] = [];
   return joints.map((joint, index) => {
     const next = random(index);
     const draw = next();
-    const pool = joint.chapterBreak ? CHAPTER_POOL : SOFT_POOL;
+    const pool = joint.chapterBreak ? pools.chapter : pools.soft;
     const blocked = new Set(recent.slice(-NO_REPEAT_JOINTS));
-    const entries = (Object.entries(pool) as [TransitionType | "cut", number][]).filter(
-      ([name]) => name === "cut" || !blocked.has(name),
-    );
+    const all = Object.entries(pool) as [TransitionType | "cut", number][];
+    const free = all.filter(([name]) => name === "cut" || !blocked.has(name));
+    // A small set may have every type used recently: then the oldest repeats.
+    const other = all.filter(([name]) => name !== recent[recent.length - 1]);
+    const entries = free.length ? free : other.length ? other.slice(0, 1) : all;
     const total = entries.reduce((s, [, w]) => s + w, 0);
     let at = draw * total;
     let chosen: TransitionType | "cut" = entries[entries.length - 1]![0];

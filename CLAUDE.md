@@ -126,7 +126,7 @@ engine/               Python-движок
     render/           сборка графа FFmpeg, прокси, экспорт
     models/           менеджер моделей и VRAM
   tests/
-templates/            шаблоны моушен-графики, жанров, переходов, LUT
+templates/            шаблоны моушен-графики, переходов, LUT (жанры — engine/storycut_engine/prompts/genres)
 docs/                 спецификации
 ```
 

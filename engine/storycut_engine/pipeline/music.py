@@ -43,6 +43,7 @@ from ..providers.media import (
     music_license_allowed,
 )
 from ..providers.music import GeneratedPiece, MusicGenerators
+from .genres import music_line
 from .media import SceneSearch, SearchCache, download
 from .storyboard import SceneText
 from .voice import project_folder
@@ -193,6 +194,7 @@ def plan_prompt(params: dict[str, Any]) -> str:
         title=_clean(p.title) or "(untitled)",
         genre=p.genre.replace("_", " "),
         style=p.style.replace("_", " "),
+        genre_music=music_line(p.genre),
         chapters=chapters,
         moods=_catalog_lines(moods()),
         styles=_catalog_lines(styles()),

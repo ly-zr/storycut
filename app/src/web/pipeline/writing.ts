@@ -4,6 +4,7 @@
 
 import type { Concept, ConceptChapter, Narration, Topic } from "../../engine/types";
 import type { JobContext, JobHandler } from "../jobQueue";
+import { scriptLines } from "../../lib/genres";
 import { render } from "../prompts";
 import { generateStructured, type LlmChain, type Message } from "../providers/llm";
 
@@ -122,6 +123,7 @@ export function narrationBlock(n: Narration): string {
     `- pace: ${n.pace} (~${wordsPerMinute(n)} words per minute)`,
     `- audience: ${words(n.audience)}`,
     `- duration: ${n.duration_min} minutes (~${targetWords(n)} words)`,
+    ...scriptLines(n.genre),
   ].join("\n");
 }
 
