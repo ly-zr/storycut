@@ -1,9 +1,12 @@
-// Photo restoration (ADR 0054): a small picture clip is swapped for a larger copy the engine
-// makes with Real-ESRGAN. The copy has the picture's shape, so the clip keeps its motion,
-// transform, fades and filters; it remembers the original to go back.
+// Photo restoration: a picture clip is swapped for a copy the engine makes, larger with
+// Real-ESRGAN (ADR 0054) or in color with DDColor (ADR 0055). The copy has the picture's shape,
+// so the clip keeps its motion, transform, fades and filters; it remembers the original to go
+// back.
 
 import type { Clip, MediaAsset, Project, Timeline } from "../engine/types";
 import { isKenBurns } from "./kenBurns";
+
+export type RestoreStep = "upscaled" | "colorized";
 
 /** What a restored clip keeps in `params.restore`. */
 export interface RestoreMark {
@@ -11,6 +14,20 @@ export interface RestoreMark {
   source: string;
   /** Its size before. */
   from: [number, number];
+  upscaled?: boolean;
+  colorized?: boolean;
+}
+
+/** Result of an image.colorize job. */
+export interface ColorizeResult {
+  needed: boolean;
+  from: [number, number];
+  /** How many hues the picture has: above 5 it is in color already. */
+  spread: number;
+  path?: string;
+  width?: number;
+  height?: number;
+  model: string;
 }
 
 /** Result of an image.upscale job. */
@@ -26,7 +43,9 @@ export interface UpscaleResult {
 
 export function restoreOf(clip: Clip): RestoreMark | null {
   const mark = clip.params?.restore as RestoreMark | undefined;
-  return mark && typeof mark.source === "string" ? mark : null;
+  if (!mark || typeof mark.source !== "string") return null;
+  // Marks from before colorization only knew upscaling.
+  return mark.upscaled === undefined && mark.colorized === undefined ? { ...mark, upscaled: true } : mark;
 }
 
 /** How far the clip zooms into its picture at most: Ken Burns zoom times its own scale. */
@@ -50,8 +69,15 @@ export function upscaleParams(project: Project, directory: string, clip: Clip): 
   return { directory, path: asset.path, width, height, zoom: clipZoom(clip) };
 }
 
-/** The larger picture: the original's source, author and license stay. */
-export function upscaledAsset(id: string, picture: MediaAsset, result: UpscaleResult): MediaAsset | null {
+/** Parameters of the image.colorize job for a picture clip. */
+export function colorizeParams(project: Project, directory: string, clip: Clip): Record<string, unknown> | null {
+  const asset = clip.asset_id ? (project.assets[clip.asset_id] as MediaAsset | undefined) : undefined;
+  if (!asset || asset.kind !== "image") return null;
+  return { directory, path: asset.path };
+}
+
+/** The new picture (larger or in color): the original's source, author and license stay. */
+export function restoredAsset(id: string, picture: MediaAsset, result: UpscaleResult | ColorizeResult): MediaAsset | null {
   if (!result.needed || !result.path || !result.width || !result.height) return null;
   return {
     id,
@@ -70,14 +96,22 @@ const findClip = (timeline: Timeline, clipId: string) => {
   return track ? { track, clip: track.clips.find((c) => c.id === clipId)! } : null;
 };
 
-/** The clip shows the larger picture; everything else about it stays. */
-export function applyUpscale(timeline: Timeline, clipId: string, pictureId: string, larger: MediaAsset, from: [number, number]): Timeline | null {
+export const upscaledAsset = restoredAsset;
+
+/** The clip shows the new picture; everything else about it stays. */
+export function applyRestore(timeline: Timeline, clipId: string, pictureId: string, made: MediaAsset, from: [number, number], step: RestoreStep): Timeline | null {
   const found = findClip(timeline, clipId);
-  if (!found || found.track.locked || found.clip.asset_id !== pictureId || pictureId === larger.id) return null;
+  if (!found || found.track.locked || found.clip.asset_id !== pictureId || pictureId === made.id) return null;
   // Restored twice, the clip still goes back to the very first picture.
-  const mark: RestoreMark = restoreOf(found.clip) ?? { source: pictureId, from };
-  return withClip(timeline, clipId, (c) => ({ ...c, asset_id: larger.id, params: { ...c.params, restore: mark } }));
+  const mark: RestoreMark = { ...(restoreOf(found.clip) ?? { source: pictureId, from }), [step]: true };
+  return withClip(timeline, clipId, (c) => ({ ...c, asset_id: made.id, params: { ...c.params, restore: mark } }));
 }
+
+export const applyUpscale = (timeline: Timeline, clipId: string, pictureId: string, larger: MediaAsset, from: [number, number]) =>
+  applyRestore(timeline, clipId, pictureId, larger, from, "upscaled");
+
+export const applyColorize = (timeline: Timeline, clipId: string, pictureId: string, colored: MediaAsset, from: [number, number]) =>
+  applyRestore(timeline, clipId, pictureId, colored, from, "colorized");
 
 /** Back to the original picture. */
 export function removeRestore(timeline: Timeline, clipId: string, assets: Project["assets"]): Timeline | null {

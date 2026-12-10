@@ -35,7 +35,7 @@ type FetchFn = typeof fetch;
 /** Typed client for the local (Python) engine HTTP API. */
 export class EngineClient implements EngineApi {
   readonly kind = "local";
-  readonly capabilities: EngineCapabilities = { projectFolders: true, localModels: true, voice: true, wordTimings: true, mediaSearch: true, render: true, proxies: true, exactPreview: true, parallax: true, upscale: true };
+  readonly capabilities: EngineCapabilities = { projectFolders: true, localModels: true, voice: true, wordTimings: true, mediaSearch: true, render: true, proxies: true, exactPreview: true, parallax: true, upscale: true, colorize: true };
 
   constructor(
     readonly baseUrl: string,

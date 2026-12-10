@@ -145,7 +145,7 @@ faster-whisper (large-v3-turbo int8_float16 на GPU ≈ 1,8 ГБ VRAM или sm
 |---|---|
 | Карта глубины для параллакса | Depth Anything V2 Small (ONNX fp16, CPU, 49 МБ, без VRAM; категория `depth`, [ADR 0053](decisions/0053-parallax.md)) |
 | Апскейл | Real-ESRGAN General x4v3 (ONNX от Qualcomm AI Hub, CPU, 4,5 МБ, без VRAM; категория `upscale`, [ADR 0054](decisions/0054-upscale.md)) |
-| Колоризация ч/б | DDColor |
+| Колоризация ч/б | DDColor (ONNX от Qualcomm AI Hub, CPU, 206 МБ, без VRAM; категория `colorize`, [ADR 0055](decisions/0055-colorize.md)) |
 | Удаление фона (вырезка персонажа для слоёв) | BiRefNet / RMBG (проверить лицензию) |
 
 Лицензии всех моделей и сервисов → [licenses.md](licenses.md).

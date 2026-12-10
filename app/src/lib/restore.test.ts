@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Clip, MediaAsset, Project, Timeline } from "../engine/types";
-import { applyUpscale, clipZoom, removeRestore, restoreOf, upscaledAsset, upscaleParams, wantedFactor, type UpscaleResult } from "./restore";
+import { applyColorize, applyUpscale, clipZoom, colorizeParams, removeRestore, restoreOf, restoredAsset, upscaledAsset, upscaleParams, wantedFactor, type ColorizeResult, type UpscaleResult } from "./restore";
 
 const S = 1_000_000;
 const RES: [number, number] = [1920, 1080];
@@ -86,7 +86,7 @@ describe("restore", () => {
     const next = applyUpscale(timeline(before), "c1", "pic", larger, [640, 480])!;
     const after = next.tracks[0]!.clips[0]!;
     expect(after.asset_id).toBe("big");
-    expect(restoreOf(after)).toEqual({ source: "pic", from: [640, 480] });
+    expect(restoreOf(after)).toEqual({ source: "pic", from: [640, 480], upscaled: true });
     expect({ ...after, asset_id: before.asset_id, params: before.params }).toEqual(before);
     expect(after.params.scene_ids).toEqual(["s1"]);
 
@@ -106,6 +106,33 @@ describe("restore", () => {
     const once = applyUpscale(timeline(clip()), "c1", "pic", larger, [640, 480])!;
     const bigger: MediaAsset = { ...larger, id: "bigger" };
     const twice = applyUpscale(once, "c1", "big", bigger, [2304, 1728])!;
-    expect(restoreOf(twice.tracks[0]!.clips[0]!)).toEqual({ source: "pic", from: [640, 480] });
+    expect(restoreOf(twice.tracks[0]!.clips[0]!)).toEqual({ source: "pic", from: [640, 480], upscaled: true });
+  });
+
+  it("colors the picture, then upscales it, and goes back to the very first one", () => {
+    expect(colorizeParams(project(clip()), "D:/p", clip())).toEqual({ directory: "D:/p", path: "media/pic.jpg" });
+    const colored: ColorizeResult = { needed: true, from: [640, 480], spread: 0.4, path: "media/colorized_x.jpg", width: 640, height: 480, model: "DDColor" };
+    const color = restoredAsset("color", picture, colored)!;
+    expect(color).toMatchObject({ path: "media/colorized_x.jpg", width: 640, height: 480, origin });
+    expect(restoredAsset("color", picture, { ...colored, needed: false, path: undefined })).toBeNull();
+
+    const before = clip();
+    const once = applyColorize(timeline(before), "c1", "pic", color, [640, 480])!;
+    expect(restoreOf(once.tracks[0]!.clips[0]!)).toEqual({ source: "pic", from: [640, 480], colorized: true });
+    const larger: MediaAsset = { ...upscaledAsset("big", color, result)!, origin };
+    const twice = applyUpscale(once, "c1", "color", larger, [640, 480])!;
+    expect(twice.tracks[0]!.clips[0]!.asset_id).toBe("big");
+    expect(restoreOf(twice.tracks[0]!.clips[0]!)).toEqual({ source: "pic", from: [640, 480], colorized: true, upscaled: true });
+
+    const back = removeRestore(twice, "c1", { pic: picture, color, big: larger })!;
+    expect(back.tracks[0]!.clips[0]).toEqual(before);
+  });
+
+  it("reads marks made before colorization as upscaled", () => {
+    const old = clip({ asset_id: "big", params: { scene_ids: ["s1"], restore: { source: "pic", from: [640, 480] } } });
+    expect(restoreOf(old)).toEqual({ source: "pic", from: [640, 480], upscaled: true });
+    const color: MediaAsset = { ...picture, id: "color", path: "media/colorized_y.jpg" };
+    const next = applyColorize(timeline(old), "c1", "big", color, [2304, 1728])!;
+    expect(restoreOf(next.tracks[0]!.clips[0]!)).toEqual({ source: "pic", from: [640, 480], upscaled: true, colorized: true });
   });
 });
