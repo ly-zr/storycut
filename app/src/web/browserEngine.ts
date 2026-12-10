@@ -211,7 +211,10 @@ export class BrowserEngine implements EngineApi {
     this.queue.register("render.export", exportHandler(store, (id) => this.readProject(id), projectIdOf), "gpu");
     this.queue.register("media.proxy", proxyHandler(store, this.pictures, projectIdOf), "cpu");
     // Same pool as the desktop engine, where the generator holds the GPU.
-    const generators: ImageGeneratorList = { active: () => this.activeImageGenerator() };
+    const generators: ImageGeneratorList = {
+      active: () => this.activeImageGenerator(),
+      pick: (providerId, model) => this.pickImageGenerator(providerId, model),
+    };
     this.queue.register("image.generate", imageHandlers(generators, store, projectIdOf)["image.generate"]!, "gpu");
   }
 
@@ -627,7 +630,7 @@ export class BrowserEngine implements EngineApi {
   }
 
   async setProviderKey(providerId: string, key: string | null): Promise<ProvidersState> {
-    if (!this.llm.providers.has(providerId) && !this.media.has(providerId)) throw new Error("no such provider");
+    if (!this.llm.providers.has(providerId) && !this.media.has(providerId) && !this.images.has(providerId)) throw new Error("no such provider");
     const value = (key ?? "").trim();
     if (value) {
       this.keys.set(providerId, value);
@@ -641,7 +644,17 @@ export class BrowserEngine implements EngineApi {
 
   private imageOptions(providerId: string): ImageOptions {
     const entry = (this.providerSettings.image ?? []).find((e) => e.id === providerId);
-    return { model: entry?.model, base_url: entry?.base_url };
+    const key = this.keys.get(providerId);
+    return { model: entry?.model, base_url: entry?.base_url, ...(key ? { key } : {}) };
+  }
+
+  /** The named generator (enabled or not) with an optional model, or the first enabled one. */
+  private pickImageGenerator(providerId: string, model: string): [ImageProvider, ImageOptions] | null {
+    if (!providerId) return this.activeImageGenerator();
+    const provider = this.images.get(providerId);
+    if (!provider) throw new Error(`no image generator ${providerId}`);
+    const options = this.imageOptions(providerId);
+    return [provider, model ? { ...options, model } : options];
   }
 
   private activeImageGenerator(): [ImageProvider, ImageOptions] | null {

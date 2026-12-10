@@ -166,3 +166,36 @@ def test_one_kie_key_and_a_budget(tmp_path: Path) -> None:
         ]
         assert done["result"]["spent_usd"] == pytest.approx(0.02)
         assert len(server.tasks) == 1
+
+
+async def test_cloudflare_through_the_storycut_worker() -> None:
+    seen: list[httpx.Request] = []
+
+    def worker(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.headers.get("Authorization") != "Bearer secret":
+            return httpx.Response(401, json={"error": "wrong or missing token", "kind": "auth"})
+        if request.url.path == "/health":
+            return httpx.Response(200, json={"ok": True, "models": [], "version": 1})
+        if json.loads(request.content).get("prompt") == "spent":
+            return httpx.Response(429, json={"error": "neurons", "kind": "quota"})
+        return httpx.Response(200, content=png(64, 64), headers={"Content-Type": "image/png"})
+
+    base = "https://storycut-flux.me.workers.dev/"
+    async with httpx.AsyncClient(transport=httpx.MockTransport(worker)) as http:
+        provider = CloudflareImageProvider(http)
+        options = {"key": "secret", "base_url": base}
+        assert (await provider.health(options)).ok
+        image = await provider.generate("A ship", seed=3, options={**options, "model": KLEIN})
+        assert Image.open(io.BytesIO(image.data or b"")).size == (1344, 768)
+        sent = json.loads(seen[-1].content)
+        assert str(seen[-1].url) == "https://storycut-flux.me.workers.dev/image"
+        assert sent["model"] == KLEIN and sent["seed"] == 3 and sent["width"] == 1344
+        with pytest.raises(ProviderError) as spent:
+            await provider.generate("spent", seed=1, options=options)
+        assert spent.value.kind == "quota"
+        with pytest.raises(ProviderError) as wrong:
+            await provider.health({"key": "nope", "base_url": base})
+        assert wrong.value.kind == "auth"
+        with pytest.raises(ProviderError):
+            await provider.health({"key": "secret", "base_url": "http://evil.example"})

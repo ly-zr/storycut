@@ -126,6 +126,7 @@ engine/               Python-движок
     render/           сборка графа FFmpeg, прокси, экспорт
     models/           менеджер моделей и VRAM
   tests/
+worker/               Cloudflare Worker пользователя: FLUX для веба и десктопа (ADR 0072)
 templates/            шаблоны моушен-графики, переходов, LUT (жанры — engine/storycut_engine/prompts/genres)
 docs/                 спецификации
 ```

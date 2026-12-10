@@ -7,6 +7,10 @@ API token with the "Workers AI" permission, saved together as `ACCOUNT_ID:TOKEN`
 FLUX.1-schnell makes square 1024x1024 pictures: the middle 16:9 band is cut out and scaled
 to the frame. FLUX.2-klein-4B takes the size directly (multipart input). Both models are
 Apache 2.0, so the pictures may be used in monetized videos.
+
+With a server address (`base_url`) the pictures come from the user's StoryCut Worker
+(worker/storycut-worker.js, ADR 0072) instead: the key is then the Worker's own secret, and the
+same Worker serves the web version.
 """
 
 from __future__ import annotations
@@ -92,7 +96,51 @@ class CloudflareImageProvider:
         except ValueError as exc:
             raise ProviderError("cloudflare", "bad_response", "not JSON") from exc
 
+    @staticmethod
+    def worker(options: dict[str, str] | None) -> tuple[str, str] | None:
+        """The StoryCut Worker's address and secret, when the settings give an address."""
+        base = ((options or {}).get("base_url") or "").strip().rstrip("/")
+        if not base:
+            return None
+        if not base.startswith("https://") and not base.startswith("http://127.0.0.1"):
+            raise ProviderError(
+                "cloudflare", "bad_request", "the Worker address must start with https://"
+            )
+        token = ((options or {}).get("key") or "").strip()
+        if not token:
+            raise ProviderError(
+                "cloudflare", "no_key", "save the Worker's STORYCUT_TOKEN as the Cloudflare key"
+            )
+        return base, token
+
+    async def _worker_call(
+        self, base: str, token: str, method: str, path: str, **kwargs: Any
+    ) -> httpx.Response:
+        try:
+            response = await self.http.request(
+                method,
+                f"{base}{path}",
+                headers={"Authorization": f"Bearer {token}"},
+                timeout=TIMEOUT_S,
+                **kwargs,
+            )
+        except httpx.HTTPError as exc:
+            raise ProviderError("cloudflare", "unavailable", f"no answer ({exc})") from exc
+        if response.status_code != 200:
+            try:
+                body = response.json()
+                kind = str(body.get("kind") or classify_status(response.status_code))
+                text = str(body.get("error") or "")
+            except ValueError:
+                kind, text = classify_status(response.status_code), response.text[:300]
+            raise ProviderError("cloudflare", kind, f"Worker HTTP {response.status_code}: {text}")
+        return response
+
     async def health(self, options: dict[str, str] | None = None) -> HealthStatus:
+        worker = self.worker(options)
+        if worker:
+            await self._worker_call(*worker, "GET", "/health")
+            return HealthStatus(ok=True, message=f"Worker · {self.model(options)}", models=MODELS)
         _, token = split_key((options or {}).get("key"))
         try:
             response = await self.http.get(
@@ -124,10 +172,17 @@ class CloudflareImageProvider:
         reference_weight: float = 0.6,
         negative: str = "",
     ) -> GeneratedImage:
-        account, token = split_key((options or {}).get("key"))
         model = self.model(options)
         if progress:
             progress(0.2, f"Cloudflare {model.rsplit('/', 1)[-1]}")
+        worker = self.worker(options)
+        if worker:
+            asked = {"prompt": prompt[:2048], "model": model, "width": width, "height": height}
+            response = await self._worker_call(
+                *worker, "POST", "/image", json={**asked, "seed": seed}
+            )
+            return self._picture(response.content, prompt, seed, width, height, model)
+        account, token = split_key((options or {}).get("key"))
         if model == KLEIN:
             fields = {
                 "prompt": prompt[:2048],
@@ -147,6 +202,15 @@ class CloudflareImageProvider:
             raise ProviderError("cloudflare", "bad_response", "no picture in the answer")
         try:
             raw = base64.b64decode(encoded)
+        except ValueError as exc:
+            raise ProviderError("cloudflare", "bad_response", f"not a picture ({exc})") from exc
+        return self._picture(raw, prompt, seed, width, height, model)
+
+    @staticmethod
+    def _picture(
+        raw: bytes, prompt: str, seed: int, width: int, height: int, model: str
+    ) -> GeneratedImage:
+        try:
             data = to_frame(raw, width, height)
         except (ValueError, OSError) as exc:
             raise ProviderError("cloudflare", "bad_response", f"not a picture ({exc})") from exc

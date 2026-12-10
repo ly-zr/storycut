@@ -43,6 +43,7 @@ User-Agent запросов к архивам: Wikimedia Commons без конт
 cd engine && uv run ruff check . && uv run ruff format --check . && uv run pytest
 cd app && npm run typecheck && npm test && npm run build
 cd app/src-tauri && cargo fmt --check && cargo clippy -- -D warnings
+cd worker && node --test   # StoryCut Worker для Cloudflare FLUX (ADR 0072)
 ```
 
 Перед коммитом собирается и веб-версия: `cd app && npm run build:web`.

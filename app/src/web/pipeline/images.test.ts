@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { JobContext } from "../jobQueue";
 import { ProviderError } from "../providers/llm";
-import { PollinationsProvider, pictureUrl } from "../providers/image";
+import { CF_KLEIN, CloudflareWorkerProvider, PollinationsProvider, pictureUrl } from "../providers/image";
 import { MemoryStore } from "../storage";
 import { fullPrompt, imageHandlers } from "./images";
 
@@ -65,5 +65,46 @@ describe("image generation (web)", () => {
 
     const none = imageHandlers({ active: () => null }, store, () => "p1")["image.generate"]!;
     await expect(none(ctx({ directory: "x", scenes: [{ id: "s1", prompt: "a" }] }))).rejects.toThrow(/Image generation/);
+  });
+
+  it("makes pictures through the user's StoryCut Worker", async () => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    const worker = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      calls.push({ url: String(input), init });
+      const auth = new Headers(init.headers).get("Authorization");
+      if (auth !== "Bearer secret") return new Response(JSON.stringify({ kind: "auth", error: "wrong or missing token" }), { status: 401 });
+      if (String(input).endsWith("/health")) return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      if (JSON.parse(String(init.body)).prompt === "spent") return new Response(JSON.stringify({ kind: "quota", error: "neurons" }), { status: 429 });
+      return new Response(JPEG, { status: 200, headers: { "content-type": "image/jpeg" } });
+    }) as typeof fetch;
+    const cuts: number[][] = [];
+    const provider = new CloudflareWorkerProvider(worker, async (blob, w, h) => {
+      cuts.push([blob.size, w, h]);
+      return new Blob([blob], { type: "image/png" });
+    });
+    const options = { base_url: "https://storycut-flux.me.workers.dev/", key: "secret" };
+    expect((await provider.health(options)).ok).toBe(true);
+    const picture = await provider.generate("A ship", 4, { ...options, model: CF_KLEIN });
+    expect(calls.at(-1)!.url).toBe("https://storycut-flux.me.workers.dev/image");
+    expect(JSON.parse(String(calls.at(-1)!.init.body))).toMatchObject({ model: CF_KLEIN, seed: 4, width: 1344, height: 768 });
+    expect(picture).toMatchObject({ extension: "png", model: "flux-2-klein-4b", width: 1344 });
+    expect(cuts).toEqual([[JPEG.length, 1344, 768]]);
+    await expect(provider.generate("spent", 1, options)).rejects.toMatchObject({ kind: "quota" });
+    await expect(provider.health({ ...options, key: "nope" })).rejects.toMatchObject({ kind: "auth" });
+    await expect(provider.health({ key: "secret" })).rejects.toMatchObject({ kind: "bad_request" });
+    await expect(provider.health({ base_url: "http://w.example", key: "secret" })).rejects.toMatchObject({ kind: "bad_request" });
+  });
+
+  it("uses the generator a job names", async () => {
+    const store = new MemoryStore();
+    const provider = new PollinationsProvider(fakeFetch());
+    const picked: string[] = [];
+    const handler = imageHandlers(
+      { active: () => null, pick: (id, model) => (picked.push(`${id}/${model}`), [provider, { model }]) },
+      store,
+      () => "p1",
+    )["image.generate"]!;
+    await handler(ctx({ directory: "browser://p1", scenes: [{ id: "s1", prompt: "A ship" }], provider: "pollinations", model: "flux" }));
+    expect(picked).toEqual(["pollinations/flux"]);
   });
 });

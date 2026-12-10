@@ -18,6 +18,8 @@ export const LICENSE = "Generated";
 /** The usable image generator of the user's settings: the first enabled one. */
 export interface ImageGeneratorList {
   active(): [ImageProvider, ImageOptions] | null;
+  /** The named generator for one job (ADR 0071), or the active one when the name is empty. */
+  pick?(providerId: string, model: string): [ImageProvider, ImageOptions] | null;
 }
 
 interface SceneImage {
@@ -93,7 +95,9 @@ export function imageHandlers(
     const scenes = raw.map(toScene);
     const style = typeof ctx.params.style === "string" ? ctx.params.style.slice(0, 500) : "";
     const negative = typeof ctx.params.negative === "string" ? ctx.params.negative.slice(0, 500) : "";
-    const active = generators.active();
+    const providerId = typeof ctx.params.provider === "string" ? ctx.params.provider : "";
+    const model = typeof ctx.params.model === "string" ? ctx.params.model.slice(0, 200) : "";
+    const active = generators.pick ? generators.pick(providerId, model) : generators.active();
     if (!active) throw new Error("no image generator is enabled — open Settings → AI providers → Image generation");
     const [provider, options] = active;
     const done: Record<string, SceneResult> = { ...((ctx.checkpoint?.done as Record<string, SceneResult>) ?? {}) };
