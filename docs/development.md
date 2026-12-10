@@ -136,6 +136,7 @@ DevTools → Application → IndexedDB → `storycut`.
 | `GET/POST /api/jobs`, `POST /api/jobs/{id}/cancel` | Очередь задач |
 | `POST /api/projects/create`, `/open`, `PUT /save` | Проекты |
 | `GET /api/projects/recent`, `/snapshots`; `POST /snapshots/restore` | Недавние, версии |
+| `GET/POST /api/presets`, `DELETE /api/presets/{id}`, `POST /api/presets/{id}/files` | Пресеты серии (ADR 0059) |
 | `GET /api/providers`, `PUT /api/providers/settings` | Провайдеры ИИ: цепочка, модели, есть ли ключ |
 | `PUT /api/providers/{id}/key`, `POST /api/providers/{id}/test` | Записать/удалить ключ, проверить связь |
 | `GET /api/projects/media?directory=&path=` | Файл проекта (например, фрагмент озвучки) |

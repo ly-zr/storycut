@@ -4,6 +4,7 @@ import {
   Film,
   FolderOpen,
   History,
+  Library,
   ListChecks,
   Settings,
   Sparkles,
@@ -19,14 +20,16 @@ interface Props {
   onNavigate: (screen: Screen) => void;
   onToggleJobs: () => void;
   onOpenHistory: () => void;
+  onOpenSeries: () => void;
 }
 
-export function TopBar({ screen, onNavigate, onToggleJobs, onOpenHistory }: Props) {
+export function TopBar({ screen, onNavigate, onToggleJobs, onOpenHistory, onOpenSeries }: Props) {
   const { t } = useTranslation();
   const project = useProject((s) => s.project);
   const saveState = useProject((s) => s.saveState);
   const saveError = useProject((s) => s.saveError);
   const canExport = useEngine((s) => s.client?.exportProject !== undefined);
+  const canSaveSeries = useEngine((s) => s.client?.saveSeriesPreset !== undefined);
   const activeJobs = useEngine(
     (s) => Object.values(s.jobs).filter((j) => j.status === "queued" || j.status === "running").length,
   );
@@ -81,6 +84,11 @@ export function TopBar({ screen, onNavigate, onToggleJobs, onOpenHistory }: Prop
       {project && canExport && (
         <button className="btn ghost icon" title={t("web.export")} onClick={() => void exportProject()}>
           <Download size={16} />
+        </button>
+      )}
+      {project && canSaveSeries && (
+        <button className="btn ghost icon" title={t("series.saveTitle")} onClick={onOpenSeries}>
+          <Library size={16} />
         </button>
       )}
       {project && (

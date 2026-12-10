@@ -8,8 +8,8 @@ import { chooseMotion, isKenBurns, seededRandom, type KenBurnsMotion, type Motio
 import { hasVisual, narrationLayout, retimeScenes, type NarrationLayout } from "./storyboard";
 import { styleOf, subtitleClips } from "./subtitles";
 import { pickTransitions, toClipType } from "./transitions";
-import { transitionPools } from "./genres";
-import { narrationOf, scriptOf } from "./wizard";
+import { assemblyLook, assemblyPools } from "./seriesPreset";
+import { scriptOf } from "./wizard";
 
 /** Silence before the voice starts, and the picture held after it ends. */
 export const LEAD_IN_US = 500_000;
@@ -104,8 +104,9 @@ function mainClips(project: Project, scenes: Scene[], slots: Slot[]): Clip[] {
       chapterBreak: slot.chapterId !== slots[i]!.chapterId,
     })),
     (index) => seededRandom(`transition:${slots[index + 1]!.sceneIds[0]}`),
-    transitionPools(narrationOf(project).genre),
+    assemblyPools(project),
   );
+  const look = assemblyLook(project);
   const ctx: MotionContext = { previous: null, lastZoom: null };
   return slots.map((slot, i) => {
     const inPick = i > 0 ? picks[i - 1] : null;
@@ -135,6 +136,7 @@ function mainClips(project: Project, scenes: Scene[], slots: Slot[]): Clip[] {
     if (inPick) clip.transition_in = { type: toClipType(inPick.type), duration_us: inPick.duration_us };
     if (i === 0) clip.fade_in_us = FADE_IN_US;
     if (i === slots.length - 1) clip.fade_out_us = FADE_OUT_US;
+    if (look.length) clip.filters = JSON.parse(JSON.stringify(look)) as Clip["filters"];
     clip.params = { scene_ids: slot.sceneIds };
     return clip;
   });

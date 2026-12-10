@@ -48,7 +48,7 @@ export function musicLine(id: string): string {
 }
 
 /** Only known transition types; a pool left empty falls back to the default one. */
-function cleanPool(pool: Pool | undefined, fallback: Pool): Pool {
+export function cleanPool(pool: Pool | undefined, fallback: Pool): Pool {
   const known = new Set<string>(["cut", ...TRANSITION_TYPES]);
   const entries = Object.entries(pool ?? {}).filter(([name, w]) => known.has(name) && typeof w === "number" && w > 0);
   return entries.some(([name]) => name !== "cut") ? (Object.fromEntries(entries) as Pool) : fallback;

@@ -165,3 +165,32 @@ describe("browser engine jobs", () => {
     }
   });
 });
+
+describe("browser engine series presets", () => {
+  it("keeps a preset with its files and copies them into a new project", async () => {
+    const { engine: pending, store } = makeEngine();
+    const engine = await pending;
+    const first = await engine.createProject("", "First", "ru");
+    const lut = "LUT_3D_SIZE 2\n" + "0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n";
+    const { path } = await engine.addLut(first.directory, "Film.cube", lut);
+    const saved = await engine.saveSeriesPreset(first.directory, {
+      id: "imp",
+      name: "  Империи ",
+      files: [path, "media/lost.png", "../x", path],
+    });
+    expect(saved).toMatchObject({ id: "imp", name: "Империи", files: [path] });
+    expect((await engine.seriesPresets()).map((p) => p.id)).toEqual(["imp"]);
+
+    const second = await engine.createProject("", "Second", "ru");
+    expect(await engine.copySeriesPresetFiles(second.directory, "imp")).toEqual({ files: [path] });
+    expect(await (await engine.readMedia(second.directory, path)).text()).toBe(lut);
+
+    await expect(engine.saveSeriesPreset(first.directory, { id: "../x", name: "a" })).rejects.toThrow(/bad preset id/);
+    await expect(engine.saveSeriesPreset(first.directory, { id: "b", name: " " })).rejects.toThrow(/needs a name/);
+
+    await engine.deleteSeriesPreset("imp");
+    expect(await engine.seriesPresets()).toEqual([]);
+    expect(await store.keys("presets")).toEqual([]);
+    await expect(engine.copySeriesPresetFiles(second.directory, "imp")).rejects.toThrow(/no such preset/);
+  });
+});

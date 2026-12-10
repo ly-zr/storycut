@@ -401,6 +401,63 @@ export class BrowserEngine implements EngineApi {
     return thumbnail(this.store, this.pictures, projectIdOf(directory), path, kind, atUs, height);
   }
 
+  /** Series presets (ADR 0059): the web twin of the engine's presets folder. */
+  async seriesPresets(): Promise<Record<string, unknown>[]> {
+    const ids = (await this.store.keys("presets")).filter((key) => !key.includes("/"));
+    const presets: Record<string, unknown>[] = [];
+    for (const id of ids) {
+      const preset = await this.store.get<Record<string, unknown>>("presets", id);
+      if (preset && preset.id === id) presets.push(preset);
+    }
+    return presets.sort((a, b) => Number(b.saved_at ?? 0) - Number(a.saved_at ?? 0));
+  }
+
+  async saveSeriesPreset(directory: string, preset: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const projectId = projectIdOf(directory);
+    const id = checkPresetId(preset.id);
+    const name = typeof preset.name === "string" ? preset.name.trim().slice(0, 100) : "";
+    if (!name) throw new Error("a preset needs a name");
+    const files: string[] = [];
+    const blobs: Blob[] = [];
+    for (const item of Array.isArray(preset.files) ? preset.files : []) {
+      const path = presetFilePath(item);
+      if (!path || files.includes(path) || files.length >= MAX_PRESET_FILES) continue;
+      // A file the project lost is left out rather than failing the whole preset.
+      const blob = await this.store.get<Blob>("media", mediaKey(projectId, path));
+      if (!blob) continue;
+      files.push(path);
+      blobs.push(blob);
+    }
+    await this.deleteSeriesPreset(id);
+    for (let i = 0; i < files.length; i++) await this.store.put("presets", `${id}/${files[i]}`, blobs[i]);
+    const saved = { ...preset, name, files, saved_at: Date.now() / 1000 };
+    await this.store.put("presets", id, saved);
+    return saved;
+  }
+
+  async deleteSeriesPreset(id: string): Promise<{ ok: boolean }> {
+    checkPresetId(id);
+    for (const key of await this.store.keys("presets", `${id}/`)) await this.store.delete("presets", key);
+    await this.store.delete("presets", id);
+    return { ok: true };
+  }
+
+  async copySeriesPresetFiles(directory: string, id: string): Promise<{ files: string[] }> {
+    const projectId = projectIdOf(directory);
+    const preset = await this.store.get<Record<string, unknown>>("presets", checkPresetId(id));
+    if (!preset) throw new Error("no such preset");
+    const copied: string[] = [];
+    for (const item of Array.isArray(preset.files) ? preset.files : []) {
+      const path = presetFilePath(item);
+      const blob = path ? await this.store.get<Blob>("presets", `${id}/${path}`) : undefined;
+      if (!path || !blob) continue;
+      const key = mediaKey(projectId, path);
+      if ((await this.store.get("media", key)) === undefined) await this.store.put("media", key, blob);
+      copied.push(path);
+    }
+    return { files: copied };
+  }
+
   /** Adds a .cube LUT to the project's media in browser storage, after checking it parses. */
   async addLut(directory: string, name: string, text: string): Promise<{ path: string }> {
     const id = projectIdOf(directory);
@@ -682,4 +739,22 @@ function describeSnapshot(name: string, s: StoredSnapshot): Snapshot {
 async function sha256(text: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// -- series presets (ADR 0059), the same checks as engine/storycut_engine/project/presets.py --
+
+const MAX_PRESET_FILES = 50;
+const PRESET_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+function checkPresetId(id: unknown): string {
+  if (typeof id !== "string" || !PRESET_ID.test(id)) throw new Error("bad preset id");
+  return id;
+}
+
+/** A project file path a preset may carry ("luts/Film.cube"), or null. */
+export function presetFilePath(path: unknown): string | null {
+  if (typeof path !== "string" || path.includes("\\") || path.includes(":")) return null;
+  const parts = path.split("/");
+  if (parts.length < 2 || !["luts", "media"].includes(parts[0]!)) return null;
+  return parts.some((p) => p === "" || p === "." || p === "..") ? null : path;
 }

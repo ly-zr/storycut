@@ -55,6 +55,9 @@ brief {
                  "pace": "slow|medium|fast", "audience": "general", "duration_min": 20 },
   "concepts": [Concept],                   // предложенные концепции
   "concept": Concept | null,               // выбранная и отредактированная концепция
+  "series": { "id", "name",               // пресет серии, из которого создан проект (ADR 0059)
+              "transitions": { "soft": { "fade": 3, "cut": 2 }, "chapter": { … } } | null,
+              "look": [Filter] },            // переходы и цвет кадра для автосборки
   "jobs":   { "topics"?: "job_id", "concepts"?: "job_id", "concept"?: "job_id" },
   "errors": { "topics"?: "текст ошибки", … }
 }

@@ -1463,5 +1463,39 @@
       "long_shot": "The shot cannot be split here (a locked track or a transition).",
       "silence": "A locked track would fall out of step: unlock it or shorten the pause by hand."
     }
+  },
+  "series": {
+    "saveTitle": "Save as series preset",
+    "saveHint": "The next video of the series starts with the settings of this one: genre and narration, voices, style bible and characters, pronunciation dictionary, colour look, transitions, graphics theme, subtitles and music.",
+    "name": "Series name",
+    "replace": "Update the preset “{{name}}”",
+    "carries": "The preset will carry:",
+    "save": "Save preset",
+    "saved": "Preset “{{name}}” saved. Start the next video of the series in “New project”.",
+    "label": "Series",
+    "none": "No preset",
+    "from": "From the video “{{title}}”",
+    "delete": "Delete preset",
+    "deleteConfirm": "Delete the series preset “{{name}}”? Projects made from it stay as they are.",
+    "summary": {
+      "genre": "Genre: {{genre}}",
+      "voice_zero": "Voice: {{voice}}",
+      "voice_one": "Voice: {{voice}} and {{count}} role voice",
+      "voice_other": "Voice: {{voice}} and {{count}} role voices",
+      "theme": "Graphics theme: {{theme}}",
+      "style": "Picture style: {{style}}",
+      "characters_one": "{{count}} recurring character",
+      "characters_other": "{{count}} recurring characters",
+      "look_one": "Colour look: {{count}} filter",
+      "look_other": "Colour look: {{count}} filters",
+      "lookLut_one": "Colour look: {{count}} filter with a LUT",
+      "lookLut_other": "Colour look: {{count}} filters with a LUT",
+      "transitions": "Transitions in the same shares as this video",
+      "genreTransitions": "Transitions of the genre (this video has few joints)",
+      "subtitles": "Subtitle style",
+      "music": "Music settings (ducking, swells, generation)",
+      "words_one": "Pronunciation dictionary: {{count}} word",
+      "words_other": "Pronunciation dictionary: {{count}} words"
+    }
   }
 }
