@@ -40,6 +40,7 @@
 | SDXL-Lightning (ByteDance) | CreativeML OpenRAIL++ | Пресет `sdxl-lightning`, 4 шага; правила допустимого использования |
 | SDXL-Turbo | Stability AI Non-Commercial Research Community License | ⚠️ Только некоммерческое — в пресеты не входит |
 | FLUX.1-schnell (GGUF Q4, city96), T5-XXL fp8, CLIP-L, VAE `ae` | Apache 2.0 / Apache 2.0 / MIT / Apache 2.0 | Пресет `flux-schnell`; FLUX.1-dev (некоммерческая) не используется |
+| Wan 2.2 TI2V-5B (Alibaba; fp16 Comfy-Org, GGUF Q4_K_M QuantStack), UMT5-XXL fp8, VAE Wan 2.2 | Apache 2.0 | Пресеты `wan22-5b-gguf` (~5–6 ГБ VRAM) и `wan22-5b` (с выгрузкой в ОЗУ) оживления картинки в ComfyUI ([ADR 0061](decisions/0061-image-to-video.md)) |
 | MusicGen | Код MIT, веса CC-BY-NC 4.0 | ⚠️ Только некоммерческое |
 | Stable Audio Open | Stability AI Community License | Ограничения при крупной выручке |
 | ACE-Step 1.5 | Код MIT; веса на Hugging Face помечены MIT | Ставится пользователем отдельно (свой API-сервер, [ADR 0035](decisions/0035-ace-step-music.md)); карточка модели разрешает коммерческое использование результата |

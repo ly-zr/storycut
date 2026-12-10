@@ -260,6 +260,8 @@ export interface ProviderSettings {
   image?: ChainEntry[];
   /** Rankers of found pictures (CLIP, ADR 0050); the first enabled one compares them. */
   ranking?: ChainEntry[];
+  /** Video generators (image-to-video in ComfyUI, ADR 0061); the first enabled one animates clips. */
+  video?: ChainEntry[];
 }
 
 export interface ProvidersState {

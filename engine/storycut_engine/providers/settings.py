@@ -37,6 +37,8 @@ DEFAULT_MUSIC_CHAIN = ("ace_step",)
 DEFAULT_TTS_CHAIN = ("chatterbox",)
 # Image generators: local servers installed separately (ComfyUI, ADR 0042), disabled at first.
 DEFAULT_IMAGE_CHAIN = ("comfyui", "pollinations")
+# Video generators (image-to-video in ComfyUI, ADR 0061): a separate install, disabled at first.
+DEFAULT_VIDEO_CHAIN = ("comfyui_video",)
 # Rankers of found pictures (CLIP on the CPU, ADR 0050): on by default.
 DEFAULT_RANKING_CHAIN = ("clip",)
 
@@ -69,6 +71,10 @@ def _default_image() -> list[ChainEntry]:
     return [ChainEntry(id=pid, enabled=False) for pid in DEFAULT_IMAGE_CHAIN]
 
 
+def _default_video() -> list[ChainEntry]:
+    return [ChainEntry(id=pid, enabled=False) for pid in DEFAULT_VIDEO_CHAIN]
+
+
 def _default_ranking() -> list[ChainEntry]:
     return [ChainEntry(id=pid) for pid in DEFAULT_RANKING_CHAIN]
 
@@ -88,6 +94,7 @@ class ProviderSettings(BaseModel):
     tts: list[ChainEntry] = Field(default_factory=_default_tts)
     image: list[ChainEntry] = Field(default_factory=_default_image)
     ranking: list[ChainEntry] = Field(default_factory=_default_ranking)
+    video: list[ChainEntry] = Field(default_factory=_default_video)
 
     def normalized(
         self,
@@ -97,6 +104,7 @@ class ProviderSettings(BaseModel):
         known_tts: list[str] | None = None,
         known_image: list[str] | None = None,
         known_ranking: list[str] | None = None,
+        known_video: list[str] | None = None,
     ) -> ProviderSettings:
         """Drops unknown providers and appends newly added ones at the end.
 
@@ -130,6 +138,11 @@ class ProviderSettings(BaseModel):
             if known_ranking is not None
             else list(self.ranking)
         )
+        video = (
+            _normalize_chain(self.video, known_video, False)
+            if known_video is not None
+            else list(self.video)
+        )
         return ProviderSettings(
             llm=_normalize_chain(self.llm, known_llm, False),
             media=media,
@@ -137,6 +150,7 @@ class ProviderSettings(BaseModel):
             tts=tts,
             image=image,
             ranking=ranking,
+            video=video,
         )
 
 

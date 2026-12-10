@@ -17,6 +17,7 @@ import { GraphicsFields } from "./GraphicsFields";
 import { MusicChoice } from "./MusicChoice";
 import { NumberField } from "./NumberField";
 import { ParallaxFields } from "./ParallaxFields";
+import { AnimateFields } from "./AnimateFields";
 import { RestoreFields } from "./RestoreFields";
 import { SubtitleTextField } from "./SubtitlePanel";
 import { TransformPanel } from "./TransformPanel";
@@ -160,6 +161,7 @@ export function ClipInspector({ clips, fps }: { clips: { clip: Clip; track: Trac
           )}
           {single && PICTURE_KINDS.has(track.kind) && <RestoreFields clip={clip} locked={locked} />}
           {single && PICTURE_KINDS.has(track.kind) && <ParallaxFields clip={clip} locked={locked} />}
+          {single && PICTURE_KINDS.has(track.kind) && <AnimateFields clip={clip} locked={locked} />}
           {clips.every((c) => PICTURE_KINDS.has(c.track.kind)) && (
             <>
               <TransformPanel clips={clips.map((c) => c.clip)} />

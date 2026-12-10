@@ -53,6 +53,8 @@ export interface EngineCapabilities {
   upscale?: boolean;
   /** DDColor colorization of a black-and-white picture: image.colorize jobs (ADR 0055). */
   colorize?: boolean;
+  /** Image-to-video of a picture clip by a video model: image.animate jobs (ADR 0061, experimental). */
+  animate?: boolean;
   /**
    * Voice provider for projects that have not chosen one (default: "edge"). The web version
    * outside Microsoft Edge prefers Piper: Edge TTS refuses other browsers (ADR 0009).

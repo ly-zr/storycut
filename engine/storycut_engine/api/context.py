@@ -12,6 +12,7 @@ from ..jobs import JobQueue, JobStore
 from ..jobs.builtin import register_builtin
 from ..models import ModelManager
 from ..pipeline.align import register_align
+from ..pipeline.animate import register_animate
 from ..pipeline.borders import register_borders
 from ..pipeline.facts import register_facts
 from ..pipeline.images import register_images
@@ -39,6 +40,7 @@ from ..providers.settings import ProviderSettings, SettingsStore
 from ..providers.stt import SttChain, build_stt_chain
 from ..providers.tts import TtsProvider, build_tts_providers
 from ..providers.upscale import build_upscalers
+from ..providers.video import VideoGenerators, build_video_providers
 from ..render.exact import register_exact
 from ..render.export import register_render
 from ..render.preview_media import register_preview_media
@@ -62,6 +64,7 @@ class EngineContext:
     music: MusicGenerators = field(init=False)
     images: ImageGenerators = field(init=False)
     rankers: Rankers = field(init=False)
+    videos: VideoGenerators = field(init=False)
     _provider_settings: ProviderSettings | None = None
 
     def __post_init__(self) -> None:
@@ -71,6 +74,7 @@ class EngineContext:
         )
         self.music = MusicGenerators(build_music_providers(self.http), self.provider_settings)
         self.images = ImageGenerators(build_image_providers(self.http), self.provider_settings)
+        self.videos = VideoGenerators(build_video_providers(self.http), self.provider_settings)
         self.rankers = Rankers(
             build_rankers(self.http, self.settings.data_dir / "cache"), self.provider_settings
         )
@@ -91,6 +95,7 @@ class EngineContext:
             self.tts_servers(),
             list(self.images.providers),
             list(self.rankers.providers),
+            list(self.videos.providers),
         )
 
     def tts_servers(self) -> list[str]:
@@ -106,6 +111,7 @@ class EngineContext:
             self.tts_servers(),
             list(self.images.providers),
             list(self.rankers.providers),
+            list(self.videos.providers),
         )
         self.settings_store.save(normalized)
         self._provider_settings = normalized
@@ -162,6 +168,7 @@ class EngineContext:
         register_images(queue, ctx.images, ctx.http, ctx.models)
         cache = settings.data_dir / "cache"
         register_parallax(queue, build_depth(ctx.http, cache))
+        register_animate(queue, ctx.videos, ctx.http, ctx.models)
         register_restore(queue, build_upscalers(ctx.http, cache), build_colorizers(ctx.http, cache))
         register_library(queue)
         register_borders(queue, ctx.http)
