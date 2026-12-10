@@ -386,6 +386,28 @@
     "addParagraph": "Paragraph",
     "deleteParagraph": "Delete paragraph"
   },
+  "facts": {
+    "checkAll": "Check facts",
+    "checkAllHint": "Find dates, numbers, names and events in the script and check them against Wikipedia and Wikidata",
+    "checkChapter": "Check the facts of the chapter against Wikipedia and Wikidata",
+    "countsHint": "Confirmed · not found · contradicts the source",
+    "status": {
+      "confirmed": "Confirmed:",
+      "not_found": "Not found:",
+      "contradicts": "Contradicts:"
+    },
+    "found": "The source says",
+    "stale": "the text changed, check again",
+    "dismiss": "Hide from the list (the source stays)",
+    "none": "No checkable claims in the chapter.",
+    "hidden_one": "{{count}} claim hidden",
+    "hidden_other": "{{count}} claims hidden",
+    "sources_one": "Sources: {{count}}",
+    "sources_other": "Sources: {{count}}",
+    "sourcesHint": "Articles and items the facts were checked against. They will go into the video description; for now you can copy them.",
+    "copy": "Copy",
+    "copied": "Copied"
+  },
   "voice": {
     "webLater": "Voice-over in the web version arrives in the next part of stage 1. For now it is available in the desktop app.",
     "needScript": "Write the script in the “Script” step first.",

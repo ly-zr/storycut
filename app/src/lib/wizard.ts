@@ -15,6 +15,7 @@ import type {
 } from "../engine/types";
 import { applyRenderJob, renderJobIds } from "./exportVideo";
 import { applyAmbienceJob, ambienceJobIds } from "./ambience";
+import { applyFactsJob, factsJobIds } from "./facts";
 import { applySpotsJob, spotJobIds } from "./spots";
 import { applyMusicJob, musicJobIds } from "./music";
 import { applyOverlaysJob, overlayJobIds } from "./overlays";
@@ -112,7 +113,7 @@ export function pendingJobIds(project: Project): string[] {
     if (chapter.job_id) ids.push(chapter.job_id);
     for (const p of chapter.paragraphs) if (p.pending) ids.push(p.pending.job_id);
   }
-  return [...ids, ...voiceJobIds(project), ...sceneJobIds(project), ...overlayJobIds(project), ...musicJobIds(project), ...ambienceJobIds(project), ...spotJobIds(project), ...renderJobIds(project)];
+  return [...ids, ...factsJobIds(project), ...voiceJobIds(project), ...sceneJobIds(project), ...overlayJobIds(project), ...musicJobIds(project), ...ambienceJobIds(project), ...spotJobIds(project), ...renderJobIds(project)];
 }
 
 const FINISHED = new Set<Job["status"]>(["done", "failed", "cancelled"]);
@@ -194,6 +195,7 @@ export function applyJob(project: Project, job: Job): Project | null {
     }
   }
   return (
+    applyFactsJob(project, job) ??
     applyVoiceJob(project, job) ??
     applySceneJob(project, job) ??
     applyOverlaysJob(project, job) ??

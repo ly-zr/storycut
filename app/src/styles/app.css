@@ -377,6 +377,22 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
 .paragraph-delete { position: absolute; top: 6px; right: 6px; opacity: 0; }
 .paragraph:hover .paragraph-delete { opacity: 1; }
 .add-paragraph { align-self: flex-start; }
+.fact-counts { display: inline-flex; gap: 10px; }
+.fact-counts > span { display: inline-flex; align-items: center; gap: 3px; }
+.fact-ok { color: var(--success); }
+.fact-unknown { color: var(--warning); }
+.fact-bad { color: var(--danger); }
+.chapter-facts { display: flex; flex-direction: column; gap: 4px; padding-left: 10px; border-left: 2px solid var(--border); }
+.fact { display: flex; align-items: flex-start; gap: 8px; padding: 4px 6px; border-radius: var(--radius); color: var(--text-1); }
+.fact:hover { background: var(--bg-1); }
+.fact .fact-icon { margin-top: 3px; flex: none; }
+.fact.fact-ok .fact-icon { color: var(--success); }
+.fact.fact-unknown .fact-icon { color: var(--warning); }
+.fact.fact-bad .fact-icon { color: var(--danger); }
+.fact-source { display: inline-flex; align-items: center; gap: 4px; margin-right: 8px; padding: 0; }
+.sources-panel { display: flex; flex-direction: column; gap: 6px; margin-top: 16px; }
+.sources-list { margin: 0; padding-left: 22px; }
+.sources-list .btn { padding: 0; text-align: left; }
 
 /* Step 5: voice-over */
 .voice-paragraph { background: var(--bg-1); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 8px; display: flex; flex-direction: column; gap: 6px; }

@@ -25,6 +25,7 @@ import type {
 } from "../engine/types";
 import { BrowserJobQueue, debugCountdown } from "./jobQueue";
 import { bordersHandlers } from "./pipeline/borders";
+import { factsHandlers } from "./pipeline/facts";
 import { stressHandlers } from "./pipeline/stress";
 import { ImportStaging, libraryHandlers } from "./pipeline/library";
 import { mediaHandlers, mediaKey, SearchCache, type MediaSourceList } from "./pipeline/media";
@@ -182,6 +183,7 @@ export class BrowserEngine implements EngineApi {
     );
     const handlers = {
       ...writingHandlers(this.llm),
+      ...factsHandlers(this.llm, (...args) => env.fetch(...args)),
       ...storyboardHandlers(this.llm),
       ...overlaysHandlers(this.llm),
       ...mediaHandlers(sources, this.cache, store, (...args) => env.fetch(...args), projectIdOf, rankers),

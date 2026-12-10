@@ -453,5 +453,144 @@
    "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in Spanish, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
    "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\nThe video: \"El último día\" — documentary, dark mood style.\nChapter: \"El asalto\"\n\nYou are the sound designer of this documentary. A short sound effect on the right word can\nmake the narration hit harder: a cannon shot when the siege begins, a quill when the treaty is\nsigned, a bell when the city falls. Read the voice-over of the chapter below, split into\n2 numbered scenes, and find the words that deserve a sound effect.\n\nScenes:\n1. Al amanecer sonaron los cañones.\n2. El emperador firmó la orden.\n\nSound effects (id — when to use):\n- impact — a heavy blow, a fall, a decisive turn told with force\n- explosion — an explosion, a mine, a powder magazine blowing up\n- cannon — a cannon or artillery shot, a bombardment, a salute\n- gunshot — a musket, rifle or pistol shot, an execution, a volley\n- sword — swords drawn or clashing, a duel, close combat\n- arrow — arrows flying, a volley of archers, a spear thrown\n- horses — a cavalry charge, a rider arriving, horses galloping\n- march — soldiers marching, an army setting out, a parade\n- drums — war drums, a drum roll before a battle or an execution\n- horn — a horn, trumpet or bugle call: an alarm, a signal to attack, a fanfare\n- bell — a church bell tolling: an alarm, a death, a coronation, a victory\n- cheer — a crowd cheering, a triumph, a victory proclaimed\n- gasp — a crowd's shocked murmur at a terrible news\n- thunder — a single thunderclap: an omen, a sudden blow of fate\n- door — a heavy door or gate slamming, a prison door, a gate opening\n- chains — chains, captivity, prisoners, slaves\n- quill — writing with a quill: a letter, a treaty, an order, a decree signed\n- page — turning the pages of a book, a chronicle, a diary\n- seal — a stamp or wax seal pressed: an order sealed, a treaty ratified\n- coins — coins, money, a bribe, a treasury, a ransom paid\n- glass — glass or a cup breaking, a feast ending badly\n- clock — a clock ticking: time running out, a deadline, waiting\n- heartbeat — a heartbeat: fear, suspense, the last moments\n- typewriter — a typewriter: a telegram, a report, a modern document (from the late 19th century)\n- camera — a camera shutter or flash: a photograph taken (from the 19th century)\n\nRules:\n- An effect only where the narration names a concrete action or event that makes this\n  sound. Analysis, dates, numbers, causes and consequences get none.\n- At most one effect per scene, at most 24 for the chapter. Effects that repeat\n  every few seconds tire the viewer: fewer is better.\n- \"anchor\": 1–5 words copied exactly from the scene, the words on which the sound is heard.\n- \"strength\": 3 — a key moment of the chapter that must be heard; 2 — a clear event;\n  1 — a small detail that only a rich soundtrack needs.\n- Follow the era: no gunshots before firearms, no typewriter before the 1870s.\n- A calm or abstract chapter may get an empty list.\n\nAnswer in JSON:\n{\"spots\": [{\"scene\": 4, \"anchor\": \"...\", \"kind\": \"cannon\", \"strength\": 2}]}"
   ]
+ },
+ {
+  "kind": "facts_extract",
+  "language": "ru",
+  "params": {
+   "topic": {
+    "title": "Падение Константинополя",
+    "summary": "1453",
+    "hook": "Конец империи"
+   },
+   "title": "Последний день",
+   "chapter_title": "Штурм",
+   "paragraphs": [
+    {
+     "id": "p1",
+     "text": "29 мая  1453 года\nгород пал."
+    },
+    {
+     "id": "p2",
+     "text": "Султану Мехмеду II был 21 год."
+    }
+   ]
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in Russian, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\nThe video: \"Последний день\". Chapter: \"Штурм\"\n\nYou are the fact checker of this documentary. Read the voice-over below, split into\n2 numbered paragraphs, and pick the factual claims that can be checked in an\nencyclopedia: dates, years, numbers, names of people and places, who did what, events.\n\nParagraphs:\n1. 29 мая 1453 года город пал.\n2. Султану Мехмеду II был 21 год.\n\nRules:\n- At most 12 claims, the most important and most checkable first. Skip opinions,\n  emotions, rhetorical questions and vague statements.\n- \"quote\": 2–12 words copied exactly from the paragraph, where the claim is made.\n- \"claim\": the claim as one short self-contained sentence in English, with the names and\n  numbers from the text (e.g. \"Constantinople fell on 29 May 1453.\").\n- \"query\": the title of the Wikipedia article in Russian where the claim is most\n  likely to be checked (a person, a place, an event).\n- \"query_en\": the same article title in English Wikipedia.\n- Return an empty list when there is nothing to check.\n\nAnswer in JSON:\n{\"claims\": [{\"paragraph\": 1, \"quote\": \"...\", \"claim\": \"...\", \"query\": \"...\", \"query_en\": \"...\"}]}"
+  ]
+ },
+ {
+  "kind": "facts_verify",
+  "language": "ru",
+  "params": {
+   "claims": [
+    {
+     "claim": "Constantinople fell on 29 May 1453.",
+     "quote": "29 мая 1453 года город пал",
+     "page": {
+      "wiki": "ru",
+      "title": "Падение Константинополя",
+      "url": "https://ru.wikipedia.org/wiki/Падение_Константинополя",
+      "extract": "Падение Константинополя — захват столицы Византийской империи османскими войсками 29 мая 1453 года.\n\n== Осада ==\nОсада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов.\nМехмед II вступил в город в тот же день.\n\n== Память ==\nО событии писали хронисты.",
+      "entity": {
+       "id": "Q190029",
+       "labels": {
+        "en": {
+         "value": "Fall of Constantinople"
+        }
+       },
+       "claims": {
+        "P585": [
+         {
+          "mainsnak": {
+           "datavalue": {
+            "type": "time",
+            "value": {
+             "time": "+1453-05-29T00:00:00Z",
+             "precision": 11
+            }
+           }
+          }
+         },
+         {
+          "mainsnak": {
+           "datavalue": {
+            "type": "time",
+            "value": {
+             "time": "+1453-00-00T00:00:00Z",
+             "precision": 9
+            }
+           }
+          }
+         }
+        ],
+        "P580": [
+         {
+          "mainsnak": {
+           "datavalue": {
+            "type": "time",
+            "value": {
+             "time": "-0480-00-00T00:00:00Z",
+             "precision": 7
+            }
+           }
+          }
+         }
+        ],
+        "P1120": [
+         {
+          "mainsnak": {
+           "datavalue": {
+            "type": "quantity",
+            "value": {
+             "amount": "+4000",
+             "unit": "1"
+            }
+           }
+          }
+         }
+        ],
+        "P2046": [
+         {
+          "mainsnak": {
+           "datavalue": {
+            "type": "quantity",
+            "value": {
+             "amount": "+12.5",
+             "unit": "http://www.wikidata.org/entity/Q712226"
+            }
+           }
+          }
+         }
+        ],
+        "P31": [
+         {
+          "mainsnak": {
+           "datavalue": {
+            "type": "wikibase-entityid",
+            "value": {
+             "id": "Q178561"
+            }
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    },
+    {
+     "claim": "Mehmed II was 21.",
+     "quote": "был 21 год",
+     "page": null
+    }
+   ]
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in Russian, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "You check the claims of a documentary voice-over against encyclopedia excerpts.\nJudge every claim only by its evidence below, not by your own memory.\n\nClaim 1: Constantinople fell on 29 May 1453.\nSaid in the video: \"29 мая 1453 года город пал\"\nEvidence:\n[1] Wikipedia (ru): Падение Константинополя\nПадение Константинополя — захват столицы Византийской империи османскими войсками 29 мая 1453 года.\nОсада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город\nзащищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов.\nМехмед II вступил в город в тот же день.\n[2] Wikidata: Fall of Constantinople (Q190029)\n- start time: 5th century BC\n- point in time: 1453-05-29; 1453\n- area: 12.5 km²\n- number of deaths: 4000\n\nClaim 2: Mehmed II was 21.\nSaid in the video: \"был 21 год\"\nEvidence: none found.\n\nFor every claim choose a status:\n- \"confirmed\": the evidence states the same (small rounding and wording differences are fine);\n- \"contradicts\": the evidence clearly states something else (another date, number, name);\n- \"not_found\": the evidence says nothing about it, or there is no evidence.\n\"found\": for \"contradicts\", what the evidence says instead, one short sentence in\nRussian; otherwise \"\".\n\"source\": the number of the evidence item that decides the status (the one confirming or\ncontradicting the claim); 0 when the status is \"not_found\".\n\nAnswer in JSON:\n{\"verdicts\": [{\"claim\": 1, \"status\": \"confirmed\", \"found\": \"\", \"source\": 1}]}"
+  ]
  }
 ]

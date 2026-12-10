@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import cases from "../../../../engine/tests/fixtures/prompt_cases.json";
+import { extractPrompt, verifyPrompt, type ExtractedClaim } from "./facts";
 import { momentsPrompt, planPrompt } from "./music";
 import { ambiencePrompt, spotsPrompt } from "./sfx";
 import { suggestPrompt } from "./overlays";
@@ -30,6 +31,8 @@ const builders: Record<string, (p: Record<string, unknown>) => string> = {
   music_moments: momentsPrompt,
   ambience: ambiencePrompt,
   spots: spotsPrompt,
+  facts_extract: extractPrompt,
+  facts_verify: (p) => verifyPrompt(String(p.language), p.claims as ExtractedClaim[]),
 };
 
 describe("prompts", () => {
