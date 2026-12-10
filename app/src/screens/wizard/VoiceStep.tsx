@@ -320,14 +320,16 @@ function VoiceSettingsCard({
     onChange({ provider, voice: first?.id ?? "" });
   };
 
-  const preview = useCallback(async () => {
+  const [browsing, setBrowsing] = useState(false);
+  const preview = useCallback(async (voiceId?: string) => {
     const client = requireClient();
     if (!client.ttsPreview) return;
     setPreviewError(null);
     const sample = SAMPLE_TEXT[project.language];
+    const asked = voiceId ? { ...settings, voice: voiceId } : settings;
     try {
-      await play("sample", [
-        { url: async () => URL.createObjectURL(await client.ttsPreview!(settings, sample, project.language)) },
+      await play(voiceId ? `sample:${voiceId}` : "sample", [
+        { url: async () => URL.createObjectURL(await client.ttsPreview!(asked, sample, project.language)) },
       ]);
     } catch (e) {
       setPreviewError(message(e));
@@ -411,6 +413,12 @@ function VoiceSettingsCard({
             {t("voice.listen")}
           </button>
         )}
+        {voices.length > 1 && (
+          <button className="btn ghost" onClick={() => setBrowsing((b) => !b)}>
+            {browsing ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+            {t("voice.browse", { count: voices.length })}
+          </button>
+        )}
         <span className="faint small grow">{t(`voice.providerHints.${settings.provider}`)}</span>
         {voice?.license_url && (
           <a className="small accent" href={voice.license_url} target="_blank" rel="noreferrer">
@@ -418,6 +426,40 @@ function VoiceSettingsCard({
           </a>
         )}
       </div>
+      {browsing && (
+        <div className="voice-browser">
+          {voices.map((v) => {
+            const id = `sample:${v.id}`;
+            return (
+              <div key={v.id} className={`voice-browser-row ${v.id === settings.voice ? "active" : ""}`}>
+                <button
+                  className="btn ghost icon small"
+                  disabled={!v.installed}
+                  title={v.installed ? t("voice.listen") : t("voice.notDownloaded", { mb: Math.round(v.size_mb ?? 0) })}
+                  onClick={() => (playing === id ? stopPlayback() : void preview(v.id))}
+                >
+                  {playing === id ? <Square size={13} /> : <Play size={13} />}
+                </button>
+                <span className="grow">
+                  {v.name}
+                  <span className="faint small">
+                    {v.gender ? ` · ${t(`voice.gender.${v.gender}`)}` : ""} · {v.locale}
+                    {v.quality ? ` · ${v.quality}` : ""}
+                    {!v.installed && v.size_mb ? ` · ${t("voice.notDownloaded", { mb: Math.round(v.size_mb) })}` : ""}
+                  </span>
+                </span>
+                {v.id === settings.voice ? (
+                  <span className="small accent">{t("voice.chosen")}</span>
+                ) : (
+                  <button className="btn small" onClick={() => onChange({ voice: v.id })}>
+                    {t("voice.choose")}
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
       {download && <JobLine job={download} error={download.error} />}
       {(previewError || providerError || catalogError) && (
         <JobLine error={previewError ?? providerError ?? catalogError} />
