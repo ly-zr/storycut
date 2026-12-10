@@ -1,0 +1,13 @@
+{
+  "narration": { "style": "dramatic", "mood": "nostalgic", "pace": "slow", "audience": "general" },
+  "structure": "a narrative with characters and scenes: setting, rising conflict, climax, resolution; tell it through people's actions and choices, with concrete sensory details",
+  "opening": "open in the middle of a scene with a character facing a problem; explain the background later",
+  "ending": "resolve the conflict, then end with an image or a line that lingers",
+  "music": "atmospheric, intimate music: mysterious, somber and calm moods; epic only at the climax",
+  "theme": "legend",
+  "transitions": {
+    "soft": { "cut": 2, "fade": 6, "fadeblack": 2 },
+    "chapter": { "fadeblack": 5, "fadewhite": 1, "circleopen": 1, "circleclose": 1 }
+  },
+  "long_shot_s": 12
+}

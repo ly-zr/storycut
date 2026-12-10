@@ -1,0 +1,13 @@
+{
+  "narration": { "style": "conversational", "mood": "epic", "pace": "fast", "audience": "general" },
+  "structure": "a countdown list: after a short introduction, each chapter is one item, from the last place to the first; every item has its own mini-story with a striking fact, and its chapter starts with its number",
+  "opening": "open with a promise: what the list is about and a hint at the surprising number one",
+  "ending": "make the first place the strongest item, then close with a short conclusion",
+  "music": "energetic, varied music: adventurous, heroic and tense moods; change the mood between items",
+  "theme": "cinematic",
+  "transitions": {
+    "soft": { "cut": 4, "smoothleft": 2, "smoothright": 2, "fade": 1, "wipeleft": 1, "wiperight": 1 },
+    "chapter": { "circleopen": 2, "slideleft": 2, "slideright": 2, "wipeleft": 1, "wiperight": 1, "fadewhite": 1 }
+  },
+  "long_shot_s": 8
+}

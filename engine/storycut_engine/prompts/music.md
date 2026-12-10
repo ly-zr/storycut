@@ -1,6 +1,6 @@
 Video topic: {{topic}}
 The video: "{{title}}" — {{genre}}, {{style}} style.
-
+{{genre_music}}
 You are the music editor of this documentary, in the manner of history channels with
 orchestral scores. Read the chapters below and choose the background music of each one:
 its mood and its musical style.

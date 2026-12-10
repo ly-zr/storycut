@@ -1,0 +1,13 @@
+{
+  "narration": { "style": "dramatic", "mood": "epic", "pace": "medium", "audience": "general" },
+  "structure": "chronological or thematic chapters that build towards a turning point; each chapter adds context, a key event and its consequence",
+  "opening": "open with the most striking moment or fact of the story, then step back to how it began",
+  "ending": "end with the consequences and why the story still matters today",
+  "music": "orchestral score; epic and tense moods at the turning points, calm or somber ones for context and aftermath",
+  "theme": "cinematic",
+  "transitions": {
+    "soft": { "cut": 3, "fade": 4, "smoothleft": 1, "smoothright": 1, "fadeblack": 1 },
+    "chapter": { "fadeblack": 4, "fadewhite": 1, "circleopen": 1, "circleclose": 1, "wipeleft": 1, "wiperight": 1, "slideleft": 1, "slideright": 1 }
+  },
+  "long_shot_s": 10
+}

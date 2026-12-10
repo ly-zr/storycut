@@ -307,6 +307,15 @@
     "minutes_one": "{{count}} minute",
     "minutes_other": "{{count}} minutes",
     "summary": "Target: about {{words}} words of script ({{wpm}} words per minute).",
+    "genreTheme": "Graphics theme: “{{theme}}”. Choosing a genre fills in its style, mood, pace and audience.",
+    "genreInfo": {
+      "documentary": "Chronological or thematic chapters build to a turning point; it opens with the most striking moment and ends with the consequences. Soft transitions, fades to black between chapters, orchestral music.",
+      "story": "Told through characters and scenes: setting, conflict, climax, resolution; it opens in the middle of a scene. Slow pace, smooth dissolves, atmospheric music, a shot may stand up to 12 s.",
+      "explainer": "Question and answer: each chapter answers one sub-question, from simple to complex, with analogies. Wipes and slides between chapters, light unobtrusive music.",
+      "biography": "The stages of one life: origins, formation, the main work, late years, legacy; it opens with a defining moment. Fades between chapters, music that follows the life.",
+      "top_n": "A countdown: each chapter is one numbered item, number one is the strongest. Fast pace, dynamic transitions, energetic music, a new shot at least every 8 s.",
+      "investigation": "The mystery, the evidence step by step, versions and contradictions, the most likely answer; facts kept apart from hypotheses. Fades to black, tense music."
+    },
     "options": {
       "genre": {
         "documentary": "Documentary",

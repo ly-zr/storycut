@@ -8,7 +8,8 @@ import { chooseMotion, isKenBurns, seededRandom, type KenBurnsMotion, type Motio
 import { hasVisual, narrationLayout, retimeScenes, type NarrationLayout } from "./storyboard";
 import { styleOf, subtitleClips } from "./subtitles";
 import { pickTransitions, toClipType } from "./transitions";
-import { scriptOf } from "./wizard";
+import { transitionPools } from "./genres";
+import { narrationOf, scriptOf } from "./wizard";
 
 /** Silence before the voice starts, and the picture held after it ends. */
 export const LEAD_IN_US = 500_000;
@@ -103,6 +104,7 @@ function mainClips(project: Project, scenes: Scene[], slots: Slot[]): Clip[] {
       chapterBreak: slot.chapterId !== slots[i]!.chapterId,
     })),
     (index) => seededRandom(`transition:${slots[index + 1]!.sceneIds[0]}`),
+    transitionPools(narrationOf(project).genre),
   );
   const ctx: MotionContext = { previous: null, lastZoom: null };
   return slots.map((slot, i) => {
