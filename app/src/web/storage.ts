@@ -15,9 +15,10 @@ export interface KeyValueStore {
 /**
  * "settings": provider settings and API keys of the web version (see ADR 0003).
  * "media": project media files (Blobs) under "<project id>/<path>", the web twin of the
- * project folder. "cache": answers of media sources, kept for a day.
+ * project folder. "cache": answers of media sources, kept for a day. "presets": series
+ * presets (ADR 0059) under "<id>" and the files they carry under "<id>/<path>".
  */
-export const COLLECTIONS = ["projects", "snapshots", "recent", "jobs", "settings", "media", "cache"] as const;
+export const COLLECTIONS = ["projects", "snapshots", "recent", "jobs", "settings", "media", "cache", "presets"] as const;
 
 /** Blobs are immutable, so they are shared instead of cloned (not every runtime clones them). */
 const clone = <T>(value: T): T => (typeof Blob !== "undefined" && value instanceof Blob ? value : structuredClone(value));
@@ -69,7 +70,7 @@ function promisify<T>(request: IDBRequest<T>): Promise<T> {
 export class IndexedDbStore implements KeyValueStore {
   private constructor(private readonly db: IDBDatabase) {}
 
-  static async open(name = "storycut", version = 3): Promise<IndexedDbStore> {
+  static async open(name = "storycut", version = 4): Promise<IndexedDbStore> {
     if (typeof indexedDB === "undefined") throw new Error("this browser has no IndexedDB");
     const request = indexedDB.open(name, version);
     request.onupgradeneeded = () => {

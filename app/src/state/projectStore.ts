@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { Language, Project, SnapshotRequest, Timeline } from "../engine/types";
 import { requireClient } from "./engineStore";
+import { applyPreset, type SeriesPreset } from "../lib/seriesPreset";
 
 export type SaveState = "saved" | "dirty" | "saving" | "error";
 
@@ -25,7 +26,8 @@ interface ProjectState {
   /** When the last version snapshot was made (or the project opened), Date.now() ms. */
   snapshotAt: number;
 
-  createProject: (directory: string, title: string, language: Language) => Promise<void>;
+  /** With a series preset the new project starts from its settings (ADR 0059). */
+  createProject: (directory: string, title: string, language: Language, preset?: SeriesPreset | null) => Promise<void>;
   openProject: (path: string) => Promise<void>;
   /** Web version: opens a project from the text of a project.storycut.json file. */
   importProject: (text: string) => Promise<void>;
@@ -61,9 +63,17 @@ export const useProject = create<ProjectState>((set, get) => ({
   future: [],
   gestureBase: null,
 
-  createProject: async (directory, title, language) => {
-    const result = await requireClient().createProject(directory, title, language);
-    get().setLoaded(result.directory, result.project);
+  createProject: async (directory, title, language, preset = null) => {
+    const client = requireClient();
+    const result = await client.createProject(directory, title, language);
+    let project = result.project;
+    if (preset) {
+      const copied = (await client.copySeriesPresetFiles?.(result.directory, preset.id))?.files ?? [];
+      project = applyPreset(project, preset, copied);
+      const { updated_at } = await client.saveProject(result.directory, project);
+      project = { ...project, updated_at };
+    }
+    get().setLoaded(result.directory, project);
   },
 
   openProject: async (path) => {

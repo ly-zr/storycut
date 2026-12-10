@@ -120,6 +120,16 @@ export interface EngineApi {
   readMedia?(directory: string, path: string): Promise<Blob>;
   /** A small cached JPEG frame of a picture or video for the timeline (ADR 0010). */
   thumbnail?(directory: string, path: string, kind: "image" | "video", atUs: number, height: number): Promise<Blob>;
+  /**
+   * Series presets (ADR 0059), kept by the engine apart from projects. A preset is built and
+   * applied by the interface (lib/seriesPreset.ts); the engine stores it with the project files
+   * it lists (LUTs, reference pictures) and copies those files into a new project.
+   */
+  seriesPresets?(): Promise<Record<string, unknown>[]>;
+  saveSeriesPreset?(directory: string, preset: Record<string, unknown>): Promise<Record<string, unknown>>;
+  deleteSeriesPreset?(id: string): Promise<{ ok: boolean }>;
+  /** Copies the preset's files into the project; returns the files the project now has. */
+  copySeriesPresetFiles?(directory: string, id: string): Promise<{ files: string[] }>;
   /** Adds a .cube LUT to the project (checked by the engine); returns its path in the project. */
   addLut?(directory: string, name: string, text: string): Promise<{ path: string }>;
   /**

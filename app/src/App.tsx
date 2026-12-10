@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { EngineGate } from "./components/EngineGate";
 import { HistoryDialog } from "./components/HistoryDialog";
+import { SeriesPresetDialog } from "./components/SeriesPresetDialog";
 import { JobsDrawer } from "./components/JobsDrawer";
 import { TopBar, type Screen } from "./components/TopBar";
 import { useApplyJobResults, useBordersSource } from "./lib/jobs";
@@ -25,6 +26,7 @@ export function App() {
   const [screen, setScreen] = useState<Screen>("home");
   const [jobsOpen, setJobsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [seriesOpen, setSeriesOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -57,6 +59,7 @@ export function App() {
         onNavigate={setScreen}
         onToggleJobs={() => setJobsOpen((o) => !o)}
         onOpenHistory={() => setHistoryOpen(true)}
+        onOpenSeries={() => setSeriesOpen(true)}
       />
       {connected === false && <div className="banner">{t("engine.disconnected")}</div>}
       <main className="main">
@@ -67,6 +70,7 @@ export function App() {
         {jobsOpen && <JobsDrawer onClose={() => setJobsOpen(false)} />}
       </main>
       {historyOpen && <HistoryDialog onClose={() => setHistoryOpen(false)} />}
+      {seriesOpen && <SeriesPresetDialog onClose={() => setSeriesOpen(false)} />}
       {toast && <div className="toast">{toast}</div>}
     </div>
   );

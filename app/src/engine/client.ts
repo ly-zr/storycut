@@ -215,6 +215,18 @@ export class EngineClient implements EngineApi {
     const query = new URLSearchParams({ directory, path, kind, at_us: String(Math.round(atUs)), height: String(height) });
     return this.requestBlob("GET", `/api/projects/thumbnail?${query.toString()}`);
   }
+  seriesPresets() {
+    return this.request<Record<string, unknown>[]>("GET", "/api/presets");
+  }
+  saveSeriesPreset(directory: string, preset: Record<string, unknown>) {
+    return this.request<Record<string, unknown>>("POST", "/api/presets", { directory, preset });
+  }
+  deleteSeriesPreset(id: string) {
+    return this.request<{ ok: boolean }>("DELETE", `/api/presets/${encodeURIComponent(id)}`);
+  }
+  copySeriesPresetFiles(directory: string, id: string) {
+    return this.request<{ files: string[] }>("POST", `/api/presets/${encodeURIComponent(id)}/files`, { directory });
+  }
   addLut(directory: string, name: string, text: string) {
     return this.request<{ path: string }>("POST", "/api/projects/lut", { directory, name, text });
   }
