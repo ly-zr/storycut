@@ -6,13 +6,15 @@ from .base import LlmOptions, LlmProvider, Message
 from .chain import LlmChain, NoProviderError
 from .gemini import GeminiProvider
 from .ollama import OllamaProvider
-from .openai_compat import groq, openrouter
+from .openai_compat import cerebras, groq, mistral, openrouter
 
 
 def build_llm_providers(http: httpx.AsyncClient) -> dict[str, LlmProvider]:
     providers: list[LlmProvider] = [
         GeminiProvider(http),
         groq(http),
+        mistral(http),
+        cerebras(http),
         openrouter(http),
         OllamaProvider(http),
     ]

@@ -12,6 +12,8 @@
 | Ollama | MIT | Лицензия выбранной модели (Qwen — Apache 2.0 / Qwen License) |
 | Google Gemini API (бесплатный тариф) | Условия Gemini API | Бесплатный тариф: Google может использовать запросы для улучшения моделей; лимиты меняются |
 | Groq API (бесплатный тариф) | Условия Groq | Лимиты запросов и токенов в минуту/день |
+| Mistral API (бесплатный тариф Experiment) | Условия Mistral AI | Бесплатный тариф: запросы могут использоваться для обучения; низкие лимиты в минуту |
+| Cerebras API (бесплатный тариф) | Условия Cerebras + лицензия модели | Лимиты токенов в минуту/день; Llama — Llama Community License |
 | OpenRouter (бесплатные модели `:free`) | Условия OpenRouter + лицензия модели | Дневной лимит запросов; Llama — Llama Community License |
 | keyring (Python) | MIT | — |
 | Pillow, numpy | MIT-CMU (HPND) / BSD-3-Clause | Рендер кадров и сведение звука |

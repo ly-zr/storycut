@@ -58,7 +58,7 @@ describe("LLM chain", () => {
     const error = await c.generate([{ role: "user", content: "x" }]).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(NoProviderError);
     const kinds = (error as NoProviderError).errors.map((e) => `${e.provider}:${e.kind}`);
-    expect(kinds).toEqual(["gemini:auth", "groq:no_key", "openrouter:no_key"]);
+    expect(kinds).toEqual(["gemini:auth", "groq:no_key", "mistral:no_key", "cerebras:no_key", "openrouter:no_key"]);
   });
 
   it("treats a network (CORS) failure as unavailable", async () => {

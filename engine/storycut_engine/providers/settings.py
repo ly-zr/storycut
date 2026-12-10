@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 log = logging.getLogger(__name__)
 
-DEFAULT_LLM_CHAIN = ("gemini", "groq", "openrouter", "ollama")
+DEFAULT_LLM_CHAIN = ("gemini", "groq", "mistral", "cerebras", "openrouter", "ollama")
 # Search order of media sources: archives first (docs/pipeline.md, step 7). Music sources
 # and sound sources (Freesound) are in the same list; each source is asked only for the kinds
 # of media it has.

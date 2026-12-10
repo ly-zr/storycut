@@ -30,6 +30,8 @@ class Provider(Protocol):
 | Ollama + Qwen 2.5/3 7–8B (Q4) | local | ~5 ГБ VRAM; хорошо знает все 4 языка; работает офлайн |
 | Gemini (бесплатный тариф) | free_api | Большой контекст — удобно для длинных сценариев |
 | Groq (бесплатный тариф) | free_api | Очень быстро; open-модели |
+| Mistral (бесплатный тариф Experiment) | free_api | Хорошо пишет по-русски; большой контекст |
+| Cerebras (бесплатный тариф) | free_api | Очень быстро; gpt-oss, Qwen, Llama |
 | OpenRouter (бесплатные модели) | free_api | Резерв |
 | OpenAI / Anthropic / xAI | user_key | Только если пользователь сам ввёл ключ |
 

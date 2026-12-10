@@ -87,7 +87,7 @@
       "sound": "Background music, sound effects and volume.",
       "edit": "Automatic assembly, manual edits and export."
     },
-    "noProvider": "No text model is available. Add a free key (Gemini, Groq or OpenRouter) or enable Ollama in Settings.",
+    "noProvider": "No text model is available. Add a free key (Gemini, Groq, Mistral, Cerebras or OpenRouter) or enable Ollama in Settings.",
     "llmFailed": "The text models did not answer: {{reasons}}.",
     "llmReason": {
       "quota": "{{name}}: free request limit reached, wait a minute or add another service",
