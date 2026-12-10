@@ -600,3 +600,9 @@ body.dragging-asset, body.dragging-asset * { cursor: copy !important; }
   margin: 6px 0 0;
   padding-left: 22px;
 }
+
+/* Voice step: every voice of the provider, to listen and choose */
+.voice-browser { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; max-height: 320px; overflow: auto; }
+.voice-browser-row { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: var(--radius); }
+.voice-browser-row:hover { background: var(--bg-2); }
+.voice-browser-row.active { background: var(--bg-2); }

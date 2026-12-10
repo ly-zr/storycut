@@ -569,7 +569,10 @@
       "more": "{{count}} more",
       "variants": "Variants",
       "fromAuto": "Stress from the RUAccent dictionary; save to change it."
-    }
+    },
+    "browse": "All voices ({{count}}) — listen",
+    "choose": "Choose",
+    "chosen": "chosen"
   },
   "storyboard": {
     "needScript": "Write the script first: the storyboard splits its text into scenes.",
