@@ -2,14 +2,22 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import httpx
 
 from ..base import HealthStatus, ProviderError, ProviderInfo
-from .base import LlmOptions, Message, get_json, model_of, post_json, require_key
+from .base import AutoModel, LlmOptions, Message, get_json, post_json, require_key
 
 API = "https://generativelanguage.googleapis.com/v1beta"
+# Preferred models, best first: the first is the default (same list in the web engine).
+MODELS = [
+    "gemini-2.5-flash",
+    "gemini-flash-latest",
+    "gemini-2.5-flash-lite",
+    "gemini-flash-lite-latest",
+]
 
 
 class GeminiProvider:
@@ -22,11 +30,12 @@ class GeminiProvider:
         needs_key=True,
         key_url="https://aistudio.google.com/apikey",
         languages=["en", "ru", "es", "de"],
-        default_model="gemini-2.5-flash",
+        default_model=MODELS[0],
     )
 
     def __init__(self, http: httpx.AsyncClient) -> None:
         self._http = http
+        self._auto = AutoModel(self.info, MODELS, self._models, re.compile("flash"))
 
     async def generate(
         self,
@@ -54,30 +63,32 @@ class GeminiProvider:
         body: dict[str, Any] = {"contents": contents, "generationConfig": config}
         if system:
             body["systemInstruction"] = {"parts": [{"text": system}]}
-        model = model_of(self.info, options)
-        data = await post_json(
-            self._http,
-            self.info.id,
-            f"{API}/models/{model}:generateContent",
-            body,
-            headers={"x-goog-api-key": api_key},
-        )
-        return extract_text(data)
 
-    async def health(self, *, key: str | None, options: LlmOptions) -> HealthStatus:
-        api_key = require_key(self.info, key)
+        async def call(model: str) -> str:
+            data = await post_json(
+                self._http,
+                self.info.id,
+                f"{API}/models/{model}:generateContent",
+                body,
+                headers={"x-goog-api-key": api_key},
+            )
+            return extract_text(data)
+
+        return await self._auto.run(options, api_key, call)
+
+    async def _models(self, api_key: str) -> list[str]:
         data = await get_json(
             self._http, self.info.id, f"{API}/models?pageSize=200", {"x-goog-api-key": api_key}
         )
-        models = [
+        return [
             str(m.get("name", "")).removeprefix("models/")
             for m in data.get("models", [])  # type: ignore[union-attr]
             if "generateContent" in (m.get("supportedGenerationMethods") or [])
         ]
-        model = model_of(self.info, options)
-        if model not in models:
-            return HealthStatus(ok=False, message=f"model {model} is not available", models=models)
-        return HealthStatus(ok=True, message=model, models=models)
+
+    async def health(self, *, key: str | None, options: LlmOptions) -> HealthStatus:
+        api_key = require_key(self.info, key)
+        return self._auto.health(options, api_key, await self._models(api_key))
 
 
 def extract_text(data: dict[str, Any]) -> str:

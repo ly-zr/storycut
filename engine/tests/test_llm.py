@@ -229,3 +229,57 @@ def test_provider_routes_and_jobs(mocked_client: TestClient) -> None:
         done = wait_job(client, job["id"])
         assert done["result"]["paragraphs"] == ["One two three.", "Four."]
         assert done["result"]["words"] == 4
+
+
+# -- retired default models -----------------------------------------------------------------
+
+
+def _groq_with(models_seen: list[str]) -> Any:
+    from storycut_engine.providers.llm.openai_compat import groq
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/models"):
+            ids = ["whisper-large-v3", "qwen/qwen3-32b", "llama-3.1-8b-instant"]
+            return httpx.Response(200, json={"data": [{"id": i} for i in ids]})
+        model = json.loads(request.content)["model"]
+        models_seen.append(model)
+        if model == "qwen/qwen3-32b":
+            return openai_answer("ok")
+        error = {"message": f"The model {model} has been decommissioned"}
+        return httpx.Response(400, json={"error": {**error, "code": "model_decommissioned"}})
+
+    return groq(httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+
+
+def test_pick_model() -> None:
+    import re
+
+    from storycut_engine.providers.llm.base import pick_model
+
+    models = ["whisper-large-v3", "llama-3.1-8b-instant", "qwen/qwen3-32b"]
+    assert pick_model(models, ["gone", "qwen/qwen3-32b"]) == "qwen/qwen3-32b"
+    assert pick_model(["whisper", "gemma-3", "gemini-9-flash"], [], re.compile("flash")) == (
+        "gemini-9-flash"
+    )
+    assert pick_model(["whisper-large-v3"], []) is None
+
+
+async def test_health_reports_a_replacement_model() -> None:
+    provider = _groq_with([])
+    status = await provider.health(key="k", options={})
+    assert status.ok and status.message == "qwen/qwen3-32b"
+    chosen = await provider.health(key="k", options={"model": "llama-3.3-70b-versatile"})
+    assert not chosen.ok
+
+
+async def test_request_retries_with_an_available_model() -> None:
+    from storycut_engine.providers.base import ProviderError
+
+    seen: list[str] = []
+    provider = _groq_with(seen)
+    messages: list[Any] = [{"role": "user", "content": "x"}]
+    assert await provider.generate(messages, key="k", options={}) == "ok"
+    assert await provider.generate(messages, key="k", options={}) == "ok"
+    assert seen == ["openai/gpt-oss-120b", "qwen/qwen3-32b", "qwen/qwen3-32b"]
+    with pytest.raises(ProviderError, match="decommissioned"):
+        await provider.generate(messages, key="k", options={"model": "gone"})
