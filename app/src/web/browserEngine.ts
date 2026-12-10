@@ -183,6 +183,7 @@ export class BrowserEngine implements EngineApi {
     this.tts = buildTtsProviders(
       (...args) => env.fetch(...args),
       env.socket ?? ((url) => new WebSocket(url)),
+      () => this.keys.get("gemini") ?? null,
     );
     const handlers = {
       ...writingHandlers(this.llm),

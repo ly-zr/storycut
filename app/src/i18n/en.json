@@ -451,13 +451,15 @@
       "edge": "Edge TTS — online, free",
       "piper": "Piper — on this computer, offline",
       "chatterbox": "Chatterbox — expressive, on the graphics card",
-      "kokoro": "Kokoro — fast and natural, English and Spanish only"
+      "kokoro": "Kokoro — fast and natural, English and Spanish only",
+      "gemini_tts": "Gemini TTS — online, Gemini key (free tier)"
     },
     "providerHints": {
       "edge": "Microsoft neural voices through unofficial access: high quality, but the service may stop working.",
       "piper": "Runs on the processor without the internet. A voice is downloaded once (20–110 MB).",
       "chatterbox": "Expressive speech and voice cloning on the graphics card. Runs as a separate program (Chatterbox-TTS-Server) with the Multilingual model.",
-      "kokoro": "A small Apache-2.0 model (82M): very natural English and Spanish on the graphics card or even the processor. Runs as a separate program (Kokoro-FastAPI). It does not speak Russian or German."
+      "kokoro": "A small Apache-2.0 model (82M): very natural English and Spanish on the graphics card or even the processor. Runs as a separate program (Kokoro-FastAPI). It does not speak Russian or German.",
+      "gemini_tts": "Google Gemini voices: very lively speech in all four languages. Uses the same free key as the text provider (aistudio.google.com). The free tier allows few requests a day: a long video may take several days or a paid key."
     },
     "chatterbox": {
       "off": "Chatterbox is off. Install Chatterbox-TTS-Server and enable it in Settings → AI providers → Voices on this computer.",
