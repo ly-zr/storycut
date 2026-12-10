@@ -29,5 +29,4 @@ REST API не отвечает браузеру (CORS), а API-токен акк
 - Входные поля Workers AI (multipart у FLUX.2, только `prompt`/`steps` у FLUX.1-schnell)
   записаны по документации и не проверены на настоящем аккаунте — первая проверка у
   пользователя по [docs/cloudflare-worker.md](../cloudflare-worker.md).
-- kie.ai в вебе по-прежнему нет: его можно добавить в тот же Worker позже (ключ kie.ai —
-  секрет Worker), если понадобится.
+- kie.ai добавлен в тот же Worker → [ADR 0076](0076-kie-web-worker.md).

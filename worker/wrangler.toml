@@ -1,4 +1,4 @@
-# StoryCut Worker: free FLUX pictures for the web version and the desktop app (ADR 0072).
+# StoryCut Worker: free FLUX pictures (ADR 0072) and kie.ai for the web version (ADR 0076).
 # Deploy from this folder: `npx wrangler deploy`, then `npx wrangler secret put STORYCUT_TOKEN`.
 # Or paste storycut-worker.js into the Cloudflare dashboard (docs/cloudflare-worker.md).
 name = "storycut-flux"

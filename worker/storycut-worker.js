@@ -15,9 +15,16 @@
 //   POST /image {prompt, model?, width?, height?, seed?, steps?}
 //                                     → the picture (image/jpeg or image/png); FLUX.1-schnell
 //                                       answers a square picture, the caller cuts the 16:9 band.
-// Errors: {"error": "...", "kind": "auth" | "bad_request" | "quota" | "unavailable"}.
+//   kie.ai (paid, ADR 0076): the kie.ai key is the Worker secret `KIE_API_KEY`, never on the page.
+//   GET  /kie/credit                  → {"credits": 123.5}
+//   POST /kie/task {model, input}     → {"taskId": "…"}
+//   GET  /kie/task?id=…               → {"state": "waiting" | "success" | "fail", "urls": […], "error": "…"}
+//   GET  /kie/file?url=https://…      → the result file (kie.ai's file hosts answer no CORS)
+// Errors: {"error": "...", "kind": "auth" | "bad_request" | "quota" | "unavailable" | "no_key"}.
 
-export const VERSION = 1;
+export const VERSION = 2;
+export const KIE_API = "https://api.kie.ai/api/v1";
+const MAX_FILE = 60 * 1024 * 1024;
 export const SCHNELL = "@cf/black-forest-labs/flux-1-schnell";
 export const KLEIN = "@cf/black-forest-labs/flux-2-klein-4b";
 export const MODELS = [SCHNELL, KLEIN];
@@ -132,18 +139,126 @@ export async function makePicture(ai, body) {
   });
 }
 
+/** kie.ai answer code → StoryCut error kind and HTTP status. @param {number} code */
+function kieKind(code) {
+  if (code === 401 || code === 403) return /** @type {const} */ (["auth", 401]);
+  if (code === 402) return /** @type {const} */ (["quota", 402]); // not enough credits
+  if (code === 429) return /** @type {const} */ (["quota", 429]);
+  if (code === 400 || code === 404 || code === 422) return /** @type {const} */ (["bad_request", 400]);
+  return /** @type {const} */ (["unavailable", 502]);
+}
+
+/**
+ * One call to the kie.ai API with the Worker's key: its `data`, or an error Response.
+ * @param {typeof fetch} fetchFn @param {string} key @param {string} path @param {RequestInit} [init]
+ * @returns {Promise<{ data: any } | { error: Response }>}
+ */
+async function kieCall(fetchFn, key, path, init = {}) {
+  let response;
+  try {
+    response = await fetchFn(`${KIE_API}${path}`, {
+      ...init,
+      headers: { Authorization: `Bearer ${key}`, ...(init.body ? { "Content-Type": "application/json" } : {}) },
+    });
+  } catch (error) {
+    return { error: fail("unavailable", `no answer from kie.ai (${String(error)})`.slice(0, 300), 502) };
+  }
+  /** @type {any} */
+  const body = await response.json().catch(() => null);
+  const code = response.status !== 200 ? response.status : Number(body?.code ?? 200);
+  if (code !== 200) {
+    const [kind, status] = kieKind(code);
+    return { error: fail(kind, `kie.ai ${code}: ${String(body?.msg ?? body?.message ?? "")}`.slice(0, 300), status) };
+  }
+  if (!body || typeof body !== "object") return { error: fail("unavailable", "kie.ai answered no JSON", 502) };
+  return { data: body.data };
+}
+
+/** The result files of a finished kie.ai task. @param {any} info */
+export function kieResultUrls(info) {
+  let result = info?.resultJson ?? {};
+  if (typeof result === "string") {
+    try {
+      result = JSON.parse(result || "{}");
+    } catch {
+      return [];
+    }
+  }
+  const urls = result?.resultUrls;
+  return Array.isArray(urls) ? urls.map(String) : [];
+}
+
+/**
+ * The kie.ai routes: the key stays in the Worker.
+ * @param {Request} request @param {string} path @param {string} key @param {typeof fetch} fetchFn
+ */
+export async function kieRoute(request, path, key, fetchFn) {
+  const url = new URL(request.url);
+  if (path === "/kie/credit" && request.method === "GET") {
+    const answer = await kieCall(fetchFn, key, "/chat/credit");
+    if ("error" in answer) return answer.error;
+    const credits = Number(answer.data);
+    return Number.isFinite(credits) ? json({ credits }) : fail("unavailable", "kie.ai gave no balance", 502);
+  }
+  if (path === "/kie/task" && request.method === "POST") {
+    /** @type {any} */
+    const body = await request.json().catch(() => null);
+    const model = typeof body?.model === "string" ? body.model.trim() : "";
+    if (!/^[A-Za-z0-9._\/-]{1,100}$/.test(model)) return fail("bad_request", "model is missing or invalid", 400);
+    if (!body.input || typeof body.input !== "object") return fail("bad_request", "input must be an object", 400);
+    const answer = await kieCall(fetchFn, key, "/jobs/createTask", { method: "POST", body: JSON.stringify({ model, input: body.input }) });
+    if ("error" in answer) return answer.error;
+    const taskId = String(answer.data?.taskId ?? "");
+    return taskId ? json({ taskId }) : fail("unavailable", "kie.ai gave no task id", 502);
+  }
+  if (path === "/kie/task" && request.method === "GET") {
+    const id = url.searchParams.get("id") ?? "";
+    if (!/^[A-Za-z0-9_-]{1,100}$/.test(id)) return fail("bad_request", "id is missing or invalid", 400);
+    const answer = await kieCall(fetchFn, key, `/jobs/recordInfo?taskId=${encodeURIComponent(id)}`);
+    if ("error" in answer) return answer.error;
+    const state = String(answer.data?.state ?? "").toLowerCase();
+    if (state === "success") return json({ state, urls: kieResultUrls(answer.data) });
+    if (state === "fail") return json({ state, error: String(answer.data?.failMsg ?? answer.data?.failCode ?? "failed").slice(0, 300) });
+    return json({ state: "waiting", detail: state });
+  }
+  if (path === "/kie/file" && request.method === "GET") {
+    const target = url.searchParams.get("url") ?? "";
+    if (!target.startsWith("https://")) return fail("bad_request", "url must start with https://", 400);
+    let response;
+    try {
+      response = await fetchFn(target);
+    } catch (error) {
+      return fail("unavailable", `no file (${String(error)})`.slice(0, 300), 502);
+    }
+    if (response.status !== 200) return fail("unavailable", `file HTTP ${response.status}`, 502);
+    const size = Number(response.headers.get("content-length") ?? 0);
+    if (size > MAX_FILE) return fail("bad_request", "file too large", 400);
+    return new Response(response.body, {
+      headers: { ...CORS, "Content-Type": response.headers.get("content-type") ?? "application/octet-stream", "Cache-Control": "no-store" },
+    });
+  }
+  return fail("bad_request", "unknown kie.ai path", 404);
+}
+
 /**
  * @param {Request} request
- * @param {{ AI?: { run(model: string, input: unknown): Promise<unknown> }, STORYCUT_TOKEN?: string }} env
+ * @param {{ AI?: { run(model: string, input: unknown): Promise<unknown> }, STORYCUT_TOKEN?: string, KIE_API_KEY?: string }} env
+ * @param {typeof fetch} [fetchFn]
  */
-export async function handle(request, env) {
+export async function handle(request, env, fetchFn = fetch) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   const path = new URL(request.url).pathname.replace(/\/+$/, "") || "/";
   if (!env.STORYCUT_TOKEN) return fail("auth", "the Worker has no STORYCUT_TOKEN secret: add it in Settings → Variables and Secrets", 500);
   const given = (request.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
   if (!given || !same(given, env.STORYCUT_TOKEN)) return fail("auth", "wrong or missing token", 401);
+  if (path === "/health" && request.method === "GET") {
+    return json({ ok: true, models: env.AI ? MODELS : [], ai: !!env.AI, kie: !!env.KIE_API_KEY, version: VERSION });
+  }
+  if (path.startsWith("/kie/")) {
+    if (!env.KIE_API_KEY) return fail("no_key", "the Worker has no KIE_API_KEY secret: add it in Settings → Variables and Secrets", 500);
+    return kieRoute(request, path, env.KIE_API_KEY, fetchFn);
+  }
   if (!env.AI) return fail("unavailable", "the Worker has no Workers AI binding named AI", 500);
-  if (path === "/health" && request.method === "GET") return json({ ok: true, models: MODELS, version: VERSION });
   if (path === "/image" && request.method === "POST") {
     /** @type {unknown} */
     let body;
@@ -155,10 +270,10 @@ export async function handle(request, env) {
     if (!body || typeof body !== "object") return fail("bad_request", "the body is not an object", 400);
     return makePicture(env.AI, /** @type {Record<string, unknown>} */ (body));
   }
-  return fail("bad_request", "unknown path: use GET /health or POST /image", 404);
+  return fail("bad_request", "unknown path: use GET /health, POST /image or /kie/…", 404);
 }
 
 export default {
   /** @param {Request} request @param {any} env */
-  fetch: (request, env) => handle(request, env),
+  fetch: (request, env) => handle(request, env, (input, init) => fetch(input, init)),
 };
