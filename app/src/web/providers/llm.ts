@@ -104,6 +104,67 @@ function checkModel(info: ProviderInfo, options: LlmOptions, models: string[]): 
   return { ok: true, message: model, models };
 }
 
+// -- default model that follows the service ------------------------------------------------
+// Free services retire models often (Groq dropped llama-3.3-70b-versatile). When the user
+// has not chosen a model and the default one is gone, an available one is picked instead.
+
+/** Models that are not for chat: speech, safety, images, embeddings. */
+const NOT_CHAT = /whisper|guard|tts|embed|image|audio|live|orpheus|playai|compound|aqa|imagen|veo|robotics|computer-use|native-audio/i;
+
+/** The first preferred model the service has, else the first one matching `prefer`, else any chat model. */
+export function pickModel(models: string[], preferred: string[], prefer?: RegExp): string | null {
+  for (const m of preferred) if (models.includes(m)) return m;
+  const chat = models.filter((m) => !NOT_CHAT.test(m));
+  return (prefer && chat.find((m) => prefer.test(m))) || chat[0] || null;
+}
+
+/** An error that says the requested model does not exist (any more). */
+export function isModelGone(error: ProviderError): boolean {
+  if (error.kind !== "unavailable" && error.kind !== "bad_request") return false;
+  return /decommission|model_not_found|not[_ ]found|does not exist|no endpoints|is not supported|deprecated/i.test(error.detail);
+}
+
+export class AutoModel {
+  /** The replacement for a retired default model, by API key. */
+  private readonly picked = new Map<string, string>();
+  constructor(
+    private readonly info: ProviderInfo,
+    private readonly preferred: string[],
+    private readonly list: (key: string) => Promise<string[]>,
+    private readonly prefer?: RegExp,
+  ) {}
+
+  current(options: LlmOptions, key: string): string {
+    return options.model || this.picked.get(key) || this.info.default_model || "";
+  }
+
+  /** Runs `call` with the model; once more with an available one if a default model is gone. */
+  async run<T>(options: LlmOptions, key: string, call: (model: string) => Promise<T>): Promise<T> {
+    const model = this.current(options, key);
+    try {
+      return await call(model);
+    } catch (error) {
+      if (options.model || !(error instanceof ProviderError) || !isModelGone(error)) throw error;
+      const next = pickModel((await this.list(key)).filter((m) => m !== model), this.preferred, this.prefer);
+      if (!next) throw error;
+      console.warn(`${this.info.id}: model ${model} is gone, using ${next}`);
+      this.picked.set(key, next);
+      return call(next);
+    }
+  }
+
+  /** The health of a service given its models: the chosen model, or a picked one. */
+  health(options: LlmOptions, key: string, models: string[]): HealthStatus {
+    if (options.model) return checkModel(this.info, options, models);
+    const current = this.current(options, key);
+    const model = models.includes(current) ? current : pickModel(models, this.preferred, this.prefer);
+    if (!model) return { ok: false, message: "no suitable model is available", models };
+    if (model === this.info.default_model) this.picked.delete(key);
+    else this.picked.set(key, model);
+    return { ok: true, message: model, models };
+  }
+}
+
 const LANGS = ["en", "ru", "es", "de"];
 const info = (partial: Partial<ProviderInfo> & Pick<ProviderInfo, "id" | "name" | "mode">): ProviderInfo => ({
   category: "llm",
@@ -119,15 +180,27 @@ const info = (partial: Partial<ProviderInfo> & Pick<ProviderInfo, "id" | "name" 
 // -- Gemini ---------------------------------------------------------------------------------
 const GEMINI = "https://generativelanguage.googleapis.com/v1beta";
 
+export const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-flash-latest", "gemini-2.5-flash-lite", "gemini-flash-lite-latest"];
+
 export function gemini(fetchFn: FetchFn): LlmProvider {
+  const providerInfo = info({
+    id: "gemini",
+    name: "Google Gemini",
+    mode: "free_api",
+    key_url: "https://aistudio.google.com/apikey",
+    default_model: GEMINI_MODELS[0]!,
+  });
+  const listModels = async (apiKey: string) => {
+    const data = await call(fetchFn, "gemini", `${GEMINI}/models?pageSize=200`, {
+      headers: { "x-goog-api-key": apiKey },
+    });
+    return ((data.models as Record<string, unknown>[] | undefined) ?? [])
+      .filter((m) => ((m.supportedGenerationMethods as string[] | undefined) ?? []).includes("generateContent"))
+      .map((m) => String(m.name ?? "").replace(/^models\//, ""));
+  };
+  const auto = new AutoModel(providerInfo, GEMINI_MODELS, listModels, /flash/);
   const self: LlmProvider = {
-    info: info({
-      id: "gemini",
-      name: "Google Gemini",
-      mode: "free_api",
-      key_url: "https://aistudio.google.com/apikey",
-      default_model: "gemini-2.5-flash",
-    }),
+    info: providerInfo,
     async generate(messages, key, options, gen) {
       const apiKey = requireKey(self.info, key);
       const system = messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n");
@@ -142,25 +215,21 @@ export function gemini(fetchFn: FetchFn): LlmProvider {
         },
       };
       if (system) body.systemInstruction = { parts: [{ text: system }] };
-      const data = await postJson(
-        fetchFn,
-        "gemini",
-        `${GEMINI}/models/${modelOf(self.info, options)}:generateContent`,
-        body,
-        { "x-goog-api-key": apiKey },
-        gen.signal,
-      );
-      return geminiText(data);
+      return auto.run(options, apiKey, async (model) => {
+        const data = await postJson(
+          fetchFn,
+          "gemini",
+          `${GEMINI}/models/${model}:generateContent`,
+          body,
+          { "x-goog-api-key": apiKey },
+          gen.signal,
+        );
+        return geminiText(data);
+      });
     },
     async health(key, options) {
       const apiKey = requireKey(self.info, key);
-      const data = await call(fetchFn, "gemini", `${GEMINI}/models?pageSize=200`, {
-        headers: { "x-goog-api-key": apiKey },
-      });
-      const models = ((data.models as Record<string, unknown>[] | undefined) ?? [])
-        .filter((m) => ((m.supportedGenerationMethods as string[] | undefined) ?? []).includes("generateContent"))
-        .map((m) => String(m.name ?? "").replace(/^models\//, ""));
-      return checkModel(self.info, options, models);
+      return auto.health(options, apiKey, await listModels(apiKey));
     },
   };
   return self;
@@ -185,41 +254,67 @@ function openAiCompatible(
   providerInfo: ProviderInfo,
   baseUrl: string,
   supportsJsonMode: boolean,
+  preferred: string[],
+  prefer?: RegExp,
   modelFilter?: string,
 ): LlmProvider {
   const headers = (key: string): Record<string, string> => ({
     Authorization: `Bearer ${key}`,
     ...(providerInfo.id === "openrouter" ? { "X-Title": "StoryCut" } : {}),
   });
+  const listModels = async (apiKey: string) => {
+    const data = await call(fetchFn, providerInfo.id, `${baseUrl}/models`, { headers: headers(apiKey) });
+    const models = ((data.data as { id?: string }[] | undefined) ?? []).map((m) => String(m.id));
+    return modelFilter ? models.filter((m) => m.includes(modelFilter)) : models;
+  };
+  const auto = new AutoModel(providerInfo, preferred, listModels, prefer);
   const self: LlmProvider = {
     info: providerInfo,
     async generate(messages, key, options, gen) {
       const apiKey = requireKey(providerInfo, key);
-      const body: Record<string, unknown> = {
-        model: modelOf(providerInfo, options),
-        messages,
-        temperature: gen.temperature ?? 0.8,
-        max_tokens: gen.maxTokens ?? 8192,
-      };
-      if (gen.jsonMode && supportsJsonMode) body.response_format = { type: "json_object" };
-      const data = await postJson(fetchFn, providerInfo.id, `${baseUrl}/chat/completions`, body, headers(apiKey), gen.signal);
-      if ("error" in data) throw new ProviderError(providerInfo.id, "unavailable", JSON.stringify(data.error).slice(0, 300));
-      const choice = ((data.choices as Record<string, unknown>[] | undefined) ?? [])[0];
-      if (!choice) throw new ProviderError(providerInfo.id, "bad_response", "no choices in the answer");
-      const text = (choice.message as { content?: string } | undefined)?.content ?? "";
-      if (!text) throw new ProviderError(providerInfo.id, "bad_response", `empty answer (${String(choice.finish_reason)})`);
-      return text;
+      return auto.run(options, apiKey, async (model) => {
+        const body: Record<string, unknown> = {
+          model,
+          messages,
+          temperature: gen.temperature ?? 0.8,
+          max_tokens: gen.maxTokens ?? 8192,
+        };
+        if (gen.jsonMode && supportsJsonMode) body.response_format = { type: "json_object" };
+        const data = await postJson(fetchFn, providerInfo.id, `${baseUrl}/chat/completions`, body, headers(apiKey), gen.signal);
+        if ("error" in data) throw new ProviderError(providerInfo.id, "unavailable", JSON.stringify(data.error).slice(0, 300));
+        const choice = ((data.choices as Record<string, unknown>[] | undefined) ?? [])[0];
+        if (!choice) throw new ProviderError(providerInfo.id, "bad_response", "no choices in the answer");
+        const text = (choice.message as { content?: string } | undefined)?.content ?? "";
+        if (!text) throw new ProviderError(providerInfo.id, "bad_response", `empty answer (${String(choice.finish_reason)})`);
+        return text;
+      });
     },
     async health(key, options) {
       const apiKey = requireKey(providerInfo, key);
-      const data = await call(fetchFn, providerInfo.id, `${baseUrl}/models`, { headers: headers(apiKey) });
-      let models = ((data.data as { id?: string }[] | undefined) ?? []).map((m) => String(m.id));
-      if (modelFilter) models = models.filter((m) => m.includes(modelFilter));
-      return checkModel(providerInfo, options, models);
+      return auto.health(options, apiKey, await listModels(apiKey));
     },
   };
   return self;
 }
+
+/** Preferred models, best first: the first is the default (the Python engine has the same lists). */
+export const GROQ_MODELS = [
+  "openai/gpt-oss-120b",
+  "moonshotai/kimi-k2-instruct-0905",
+  "moonshotai/kimi-k2-instruct",
+  "meta-llama/llama-4-maverick-17b-128e-instruct",
+  "qwen/qwen3-32b",
+  "llama-3.3-70b-versatile",
+  "openai/gpt-oss-20b",
+  "llama-3.1-8b-instant",
+];
+export const OPENROUTER_MODELS = [
+  "meta-llama/llama-3.3-70b-instruct:free",
+  "deepseek/deepseek-chat-v3.1:free",
+  "openai/gpt-oss-120b:free",
+  "qwen/qwen3-235b-a22b:free",
+  "google/gemma-3-27b-it:free",
+];
 
 export const groq = (fetchFn: FetchFn) =>
   openAiCompatible(
@@ -229,10 +324,12 @@ export const groq = (fetchFn: FetchFn) =>
       name: "Groq",
       mode: "free_api",
       key_url: "https://console.groq.com/keys",
-      default_model: "llama-3.3-70b-versatile",
+      default_model: GROQ_MODELS[0]!,
     }),
     "https://api.groq.com/openai/v1",
     true,
+    GROQ_MODELS,
+    /gpt-oss|kimi|llama|qwen/,
   );
 
 export const openrouter = (fetchFn: FetchFn) =>
@@ -243,10 +340,12 @@ export const openrouter = (fetchFn: FetchFn) =>
       name: "OpenRouter (free models)",
       mode: "free_api",
       key_url: "https://openrouter.ai/keys",
-      default_model: "meta-llama/llama-3.3-70b-instruct:free",
+      default_model: OPENROUTER_MODELS[0]!,
     }),
     "https://openrouter.ai/api/v1",
     false, // free models differ in JSON-mode support; the prompt asks for JSON instead
+    OPENROUTER_MODELS,
+    /llama|deepseek|qwen|gpt-oss|gemma/,
     ":free",
   );
 

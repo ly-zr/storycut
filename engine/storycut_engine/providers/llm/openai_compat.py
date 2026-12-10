@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import httpx
 
 from ..base import HealthStatus, ProviderError, ProviderInfo
-from .base import LlmOptions, Message, get_json, model_of, post_json, require_key
+from .base import AutoModel, LlmOptions, Message, get_json, post_json, require_key
 
 
 class OpenAiCompatibleProvider:
@@ -17,6 +18,8 @@ class OpenAiCompatibleProvider:
         info: ProviderInfo,
         base_url: str,
         supports_json_mode: bool,
+        preferred: list[str],
+        prefer: re.Pattern[str] | None = None,
         model_filter: str | None = None,
     ) -> None:
         self._http = http
@@ -24,6 +27,7 @@ class OpenAiCompatibleProvider:
         self._base_url = base_url
         self._json_mode = supports_json_mode
         self._model_filter = model_filter
+        self._auto = AutoModel(info, preferred, self._models, prefer)
 
     def _headers(self, key: str) -> dict[str, str]:
         headers = {"Authorization": f"Bearer {key}"}
@@ -42,37 +46,41 @@ class OpenAiCompatibleProvider:
         max_tokens: int = 8192,
     ) -> str:
         api_key = require_key(self.info, key)
-        body: dict[str, Any] = {
-            "model": model_of(self.info, options),
-            "messages": list(messages),
-            "temperature": temperature,
-            "max_tokens": max_tokens,
-        }
-        if json_mode and self._json_mode:
-            body["response_format"] = {"type": "json_object"}
-        data = await post_json(
-            self._http,
-            self.info.id,
-            f"{self._base_url}/chat/completions",
-            body,
-            headers=self._headers(api_key),
-        )
-        if "error" in data:
-            raise ProviderError(self.info.id, "unavailable", str(data["error"])[:300])
-        return extract_text(self.info.id, data)
 
-    async def health(self, *, key: str | None, options: LlmOptions) -> HealthStatus:
-        api_key = require_key(self.info, key)
+        async def call(model: str) -> str:
+            body: dict[str, Any] = {
+                "model": model,
+                "messages": list(messages),
+                "temperature": temperature,
+                "max_tokens": max_tokens,
+            }
+            if json_mode and self._json_mode:
+                body["response_format"] = {"type": "json_object"}
+            data = await post_json(
+                self._http,
+                self.info.id,
+                f"{self._base_url}/chat/completions",
+                body,
+                headers=self._headers(api_key),
+            )
+            if "error" in data:
+                raise ProviderError(self.info.id, "unavailable", str(data["error"])[:300])
+            return extract_text(self.info.id, data)
+
+        return await self._auto.run(options, api_key, call)
+
+    async def _models(self, api_key: str) -> list[str]:
         data = await get_json(
             self._http, self.info.id, f"{self._base_url}/models", self._headers(api_key)
         )
         models = [str(m.get("id")) for m in data.get("data", [])]  # type: ignore[union-attr]
         if self._model_filter:
             models = [m for m in models if self._model_filter in m]
-        model = model_of(self.info, options)
-        if model not in models:
-            return HealthStatus(ok=False, message=f"model {model} is not available", models=models)
-        return HealthStatus(ok=True, message=model, models=models)
+        return models
+
+    async def health(self, *, key: str | None, options: LlmOptions) -> HealthStatus:
+        api_key = require_key(self.info, key)
+        return self._auto.health(options, api_key, await self._models(api_key))
 
 
 def extract_text(provider: str, data: dict[str, Any]) -> str:
@@ -84,6 +92,26 @@ def extract_text(provider: str, data: dict[str, Any]) -> str:
         reason = choices[0].get("finish_reason")
         raise ProviderError(provider, "bad_response", f"empty answer ({reason})")
     return str(text)
+
+
+# Preferred models, best first: the first is the default (same lists in the web engine).
+GROQ_MODELS = [
+    "openai/gpt-oss-120b",
+    "moonshotai/kimi-k2-instruct-0905",
+    "moonshotai/kimi-k2-instruct",
+    "meta-llama/llama-4-maverick-17b-128e-instruct",
+    "qwen/qwen3-32b",
+    "llama-3.3-70b-versatile",
+    "openai/gpt-oss-20b",
+    "llama-3.1-8b-instant",
+]
+OPENROUTER_MODELS = [
+    "meta-llama/llama-3.3-70b-instruct:free",
+    "deepseek/deepseek-chat-v3.1:free",
+    "openai/gpt-oss-120b:free",
+    "qwen/qwen3-235b-a22b:free",
+    "google/gemma-3-27b-it:free",
+]
 
 
 def groq(http: httpx.AsyncClient) -> OpenAiCompatibleProvider:
@@ -98,10 +126,12 @@ def groq(http: httpx.AsyncClient) -> OpenAiCompatibleProvider:
             needs_key=True,
             key_url="https://console.groq.com/keys",
             languages=["en", "ru", "es", "de"],
-            default_model="llama-3.3-70b-versatile",
+            default_model=GROQ_MODELS[0],
         ),
         "https://api.groq.com/openai/v1",
         supports_json_mode=True,
+        preferred=GROQ_MODELS,
+        prefer=re.compile("gpt-oss|kimi|llama|qwen"),
     )
 
 
@@ -117,10 +147,12 @@ def openrouter(http: httpx.AsyncClient) -> OpenAiCompatibleProvider:
             needs_key=True,
             key_url="https://openrouter.ai/keys",
             languages=["en", "ru", "es", "de"],
-            default_model="meta-llama/llama-3.3-70b-instruct:free",
+            default_model=OPENROUTER_MODELS[0],
         ),
         "https://openrouter.ai/api/v1",
         # Free models differ in JSON-mode support; the prompt asks for JSON instead.
         supports_json_mode=False,
+        preferred=OPENROUTER_MODELS,
+        prefer=re.compile("llama|deepseek|qwen|gpt-oss|gemma"),
         model_filter=":free",
     )
