@@ -28,6 +28,7 @@ from ..pipeline.storyboard import register_storyboard
 from ..pipeline.stress import register_stress
 from ..pipeline.translate import register_translate
 from ..pipeline.voice import register_voice
+from ..pipeline.voice_import import register_voice_import
 from ..pipeline.writing import register_writing
 from ..project import ProjectStore
 from ..providers.base import ProviderInfo
@@ -155,6 +156,7 @@ class EngineContext:
         register_publish(queue, ctx.llm)
         register_voice(queue, ctx.tts, ctx.models)
         register_align(queue, ctx.stt)
+        register_voice_import(queue, ctx.stt, settings.ffmpeg_dir)
         register_storyboard(queue, ctx.llm)
         register_overlays(queue, ctx.llm)
         register_media(

@@ -357,7 +357,8 @@ export interface Brief {
   errors?: Partial<Record<BriefJob, string>>;
 }
 
-export type BriefJob = "topics" | "concepts" | "concept";
+/** voice_import: a ready voice-over being recognized and cut (ADR 0074). */
+export type BriefJob = "topics" | "concepts" | "concept" | "voice_import";
 
 export interface Paragraph {
   id: string;

@@ -20,6 +20,9 @@ import { newId, scriptOf, withScript } from "./wizard";
 
 export { applyPronunciation };
 
+/** The voice key of imported voice-over (lib/voiceImport.ts, ADR 0074). */
+export const IMPORTED_VOICE = "imported";
+
 /** Voices that read long documentary narration well; any other voice can be chosen. */
 export const DEFAULT_VOICES: Record<Language, string> = {
   en: "en-US-GuyNeural",
@@ -289,7 +292,8 @@ export function voiceStatus(paragraph: Paragraph, key: string, spoken?: (segment
   if (audio?.job_id || audio?.segments.some((s) => s.job_id)) return "working";
   if (audio?.error) return "error";
   if (!audio?.segments.length || audio.segments.some((s) => !s.asset_id)) return "none";
-  if (audio.source_text !== paragraph.text || audio.voice_key !== key) return "stale";
+  // Imported voice-over (ADR 0074) does not depend on the voice settings, only on the text.
+  if (audio.source_text !== paragraph.text || (audio.voice_key !== key && audio.voice_key !== IMPORTED_VOICE)) return "stale";
   if (spoken && audio.segments.some((s) => s.spoken !== undefined && s.spoken !== spoken(s))) return "stale";
   return "ready";
 }

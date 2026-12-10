@@ -34,6 +34,7 @@ import { sfxHandlers } from "./pipeline/sfx";
 import { overlaysHandlers } from "./pipeline/overlays";
 import { storyboardHandlers } from "./pipeline/storyboard";
 import { alignHandler, voiceHandlers } from "./pipeline/voice";
+import { voiceImportHandler } from "./pipeline/voiceImport";
 import { exportHandler, readRender, removeRenders, RENDERS_DIR } from "./render/export";
 import { pagePictureOps, proxyHandler, thumbnail, waveform, type PictureOps } from "./render/previewMedia";
 import { writingHandlers } from "./pipeline/writing";
@@ -205,6 +206,11 @@ export class BrowserEngine implements EngineApi {
     this.queue.register(
       "voice.align",
       alignHandler(store, (...args) => env.fetch(...args), () => this.keys.get("groq") ?? null, projectIdOf),
+      "gpu",
+    );
+    this.queue.register(
+      "voice.import",
+      voiceImportHandler(store, (...args) => env.fetch(...args), () => this.keys.get("groq") ?? null, projectIdOf),
       "gpu",
     );
     // Heavy work: one export at a time, like the GPU pool.

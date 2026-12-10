@@ -169,7 +169,7 @@ export function ManualScriptDialog({
           )}
         </div>
         <textarea
-          className="input"
+          className="input textarea"
           readOnly
           rows={5}
           value={prompt ?? ""}
@@ -179,7 +179,7 @@ export function ManualScriptDialog({
           <ClipboardPaste size={13} /> {t("manualScript.answer")}
         </label>
         <textarea
-          className="input"
+          className="input textarea"
           rows={10}
           value={answer}
           placeholder={t("manualScript.answerPlaceholder")}

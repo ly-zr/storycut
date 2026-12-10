@@ -1,4 +1,4 @@
-import { CircleCheck, MessageSquareText, CircleQuestionMark, CircleX, Copy, ExternalLink, EyeOff, Plus, RefreshCw, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
+import { CircleCheck, FileUp, MessageSquareText, CircleQuestionMark, CircleX, Copy, ExternalLink, EyeOff, Plus, RefreshCw, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { FactClaim, FactSource, FactStatus, Paragraph, ScriptChapter } from "../../engine/types";
@@ -22,6 +22,7 @@ import {
 } from "../../lib/wizard";
 import { snapshotBefore, useProject } from "../../state/projectStore";
 import { JobLine } from "./JobLine";
+import { ImportScriptDialog } from "./ImportScriptDialog";
 import { ManualScriptDialog } from "./ManualScriptDialog";
 
 const REWRITE_MODES = ["rewrite", "shorten", "strengthen", "simplify", "dramatize"] as const;
@@ -44,6 +45,7 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
   const [instruction, setInstruction] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [manualFrom, setManualFrom] = useState<number | null>(null);
+  const [importing, setImporting] = useState(false);
 
   // Claims of each chapter, and stable handlers: typing in a paragraph renders only its chapter.
   const claimsByChapter = useMemo(() => {
@@ -68,7 +70,12 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
           <button className="btn" onClick={() => onGoTo("plot")}>
             {t("wizard.steps.plot")}
           </button>
+          <button className="btn primary" onClick={() => setImporting(true)} title={t("importScript.buttonHint")}>
+            <FileUp size={15} />
+            {t("importScript.button")}
+          </button>
         </div>
+        {importing && <ImportScriptDialog onClose={() => setImporting(false)} />}
       </div>
     );
   }
@@ -232,6 +239,10 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
           </button>
         ) : (
           <>
+            <button className="btn" disabled={writing} onClick={() => setImporting(true)} title={t("importScript.buttonHint")}>
+              <FileUp size={15} />
+              {t("importScript.button")}
+            </button>
             <button className="btn" disabled={writing} onClick={writeManually} title={t("manualScript.buttonHint")}>
               <MessageSquareText size={15} />
               {t("manualScript.button")}
@@ -247,6 +258,7 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
         <p className="note small">{t("langVersions.scriptNote", { language: t(`languages.${translation.from}`) })}</p>
       )}
       {error && <JobLine error={error} onOpenSettings={onOpenSettings} />}
+      {importing && <ImportScriptDialog onClose={() => setImporting(false)} />}
       {manualFrom !== null && (
         <ManualScriptDialog startIndex={manualFrom} chapterJob={chapterJob} onAnswerJob={manualAnswerJob} onClose={() => setManualFrom(null)} />
       )}

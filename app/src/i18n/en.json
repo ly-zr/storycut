@@ -1809,5 +1809,31 @@
     "confirm": "Generate, at most {{usd}}",
     "clipsTotal": "{{count}} clip(s), about {{usd}} (each has its own limit)",
     "clipsConfirm": "Animate {{count}} clip(s) with a paid service for about {{usd}}?"
+  },
+  "importScript": {
+    "button": "Import script",
+    "buttonHint": "Bring a ready script (.txt, .md, .docx or pasted text): chapters are found by headings",
+    "title": "Import a ready script",
+    "hint": "Chapters are taken from headings (# / ## in Markdown, Word heading styles, lines like “Chapter 3. …”). A text without headings is split into chapters of about 700 words at paragraph boundaries. Paragraphs are separated by blank lines.",
+    "chooseFile": "Choose a file…",
+    "orPaste": "or paste the text below",
+    "placeholder": "# Title\n\n## Chapter one\n\nText of the first paragraph…",
+    "byHeadings": "Chapters by headings: {{chapters}} · {{words}} words",
+    "byLength": "No headings found: split into {{chapters}} chapter(s) by length · {{words}} words",
+    "chapter": "Chapter {{n}}",
+    "intro": "Introduction",
+    "untitled": "Untitled",
+    "tooLong": "The text is too long (over 2 million characters).",
+    "afterHint": "The earlier steps are not needed: the topic and the plot are taken from the text. Then go on to Voice-over.",
+    "apply": "Import"
+  },
+  "importVoice": {
+    "button": "Import voice-over",
+    "hint": "Bring your own recording (mp3, wav, m4a…): it is recognized, matched to the script and cut by paragraphs",
+    "pickTitle": "Choose the voice-over recording",
+    "fileTypes": "Audio",
+    "working": "Recognizing and cutting the voice-over…",
+    "replaceConfirm": "Replace the voice-over of the paragraphs with the imported recording? The current one stays in Version history.",
+    "withoutScript": "Have a finished recording but no script? Import it: the text is recognized (desktop: faster-whisper; web: Groq Whisper with your Groq key), split into chapters and paragraphs, and you go on from the storyboard."
   }
 }

@@ -23,6 +23,7 @@ import { applyMusicJob, musicJobIds } from "./music";
 import { applyOverlaysJob, overlayJobIds } from "./overlays";
 import { applySceneJob, sceneJobIds } from "./storyboard";
 import { applyVoiceJob, voiceJobIds } from "./voice";
+import { applyVoiceImportJob } from "./voiceImport";
 
 export const DEFAULT_NARRATION: Narration = {
   genre: "documentary",
@@ -203,6 +204,7 @@ export function applyJob(project: Project, job: Job): Project | null {
     }
   }
   return (
+    applyVoiceImportJob(project, job) ??
     applyFactsJob(project, job) ??
     applyVoiceJob(project, job) ??
     applySceneJob(project, job) ??

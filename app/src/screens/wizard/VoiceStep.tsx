@@ -38,6 +38,7 @@ import { scriptOf } from "../../lib/wizard";
 import { requireClient, useEngine } from "../../state/engineStore";
 import { usePronunciation } from "../../state/pronunciationStore";
 import { useProject } from "../../state/projectStore";
+import { ImportVoiceButton } from "./ImportVoiceButton";
 import { JobLine } from "./JobLine";
 import { ClickableText, PronunciationCard, StressCard, WordEditor } from "./Pronunciation";
 
@@ -107,7 +108,9 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
           <button className="btn" onClick={() => onGoTo("script")}>
             {t("wizard.steps.script")}
           </button>
+          <ImportVoiceButton />
         </div>
+        <p className="muted small">{t("importVoice.withoutScript")}</p>
       </div>
     );
   }
@@ -217,6 +220,7 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
             {t("voice.stop")}
           </button>
         )}
+        <ImportVoiceButton compact />
         <button className="btn primary" disabled={!missing.length || !voice} onClick={() => void voiceAll()}>
           <Mic size={15} />
           {ready || working ? t("voice.voiceMissing", { count: missing.length }) : t("voice.voiceAll")}

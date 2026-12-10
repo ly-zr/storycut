@@ -355,7 +355,8 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
 .chapter-edit { display: flex; gap: 10px; align-items: flex-start; }
 .chapter-edit .step-num { margin-top: 5px; }
 
-.script-head { display: flex; align-items: center; gap: 12px; }
+.script-head { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+.script-head > .grow { min-width: 220px; }
 .rewrite-bar {
   position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
   padding: 8px 10px; background: var(--bg-1); border: 1px solid var(--border); border-radius: var(--radius);
@@ -591,3 +592,11 @@ body.dragging-asset, body.dragging-asset * { cursor: copy !important; }
 .license-form label { display: flex; flex-direction: column; gap: 2px; }
 .license-form p, .license-form .row { grid-column: 1 / -1; }
 .license-button.warn { color: var(--warning); }
+
+/* Import a ready script (ADR 0073) */
+.import-chapters {
+  max-height: 180px;
+  overflow: auto;
+  margin: 6px 0 0;
+  padding-left: 22px;
+}
