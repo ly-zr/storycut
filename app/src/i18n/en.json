@@ -62,6 +62,10 @@
   },
   "wizard": {
     "title": "Create a video",
+    "assembleFirst": {"title": "Draft assembly first", "hint": "Graphics, music and sounds are placed on the timeline, so a draft edit is needed. You can reassemble it on the last step at any time.", "button": "Assemble a draft"},
+    "motionMore": {"title": "More for the picture", "hint": "Bring still shots to life (video from pictures), add an opening and a closing. Dates, maps and diagrams by hand: the Graphics tab of the editor.", "editor": "Graphics in the editor"},
+    "soundMore": {"editor": "Sound in the editor"},
+    "assemblyExtras": {"title": "Graphics, music and sound", "hint": "Set up on steps 8 and 9; after a reassembly they can be placed again."},
     "comingSoon": "This step arrives in the next parts of stage 1.",
     "steps": {
       "direction": "Direction",
@@ -106,6 +110,7 @@
     "mediaEmpty": "Images, videos and sounds of the project will appear here.",
     "preview": "Preview",
     "inspector": "Inspector",
+    "resizeHint": "Drag to resize the panel. Double click resets the layout",
     "inspectorEmpty": "Select a clip on the timeline.",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
@@ -320,6 +325,7 @@
     "style": "Style",
     "mood": "Mood",
     "pace": "Pace",
+    "media": "Visuals",
     "shot_length": "Scene length",
     "audience": "Audience",
     "language": "Video language",
@@ -358,6 +364,7 @@
         "nostalgic": "Nostalgic",
         "inspiring": "Inspiring"
       },
+      "media": {"video": "More video", "mixed": "Video and photos alike", "photo": "More photos and paintings"},
       "shot_length": {
         "short": "5–8 s — dynamic",
         "medium": "8–12 s — calmer",
@@ -451,13 +458,15 @@
       "edge": "Edge TTS — online, free",
       "piper": "Piper — on this computer, offline",
       "chatterbox": "Chatterbox — expressive, on the graphics card",
-      "kokoro": "Kokoro — fast and natural, English and Spanish only"
+      "kokoro": "Kokoro — fast and natural, English and Spanish only",
+      "gemini_tts": "Gemini TTS — online, Gemini key (free tier)"
     },
     "providerHints": {
       "edge": "Microsoft neural voices through unofficial access: high quality, but the service may stop working.",
       "piper": "Runs on the processor without the internet. A voice is downloaded once (20–110 MB).",
       "chatterbox": "Expressive speech and voice cloning on the graphics card. Runs as a separate program (Chatterbox-TTS-Server) with the Multilingual model.",
-      "kokoro": "A small Apache-2.0 model (82M): very natural English and Spanish on the graphics card or even the processor. Runs as a separate program (Kokoro-FastAPI). It does not speak Russian or German."
+      "kokoro": "A small Apache-2.0 model (82M): very natural English and Spanish on the graphics card or even the processor. Runs as a separate program (Kokoro-FastAPI). It does not speak Russian or German.",
+      "gemini_tts": "Google Gemini voices: very lively speech in all four languages. Uses the same free key as the text provider (aistudio.google.com). The free tier allows few requests a day: a long video may take several days or a paid key."
     },
     "chatterbox": {
       "off": "Chatterbox is off. Install Chatterbox-TTS-Server and enable it in Settings → AI providers → Voices on this computer.",
@@ -887,6 +896,7 @@
     "nothing": "Nothing found.",
     "empty": "Pictures, videos and sounds of the project appear here. Import your own files or drop them here.",
     "ownFile": "Your file: the license is up to you",
+    "listenHint": "Click to listen (click again to stop). To the timeline: the \"+\" button or drag",
     "dragHint": "Drag onto the timeline or double-click to add at the playhead",
     "used_one": "Used in {{count}} clip",
     "used_other": "Used in {{count}} clips",
@@ -1841,5 +1851,18 @@
     "working": "Recognizing and cutting the voice-over…",
     "replaceConfirm": "Replace the voice-over of the paragraphs with the imported recording? The current one stays in Version history.",
     "withoutScript": "Have a finished recording but no script? Import it: the text is recognized (desktop: faster-whisper; web: Groq Whisper with your Groq key), split into chapters and paragraphs, and you go on from the storyboard."
+  },
+  "update": {
+    "title": "Updates",
+    "available": "A new StoryCut version {{version}} is available.",
+    "install": "Update and restart",
+    "installVersion": "Install {{version}}",
+    "later": "Later",
+    "downloading": "Downloading the update: {{percent}}",
+    "installing": "Installing the update — StoryCut will restart…",
+    "failed": "Could not update: {{error}}",
+    "current": "Installed version {{version}}. New versions are checked on every launch and installed only when you click.",
+    "check": "Check for updates",
+    "upToDate": "You have the latest version."
   }
 }

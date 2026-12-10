@@ -19,7 +19,7 @@ import { CandidateThumb } from "./CandidateThumb";
 import { GeneratorPicker } from "./GeneratorPicker";
 import { Modal } from "./Modal";
 
-type Tab = "generate" | "manual" | "candidates" | "search" | "library" | "file";
+export type Tab = "generate" | "manual" | "candidates" | "search" | "library" | "file";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -37,7 +37,7 @@ export function ReplaceDialog({ clipId }: { clipId: string }) {
     return scenes.flatMap((s) => s.candidates).filter((c) => !seen.has(c.id) && !!seen.add(c.id));
   }, [scenes]);
   const searchable = !!client?.capabilities.mediaSearch;
-  const [tab, setTab] = useState<Tab | null>(null);
+  const [tab, setTab] = useState<Tab | null>(() => useEditor.getState().replaceTab as Tab | null);
   const [query, setQuery] = useState(scenes[0]?.search_queries[0] ?? "");
   const [found, setFound] = useState<MediaCandidate[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -324,7 +324,7 @@ export function ReplaceDialog({ clipId }: { clipId: string }) {
   );
 }
 
-function CandidateGrid({
+export function CandidateGrid({
   items,
   selected,
   busy,

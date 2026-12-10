@@ -52,6 +52,19 @@ npx wrangler secret put STORYCUT_TOKEN
 
 В десктопе, если адрес Worker пуст, используется прямой доступ по ключу `ACCOUNT_ID:TOKEN`.
 
+## kie.ai через тот же Worker (платно, по желанию)
+
+Веб-версия обращается к kie.ai только через Worker ([ADR 0076](decisions/0076-kie-web-worker.md)):
+ключ kie.ai остаётся в вашем аккаунте Cloudflare.
+
+1. Ключ kie.ai — на https://kie.ai/api-key.
+2. В Worker: **Settings → Variables and Secrets → Add → Secret**, имя `KIE_API_KEY`, значение —
+   ключ kie.ai (или `npx wrangler secret put KIE_API_KEY`). Код Worker обновите до версии 2.
+3. В StoryCut: **Генерация изображений → kie.ai → Проверить** — покажет баланс. Отдельно
+   вписывать адрес и токен не нужно: берутся из настроек Cloudflare.
+
+В десктопе kie.ai работает напрямую по ключу kie.ai, Worker ему не нужен.
+
 ## Проверка вручную
 
 ```powershell
@@ -69,6 +82,8 @@ curl.exe -H "Authorization: Bearer ВАШ_STORYCUT_TOKEN" https://storycut-flux.
 | `unavailable: … no Workers AI binding named AI` | Не добавлена привязка Workers AI или у неё другое имя (шаг 4). |
 | `quota: …` | Дневные 10 000 нейронов закончились; сброс в 00:00 UTC (03:00 МСК). |
 | `bad_request: the Worker address must start with https://` | Адрес Worker вписан без `https://`. |
+| `no_key: the Worker has no KIE_API_KEY secret` | Для kie.ai не добавлен секрет `KIE_API_KEY`. |
+| `quota: kie.ai 402: …` | На kie.ai закончились кредиты. |
 
 ## Безопасность и расходы
 - Worker работает только с вашим секретом; без него он отвечает 401 и ничего не тратит.

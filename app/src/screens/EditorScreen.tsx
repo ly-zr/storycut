@@ -1,5 +1,5 @@
 import { Captions, Clapperboard, Copy, Gauge, Keyboard, Redo2, Replace, Scissors, ShieldCheck, Trash2, Undo2, ZoomIn, ZoomOut } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ClipInspector } from "../components/ClipInspector";
 import { ContextMenu } from "../components/ContextMenu";
@@ -35,6 +35,32 @@ function typingTarget(target: EventTarget | null): boolean {
   return tag === "INPUT" && !["range", "checkbox", "radio", "button"].includes((target as HTMLInputElement).type);
 }
 
+/** Sizes of the editor panels in pixels, dragged by the splitters and kept between sessions. */
+interface PanelSizes {
+  library: number;
+  inspector: number;
+  timeline: number;
+}
+const SIZES_KEY = "storycut.editorPanels";
+const DEFAULT_SIZES: PanelSizes = { library: 260, inspector: 280, timeline: 300 };
+
+function loadSizes(): PanelSizes {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SIZES_KEY) ?? "null") as Partial<PanelSizes> | null;
+    return { ...DEFAULT_SIZES, ...(raw ?? {}) };
+  } catch {
+    return DEFAULT_SIZES;
+  }
+}
+
+/** Keeps every panel usable: the preview and the timeline never collapse. */
+function clampSizes(s: PanelSizes, width: number, height: number): PanelSizes {
+  const library = Math.min(Math.max(180, s.library), Math.max(180, width - 520 - s.inspector));
+  const inspector = Math.min(Math.max(220, s.inspector), Math.max(220, width - 520 - library));
+  const timeline = Math.min(Math.max(160, s.timeline), Math.max(160, height - 220));
+  return { library, inspector, timeline };
+}
+
 /** Shows the binding of an action in a button's tooltip: "Split (S)". */
 const withKey = (label: string, keymap: Keymap, action: Action) =>
   keymap[action].length ? `${label} (${keymap[action][0]})` : label;
@@ -62,6 +88,59 @@ export function EditorScreen() {
   const licenseProblems = useMemo(() => (project ? problemCount(projectLicenses(project)) : 0), [project]);
   const paceActions = useMemo<PaceActions>(() => ({ openGraphics: () => setLibraryTab("graphics") }), []);
   useProxies();
+
+  // Resizable panels: three splitters between the library, preview, inspector and timeline.
+  const editorRef = useRef<HTMLDivElement>(null);
+  const [sizes, setSizes] = useState<PanelSizes>(loadSizes);
+  const [box, setBox] = useState({ width: 1440, height: 860 });
+  useEffect(() => {
+    const el = editorRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setBox({ width: el.clientWidth, height: el.clientHeight }));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [project === null]);
+  const panel = clampSizes(sizes, box.width, box.height);
+  const startResize = (which: keyof PanelSizes, e: ReactMouseEvent) => {
+    e.preventDefault();
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    const from = panel;
+    let last = from;
+    const onMove = (ev: MouseEvent) => {
+      const dx = ev.clientX - x0;
+      const dy = ev.clientY - y0;
+      const next =
+        which === "library" ? { ...from, library: from.library + dx } : which === "inspector" ? { ...from, inspector: from.inspector - dx } : { ...from, timeline: from.timeline - dy };
+      last = next;
+      setSizes(next);
+    };
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      document.body.classList.remove("resizing");
+      try {
+        localStorage.setItem(SIZES_KEY, JSON.stringify(last));
+      } catch {
+        // Sizes are a convenience: without storage they reset next time.
+      }
+    };
+    document.body.classList.add("resizing");
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
+  const resetSizes = () => {
+    setSizes(DEFAULT_SIZES);
+    try {
+      localStorage.removeItem(SIZES_KEY);
+    } catch {
+      // nothing to forget
+    }
+  };
+  const gridStyle: CSSProperties = {
+    gridTemplateColumns: `${panel.library}px 1fr ${panel.inspector}px`,
+    gridTemplateRows: `minmax(200px, 1fr) ${panel.timeline}px`,
+  };
 
   const ctx = useMemo<ActionContext>(() => ({ setZoom: (change) => setZoom((z) => clampZoom(change(z))) }), []);
   const act = useCallback((action: Action) => runAction(action, ctx), [ctx]);
@@ -120,7 +199,10 @@ export function EditorScreen() {
   const picked = project.timeline.tracks.flatMap((track) => track.clips.filter((c) => selected.has(c.id)).map((clip) => ({ clip, track })));
 
   return (
-    <div className="editor">
+    <div className="editor" ref={editorRef} style={gridStyle}>
+      <div className="splitter col" style={{ left: panel.library - 3, bottom: panel.timeline }} title={t("editor.resizeHint")} onMouseDown={(e) => startResize("library", e)} onDoubleClick={resetSizes} />
+      <div className="splitter col" style={{ right: panel.inspector - 3, bottom: panel.timeline }} title={t("editor.resizeHint")} onMouseDown={(e) => startResize("inspector", e)} onDoubleClick={resetSizes} />
+      <div className="splitter row" style={{ bottom: panel.timeline - 3 }} title={t("editor.resizeHint")} onMouseDown={(e) => startResize("timeline", e)} onDoubleClick={resetSizes} />
       <section className="panel">
         <div className="panel-header">
           <span className="seg" role="tablist">

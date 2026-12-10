@@ -4,10 +4,6 @@ import { useTranslation } from "react-i18next";
 import { ExportPanel } from "../../components/ExportPanel";
 import { YouTubePanel } from "../../components/YouTubePanel";
 import { LicensesDialog } from "../../components/LicensesDialog";
-import { AutoGraphics } from "../../components/AutoGraphics";
-import { AutoAmbience } from "../../components/AutoAmbience";
-import { AutoSpots } from "../../components/AutoSpots";
-import { AutoMusic } from "../../components/AutoMusic";
 import { PreviewPlayer } from "../../components/PreviewPlayer";
 import { applyAssembly, assemble, assemblyDiffers, isAssembled } from "../../lib/assembly";
 import { narrationLayout, scenesOf } from "../../lib/storyboard";
@@ -18,7 +14,7 @@ export function AssemblyStep({
   onGoTo,
   onOpenEditor,
 }: {
-  onGoTo: (step: "voice" | "storyboard" | "visuals") => void;
+  onGoTo: (step: "voice" | "storyboard" | "visuals" | "motion" | "sound") => void;
   onOpenEditor: () => void;
 }) {
   const { t } = useTranslation();
@@ -114,14 +110,16 @@ export function AssemblyStep({
             <PreviewPlayer inline />
           </div>
           <div className="card">
-            <AutoGraphics />
-          </div>
-          <div className="card">
-            <AutoMusic />
-          </div>
-          <div className="card">
-            <AutoAmbience />
-            <AutoSpots />
+            <strong>{t("wizard.assemblyExtras.title")}</strong>
+            <p className="faint small">{t("wizard.assemblyExtras.hint")}</p>
+            <div className="row">
+              <button className="btn" onClick={() => onGoTo("motion")}>
+                {t("wizard.steps.motion")}
+              </button>
+              <button className="btn" onClick={() => onGoTo("sound")}>
+                {t("wizard.steps.sound")}
+              </button>
+            </div>
           </div>
           <div className="card">
             <strong>{t("export.title")}</strong>

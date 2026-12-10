@@ -87,7 +87,7 @@ faster-whisper (large-v3-turbo int8_float16 на GPU ≈ 1,8 ГБ VRAM или sm
 |---|---|
 | **Авто, бесплатно, локально** | ComfyUI — локальный сервер, который пользователь ставит сам ([ADR 0042](decisions/0042-comfyui-images.md)): SDXL-Lightning 4 шага (быстро), SDXL base (качество), FLUX.1-schnell в GGUF (медленнее, лучшие детали). SDXL-Turbo не используется — лицензия некоммерческая. IP-Adapter Plus (SDXL) рисует картинку, похожую на опорную ([ADR 0043](decisions/0043-ip-adapter.md)) |
 | **Авто, бесплатно, онлайн** | Pollinations — без ключа, FLUX.1-schnell, и в веб-версии ([ADR 0044](decisions/0044-online-images.md)); Cloudflare Workers AI — FLUX.1-schnell и FLUX.2-klein-4B, 10 000 «нейронов» в день бесплатно, ключ `ACCOUNT_ID:TOKEN` ([ADR 0071](decisions/0071-paid-and-free-generators.md)); в вебе и по желанию в десктопе — через свой StoryCut Worker ([ADR 0072](decisions/0072-cloudflare-worker.md), [инструкция](cloudflare-worker.md)) |
-| **Свой ключ, платно** | kie.ai — Nano Banana, Seedream, Ideogram; цена видна до запуска, лимит расходов на задачу ([ADR 0071](decisions/0071-paid-and-free-generators.md)) |
+| **Свой ключ, платно** | kie.ai — Nano Banana, Seedream, Ideogram; цена видна до запуска, лимит расходов на задачу ([ADR 0071](decisions/0071-paid-and-free-generators.md)); в вебе — через StoryCut Worker ([ADR 0076](decisions/0076-kie-web-worker.md)) |
 | **Ручной режим** | Любая веб-нейросеть: ChatGPT, Grok, Gemini, Copilot, Midjourney… |
 
 ### Ручной режим

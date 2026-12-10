@@ -4,7 +4,9 @@ name: Windows build
 # - on every push to main or a work branch that touches the app or the engine
 #   (download it from the run's artifacts to test before merging);
 # - manually (Actions -> Windows build -> Run workflow);
-# - on a tag like v0.1.0, also publishing a draft GitHub release with the installer.
+# - on a tag like v0.2.0, also publishing a GitHub release with the installer and latest.json,
+#   which installed apps read to update themselves (ADR 0077). The tag must match the version
+#   in app/src-tauri/tauri.conf.json, and the TAURI_SIGNING_PRIVATE_KEY secret must be set.
 on:
   workflow_dispatch:
   push:
@@ -67,11 +69,48 @@ jobs:
       - name: Check that the engine lock file is up to date
         run: uv-dist/uv.exe lock --check --project engine
 
+      - name: Check the release version and the signing key
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          $version = (Get-Content app/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ("v$version" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} does not match version $version in tauri.conf.json" }
+          if (-not $env:TAURI_SIGNING_PRIVATE_KEY) { throw "Secret TAURI_SIGNING_PRIVATE_KEY is not set: updates cannot be signed (docs/development.md)" }
+
       - name: Build the installer
         working-directory: app
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           npm ci
-          npx tauri build
+          if ("${{ github.ref }}".StartsWith("refs/tags/v")) {
+            npx tauri build
+          } else {
+            # Test builds of branches are not signed updates.
+            '{"bundle":{"createUpdaterArtifacts":false}}' | Set-Content -Encoding utf8NoBOM no-updater.json
+            npx tauri build --config no-updater.json
+          }
+
+      - name: Describe the update (latest.json)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $version = (Get-Content app/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $exe = Get-ChildItem app/src-tauri/target/release/bundle/nsis/*.exe | Select-Object -First 1
+          $sig = Get-Content "$($exe.FullName).sig" -Raw
+          $url = "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/$($exe.Name)"
+          $platform = @{ signature = $sig.Trim(); url = $url }
+          $latest = [ordered]@{
+            version = $version
+            notes = "StoryCut $version"
+            pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            platforms = @{ "windows-x86_64" = $platform; "windows-x86_64-nsis" = $platform }
+          }
+          $latest | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8NoBOM app/src-tauri/target/release/bundle/nsis/latest.json
 
       - uses: actions/upload-artifact@v4
         with:
@@ -83,5 +122,8 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: app/src-tauri/target/release/bundle/nsis/*.exe
-          draft: true
+          # Not a draft: installed apps look for the latest published release.
+          files: |
+            app/src-tauri/target/release/bundle/nsis/*.exe
+            app/src-tauri/target/release/bundle/nsis/latest.json
+          draft: false

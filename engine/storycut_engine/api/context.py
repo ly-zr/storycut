@@ -91,7 +91,10 @@ class EngineContext:
             build_rankers(self.http, self.settings.data_dir / "cache"), self.provider_settings
         )
         self.tts = build_tts_providers(
-            self.http, self.settings.data_dir / "models", self.provider_settings
+            self.http,
+            self.settings.data_dir / "models",
+            self.provider_settings,
+            lambda: self.secrets.get("gemini.api_key"),
         )
         self.stt = build_stt_chain(
             self.models, self.settings.data_dir / "models", self.http, self.secrets

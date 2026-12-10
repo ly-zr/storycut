@@ -71,3 +71,60 @@ test("refuses bad input and reports the quota", async () => {
   assert.equal(quota.status, 429);
   assert.equal((await quota.json()).kind, "quota");
 });
+
+function fakeKie(answers) {
+  const calls = [];
+  const fetchFn = async (url, init = {}) => {
+    calls.push({ url: String(url), init });
+    const answer = answers.shift();
+    if (answer instanceof Response) return answer;
+    return new Response(JSON.stringify(answer), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  return { calls, fetchFn };
+}
+
+test("kie.ai: the key stays in the Worker", async () => {
+  const env = { STORYCUT_TOKEN: "secret" };
+  const none = await handle(call("/kie/credit"), env, fakeKie([]).fetchFn);
+  assert.equal(none.status, 500);
+  assert.equal((await none.json()).kind, "no_key");
+  const health = await (await handle(call("/health"), { ...env, KIE_API_KEY: "k" })).json();
+  assert.equal(health.kie, true);
+  assert.equal(health.ai, false);
+});
+
+test("kie.ai: balance, task, result and file", async () => {
+  const env = { STORYCUT_TOKEN: "secret", KIE_API_KEY: "kie-key" };
+  const kie = fakeKie([
+    { code: 200, data: 812.5 },
+    { code: 200, data: { taskId: "t1" } },
+    { code: 200, data: { state: "generating" } },
+    { code: 200, data: { state: "success", resultJson: JSON.stringify({ resultUrls: ["https://files.example/a.png"] }) } },
+    new Response(new Uint8Array([0x89, 0x50]), { status: 200, headers: { "Content-Type": "image/png" } }),
+  ]);
+  assert.deepEqual(await (await handle(call("/kie/credit"), env, kie.fetchFn)).json(), { credits: 812.5 });
+  assert.equal(kie.calls[0].init.headers.Authorization, "Bearer kie-key");
+  const body = JSON.stringify({ model: "google/nano-banana", input: { prompt: "A ship" } });
+  assert.deepEqual(await (await handle(call("/kie/task", { method: "POST", body }), env, kie.fetchFn)).json(), { taskId: "t1" });
+  assert.equal(kie.calls[1].url, "https://api.kie.ai/api/v1/jobs/createTask");
+  assert.deepEqual(JSON.parse(kie.calls[1].init.body), { model: "google/nano-banana", input: { prompt: "A ship" } });
+  assert.equal((await (await handle(call("/kie/task?id=t1"), env, kie.fetchFn)).json()).state, "waiting");
+  assert.deepEqual(await (await handle(call("/kie/task?id=t1"), env, kie.fetchFn)).json(), { state: "success", urls: ["https://files.example/a.png"] });
+  const file = await handle(call(`/kie/file?url=${encodeURIComponent("https://files.example/a.png")}`), env, kie.fetchFn);
+  assert.equal(file.status, 200);
+  assert.equal(file.headers.get("Content-Type"), "image/png");
+  assert.equal(file.headers.get("Access-Control-Allow-Origin"), "*");
+});
+
+test("kie.ai: errors keep their kind", async () => {
+  const env = { STORYCUT_TOKEN: "secret", KIE_API_KEY: "kie-key" };
+  const poor = await handle(call("/kie/credit"), env, fakeKie([{ code: 402, msg: "Insufficient credits" }]).fetchFn);
+  assert.equal(poor.status, 402);
+  assert.equal((await poor.json()).kind, "quota");
+  const bad = await handle(call("/kie/task", { method: "POST", body: JSON.stringify({ model: "a b" }) }), env, fakeKie([]).fetchFn);
+  assert.equal(bad.status, 400);
+  const failed = await handle(call("/kie/task?id=t1"), env, fakeKie([{ code: 200, data: { state: "fail", failMsg: "nsfw" } }]).fetchFn);
+  assert.deepEqual(await failed.json(), { state: "fail", error: "nsfw" });
+  const http = await handle(call("/kie/file?url=http://x"), env, fakeKie([]).fetchFn);
+  assert.equal(http.status, 400);
+});

@@ -45,6 +45,8 @@ class DescribeParams(BaseModel):
     style: str = "dramatic"
     chapter_title: str = ""
     previous: str = ""
+    # Moving or still pictures first (narration.media): a hint for the shot types and queries.
+    media: str = "mixed"
     scenes: list[SceneText] = Field(min_length=1, max_length=MAX_SCENES_PER_JOB)
 
 
@@ -102,6 +104,18 @@ def seconds(duration_us: int) -> str:
     return f"{tenths // 10}.{tenths % 10}"
 
 
+MEDIA_HINTS = {
+    "video": (
+        "The channel prefers moving pictures: choose footage whenever real video of such a"
+        " scene can exist (nature, landscapes, cities, crowds, objects, work, weather,"
+        " re-enactments, modern events), and write its search queries for stock video sites:"
+        " what moves in the frame and the scenery, not names. Keep painting, map and"
+        " archive_photo for what no camera could film.\n"
+    ),
+    "photo": "The channel prefers still pictures: use footage only for events filmed on camera.\n",
+}
+
+
 def describe_prompt(params: dict[str, Any]) -> str:
     p = DescribeParams(**params)
     scenes = "\n".join(
@@ -119,6 +133,7 @@ def describe_prompt(params: dict[str, Any]) -> str:
         count=len(p.scenes),
         scenes=scenes,
         previous=(f"The shot right before scene 1: {previous}\n" if previous else ""),
+        media_hint=MEDIA_HINTS.get(p.media, ""),
         language_name=language_name(p.language),
     )
 

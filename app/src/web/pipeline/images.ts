@@ -75,6 +75,62 @@ export function generatedCandidate(picture: GeneratedPicture, providerId: string
   } as MediaCandidate;
 }
 
+/**
+ * What a paid generator spends in a job (ADR 0071): the balance before and after each picture
+ * where the service tells it, otherwise the price list. Mirrors SpendMeter in pipeline/images.py.
+ */
+export class SpendMeter {
+  readonly price: number;
+  readonly paidFor: boolean;
+  spent = 0;
+  private last: number | null = null;
+
+  constructor(
+    private readonly provider: ImageProvider,
+    private readonly options: ImageOptions,
+    private readonly budget: number | null,
+  ) {
+    const prices = provider.info.prices ?? {};
+    const values = Object.values(prices);
+    const model = options.model || provider.info.default_model || "";
+    this.price = prices[model] ?? (values.length ? Math.max(...values) : 0);
+    this.paidFor = values.length > 0;
+  }
+
+  private async balance(signal?: AbortSignal): Promise<number | null> {
+    if (!this.provider.balanceUsd) return null;
+    try {
+      return await this.provider.balanceUsd(this.options, signal);
+    } catch (error) {
+      if (error instanceof ProviderError) return null;
+      throw error;
+    }
+  }
+
+  async start(signal?: AbortSignal): Promise<void> {
+    if (this.paidFor) this.last = await this.balance(signal);
+  }
+
+  overBudget(): string | null {
+    if (!this.paidFor || this.budget === null) return null;
+    if (this.spent + this.price > this.budget + 1e-9) {
+      return `budget: $${this.spent.toFixed(2)} of $${this.budget.toFixed(2)} spent, the next picture costs about $${this.price.toFixed(3)}`;
+    }
+    return null;
+  }
+
+  /** The cost of the picture just made. */
+  async paid(signal?: AbortSignal): Promise<number | null> {
+    if (!this.paidFor) return null;
+    const now = this.last !== null ? await this.balance(signal) : null;
+    let cost = now !== null && this.last !== null ? Math.max(0, this.last - now) : this.price;
+    if (now !== null) this.last = now;
+    cost = Math.round(cost * 10_000) / 10_000;
+    this.spent = Math.round((this.spent + cost) * 10_000) / 10_000;
+    return cost;
+  }
+}
+
 interface SceneResult {
   id: string;
   candidates: MediaCandidate[];
@@ -100,6 +156,9 @@ export function imageHandlers(
     const active = generators.pick ? generators.pick(providerId, model) : generators.active();
     if (!active) throw new Error("no image generator is enabled — open Settings → AI providers → Image generation");
     const [provider, options] = active;
+    const budget = typeof ctx.params.budget_usd === "number" && ctx.params.budget_usd >= 0 ? Math.min(1000, ctx.params.budget_usd) : null;
+    const meter = new SpendMeter(provider, options, budget);
+    await meter.start(ctx.signal);
     const done: Record<string, SceneResult> = { ...((ctx.checkpoint?.done as Record<string, SceneResult>) ?? {}) };
     const total = scenes.length;
     let down: string | null = null;
@@ -110,12 +169,20 @@ export function imageHandlers(
         done[scene.id] = { ...item, error: down };
         continue;
       }
+      const over = meter.overBudget();
+      if (over) {
+        // Not saved in the checkpoint: a resumed job with more budget makes it.
+        done[scene.id] = { ...item, error: over };
+        continue;
+      }
       const seed = scene.seed ?? Math.floor(random() * 2 ** 31);
       try {
         const picture = await provider.generate(fullPrompt(scene.prompt, style, negative), seed, options, ctx.signal, (message) =>
           ctx.progress((index + 0.3) / total, `${index + 1}/${total} · ${message}`),
         );
         const candidate = generatedCandidate(picture, provider.info.id);
+        const cost = await meter.paid(ctx.signal);
+        if (cost !== null) candidate.cost_usd = cost;
         const path = `${MEDIA_DIR}/${fileStem(candidate.id)}.${picture.extension}`;
         await store.put("media", mediaKey(projectId, path), picture.blob);
         candidate.path = path;

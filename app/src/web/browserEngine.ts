@@ -183,6 +183,7 @@ export class BrowserEngine implements EngineApi {
     this.tts = buildTtsProviders(
       (...args) => env.fetch(...args),
       env.socket ?? ((url) => new WebSocket(url)),
+      () => this.keys.get("gemini") ?? null,
     );
     const handlers = {
       ...writingHandlers(this.llm),
@@ -623,7 +624,7 @@ export class BrowserEngine implements EngineApi {
         ...this.rankers.values(),
       ].map((p) => ({
         ...p.info,
-        has_key: this.keys.has(p.info.id),
+        has_key: this.keys.has(p.info.id) || (p.info.id === "kie_image" && this.keys.has("cloudflare")),
       })),
       keys_persistent: true,
     };
@@ -650,8 +651,14 @@ export class BrowserEngine implements EngineApi {
 
   private imageOptions(providerId: string): ImageOptions {
     const entry = (this.providerSettings.image ?? []).find((e) => e.id === providerId);
-    const key = this.keys.get(providerId);
-    return { model: entry?.model, base_url: entry?.base_url, ...(key ? { key } : {}) };
+    let key = this.keys.get(providerId);
+    let base = entry?.base_url;
+    if (providerId === "kie_image" && !base?.trim()) {
+      // kie.ai goes through the same StoryCut Worker as Cloudflare (ADR 0076).
+      base = (this.providerSettings.image ?? []).find((e) => e.id === "cloudflare")?.base_url;
+      key = key ?? this.keys.get("cloudflare");
+    }
+    return { model: entry?.model, base_url: base, ...(key ? { key } : {}) };
   }
 
   /** The named generator (enabled or not) with an optional model, or the first enabled one. */

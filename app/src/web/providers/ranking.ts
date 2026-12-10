@@ -25,6 +25,10 @@ export const FILES: Record<string, number> = {
   "merges.txt": 524_619,
 };
 const SIZE = 224;
+/** Pictures per run of the vision model: short runs let the page repaint between them. */
+const IMAGE_CHUNK = 2;
+/** Gives the browser a moment to draw and handle input between heavy steps. */
+const breathe = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 const MEAN = [0.48145466, 0.4578275, 0.40821073];
 const STD = [0.26862954, 0.26130258, 0.27577711];
 
@@ -197,17 +201,25 @@ export class ClipRanker implements Ranker {
 
   async embedImages(images: Blob[]): Promise<(Float32Array | null)[]> {
     if (!this.vision || !this.ort) throw new Error("CLIP is not loaded");
-    const inputs = await Promise.all(images.map(preprocess));
-    const good = inputs.flatMap((x, i) => (x ? [i] : []));
     const out: (Float32Array | null)[] = images.map(() => null);
-    if (!good.length) return out;
     const plane = 3 * SIZE * SIZE;
-    const batch = new Float32Array(good.length * plane);
-    good.forEach((index, row) => batch.set(inputs[index]!, row * plane));
-    const input = new this.ort.Tensor("float32", batch, [good.length, 3, SIZE, SIZE]);
-    const { image_embeds } = await this.vision.run({ pixel_values: input });
-    const data = image_embeds!.data as Float32Array;
-    good.forEach((index, row) => (out[index] = unit(data.slice(row * 512, (row + 1) * 512))));
+    // In small runs, one after another: a run of 16 pictures froze the page for seconds.
+    for (let from = 0; from < images.length; from += IMAGE_CHUNK) {
+      const indexes = images.slice(from, from + IMAGE_CHUNK).map((_, i) => from + i);
+      const inputs: (Float32Array | null)[] = [];
+      for (const index of indexes) inputs.push(await preprocess(images[index]!));
+      const good = indexes.filter((_, i) => inputs[i]);
+      if (good.length) {
+        const batch = new Float32Array(good.length * plane);
+        let row = 0;
+        inputs.forEach((x) => x && batch.set(x, row++ * plane));
+        const input = new this.ort.Tensor("float32", batch, [good.length, 3, SIZE, SIZE]);
+        const { image_embeds } = await this.vision.run({ pixel_values: input });
+        const data = image_embeds!.data as Float32Array;
+        good.forEach((index, r) => (out[index] = unit(data.slice(r * 512, (r + 1) * 512))));
+      }
+      await breathe();
+    }
     return out;
   }
 

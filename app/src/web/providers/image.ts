@@ -39,6 +39,8 @@ export interface ImageProvider {
   info: ProviderInfo;
   health(options: ImageOptions): Promise<HealthStatus>;
   generate(prompt: string, seed: number, options: ImageOptions, signal?: AbortSignal, progress?: (message: string) => void): Promise<GeneratedPicture>;
+  /** Paid services: the balance in USD, read before and after each picture (ADR 0071). */
+  balanceUsd?(options: ImageOptions, signal?: AbortSignal): Promise<number>;
 }
 
 type Wait = (ms: number, signal?: AbortSignal) => Promise<void>;
@@ -201,6 +203,11 @@ export class CloudflareWorkerProvider implements ImageProvider {
     return [base, token];
   }
 
+  /** One authorized call to the Worker; shared with kie.ai, which goes through the same Worker. */
+  async request(options: ImageOptions, path: string, init: RequestInit): Promise<Response> {
+    return this.call(options, path, init);
+  }
+
   private async call(options: ImageOptions, path: string, init: RequestInit): Promise<Response> {
     const [base, token] = this.worker(options);
     let response: Response;
@@ -259,9 +266,121 @@ export class CloudflareWorkerProvider implements ImageProvider {
   }
 }
 
+// -- kie.ai through the user's StoryCut Worker (ADR 0076) -----------------------------------
+// The kie.ai key is the Worker secret KIE_API_KEY; the page holds only the Worker's token.
+// Mirrors engine/storycut_engine/providers/image/kie.py: same models, fields and prices.
+export const KIE_USD_PER_CREDIT = 0.005;
+const KIE_POLL_MS = 4_000;
+const KIE_TIMEOUT_MS = 300_000;
+type KieInput = (prompt: string, seed: number) => Record<string, unknown>;
+/** Model id → input builder and approximate USD per picture; the first is the default. */
+export const KIE_MODELS: Record<string, [KieInput, number]> = {
+  "google/nano-banana": [(prompt) => ({ prompt, output_format: "png", image_size: "16:9" }), 0.02],
+  "bytedance/seedream-v4-text-to-image": [
+    (prompt, seed) => ({ prompt, image_size: "landscape_16_9", image_resolution: "1K", max_images: 1, seed }),
+    0.025,
+  ],
+  "ideogram/v3-text-to-image": [(prompt) => ({ prompt, rendering_speed: "TURBO", image_size: "landscape_16_9" }), 0.0175],
+};
+const KIE_DEFAULT = Object.keys(KIE_MODELS)[0]!;
+
+export class KieWorkerProvider implements ImageProvider {
+  readonly info: ProviderInfo = {
+    id: "kie_image",
+    category: "image",
+    mode: "user_key",
+    name: "kie.ai (paid: Nano Banana, Seedream…) via the StoryCut Worker",
+    license: "kie.ai",
+    needs_key: true,
+    key_url: "https://kie.ai/pricing",
+    vram_mb: null,
+    languages: null,
+    default_model: KIE_DEFAULT,
+    prices: Object.fromEntries(Object.entries(KIE_MODELS).map(([m, [, price]]) => [m, price])),
+    price_unit: "image",
+  };
+
+  private readonly worker: CloudflareWorkerProvider;
+
+  constructor(
+    fetchFn: typeof fetch,
+    private readonly sleep: Wait = wait,
+    private readonly now: () => number = Date.now,
+  ) {
+    this.worker = new CloudflareWorkerProvider(fetchFn);
+  }
+
+  private async call(options: ImageOptions, path: string, init: RequestInit): Promise<Response> {
+    try {
+      return await this.worker.request(options, path, init);
+    } catch (error) {
+      if (error instanceof ProviderError) throw new ProviderError("kie_image", error.kind, error.detail);
+      throw error;
+    }
+  }
+
+  private model(options: ImageOptions): string {
+    return (options.model ?? "").trim() || KIE_DEFAULT;
+  }
+
+  /** What is left on kie.ai, in USD: read before and after work to know the real cost. */
+  async balanceUsd(options: ImageOptions, signal?: AbortSignal): Promise<number> {
+    const body = (await (await this.call(options, "/kie/credit", { method: "GET", signal })).json()) as { credits?: unknown };
+    const credits = Number(body.credits);
+    if (!Number.isFinite(credits)) throw new ProviderError("kie_image", "bad_response", "no balance");
+    return Math.round(credits * KIE_USD_PER_CREDIT * 10_000) / 10_000;
+  }
+
+  async health(options: ImageOptions): Promise<HealthStatus> {
+    const usd = await this.balanceUsd(options);
+    return { ok: true, message: `${this.model(options)} · ≈ $${usd}`, models: Object.keys(KIE_MODELS) };
+  }
+
+  async generate(
+    prompt: string,
+    seed: number,
+    options: ImageOptions,
+    signal?: AbortSignal,
+    progress?: (message: string) => void,
+  ): Promise<GeneratedPicture> {
+    const model = this.model(options);
+    const build = KIE_MODELS[model]?.[0] ?? ((p: string) => ({ prompt: p, aspect_ratio: "16:9" }));
+    const body = JSON.stringify({ model, input: build(prompt, seed) });
+    const created = (await (await this.call(options, "/kie/task", { method: "POST", body, signal })).json()) as { taskId?: unknown };
+    const taskId = String(created.taskId ?? "");
+    if (!taskId) throw new ProviderError("kie_image", "bad_response", "no task id");
+    const started = this.now();
+    let urls: string[] = [];
+    for (;;) {
+      const info = (await (await this.call(options, `/kie/task?id=${encodeURIComponent(taskId)}`, { method: "GET", signal })).json()) as {
+        state?: string;
+        urls?: unknown;
+        error?: string;
+        detail?: string;
+      };
+      if (info.state === "success") {
+        urls = Array.isArray(info.urls) ? info.urls.map(String) : [];
+        break;
+      }
+      if (info.state === "fail") throw new ProviderError("kie_image", "bad_response", `kie.ai: ${info.error ?? "failed"}`);
+      if (this.now() - started > KIE_TIMEOUT_MS) throw new ProviderError("kie_image", "unavailable", `task ${taskId} timed out`);
+      progress?.(`kie.ai ${model}: ${info.detail || "waiting"}`);
+      await this.sleep(KIE_POLL_MS, signal);
+    }
+    if (!urls[0]) throw new ProviderError("kie_image", "bad_response", "the task has no result files");
+    const file = await this.call(options, `/kie/file?url=${encodeURIComponent(urls[0])}`, { method: "GET", signal });
+    const mediaType = (file.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+    const extension = IMAGE_TYPES[mediaType];
+    const blob = await file.blob();
+    if (!extension || !blob.size || blob.size > MAX_BYTES) throw new ProviderError("kie_image", "bad_response", `not a picture: ${mediaType}`);
+    return { blob: new Blob([blob], { type: mediaType }), extension, url: urls[0], width: WIDTH, height: HEIGHT, seed, model, prompt };
+  }
+}
+
 export function buildImageProviders(fetchFn: typeof fetch): Map<string, ImageProvider> {
   return new Map<string, ImageProvider>([
     ["pollinations", new PollinationsProvider(fetchFn)],
     ["cloudflare", new CloudflareWorkerProvider(fetchFn)],
+    ["kie_image", new KieWorkerProvider(fetchFn)],
   ]);
 }

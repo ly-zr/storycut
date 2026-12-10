@@ -14,7 +14,14 @@ from storycut_engine import __version__
 from storycut_engine.api import EngineContext, create_app
 from storycut_engine.config import Settings
 from storycut_engine.pipeline import storyboard
-from storycut_engine.pipeline.media import SearchCache, download, file_stem, score, usable
+from storycut_engine.pipeline.media import (
+    SearchCache,
+    download,
+    file_stem,
+    kinds_for,
+    score,
+    usable,
+)
 from storycut_engine.providers.base import ProviderError
 from storycut_engine.providers.media import (
     ClevelandProvider,
@@ -859,3 +866,15 @@ async def test_europeana_search_filters_licenses_and_hides_the_key() -> None:
     with pytest.raises(ProviderError) as refused:
         await provider.search(SearchRequest(query="x"), key="bad-key")
     assert refused.value.kind == "auth" and "bad-key" not in str(refused.value)
+
+
+def test_kinds_follow_the_media_preference() -> None:
+    # Video first for every shot a camera could film; paintings, maps and graphics stay still.
+    assert kinds_for("archive_photo", "video") == ("video", "image")
+    assert kinds_for("footage", "video") == ("video", "image")
+    assert kinds_for("painting", "video") == ("image",)
+    assert kinds_for("map", "video") == ("image",)
+    assert kinds_for("archive_photo", "mixed") == ("image",)
+    assert kinds_for("footage", "mixed") == ("video", "image")
+    assert kinds_for("footage", "photo") == ("image", "video")
+    assert kinds_for("archive_photo", "photo") == ("image",)

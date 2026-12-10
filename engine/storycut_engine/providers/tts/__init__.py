@@ -9,6 +9,7 @@ from ..settings import ProviderSettings
 from .base import TTS_LANGUAGES, Audio, TtsProvider, TtsVoice, VoiceStyle
 from .chatterbox import ChatterboxProvider
 from .edge import EdgeTtsProvider
+from .gemini import GeminiTtsProvider
 from .kokoro import KokoroProvider
 from .piper import PiperProvider
 
@@ -29,6 +30,7 @@ def build_tts_providers(
     http: httpx.AsyncClient,
     models_dir: Path,
     settings: Callable[[], ProviderSettings] | None = None,
+    gemini_key: Callable[[], str | None] | None = None,
 ) -> dict[str, TtsProvider]:
     providers: list[TtsProvider] = [
         EdgeTtsProvider(),
@@ -37,6 +39,8 @@ def build_tts_providers(
     if settings is not None:
         providers.append(ChatterboxProvider(http, local_voice_options(settings, "chatterbox")))
         providers.append(KokoroProvider(http, local_voice_options(settings, "kokoro")))
+    if gemini_key is not None:
+        providers.append(GeminiTtsProvider(http, gemini_key))
     return {p.info.id: p for p in providers}
 
 
@@ -45,6 +49,7 @@ __all__ = [
     "Audio",
     "ChatterboxProvider",
     "EdgeTtsProvider",
+    "GeminiTtsProvider",
     "KokoroProvider",
     "PiperProvider",
     "TtsProvider",

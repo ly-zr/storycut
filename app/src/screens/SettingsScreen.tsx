@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ProvidersCard } from "../components/providers/ProvidersCard";
+import { UpdateSettings } from "../components/UpdateBanner";
 import type { SystemInfo } from "../engine/types";
 import { setUiLanguage, UI_LANGUAGES, type UiLanguage } from "../i18n";
 import { appLogDir, isTauri, revealPath } from "../lib/platform";
@@ -10,6 +11,11 @@ import { useProject } from "../state/projectStore";
 export function SettingsScreen() {
   const { t, i18n } = useTranslation();
   const [info, setInfo] = useState<SystemInfo | null>(null);
+  const [appVersion, setAppVersion] = useState<string | null>(null);
+  useEffect(() => {
+    if (!isTauri()) return;
+    void import("@tauri-apps/api/app").then(({ getVersion }) => getVersion().then(setAppVersion, () => undefined));
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -149,6 +155,13 @@ export function SettingsScreen() {
             </>
           )}
         </section>
+
+        {isTauri() && (
+          <section className="card">
+            <h3>{t("update.title")}</h3>
+            <UpdateSettings version={appVersion} />
+          </section>
+        )}
 
         <section className="card">
           <h3>{t("settings.diagnostics")}</h3>

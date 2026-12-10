@@ -45,6 +45,17 @@ export function seconds(durationUs: number): string {
   return `${Math.floor(tenths / 10)}.${tenths % 10}`;
 }
 
+/** Moving or still pictures first (narration.media): a hint for the shot types and queries. */
+export const MEDIA_HINTS: Record<string, string> = {
+  video:
+    "The channel prefers moving pictures: choose footage whenever real video of such a" +
+    " scene can exist (nature, landscapes, cities, crowds, objects, work, weather," +
+    " re-enactments, modern events), and write its search queries for stock video sites:" +
+    " what moves in the frame and the scenery, not names. Keep painting, map and" +
+    " archive_photo for what no camera could film.\n",
+  photo: "The channel prefers still pictures: use footage only for events filmed on camera.\n",
+};
+
 export function describePrompt(params: Obj): string {
   const scenes = toScenes(params.scenes);
   const previous = clean(params.previous);
@@ -57,6 +68,7 @@ export function describePrompt(params: Obj): string {
     count: scenes.length,
     scenes: scenes.map((s, i) => `${i + 1}. [${seconds(s.duration_us)} s] ${clean(s.text)}`).join("\n"),
     previous: previous ? `The shot right before scene 1: ${previous}\n` : "",
+    media_hint: params.media === "video" || params.media === "photo" ? MEDIA_HINTS[params.media]! : "",
     language_name: languageName(str(params.language || "en")),
   });
 }

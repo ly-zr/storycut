@@ -361,6 +361,7 @@ export function describeRequests(project: Project, targets: Scene[]): SceneJobRe
         genre: narration.genre,
         style: narration.style,
         chapter_title: chapters.get(batch[0]!.chapter_id) ?? "",
+        media: narration.media ?? "video",
         previous: before && before.chapter_id === batch[0]!.chapter_id ? before.visual_description : "",
         scenes: batch.map((s) => ({ id: s.id, text: s.text, duration_us: s.end_us - s.start_us })),
         scene_ids: batch.map((s) => s.id),
@@ -454,6 +455,7 @@ export function searchRequests(project: Project, targets: Scene[], directory: st
           id: s.id,
           queries: s.search_queries,
           shot_type: s.shot_type,
+          prefer: narrationOf(project).media ?? "video",
           avoid: nearbyChosen(all, s),
           // Found pictures are compared with the English image prompt (CLIP, ADR 0050).
           describe: s.image_prompt.trim() ? [s.image_prompt.trim().slice(0, 1000)] : [],
@@ -472,7 +474,7 @@ export function customSearchRequest(project: Project, scene: Scene, query: strin
       directory,
       download: false,
       per_scene: 12,
-      scenes: [{ id: scene.id, queries: [query], shot_type: scene.shot_type, avoid: nearbyChosen(scenesOf(project), scene) }],
+      scenes: [{ id: scene.id, queries: [query], shot_type: scene.shot_type, prefer: narrationOf(project).media ?? "video", avoid: nearbyChosen(scenesOf(project), scene) }],
     },
   };
 }

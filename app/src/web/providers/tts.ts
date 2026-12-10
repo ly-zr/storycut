@@ -12,6 +12,7 @@ import type { HealthStatus, Language, ProviderInfo, TtsVoice, VoiceProviderId } 
 import ortWasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.wasm?url";
 import { secMsGecV2 } from "./edgeToken";
 import { ProviderError } from "./llm";
+import { geminiTts } from "./geminiTts";
 
 export const TTS_LANGUAGES: Language[] = ["en", "ru", "es", "de"];
 
@@ -492,9 +493,14 @@ export function piper(load: () => Promise<PiperModule> = () => import("@mintplex
   };
 }
 
-export function buildTtsProviders(fetchFn: typeof fetch, socket: SocketFactory): Map<VoiceProviderId, TtsProvider> {
+export function buildTtsProviders(
+  fetchFn: typeof fetch,
+  socket: SocketFactory,
+  geminiKey: () => string | null = () => null,
+): Map<VoiceProviderId, TtsProvider> {
   return new Map<VoiceProviderId, TtsProvider>([
     ["edge", edge(fetchFn, socket)],
     ["piper", piper()],
+    ["gemini_tts", geminiTts(fetchFn, geminiKey)],
   ]);
 }

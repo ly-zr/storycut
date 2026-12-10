@@ -15,7 +15,9 @@ interface EditorState {
   setShuttle: (speed: number) => void;
   /** The clip whose picture the "Replace" dialog is choosing (ADR 0015). */
   replacing: string | null;
-  setReplacing: (clipId: string | null) => void;
+  /** The dialog's tab to open first ("generate", "manual", "search"…); null = its own choice. */
+  replaceTab: string | null;
+  setReplacing: (clipId: string | null, tab?: string) => void;
   /** The "Subtitles" dialog (ADR 0016). */
   subtitlesOpen: boolean;
   setSubtitlesOpen: (open: boolean) => void;
@@ -41,7 +43,8 @@ export const useEditor = create<EditorState>((set) => ({
   setClipboard: (clipboard) => set({ clipboard }),
   setShuttle: (shuttle) => set({ shuttle }),
   replacing: null,
-  setReplacing: (replacing) => set({ replacing }),
+  replaceTab: null,
+  setReplacing: (replacing, tab) => set({ replacing, replaceTab: tab ?? null }),
   subtitlesOpen: false,
   setSubtitlesOpen: (subtitlesOpen) => set({ subtitlesOpen }),
   licensesOpen: false,

@@ -82,6 +82,7 @@ p { margin: 0; }
   background: var(--accent); color: #fff; font-size: 11px; display: inline-grid; place-items: center;
 }
 .main { flex: 1; min-height: 0; position: relative; }
+.update-banner { display: flex; align-items: center; gap: 8px; }
 .banner {
   padding: 6px 12px; background: #3a2a10; color: var(--warning);
   border-bottom: 1px solid var(--border); font-size: 12px;
@@ -162,10 +163,16 @@ p { margin: 0; }
 
 /* ---------- editor ---------- */
 .editor {
-  display: grid; height: 100%;
+  display: grid; height: 100%; position: relative;
   grid-template-columns: 260px 1fr 280px;
   grid-template-rows: minmax(200px, 1fr) minmax(220px, 40%);
 }
+/* Splitters between the editor panels: drag to resize, double click to reset. */
+.splitter { position: absolute; z-index: 5; background: transparent; transition: background 0.12s; }
+.splitter.col { top: 0; width: 6px; cursor: col-resize; }
+.splitter.row { left: 0; right: 0; height: 6px; cursor: row-resize; }
+.splitter:hover, body.resizing .splitter:active { background: var(--accent, #3a5fcd); opacity: 0.6; }
+body.resizing { user-select: none; cursor: grabbing; }
 .panel { background: var(--bg-1); border: 1px solid var(--border); margin: -1px 0 0 -1px; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .panel-header {
   height: 32px; padding: 0 10px; display: flex; align-items: center; justify-content: space-between;
@@ -493,6 +500,8 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
 .library-thumb { position: relative; border-radius: var(--radius); outline: 1px solid transparent; }
 .library-item:hover .library-thumb { outline-color: var(--text-3); }
 .library-audio { aspect-ratio: 16 / 9; display: grid; place-items: center; background: var(--bg-2); border-radius: var(--radius); color: var(--track-music, var(--text-2)); }
+.library-audio { cursor: pointer; }
+.library-audio:hover, .library-audio.playing { background: var(--bg-3, var(--bg-2)); color: var(--accent); }
 .library-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
 .library-used { position: absolute; left: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; display: grid; place-items: center; background: var(--success); color: #fff; }
 .library-actions { position: absolute; right: 3px; top: 3px; display: none; gap: 2px; }
@@ -512,6 +521,12 @@ body.dragging-asset, body.dragging-asset * { cursor: copy !important; }
 .replace-scene { margin: 0; }
 .replace-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; max-height: 52vh; overflow: auto; padding: 2px; }
 .replace-grid .candidate { width: auto; position: relative; }
+/* Candidates in the inspector of a picture clip: first thing to see, the other ways below. */
+.clip-candidates { display: flex; flex-direction: column; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.inspector-subhead { color: var(--text-2); font-weight: 600; }
+.clip-candidates-scene { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.clip-candidates-grid .replace-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); max-height: 46vh; gap: 6px; }
+.clip-candidates-ways { display: flex; flex-wrap: wrap; gap: 4px; }
 .drop-zone { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 110px; border: 1px dashed var(--border); border-radius: 8px; color: var(--text-dim, inherit); }
 .thumb-busy { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, 0.5); color: #fff; }
 .spin { animation: spin 1s linear infinite; }
@@ -606,3 +621,6 @@ body.dragging-asset, body.dragging-asset * { cursor: copy !important; }
 .voice-browser-row { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: var(--radius); }
 .voice-browser-row:hover { background: var(--bg-2); }
 .voice-browser-row.active { background: var(--bg-2); }
+
+/* Storyboard: the image prompt is shown whole and in a readable size. */
+.prompt-textarea { font-size: 13px; line-height: 1.5; color: var(--text-1); width: 100%; min-height: 96px; resize: vertical; field-sizing: content; max-height: 420px; margin-top: 6px; }

@@ -330,7 +330,11 @@ export interface Narration {
   duration_min: number;
   /** Length of scenes; older projects have none and keep 5–8 s ("short"). */
   shot_length?: ShotLength;
+  /** Moving or still pictures first when the visuals are searched; none = "video". */
+  media?: MediaPreference;
 }
+
+export type MediaPreference = "video" | "mixed" | "photo";
 
 export interface ConceptChapter {
   title: string;
@@ -380,7 +384,7 @@ export interface Paragraph {
 
 // -- Step 5: voice-over (docs/audio.md, ADR 0004) ------------------------------------------
 
-export type VoiceProviderId = "edge" | "piper" | "chatterbox" | "kokoro";
+export type VoiceProviderId = "edge" | "piper" | "chatterbox" | "kokoro" | "gemini_tts";
 export type VoiceSplit = "paragraph" | "sentence";
 
 /** project.voices.narrator */
