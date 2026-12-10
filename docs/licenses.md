@@ -45,7 +45,7 @@
 | ACE-Step 1.5 | Код MIT; веса на Hugging Face помечены MIT | Ставится пользователем отдельно (свой API-сервер, [ADR 0035](decisions/0035-ace-step-music.md)); карточка модели разрешает коммерческое использование результата |
 | Depth Anything V2 Small (ONNX fp16, onnx-community, ревизия `4472b73`) | Apache 2.0 | Карта глубины параллакса на CPU ([ADR 0053](decisions/0053-parallax.md)); Base/Large — CC-BY-NC, не используются |
 | Real-ESRGAN General x4v3 (ONNX, Qualcomm AI Hub `v0.68.0`) | BSD-3 | Апскейл фото на CPU ([ADR 0054](decisions/0054-upscale.md)) |
-| DDColor | Apache 2.0 | — |
+| DDColor (ONNX, Qualcomm AI Hub `v0.68.0`) | Apache 2.0 | Колоризация ч/б фото на CPU ([ADR 0055](decisions/0055-colorize.md)) |
 | Natural Earth (страны, озёра, реки 1:50m и 1:10m, населённые пункты) | Public Domain | Данные карт графики; собираются `app/scripts/build-maps.mjs` в `app/src/assets/maps/` ([ADR 0024](decisions/0024-maps-base.md)); атрибуция не требуется |
 | topojson-server, topojson-simplify, topojson-client | ISC | Только для сборки данных карт (devDependencies), в приложение не входят |
 | OpenHistoricalMap (границы государств на дату, через Overpass API OHM) | CC0 1.0 | Исторические границы карт; снимки хранятся в проекте (`maps/`) ([ADR 0025](decisions/0025-historical-borders.md)); атрибуция не требуется, монетизация разрешена |

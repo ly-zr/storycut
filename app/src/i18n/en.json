@@ -185,6 +185,7 @@
     "autoSpots": "Effects",
     "clearSpots": "Remove effects",
     "upscale": "Upscale picture",
+    "colorize": "Colorize picture",
     "restoreOff": "Back to the original picture"
   },
   "settings": {
@@ -841,7 +842,12 @@
     "enough": "The picture is already large enough for the frame",
     "made": "Upscaled: {{from}} → {{to}}",
     "remove": "Back to the original",
-    "changed": "The clip changed while it was being upscaled — try again"
+    "changed": "The clip changed while it was being upscaled — try again",
+    "colorize": "Colorize (DDColor)",
+    "colorizing": "Colorizing…",
+    "colorizeHint": "DDColor colors a black-and-white, sepia or cyanotype photo: its lightness and details stay as they were; the colors are plausible, not historically exact. The model is downloaded the first time (about 210 MB). Runs on the CPU, no video memory.",
+    "colorized": "Colorized with DDColor",
+    "inColor": "The picture is in color already: nothing to colorize"
   },
   "replace": {
     "title": "Replace picture",

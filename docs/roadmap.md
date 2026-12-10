@@ -125,10 +125,11 @@
   ключа, только в приложении → [ADR 0051](decisions/0051-cleveland.md); Smithsonian с бесплатным
   ключом api.data.gov, и в веб-версии → [ADR 0052](decisions/0052-smithsonian.md); Library of Congress
   закрыт Cloudflare, у SMK не скачиваются картинки → [ADR 0053](decisions/0053-parallax.md))
-- [ ] 2.5D-параллакс, апскейл, колоризация
+- [x] 2.5D-параллакс, апскейл, колоризация
   (параллакс клипа: глубина Depth Anything V2 Small на CPU, 2–4 слоя с дорисовкой фона, видео
   вместо картинки, возврат к картинке → [ADR 0053](decisions/0053-parallax.md); апскейл клипа: Real-ESRGAN
-  General x4v3 на CPU плитками, новая картинка нужного размера, возврат к исходной → [ADR 0054](decisions/0054-upscale.md))
+  General x4v3 на CPU плитками, новая картинка нужного размера, возврат к исходной → [ADR 0054](decisions/0054-upscale.md); колоризация клипа: DDColor на CPU,
+  цвета к исходной яркости, цветные фото не трогаются → [ADR 0055](decisions/0055-colorize.md))
 - [ ] Проверка фактов (Wikipedia/Wikidata) и список источников
 - [ ] Карта темпа, шаблоны жанров, пресеты серии
 - [ ] (эксперимент) image-to-video
