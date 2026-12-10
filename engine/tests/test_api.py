@@ -102,6 +102,27 @@ def test_invalid_project_is_rejected(client: TestClient, tmp_path: Path) -> None
         "/api/projects/save", json={"directory": created["directory"], "project": project}
     )
     assert response.status_code == 422
+    # The body is checked in a worker thread, with the errors FastAPI gives.
+    assert response.json()["detail"][0]["loc"][:5] == ["body", "project", "timeline", "tracks", 2]
+    assert client.put("/api/projects/save", content=b"{not json").status_code == 422
+    missing = client.put("/api/projects/save", json={"project": project})
+    assert missing.status_code == 422
+    assert missing.json()["detail"][0]["loc"] == ["body", "directory"]
+
+
+def test_saved_project_file_is_compact(client: TestClient, tmp_path: Path) -> None:
+    # An hour's project is megabytes of JSON: written without indents (and so its snapshots).
+    created = client.post(
+        "/api/projects/create", json={"directory": str(tmp_path / "p"), "title": "t"}
+    ).json()
+    text = (tmp_path / "p" / "project.storycut.json").read_text(encoding="utf-8")
+    assert "\n" not in text.strip()
+    saved = client.put(
+        "/api/projects/save",
+        json={"directory": created["directory"], "project": created["project"]},
+    )
+    assert saved.status_code == 200
+    assert saved.json()["updated_at"] >= created["project"]["updated_at"]
 
 
 def test_jobs_run_and_report_progress(client: TestClient) -> None:

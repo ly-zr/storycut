@@ -87,7 +87,9 @@ class ProjectStore:
         if not directory.is_dir():
             raise ProjectStoreError(f"project folder does not exist: {directory}")
         project.updated_at = time.time()
-        _atomic_write(directory / PROJECT_FILE, project.model_dump_json(indent=2))
+        # Compact: an hour's project is 7 MB instead of 16 MB indented, and every version
+        # snapshot is a copy of the file.
+        _atomic_write(directory / PROJECT_FILE, project.model_dump_json())
         if snapshot:
             self.snapshot(directory, snapshot)
         return project

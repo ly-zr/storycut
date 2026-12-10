@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, Clapperboard, RefreshCw, Scissors, Sparkles, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Scene, ShotType } from "../../engine/types";
 import { SHOT_TYPES } from "../../engine/types";
@@ -16,6 +16,7 @@ import {
   withScenes,
 } from "../../lib/storyboard";
 import { formatDuration } from "../../lib/time";
+import { useStable } from "../../lib/useStable";
 import { scriptOf } from "../../lib/wizard";
 import { requireClient } from "../../state/engineStore";
 import { snapshotBefore, useProject } from "../../state/projectStore";
@@ -56,6 +57,23 @@ export function StoryboardStep({
   const scenes = scenesOf(project);
   const chapters = scriptOf(project).chapters;
 
+  const describe = async (targets: Scene[]) => {
+    setError(null);
+    try {
+      for (const request of describeRequests(useProject.getState().project!, targets)) {
+        const job = await submitProjectJob("storyboard.describe", request.params);
+        update((p) => markSceneJob(p, request.sceneIds, job.id, "describe"));
+      }
+    } catch (e) {
+      setError(message(e));
+    }
+  };
+
+  // Stable handlers: a change of one scene renders only its card.
+  const describeOne = useStable((scene: Scene) => void describe([scene]));
+  const changeScene = useStable((id: string, change: Partial<Scene>) => update((p) => patchScenes(p, [id], (s) => ({ ...s, ...change }))));
+  const openSettings = useStable(onOpenSettings);
+
   if (!layout.words.length) {
     return (
       <div className="step">
@@ -79,18 +97,6 @@ export function StoryboardStep({
     // A version snapshot before a mass change, so the old storyboard can be restored.
     if (described) await snapshotBefore("storyboard");
     update((p) => withScenes(p, () => buildScenes(p)));
-  };
-
-  const describe = async (targets: Scene[]) => {
-    setError(null);
-    try {
-      for (const request of describeRequests(useProject.getState().project!, targets)) {
-        const job = await submitProjectJob("storyboard.describe", request.params);
-        update((p) => markSceneJob(p, request.sceneIds, job.id, "describe"));
-      }
-    } catch (e) {
-      setError(message(e));
-    }
   };
 
   const cancelAll = async () => {
@@ -180,9 +186,9 @@ export function StoryboardStep({
                     scene={scene}
                     number={first + i + 1}
                     stale={retimed.stale.has(scene.id)}
-                    onOpenSettings={onOpenSettings}
-                    onDescribe={() => void describe([scene])}
-                    onChange={(change) => update((p) => patchScenes(p, [scene.id], (s) => ({ ...s, ...change })))}
+                    onOpenSettings={openSettings}
+                    onDescribe={describeOne}
+                    onChange={changeScene}
                   />
                 ))}
             </section>
@@ -202,23 +208,24 @@ export function StoryboardStep({
   );
 }
 
-function SceneCard({
+const SceneCard = memo(function SceneCard({
   scene,
   number,
   stale,
   onOpenSettings,
   onDescribe,
-  onChange,
+  onChange: onSceneChange,
 }: {
   scene: Scene;
   number: number;
   stale: boolean;
   onOpenSettings: () => void;
-  onDescribe: () => void;
-  onChange: (change: Partial<Scene>) => void;
+  onDescribe: (scene: Scene) => void;
+  onChange: (sceneId: string, change: Partial<Scene>) => void;
 }) {
   const { t } = useTranslation();
   const job = useJob(scene.describe_job_id);
+  const onChange = (change: Partial<Scene>) => onSceneChange(scene.id, change);
   const [queries, setQueries] = useState(scene.search_queries.join("; "));
   useEffect(() => setQueries(scene.search_queries.join("; ")), [scene.search_queries]);
 
@@ -251,7 +258,7 @@ function SceneCard({
             </option>
           ))}
         </select>
-        <button className="btn ghost icon small" disabled={!!scene.describe_job_id} title={t("storyboard.redescribe")} onClick={onDescribe}>
+        <button className="btn ghost icon small" disabled={!!scene.describe_job_id} title={t("storyboard.redescribe")} onClick={() => onDescribe(scene)}>
           <RefreshCw size={13} />
         </button>
       </div>
@@ -288,4 +295,4 @@ function SceneCard({
       {scene.describe_error && !scene.describe_job_id && <JobLine error={scene.describe_error} onOpenSettings={onOpenSettings} />}
     </div>
   );
-}
+});

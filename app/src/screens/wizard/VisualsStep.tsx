@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, ExternalLink, ImageOff, Images, Search, Settings2, Sparkles, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleBiblePanel } from "../../components/StyleBiblePanel";
 import { CandidateThumb } from "../../components/CandidateThumb";
@@ -19,6 +19,7 @@ import {
 } from "../../lib/storyboard";
 import { bibleOf } from "../../lib/styleBible";
 import { formatDuration } from "../../lib/time";
+import { useStable } from "../../lib/useStable";
 import { scriptOf } from "../../lib/wizard";
 import { requireClient, useEngine } from "../../state/engineStore";
 import { useProject } from "../../state/projectStore";
@@ -51,6 +52,28 @@ export function VisualsStep({
     client.providers().then(setSources, () => setSources(null));
   }, [client]);
 
+  const submit = async (kind: string, requests: SceneJobRequest[]) => {
+    setError(null);
+    try {
+      for (const request of requests) {
+        const job = await submitProjectJob(kind, request.params);
+        update((p) => markSceneJob(p, request.sceneIds, job.id, "media"));
+      }
+    } catch (e) {
+      setError(message(e));
+    }
+  };
+
+  // Stable handlers: a change of one scene renders only its card.
+  const pick = useStable((scene: Scene, c: MediaCandidate) => void submit("media.download", [downloadRequest(scene, c, directory)]));
+  const generateOne = useStable(
+    (scene: Scene) => void submit("image.generate", generateRequests([scene], directory, { bible: bibleOf(useProject.getState().project!) })),
+  );
+  const searchOne = useStable(
+    (scene: Scene, query: string) => void submit("media.search", [customSearchRequest(useProject.getState().project!, scene, query, directory)]),
+  );
+  const openSettings = useStable(onOpenSettings);
+
   if (!client?.capabilities.mediaSearch) return <p className="note">{t("visuals.webLater")}</p>;
   const scenes = scenesOf(project);
   if (!scenes.length) {
@@ -80,18 +103,6 @@ export function VisualsStep({
   const missing = [...toGenerate, ...toSearch];
   const missingGenerable = generator ? pending.filter(canGenerate) : [];
   const working = scenes.filter((s) => s.media_job_id).length;
-
-  const submit = async (kind: string, requests: SceneJobRequest[]) => {
-    setError(null);
-    try {
-      for (const request of requests) {
-        const job = await submitProjectJob(kind, request.params);
-        update((p) => markSceneJob(p, request.sceneIds, job.id, "media"));
-      }
-    } catch (e) {
-      setError(message(e));
-    }
-  };
 
   const findMissing = async () => {
     await submit("image.generate", generateRequests(toGenerate, directory, { bible }));
@@ -190,14 +201,10 @@ export function VisualsStep({
                   key={scene.id}
                   scene={scene}
                   number={first + i + 1}
-                  onOpenSettings={onOpenSettings}
-                  onPick={(c) => void submit("media.download", [downloadRequest(scene, c, directory)])}
-                  onGenerate={
-                    generator && canGenerate(scene) ? () => void submit("image.generate", generateRequests([scene], directory, { bible })) : undefined
-                  }
-                  onSearch={(query) =>
-                    void submit("media.search", [customSearchRequest(project, scene, query, directory)])
-                  }
+                  onOpenSettings={openSettings}
+                  onPick={pick}
+                  onGenerate={generator && canGenerate(scene) ? generateOne : undefined}
+                  onSearch={searchOne}
                 />
               ))}
           </section>
@@ -207,7 +214,7 @@ export function VisualsStep({
   );
 }
 
-function VisualCard({
+const VisualCard = memo(function VisualCard({
   scene,
   number,
   onOpenSettings,
@@ -218,10 +225,10 @@ function VisualCard({
   scene: Scene;
   number: number;
   onOpenSettings: () => void;
-  onPick: (candidate: MediaCandidate) => void;
-  onSearch: (query: string) => void;
+  onPick: (scene: Scene, candidate: MediaCandidate) => void;
+  onSearch: (scene: Scene, query: string) => void;
   /** A new picture from the image generator (when one is enabled and the scene has a prompt). */
-  onGenerate?: () => void;
+  onGenerate?: (scene: Scene) => void;
 }) {
   const { t } = useTranslation();
   const job = useJob(scene.media_job_id);
@@ -272,7 +279,7 @@ function VisualCard({
               className={`candidate ${c.id === scene.chosen_candidate ? "selected" : ""}`}
               disabled={busy}
               title={[c.title, c.author, c.license, `${c.width}×${c.height}`].filter(Boolean).join(" · ")}
-              onClick={() => c.id !== scene.chosen_candidate && onPick(c)}
+              onClick={() => c.id !== scene.chosen_candidate && onPick(scene, c)}
             >
               <CandidateThumb candidate={c} />
             </button>
@@ -283,7 +290,7 @@ function VisualCard({
         className="row"
         onSubmit={(e) => {
           e.preventDefault();
-          if (query.trim()) onSearch(query.trim());
+          if (query.trim()) onSearch(scene, query.trim());
         }}
       >
         <input
@@ -297,7 +304,7 @@ function VisualCard({
           {t("visuals.search")}
         </button>
         {onGenerate && (
-          <button className="btn small" type="button" disabled={busy} title={scene.image_prompt} onClick={onGenerate}>
+          <button className="btn small" type="button" disabled={busy} title={scene.image_prompt} onClick={() => onGenerate(scene)}>
             <Sparkles size={13} />
             {t("visuals.generate")}
           </button>
@@ -307,4 +314,4 @@ function VisualCard({
       {scene.media_error && !busy && <JobLine error={scene.media_error} onOpenSettings={onOpenSettings} />}
     </div>
   );
-}
+});

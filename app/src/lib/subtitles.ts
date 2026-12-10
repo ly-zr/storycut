@@ -491,9 +491,15 @@ const srtTime = (us: number): string => {
   return `${pad(Math.floor(ms / 3_600_000))}:${pad(Math.floor(ms / 60_000) % 60)}:${pad(Math.floor(ms / 1000) % 60)},${pad(ms % 1000, 3)}`;
 };
 
+/** SRT of a subtitles track, kept while the track is unchanged (an hour has ~1000 cues). */
+const srtCache = new WeakMap<Clip[], string>();
+
 /** The subtitles track as an SRT file (also written by the render next to the video). */
 export function toSrt(timeline: Timeline): string {
-  const clips = (subtitleTrack(timeline)?.clips ?? []).filter(isSubtitle).sort((a, b) => a.start_us - b.start_us);
+  const track = subtitleTrack(timeline)?.clips ?? [];
+  const known = srtCache.get(track);
+  if (known !== undefined) return known;
+  const clips = track.filter(isSubtitle).sort((a, b) => a.start_us - b.start_us);
   let n = 0;
   let out = "";
   for (const clip of clips) {
@@ -501,5 +507,6 @@ export function toSrt(timeline: Timeline): string {
     if (!lines.length) continue;
     out += `${++n}\n${srtTime(clip.start_us)} --> ${srtTime(clipEnd(clip))}\n${lines.join("\n")}\n\n`;
   }
+  srtCache.set(track, out);
   return out;
 }

@@ -24,6 +24,9 @@ import { withYoutube } from "../lib/youtube";
 import { useEngine } from "../state/engineStore";
 import { useProject } from "../state/projectStore";
 
+/** A changed thumbnail is drawn again this long after the last change. */
+const DRAW_DELAY_MS = 150;
+
 /** The three thumbnails of the YouTube package, each with its small copy (ADR 0066). */
 export function ThumbnailEditor({ canSave }: { canSave: boolean }) {
   const { t } = useTranslation();
@@ -80,6 +83,7 @@ function ThumbnailCard(props: {
   const [problems, setProblems] = useState<ThumbProblem[]>([]);
   const [smallPx, setSmallPx] = useState(0);
   const [loading, setLoading] = useState(false);
+  const drawn = useRef(false);
   const theme = themeOf(project.timeline);
   const { text, layout, frame } = thumb;
 
@@ -101,9 +105,13 @@ function ThumbnailCard(props: {
       setSmallPx(smallTextPx(drawn.fitted.size));
       setLoading(false);
     };
-    void draw();
+    // Typing the text (or the title it falls back to) draws once the keys rest: a drawing with
+    // its readability check takes tens of milliseconds.
+    const timer = setTimeout(() => void draw(), drawn.current ? DRAW_DELAY_MS : 0);
+    drawn.current = true;
     return () => {
       live = false;
+      clearTimeout(timer);
     };
   }, [client, directory, theme, text, layout, frame]);
 

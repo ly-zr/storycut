@@ -1,5 +1,5 @@
 import { Check, FileUp, Image as ImageIcon, Music, Plus, RefreshCw, Search, Video } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ImportSource } from "../engine/api";
 import type { LibraryAsset } from "../engine/types";
@@ -7,7 +7,9 @@ import { startAssetDrag } from "../lib/assetDrag";
 import { fileName, IMPORT_EXTENSIONS, libraryAssets, replaceable, usage, type LibraryFilter } from "../lib/library";
 import { importFiles, insertAtPlayhead, replaceWith } from "../lib/libraryActions";
 import { isTauri, pickMediaFiles } from "../lib/platform";
+import { useGridWindow } from "../lib/gridWindow";
 import { formatDuration } from "../lib/time";
+import { useStable } from "../lib/useStable";
 import { useEngine } from "../state/engineStore";
 import { useEditor } from "../state/editor";
 import { useProject } from "../state/projectStore";
@@ -17,6 +19,10 @@ import { AutoSpots } from "./AutoSpots";
 import { AutoMusic } from "./AutoMusic";
 
 const FILTERS: LibraryFilter[] = ["all", "image", "video", "audio"];
+/** The grid's CSS (.library-grid): narrowest column and gap; a row's height before it is measured. */
+const ITEM_MIN_PX = 96;
+const ITEM_GAP_PX = 8;
+const ITEM_ROW_PX = 90;
 
 /** The editor's media library: the project's pictures, videos and sounds (ADR 0015). */
 export function MediaLibrary() {
@@ -30,12 +36,19 @@ export function MediaLibrary() {
   const [notice, setNotice] = useState<{ text: string; warn: boolean } | null>(null);
   const [dropping, setDropping] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
+  const grid = useRef<HTMLDivElement>(null);
 
   const assets = project.assets;
   const items = useMemo(() => libraryAssets(project, filter, query), [assets, filter, query]);
   const used = useMemo(() => usage(project), [project.timeline]);
   const target = selected.size === 1 ? replaceable(project, [...selected][0]!) : null;
+  const targetClip = target?.clip.id ?? null;
+  const targetAsset = target?.clip.asset_id ?? null;
+  // One handler for all items: a project of an hour has hundreds of them, and a change renders
+  // only the items whose props changed.
+  const onReplace = useStable((assetId: string) => targetClip && replaceWith(targetClip, assetId));
   const canImport = !!client?.importMedia;
+  const shown = useGridWindow(panel, grid, items.length, ITEM_MIN_PX, ITEM_GAP_PX, ITEM_ROW_PX);
 
   const run = async (files: ImportSource[]) => {
     if (!files.length) return;
@@ -127,14 +140,14 @@ export function MediaLibrary() {
       {filter === "audio" && <AutoAmbience />}
       {filter === "audio" && <AutoSpots />}
       {items.length ? (
-        <div className="library-grid">
-          {items.map((asset) => (
+        <div className="library-grid" ref={grid} style={{ paddingTop: shown.before, paddingBottom: shown.after }}>
+          {items.slice(shown.start, shown.end).map((asset) => (
             <LibraryItem
               key={asset.id}
               asset={asset}
               uses={used.get(asset.id) ?? 0}
-              canReplace={!!target && asset.kind !== "audio" && target.clip.asset_id !== asset.id}
-              onReplace={() => target && replaceWith(target.clip.id, asset.id)}
+              canReplace={!!targetClip && asset.kind !== "audio" && targetAsset !== asset.id}
+              onReplace={onReplace}
             />
           ))}
         </div>
@@ -145,7 +158,17 @@ export function MediaLibrary() {
   );
 }
 
-function LibraryItem({ asset, uses, canReplace, onReplace }: { asset: LibraryAsset; uses: number; canReplace: boolean; onReplace: () => void }) {
+const LibraryItem = memo(function LibraryItem({
+  asset,
+  uses,
+  canReplace,
+  onReplace,
+}: {
+  asset: LibraryAsset;
+  uses: number;
+  canReplace: boolean;
+  onReplace: (assetId: string) => void;
+}) {
   const { t } = useTranslation();
   const name = fileName(asset.path);
   const origin = asset.origin;
@@ -189,7 +212,7 @@ function LibraryItem({ asset, uses, canReplace, onReplace }: { asset: LibraryAss
             <Plus size={12} />
           </button>
           {canReplace && (
-            <button className="btn icon small" title={t("library.replaceSelected")} onClick={onReplace}>
+            <button className="btn icon small" title={t("library.replaceSelected")} onClick={() => onReplace(asset.id)}>
               <RefreshCw size={12} />
             </button>
           )}
@@ -198,4 +221,4 @@ function LibraryItem({ asset, uses, canReplace, onReplace }: { asset: LibraryAss
       <span className="library-name small">{name}</span>
     </div>
   );
-}
+});
