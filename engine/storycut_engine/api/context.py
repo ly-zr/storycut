@@ -21,6 +21,7 @@ from ..pipeline.media import register_media
 from ..pipeline.music import register_music
 from ..pipeline.overlays import register_overlays
 from ..pipeline.parallax import register_parallax
+from ..pipeline.publish import register_publish
 from ..pipeline.restore import register_restore
 from ..pipeline.sfx import register_sfx
 from ..pipeline.storyboard import register_storyboard
@@ -142,6 +143,7 @@ class EngineContext:
         register_writing(queue, ctx.llm)
         register_facts(queue, ctx.llm, ctx.http)
         register_translate(queue, ctx.llm)
+        register_publish(queue, ctx.llm)
         register_voice(queue, ctx.tts, ctx.models)
         register_align(queue, ctx.stt)
         register_storyboard(queue, ctx.llm)

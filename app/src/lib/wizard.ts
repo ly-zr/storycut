@@ -14,6 +14,7 @@ import type {
   Topic,
 } from "../engine/types";
 import { applyRenderJob, renderJobIds } from "./exportVideo";
+import { applyYoutubeJob, youtubeJobIds } from "./youtube";
 import { applyAmbienceJob, ambienceJobIds } from "./ambience";
 import { applyFactsJob, factsJobIds } from "./facts";
 import { applyTranslateJob, translationJobIds } from "./languages";
@@ -116,7 +117,7 @@ export function pendingJobIds(project: Project): string[] {
     if (chapter.job_id) ids.push(chapter.job_id);
     for (const p of chapter.paragraphs) if (p.pending) ids.push(p.pending.job_id);
   }
-  return [...ids, ...translationJobIds(project), ...factsJobIds(project), ...voiceJobIds(project), ...sceneJobIds(project), ...overlayJobIds(project), ...musicJobIds(project), ...ambienceJobIds(project), ...spotJobIds(project), ...renderJobIds(project)];
+  return [...ids, ...translationJobIds(project), ...factsJobIds(project), ...voiceJobIds(project), ...sceneJobIds(project), ...overlayJobIds(project), ...musicJobIds(project), ...ambienceJobIds(project), ...spotJobIds(project), ...renderJobIds(project), ...youtubeJobIds(project)];
 }
 
 const FINISHED = new Set<Job["status"]>(["done", "failed", "cancelled"]);
@@ -208,7 +209,8 @@ export function applyJob(project: Project, job: Job): Project | null {
     applyOverlaysJob(project, job) ??
     (job.kind.startsWith("music.") ? applyMusicJob(project, job) : null) ??
     (job.kind.startsWith("sfx.") ? (applyAmbienceJob(project, job) ?? applySpotsJob(project, job)) : null) ??
-    applyRenderJob(project, job)
+    applyRenderJob(project, job) ??
+    applyYoutubeJob(project, job)
   );
 }
 

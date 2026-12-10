@@ -11,7 +11,16 @@ import json
 from pathlib import Path
 from typing import Any
 
-from storycut_engine.pipeline import facts, music, overlays, sfx, storyboard, translate, writing
+from storycut_engine.pipeline import (
+    facts,
+    music,
+    overlays,
+    publish,
+    sfx,
+    storyboard,
+    translate,
+    writing,
+)
 
 FIXTURE = Path(__file__).parent / "fixtures" / "prompt_cases.json"
 
@@ -239,6 +248,21 @@ CASES: list[tuple[str, str, dict[str, Any]]] = [
             "items": [{"id": "c1.caption", "parts": ["Siege of Constantinople\nApril 1453"]}],
         },
     ),
+    (
+        "youtube",
+        "ru",
+        {
+            "topic": TOPIC,
+            "title": "Последний  день Византии",
+            "genre": "documentary",
+            "duration_us": 1_984_000_000,
+            "chapters": [
+                {"title": "Цепь", "text": "Весной  1453 года\nгород ждал."},
+                {"title": "", "text": "Штурм начался на рассвете."},
+            ],
+        },
+    ),
+    ("youtube", "en", {"topic": TOPIC, "chapters": [{"title": "One", "text": "Text."}]}),
 ]
 
 
@@ -272,6 +296,8 @@ def render_case(kind: str, language: str, params: dict[str, Any]) -> list[str]:
         prompt = facts.verify_prompt(language, params["claims"])
     elif kind == "translate":
         prompt = translate.translate_prompt(params)
+    elif kind == "youtube":
+        prompt = publish.youtube_prompt(params)
     else:
         prompt = writing.rewrite_prompt(params)
     return [m["content"] for m in writing.messages(language, prompt)]

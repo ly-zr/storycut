@@ -37,6 +37,7 @@ import { alignHandler, voiceHandlers } from "./pipeline/voice";
 import { exportHandler, readRender, removeRenders, RENDERS_DIR } from "./render/export";
 import { pagePictureOps, proxyHandler, thumbnail, waveform, type PictureOps } from "./render/previewMedia";
 import { writingHandlers } from "./pipeline/writing";
+import { publishHandlers } from "./pipeline/publish";
 import { translateHandlers } from "./pipeline/translate";
 import {
   buildLlmProviders,
@@ -186,6 +187,7 @@ export class BrowserEngine implements EngineApi {
       ...writingHandlers(this.llm),
       ...factsHandlers(this.llm, (...args) => env.fetch(...args)),
       ...translateHandlers(this.llm),
+      ...publishHandlers(this.llm),
       ...storyboardHandlers(this.llm),
       ...overlaysHandlers(this.llm),
       ...mediaHandlers(sources, this.cache, store, (...args) => env.fetch(...args), projectIdOf, rankers),

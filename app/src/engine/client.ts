@@ -227,6 +227,11 @@ export class EngineClient implements EngineApi {
   copySeriesPresetFiles(directory: string, id: string) {
     return this.request<{ files: string[] }>("POST", `/api/presets/${encodeURIComponent(id)}/files`, { directory });
   }
+  async putPublishFile(directory: string, folder: string, name: string, data: Blob) {
+    const query = new URLSearchParams({ directory, folder, name });
+    const answer = await this.send("PUT", `/api/projects/publish/file?${query.toString()}`, data);
+    return (await answer.json()) as { path: string; absolute_path: string };
+  }
   addLut(directory: string, name: string, text: string) {
     return this.request<{ path: string }>("POST", "/api/projects/lut", { directory, name, text });
   }
