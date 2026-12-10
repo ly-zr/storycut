@@ -23,6 +23,7 @@ import { registerDropTarget } from "../lib/assetDrag";
 import { insertAsset, targetTrack } from "../lib/library";
 import { insertAt } from "../lib/libraryActions";
 import { peakBetween } from "../lib/peaks";
+import { issueAt, type PaceIssue } from "../lib/paceMap";
 import { formatDuration } from "../lib/time";
 import { TimelineMedia } from "../lib/timelineMedia";
 import {
@@ -49,6 +50,7 @@ import { graphicOf, isMotionSound } from "../motion/sound/sound";
 
 export { tickStep } from "../lib/timelineView";
 
+const NO_ISSUES: PaceIssue[] = [];
 const AUDIO_TRACKS = new Set(["voice", "music", "sfx"]);
 const PICTURE_TRACKS = new Set(["main_video", "overlay_video"]);
 /** Zoom change per wheel notch with Ctrl. */
@@ -59,6 +61,9 @@ const EDGE_PX = 6;
 const SNAP_PX = 8;
 /** The mouse must move this far before a click becomes a drag. */
 const DRAG_PX = 4;
+/** The pace band along the bottom of the ruler (ADR 0057), and how high a click on it reaches. */
+const PACE_H = 4;
+const PACE_HIT_H = 9;
 
 /** What a drag draws over the clips: the selection band and the line of a snap. */
 interface Overlay {
@@ -121,6 +126,7 @@ interface Palette {
   text3: string;
   marker: string;
   playhead: string;
+  pace: Record<PaceIssue["kind"], string>;
   mono: string;
   sans: string;
   tracks: Record<string, string>;
@@ -139,6 +145,13 @@ function readPalette(el: Element): Palette {
     text3: v("--text-3", "#6b7280"),
     marker: v("--warning", "#e5a50a"),
     playhead: v("--danger", "#e5484d"),
+    pace: {
+      no_hook: v("--accent", "#2f6feb"),
+      long_shot: v("--warning", "#d9a13b"),
+      dense_speech: v("--danger", "#d9534f"),
+      silence: v("--danger", "#d9534f"),
+      no_accents: v("--track-graphics", "#7a5bd6"),
+    },
     mono: v("--font-mono", "monospace"),
     sans: css.fontFamily || "sans-serif",
     tracks: Object.fromEntries(kinds.map((k) => [k, v(`--track-${k}`, "#3a5fcd")])),
@@ -169,8 +182,14 @@ export function Timeline({
   pxPerSecond,
   onZoom,
   onClipMenu,
+  pace,
+  onPaceIssue,
 }: {
   pxPerSecond: number;
+  /** Problems of the pace map, drawn as a band along the ruler (ADR 0057). */
+  pace?: PaceIssue[];
+  /** A click on a problem of the band: where to show it. */
+  onPaceIssue?: (issue: PaceIssue, clientX: number, clientY: number) => void;
   onZoom?: (pxPerSecond: number) => void;
   /** Right click on a clip (it is selected first): where to show the clip's menu. */
   onClipMenu?: (clipId: string, clientX: number, clientY: number) => void;
@@ -203,12 +222,13 @@ export function Timeline({
   const width = contentWidth(project?.timeline.duration_us ?? 0, pxPerSecond);
   const height = RULER_H + LANE_H * tracks.length;
 
-  const state = useRef({ project, indexes, pxPerSecond, selected, time, size });
-  state.current = { project, indexes, pxPerSecond, selected, time, size };
+  const issues = pace ?? NO_ISSUES;
+  const state = useRef({ project, indexes, pxPerSecond, selected, time, size, issues, onPaceIssue });
+  state.current = { project, indexes, pxPerSecond, selected, time, size, issues, onPaceIssue };
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
-    const { project: p, indexes: idx, pxPerSecond: pps, selected: sel, time: now, size: box } = state.current;
+    const { project: p, indexes: idx, pxPerSecond: pps, selected: sel, time: now, size: box, issues: problems } = state.current;
     if (!canvas || !p) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
@@ -294,6 +314,18 @@ export function Timeline({
       ctx.fillText(label, x + 5, RULER_H / 2, w - 6);
     }
 
+    // The pace band: problems of the pace map, shorter ones over longer ones.
+    const byLength = [...problems].sort((a, b) => b.end_us - b.start_us - (a.end_us - a.start_us));
+    ctx.globalAlpha = 0.85;
+    for (const issue of byLength) {
+      const x0 = Math.max(0, xAtTime(view, issue.start_us));
+      const x1 = Math.min(box.width, xAtTime(view, issue.end_us));
+      if (x1 < 0 || x0 > box.width) continue;
+      ctx.fillStyle = pal.pace[issue.kind];
+      ctx.fillRect(x0, RULER_H - 1 - PACE_H, Math.max(2, x1 - x0), PACE_H);
+    }
+    ctx.globalAlpha = 1;
+
     // Playhead.
     const px = Math.round(xAtTime(view, now));
     if (px >= -6 && px <= box.width + 6) {
@@ -371,14 +403,16 @@ export function Timeline({
     scroll.current.left = scroller.scrollLeft;
   }, [pxPerSecond]);
 
-  useEffect(invalidate, [project, pxPerSecond, selected, time, invalidate]);
+  useEffect(invalidate, [project, pxPerSecond, selected, time, issues, invalidate]);
 
-  // While playing, the view pages along with the playhead.
+  // While playing, the view pages along with the playhead; a jump out of view (a problem of
+  // the pace map, a marker) brings the playhead into view.
   useEffect(() => {
     const scroller = scrollerRef.current;
-    if (!playing || !scroller) return;
+    if (!scroller) return;
     const x = (time / 1e6) * pxPerSecond - scroller.scrollLeft;
-    if (x < 0 || x > scroller.clientWidth - 40) scroller.scrollLeft = Math.max(0, (time / 1e6) * pxPerSecond - 80);
+    const away = playing ? x < 0 || x > scroller.clientWidth - 40 : x < 0 || x > scroller.clientWidth;
+    if (away) scroller.scrollLeft = Math.max(0, (time / 1e6) * pxPerSecond - 80);
   }, [time, playing, pxPerSecond]);
 
   // Wheel: Ctrl zooms around the mouse, Shift scrolls tracks, plain wheel scrolls time.
@@ -506,8 +540,17 @@ export function Timeline({
     const y = e.clientY - rect.top;
     const lane = laneAtY(viewOf(scroller), y, state.current.indexes.length);
     if (lane === -1) {
-      // The ruler: seek, and keep seeking while the mouse is dragged.
       e.preventDefault();
+      // The pace band: the problem under the mouse.
+      const report = state.current.onPaceIssue;
+      if (report && y >= RULER_H - PACE_HIT_H) {
+        const issue = issueAt(state.current.issues, timeAtX(viewOf(scroller), x));
+        if (issue) {
+          report(issue, e.clientX, e.clientY + 8);
+          return;
+        }
+      }
+      // The ruler: seek, and keep seeking while the mouse is dragged.
       const { seek, setPlaying } = usePlayhead.getState();
       setPlaying(false);
       useEditor.getState().setShuttle(0);

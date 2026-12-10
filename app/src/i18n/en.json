@@ -186,7 +186,8 @@
     "clearSpots": "Remove effects",
     "upscale": "Upscale picture",
     "colorize": "Colorize picture",
-    "restoreOff": "Back to the original picture"
+    "restoreOff": "Back to the original picture",
+    "closeSilence": "Shorten a pause"
   },
   "settings": {
     "title": "Settings",
@@ -1413,5 +1414,45 @@
     "appearancePlaceholder": "short man in his 30s, dark hair, grey greatcoat, bicorne hat",
     "inScenes": "Named in {{count}} scene(s)",
     "remove": "Remove the character"
+  },
+  "pace": {
+    "button_one": "Pace: {{count}} issue",
+    "button_other": "Pace: {{count}} issues",
+    "title": "Pace map",
+    "intro": "Places where the viewer may get bored or lost. The coloured band along the ruler shows them on the timeline; click it to see a problem.",
+    "none": "No pace problems found.",
+    "goTo": "Go to",
+    "kind": {
+      "no_hook": "No hook at the start",
+      "long_shot": "Shot held too long",
+      "dense_speech": "Speech too dense",
+      "silence": "Long silence",
+      "no_accents": "Chapter without accents"
+    },
+    "why": {
+      "no_hook": "The first 30 seconds of the script have no question, number, contrast or mystery.",
+      "long_shot": "The picture does not change for {{seconds}} s.",
+      "dense_speech": "About {{wpm}} words per minute here, while the template's pace is {{target}}.",
+      "silence": "{{seconds}} s without voice, music or effects.",
+      "no_accents": "Chapter “{{chapter}}” has no graphics, maps or extra video."
+    },
+    "hint": {
+      "no_hook": "Open with a question, a striking fact or a mystery: rewrite the first paragraph in the Script step (“Stronger”).",
+      "long_shot": "Cut the shot in two and give the second half another picture, or add a graphic over it.",
+      "dense_speech": "Shorten the paragraph in the Script step, add pauses, or slow the voice down.",
+      "silence": "Shorten the pause, or fill it with music or ambience.",
+      "no_accents": "Add a date, map, chart or quote: Auto graphics places them by the script."
+    },
+    "fix": {
+      "long_shot": "Split and replace",
+      "silence": "Shorten the pause",
+      "dense_speech": "Select the voice",
+      "no_accents": "Open graphics"
+    },
+    "failed": {
+      "generic": "Could not fix it here: edit the timeline by hand.",
+      "long_shot": "The shot cannot be split here (a locked track or a transition).",
+      "silence": "A locked track would fall out of step: unlock it or shorten the pause by hand."
+    }
   }
 }
