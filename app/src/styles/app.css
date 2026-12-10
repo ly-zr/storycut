@@ -558,3 +558,36 @@ body.dragging-asset, body.dragging-asset * { cursor: copy !important; }
 .thumb-big { flex: 1; min-width: 0; width: 100%; aspect-ratio: 16 / 9; border-radius: 6px; background: var(--bg-2, #111); }
 .thumb-small-wrap { display: flex; flex-direction: column; gap: 4px; width: 168px; flex: none; }
 .thumb-small { width: 168px; height: 94px; border-radius: 4px; }
+
+/* ---------- project licenses (ADR 0068) ---------- */
+.warning-text { color: var(--warning); }
+.ok-text { color: var(--success); display: inline-flex; align-items: center; gap: 4px; }
+.licenses { display: flex; flex-direction: column; gap: 8px; min-width: 640px; }
+.licenses p { margin: 0; }
+.licenses-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.license-chip { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--bg-3); color: var(--text-2); white-space: nowrap; }
+.license-free, .license-own { color: var(--success); }
+.license-attribution, .license-share_alike, .license-stock { color: var(--accent); }
+.license-user, .license-no_derivatives, .license-manual_ai { color: var(--warning); }
+.license-noncommercial, .license-unknown { color: var(--danger); }
+.licenses-list { display: flex; flex-direction: column; gap: 10px; max-height: 60vh; overflow-y: auto; }
+.licenses-group { display: flex; flex-direction: column; gap: 6px; }
+.licenses-group h4 { margin: 0; font-size: 12px; font-weight: 600; }
+.license-card { display: flex; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-left-width: 3px; border-radius: var(--radius); background: var(--bg-2); }
+.license-card-error { border-left-color: var(--danger); }
+.license-card-warning { border-left-color: var(--warning); }
+.license-thumb { width: 96px; flex: none; align-self: flex-start; display: grid; place-items: center; color: var(--text-3); overflow: hidden; border-radius: 4px; background: var(--bg-3); aspect-ratio: 16 / 9; }
+.license-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.license-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.license-body p { margin: 0; }
+.license-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.license-credit { overflow-wrap: anywhere; }
+.license-issue { display: flex; align-items: flex-start; gap: 5px; }
+.license-issue svg { flex: none; margin-top: 2px; }
+.license-issue-error { color: var(--danger); }
+.license-issue-warning { color: var(--warning); }
+.license-issue-info { color: var(--text-2); }
+.license-form { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding-top: 4px; }
+.license-form label { display: flex; flex-direction: column; gap: 2px; }
+.license-form p, .license-form .row { grid-column: 1 / -1; }
+.license-button.warn { color: var(--warning); }

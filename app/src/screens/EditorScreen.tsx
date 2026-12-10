@@ -1,4 +1,4 @@
-import { Captions, Clapperboard, Copy, Gauge, Keyboard, Redo2, Replace, Scissors, Trash2, Undo2, ZoomIn, ZoomOut } from "lucide-react";
+import { Captions, Clapperboard, Copy, Gauge, Keyboard, Redo2, Replace, Scissors, ShieldCheck, Trash2, Undo2, ZoomIn, ZoomOut } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ClipInspector } from "../components/ClipInspector";
@@ -7,6 +7,7 @@ import { ExportPanel } from "../components/ExportPanel";
 import { YouTubePanel } from "../components/YouTubePanel";
 import { GraphicsLibrary } from "../components/GraphicsLibrary";
 import { HotkeysDialog } from "../components/HotkeysDialog";
+import { LicensesDialog } from "../components/LicensesDialog";
 import { MediaLibrary } from "../components/MediaLibrary";
 import { Modal } from "../components/Modal";
 import { PreviewPlayer } from "../components/PreviewPlayer";
@@ -15,6 +16,7 @@ import { SubtitlesDialog } from "../components/SubtitlePanel";
 import { PaceList, PacePopover, paceSummary, type PaceActions } from "../components/PaceMap";
 import { Timeline } from "../components/Timeline";
 import { paceIssues, type PaceIssue } from "../lib/paceMap";
+import { problemCount, projectLicenses } from "../lib/licenses";
 import { runAction, type ActionContext } from "../lib/editorActions";
 import { actionOf, comboOf, loadKeymap, type Action, type Keymap } from "../lib/hotkeys";
 import { useProxies } from "../lib/proxies";
@@ -57,6 +59,7 @@ export function EditorScreen() {
   const [paceIssue, setPaceIssue] = useState<{ issue: PaceIssue; x: number; y: number } | null>(null);
   const closePaceIssue = useCallback(() => setPaceIssue(null), []);
   const issues = useMemo(() => (project ? paceIssues(project) : []), [project]);
+  const licenseProblems = useMemo(() => (project ? problemCount(projectLicenses(project)) : 0), [project]);
   const paceActions = useMemo<PaceActions>(() => ({ openGraphics: () => setLibraryTab("graphics") }), []);
   useProxies();
 
@@ -67,6 +70,8 @@ export function EditorScreen() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (typingTarget(e.target) || e.defaultPrevented) return;
+      // While a dialog is open, keys belong to it, even with nothing in it focused.
+      if (document.querySelector(".modal-backdrop")) return;
       const combo = comboOf(e);
       const action = combo ? actionOf(keymap, combo) : null;
       if (!action) return;
@@ -107,6 +112,7 @@ export function EditorScreen() {
     useEditor.getState().select([]);
     useEditor.getState().setReplacing(null);
     useEditor.getState().setSubtitlesOpen(false);
+    useEditor.getState().setLicensesOpen(false);
   }, [projectId]);
 
   if (!project) return null;
@@ -177,6 +183,10 @@ export function EditorScreen() {
               <Gauge size={14} />
               {t("pace.button", { count: issues.length })}
             </button>
+            <button className={`btn ghost small license-button ${licenseProblems ? "warn" : ""}`} title={t("licenses.buttonHint")} onClick={() => useEditor.getState().setLicensesOpen(true)}>
+              <ShieldCheck size={14} />
+              {licenseProblems ? t("licenses.button", { count: licenseProblems }) : t("licenses.title")}
+            </button>
             {shuttle !== 0 && <span className="faint small">{t("editor.shuttle", { speed: shuttle })}</span>}
           </div>
           <div className="row">
@@ -227,6 +237,7 @@ export function EditorScreen() {
       )}
       {replacing && <ReplaceDialog clipId={replacing} />}
       {subtitlesOpen && <SubtitlesDialog />}
+      <LicensesDialog />
       {paceOpen && (
         <Modal title={t("pace.title")} onClose={() => setPaceOpen(false)}>
           <PaceList issues={issues} actions={paceActions} onDone={() => setPaceOpen(false)} />

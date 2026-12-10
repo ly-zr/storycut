@@ -167,7 +167,10 @@ const FREE_LICENSES = /^(cc0|pd|public domain|generated)/i;
 
 /** The line naming an asset: its prepared attribution, or author, license and link. */
 export function creditLine(origin: Origin | undefined): string {
-  if (!origin || origin.type === "user" || origin.type === "manual_ai") return "";
+  if (!origin || origin.type === "manual_ai") return "";
+  // The author's own file is credited only when they gave it a license that asks for it
+  // ("Project licenses", ADR 0068).
+  if (origin.type === "user" && !/^cc[ -]?by/i.test((origin.license ?? "").trim())) return "";
   const ready = (origin.attribution ?? "").trim();
   if (ready) return ready;
   if (origin.type === "generated" || !origin.license || FREE_LICENSES.test(origin.license)) return "";

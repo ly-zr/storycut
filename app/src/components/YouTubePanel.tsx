@@ -1,7 +1,8 @@
-import { Copy, Download, FolderOpen, Save, Sparkles, X } from "lucide-react";
+import { Copy, Download, FolderOpen, Save, ShieldCheck, Sparkles, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { submitProjectJob, useJob } from "../lib/jobs";
+import { problemCount, projectLicenses } from "../lib/licenses";
 import { isTauri, revealPath } from "../lib/platform";
 import {
   buildDescription,
@@ -22,6 +23,7 @@ import { themeOf } from "../motion/graphics";
 import { thumbnailFileName, thumbnails } from "../lib/thumbnail";
 import { thumbnailPng } from "../lib/thumbnailDraw";
 import { JobLine } from "../screens/wizard/JobLine";
+import { useEditor } from "../state/editor";
 import { requireClient, useEngine } from "../state/engineStore";
 import { ThumbnailEditor } from "./ThumbnailEditor";
 import { useProject } from "../state/projectStore";
@@ -42,6 +44,7 @@ export function YouTubePanel() {
   const params = youtubeParams(project);
   const running = !!state.job_id;
   const description = buildDescription(project);
+  const licenseProblems = problemCount(projectLicenses(project));
   const tags = fitTags(state.tags ?? []);
   const titles = state.titles ?? [];
   const title = state.title ?? "";
@@ -200,6 +203,13 @@ export function YouTubePanel() {
         )}
         {description.trimmedSources > 0 && <div className="faint small">{t("youtube.sourcesTrimmed", { count: description.trimmedSources })}</div>}
         {description.tooLong && <div className="error-text small">{t("youtube.tooLong")}</div>}
+        <div className="row">
+          {licenseProblems > 0 && <span className="small warning-text grow">{t("licenses.youtubeWarning", { count: licenseProblems })}</span>}
+          <button className="btn ghost small" onClick={() => useEditor.getState().setLicensesOpen(true)}>
+            <ShieldCheck size={13} />
+            {t("licenses.title")}
+          </button>
+        </div>
       </div>
 
       <div className="youtube-field">

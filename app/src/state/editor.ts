@@ -19,6 +19,9 @@ interface EditorState {
   /** The "Subtitles" dialog (ADR 0016). */
   subtitlesOpen: boolean;
   setSubtitlesOpen: (open: boolean) => void;
+  /** The "Project licenses" dialog (ADR 0068). */
+  licensesOpen: boolean;
+  setLicensesOpen: (open: boolean) => void;
 }
 
 export const useEditor = create<EditorState>((set) => ({
@@ -41,4 +44,6 @@ export const useEditor = create<EditorState>((set) => ({
   setReplacing: (replacing) => set({ replacing }),
   subtitlesOpen: false,
   setSubtitlesOpen: (subtitlesOpen) => set({ subtitlesOpen }),
+  licensesOpen: false,
+  setLicensesOpen: (licensesOpen) => set({ licensesOpen }),
 }));
