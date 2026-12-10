@@ -236,7 +236,10 @@ Clip {
                                 // у субтитра (template_id "subtitle"): text (строки через
                                 // \n) и words [{text, start_us, end_us}] от начала клипа;
                                 // у графики (template_id шаблона, ADR 0018): тексты шаблона,
-                                // например { "date": "29 мая 1453", "caption": "…" }
+                                // например { "date": "29 мая 1453", "caption": "…" };
+                                // клип-видео из картинки помнит её: parallax { source, motion,
+                                // pattern, strength } (ADR 0053) или animate { source, motion,
+                                // prompt, seed, model, size } (ADR 0061)
 }
 MotionKenBurns {
   "type": "ken_burns", "pattern": "zoom_in|zoom_out|pan_left|pan_right|pan_up|pan_down|drift",

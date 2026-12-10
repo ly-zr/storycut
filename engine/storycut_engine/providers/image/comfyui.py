@@ -464,6 +464,20 @@ class ComfyUiProvider:
         elif reference is not None:
             log.info("%s has no IP-Adapter here: the reference is not used", preset.id)
         graph = workflow(preset, prompt, seed, width, height, uploaded, reference_weight, negative)
+        prompt_id = await self.submit(base, graph)
+        log.info("ComfyUI prompt %s: %s seed %d, %s", prompt_id, preset.id, seed, prompt[:80])
+        image = await self.wait(base, prompt_id, preset.expected_s, preset.id, progress)
+        return GeneratedImage(
+            download_url=self.view_url(base, image),
+            width=width,
+            height=height,
+            seed=seed,
+            model=preset.id,
+            prompt=prompt,
+        )
+
+    async def submit(self, base: str, graph: dict[str, Any]) -> str:
+        """Queues a workflow; returns its prompt id."""
         try:
             response = await self.http.post(
                 f"{base}/prompt", json={"prompt": graph, "client_id": self._client_id}, timeout=60
@@ -480,16 +494,31 @@ class ComfyUiProvider:
         prompt_id = str(body.get("prompt_id") or "") if isinstance(body, dict) else ""
         if not prompt_id:
             raise ProviderError("comfyui", "bad_response", "no prompt id")
-        log.info("ComfyUI prompt %s: %s seed %d, %s", prompt_id, preset.id, seed, prompt[:80])
+        return prompt_id
+
+    async def wait(
+        self,
+        base: str,
+        prompt_id: str,
+        expected_s: float,
+        label: str,
+        progress: Progress | None,
+        extensions: tuple[str, ...] = (),
+        timeout_s: float = TIMEOUT_S,
+    ) -> dict[str, Any]:
+        """Waits for the prompt's first output file (with one of `extensions`, if given).
+
+        `progress` may raise to stop (a cancelled job): the prompt is then taken off the queue.
+        """
         started = time.monotonic()
         try:
             while True:
                 waited = time.monotonic() - started
-                if waited > TIMEOUT_S:
+                if waited > timeout_s:
                     raise ProviderError("comfyui", "unavailable", f"{prompt_id} took too long")
                 if progress:
-                    part = waited / (waited + preset.expected_s)
-                    progress(min(0.95, part), f"ComfyUI {preset.id} {int(waited)} s")
+                    part = waited / (waited + expected_s)
+                    progress(min(0.95, part), f"ComfyUI {label} {int(waited)} s")
                 await self._sleep(POLL_S)
                 history = await self._get(base, f"/history/{prompt_id}")
                 item = history.get(prompt_id) if isinstance(history, dict) else None
@@ -498,30 +527,27 @@ class ComfyUiProvider:
                 status = item.get("status") if isinstance(item.get("status"), dict) else {}
                 if status.get("status_str") == "error":
                     raise ProviderError("comfyui", "bad_response", self._failure(status))
-                image = self._first_image(item)
-                if image is None:
+                found = self.first_output(item, extensions)
+                if found is None:
                     if status.get("completed"):
-                        raise ProviderError("comfyui", "bad_response", "no picture in the result")
+                        raise ProviderError("comfyui", "bad_response", "no file in the result")
                     continue
-                query = urlencode(
-                    {
-                        "filename": image.get("filename", ""),
-                        "subfolder": image.get("subfolder", ""),
-                        "type": image.get("type", "output"),
-                    }
-                )
-                return GeneratedImage(
-                    download_url=f"{base}/view?{query}",
-                    width=width,
-                    height=height,
-                    seed=seed,
-                    model=preset.id,
-                    prompt=prompt,
-                )
+                return found
         except BaseException:
-            # A cancelled job or a timeout: the picture is not needed any more.
+            # A cancelled job or a timeout: the result is not needed any more.
             await self._cancel_quietly(base, prompt_id)
             raise
+
+    @staticmethod
+    def view_url(base: str, output: dict[str, Any]) -> str:
+        query = urlencode(
+            {
+                "filename": output.get("filename", ""),
+                "subfolder": output.get("subfolder", ""),
+                "type": output.get("type", "output"),
+            }
+        )
+        return f"{base}/view?{query}"
 
     async def _cancel_quietly(self, base: str, prompt_id: str) -> None:
         try:
@@ -530,11 +556,21 @@ class ComfyUiProvider:
             log.info("ComfyUI cancel failed: %s", exc)
 
     @staticmethod
-    def _first_image(item: dict[str, Any]) -> dict[str, Any] | None:
+    def first_output(
+        item: dict[str, Any], extensions: tuple[str, ...] = ()
+    ) -> dict[str, Any] | None:
+        """The first saved file of a finished prompt: SaveImage and SaveVideo list theirs under
+        "images" (older video nodes under "gifs" or "videos")."""
         for output in (item.get("outputs") or {}).values():
-            for image in (output or {}).get("images", []) if isinstance(output, dict) else []:
-                if isinstance(image, dict) and image.get("filename"):
-                    return image
+            if not isinstance(output, dict):
+                continue
+            for key in ("images", "videos", "gifs"):
+                for entry in output.get(key) or []:
+                    if not isinstance(entry, dict) or not entry.get("filename"):
+                        continue
+                    name = str(entry["filename"]).lower()
+                    if not extensions or name.endswith(extensions):
+                        return entry
         return None
 
     @staticmethod

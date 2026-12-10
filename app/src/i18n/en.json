@@ -164,6 +164,8 @@
     "replace": "Replace picture",
     "parallax": "2.5D parallax",
     "parallaxOff": "Remove parallax",
+    "animate": "Bring picture to life",
+    "animateOff": "Back to the picture from the animation",
     "insert": "Add from library",
     "subtitles": "Subtitles",
     "subtitleStyle": "Subtitle style",
@@ -282,6 +284,9 @@
     "imageTitle": "Image generation",
     "imageHint": "Models that draw pictures for the scenes from the storyboard's prompts: a local program on this computer or a free online service. Only models whose pictures may be used in monetized videos are offered.",
     "comfyuiHint": "Download ComfyUI portable for Windows (link above), unpack it and run run_nvidia_gpu.bat: the server listens at http://127.0.0.1:8188.\nModel (field above): sdxl-lightning — fast, about 15 s a picture (sdxl_lightning_4step.safetensors from ByteDance/SDXL-Lightning into ComfyUI/models/checkpoints); sdxl — richer, about a minute (sd_xl_base_1.0.safetensors); flux-schnell — the best details, slowest (flux1-schnell-Q4_K_S.gguf into models/unet with the ComfyUI-GGUF node, t5xxl_fp8_e4m3fn.safetensors and clip_l.safetensors into models/text_encoders, ae.safetensors into models/vae). Or the name of your own model file.\nSDXL-Turbo is not offered: its license forbids commercial use. ComfyUI frees the GPU after each job.",
+    "videoTitle": "Video generation (experimental)",
+    "videoHint": "A model that brings a clip's picture to life: a short video of up to 5 seconds made from the chosen picture. With 6 GB of video memory one clip takes tens of minutes — queue a few and leave the computer working. Only models licensed for monetized videos are offered.",
+    "comfyuiVideoHint": "The same ComfyUI server as for pictures (a recent version with the Wan22ImageToVideoLatent and SaveVideo nodes).\nWan 2.2 TI2V-5B (Apache 2.0) from Comfy-Org/Wan_2.2_ComfyUI_Repackaged: umt5_xxl_fp8_e4m3fn_scaled.safetensors into models/text_encoders, wan2.2_vae.safetensors into models/vae.\nModel field: wan22-5b-gguf (default, fits 6 GB) — Wan2.2-TI2V-5B-Q4_K_M.gguf from QuantStack/Wan2.2-TI2V-5B-GGUF into models/unet with the ComfyUI-GGUF node; wan22-5b — wan2.2_ti2v_5B_fp16.safetensors into models/diffusion_models, better quality, but part of the model goes to RAM.\nComfyUI frees the GPU after each clip.",
     "pollinationsHint": "Free, no key and no GPU: the scene's prompt is sent to pollinations.ai, which draws it with FLUX.1-schnell (Apache 2.0). Anonymous use makes one picture at a time, so a batch takes a while. The turbo model is refused: its license forbids commercial use."
   },
   "direction": {
@@ -850,6 +855,22 @@
     "used_other": "Used in {{count}} clips",
     "addAtPlayhead": "Add at the playhead",
     "replaceSelected": "Put into the selected clip"
+  },
+  "animate": {
+    "title": "Bring to life (image-to-video, experimental)",
+    "make": "Bring picture to life",
+    "making": "Animating… {{percent}} %",
+    "hint": "The Wan 2.2 video model turns the picture into a short video of up to 5 seconds, moving as described below. A clip longer than 5 seconds gets the video slowed down. The clip's picture, motion and source are kept — the picture can be put back.",
+    "slow": "Slow: tens of minutes a clip with 6 GB of video memory. The job runs in the queue; keep working meanwhile.",
+    "promptPlaceholder": "What moves in the frame (English works best): smoke rises, waves roll, flags flutter…",
+    "made": "Animated: {{model}}, seed {{seed}}",
+    "remove": "Back to the picture",
+    "tooLong": "The clip is longer than 10 seconds — split it to animate a part",
+    "changed": "The clip changed while the video was made — try again",
+    "sizes": {
+      "hd": "720p — better, slower",
+      "draft": "480p — draft, about 3× faster"
+    }
   },
   "parallax": {
     "title": "2.5D parallax",
