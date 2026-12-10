@@ -445,6 +445,7 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
 .candidate:disabled { cursor: default; opacity: 0.6; }
 
 .export-panel { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.export-stem { margin-right: 10px; white-space: nowrap; }
 
 /* YouTube package (ADR 0065) */
 .youtube-panel { display: flex; flex-direction: column; gap: 14px; margin-top: 8px; }

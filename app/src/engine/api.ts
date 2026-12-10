@@ -39,6 +39,8 @@ export interface EngineCapabilities {
   mediaSearch: boolean;
   /** Video export: render.export jobs (FFmpeg). */
   render: boolean;
+  /** The "Master copy" export preset: ProRes 422 HQ with PCM sound (FFmpeg only, ADR 0067). */
+  masterCopy?: boolean;
   /** Light copies of media for the preview: media.proxy jobs (ADR 0010). */
   proxies: boolean;
   /**

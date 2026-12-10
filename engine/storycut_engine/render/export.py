@@ -6,6 +6,7 @@
    so a part that did not change is reused, and an interrupted export continues from the
    last finished part.
 3. The parts are joined without re-encoding (concat), the sound and chapters are added.
+4. On request, the stems: voice, music and effects mixed apart as WAV files (ADR 0067).
 """
 
 from __future__ import annotations
@@ -37,7 +38,7 @@ from ..project.store import PROJECT_FILE
 from . import audio, ducking
 from . import sounds as graphic_sounds
 from .compositor import MainTrackRenderer, RenderError, asset_path, frame_count, frame_time
-from .encode import PRESETS, Encoder, Preset, pick_encoder, video_args
+from .encode import CPU, PRESETS, Encoder, Preset, is_nvenc, pick_encoder, video_args
 from .filters import look_of
 from .geometry import clip_end
 from .graphics import GraphicsError, GraphicsRenderer, keep_only
@@ -50,6 +51,7 @@ RENDER_VERSION = 1
 PART_SECONDS = 180
 CACHE_DIR = "cache/render"
 RENDERS_DIR = "renders"
+STEMS_DIR = "stems"
 
 Report = Callable[[float, str], None]
 Stop = Callable[[], bool]
@@ -59,13 +61,17 @@ class ExportParams(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     directory: str
-    preset: str = Field("youtube_1080p", pattern=r"^(youtube_1080p|draft_720p)$")
+    preset: str = Field(
+        "youtube_1080p", pattern=r"^(youtube_1080p|youtube_1440p|youtube_4k|master|draft_720p)$"
+    )
     encoder: str = Field("auto", pattern=r"^(auto|h264_nvenc|libx264)$")
     name: str | None = Field(None, max_length=120)
     # Clip id -> key of the graphics frames the interface drew for this render (ADR 0018).
     graphics: dict[str, str] = Field(default_factory=dict)
     # Clip id -> key of the sound file of a graphic the interface wrote (ADR 0030).
     sounds: dict[str, str] = Field(default_factory=dict)
+    # Also write the voice, music and effects as separate WAV files (ADR 0067).
+    stems: bool = False
 
 
 _RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(10))}
@@ -187,7 +193,7 @@ def plan_parts(
         if shown_graphics is not None:
             what["graphics"] = shown_graphics
         key = drawing_key(folder, project, shown, what)
-        parts.append(Part(index, first, last, cache / f"part_{key}.mp4"))
+        parts.append(Part(index, first, last, cache / f"part_{key}.{preset.container}"))
     return parts
 
 
@@ -209,7 +215,7 @@ def render_part(
     on_frame: Callable[[int], None],
     stop: Stop,
 ) -> None:
-    tmp = part.path.with_name(part.path.stem + ".tmp.mp4")
+    tmp = part.path.with_name(part.path.stem + ".tmp" + part.path.suffix)
     log_file = part.path.with_suffix(".log")
     cmd = [str(ffmpeg), "-hide_banner", "-v", "error", "-nostdin", "-y"]
     cmd += ["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{preset.width}x{preset.height}"]
@@ -269,7 +275,7 @@ def join_parts(
         "".join("file '{}'\n".format(p.path.as_posix().replace("'", "'\\''")) for p in parts),
         encoding="utf-8",
     )
-    tmp = out.with_name(out.stem + ".tmp.mp4")
+    tmp = out.with_name(out.stem + ".tmp" + out.suffix)
     cmd = [str(ffmpeg), "-hide_banner", "-v", "error", "-nostdin", "-y"]
     cmd += ["-f", "concat", "-safe", "0", "-i", str(listing), "-i", str(sound), "-i", str(meta)]
     cmd += ["-map", "0:v", "-map", "1:a", "-map_metadata", "2", "-map_chapters", "2"]
@@ -315,8 +321,7 @@ def export(
     name = safe_name(params.name or project.title)
     out_dir = folder / RENDERS_DIR / name
     out_dir.mkdir(parents=True, exist_ok=True)
-    suffix = "" if preset.id == "youtube_1080p" else f"_{preset.id.split('_')[0]}"
-    out = out_dir / f"{name}{suffix}.mp4"
+    out = out_dir / f"{name}{preset.suffix}.{preset.container}"
 
     size = (preset.width, preset.height)
     subtitles = SubtitleRenderer.of(project, size)
@@ -335,11 +340,19 @@ def export(
             "items": [i.key() for i in items],
             "duration": duration,
             "kbps": preset.audio_kbps,
+            "pcm": preset.pcm,
             # The curve matters only when something ducks.
             "duck": duck if any(i.duck < 1 for i in items) else [],
         }
     )
-    sound = cache / f"audio_{sound_key}.m4a"
+    sound = cache / f"audio_{sound_key}.{'wav' if preset.pcm else 'm4a'}"
+    # The first loudness pass, kept for the gain of the stems.
+    measured_file = cache / f"loudness_{sound_key}.json"
+    measured: dict[str, str] | None = None
+    if sound.is_file() and measured_file.is_file():
+        measured = json.loads(measured_file.read_text(encoding="utf-8")) or None
+    elif not measured_file.is_file():
+        sound.unlink(missing_ok=True)
     if not sound.is_file():
         mix_file = cache / f"mix_{sound_key}.flac"
         audio.mix(
@@ -354,14 +367,15 @@ def export(
         )
         report(0.06, "loudness")
         measured = audio.measure_loudness(ffmpeg, mix_file)
-        tmp = sound.with_name(sound.stem + ".tmp.m4a")
-        audio.encode_aac(ffmpeg, mix_file, tmp, preset.audio_kbps, measured)
+        tmp = sound.with_name(sound.stem + ".tmp" + sound.suffix)
+        audio.encode_aac(ffmpeg, mix_file, tmp, preset.audio_kbps, measured, preset.pcm)
         os.replace(tmp, sound)
+        measured_file.write_text(json.dumps(measured or {}), encoding="utf-8")
         mix_file.unlink(missing_ok=True)
     report(0.08, "audio")
 
     # 2. Picture, part by part.
-    encoder, encoder_note = pick_encoder(ffmpeg, params.encoder)
+    encoder, encoder_note = pick_encoder(ffmpeg, params.encoder, preset.codec)
     while True:
         parts = plan_parts(
             folder, project, clips, preset, encoder, duration, cache, subtitles, graphics
@@ -387,12 +401,13 @@ def export(
                 render_part(renderer, ffmpeg, preset, encoder, fps, part, on_frame, stop)
             break
         except RenderError as exc:
-            if encoder != "h264_nvenc" or params.encoder == "h264_nvenc" or stop():
+            if not is_nvenc(encoder) or params.encoder == "h264_nvenc" or stop():
                 raise
             # NVENC can refuse mid-way (driver, another app holding the encoder): all parts
-            # must share one encoder to be joined, so start over with libx264.
-            log.warning("NVENC failed, rendering with libx264 instead: %s", exc)
-            encoder, encoder_note = "libx264", str(exc)[:300]
+            # must share one encoder to be joined, so start over on the CPU.
+            fallback = CPU[preset.codec]
+            log.warning("NVENC failed, rendering with %s instead: %s", fallback, exc)
+            encoder, encoder_note = fallback, str(exc)[:300]
 
     # 3. Joining.
     report(0.97, "joining")
@@ -409,8 +424,17 @@ def export(
     else:
         srt_file.unlink(missing_ok=True)
 
+    # 4. Stems.
+    if params.stems:
+        report(0.98, "stems")
+    stems = (
+        write_stems(ffmpeg, folder, items, duration, duck, measured, out_dir, name, cache, stop)
+        if params.stems
+        else []
+    )
+
     # Keep the parts of this export (for re-rendering after small edits), drop older ones.
-    keep = {p.path.name for p in parts} | {sound.name}
+    keep = {p.path.name for p in parts} | {sound.name, measured_file.name}
     for old in cache.iterdir():
         if old.is_file() and old.name not in keep:
             old.unlink(missing_ok=True)
@@ -429,7 +453,46 @@ def export(
         "reused_parts": reused,
         "seconds": round(time.monotonic() - started, 1),
         "subtitles_path": srt_file.relative_to(folder).as_posix() if srt else None,
+        "stems": [p.relative_to(folder).as_posix() for p in stems],
     }
+
+
+def write_stems(
+    ffmpeg: Path,
+    folder: Path,
+    items: list[audio.AudioItem],
+    duration: int,
+    duck: list[tuple[float, float]],
+    measured: dict[str, str] | None,
+    out_dir: Path,
+    name: str,
+    cache: Path,
+    stop: Stop,
+) -> list[Path]:
+    """`<name>_voice.wav`, `_music.wav`, `_effects.wav` in `stems/` next to the video.
+
+    Each stem is the full length of the video with the same gains, fades and ducking as the
+    mix, so the three placed at 0:00 in an editor sound like the video. A stem without clips
+    is not written (and an old file of it is removed).
+    """
+    stems_dir = out_dir / STEMS_DIR
+    stems_dir.mkdir(parents=True, exist_ok=True)
+    gain = audio.stem_gain(measured)
+    written: list[Path] = []
+    for stem in audio.STEMS:
+        out = stems_dir / f"{name}_{stem}.wav"
+        own = [item for item in items if item.stem == stem]
+        if not own:
+            out.unlink(missing_ok=True)
+            continue
+        mix_file = cache / f"stem_{stem}.flac"
+        try:
+            audio.mix(ffmpeg, folder, own, duration, mix_file, lambda _f: None, stop, duck)
+            audio.write_stem(ffmpeg, mix_file, out, gain)
+        finally:
+            mix_file.unlink(missing_ok=True)
+        written.append(out)
+    return written
 
 
 async def run_in_thread(

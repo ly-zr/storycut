@@ -654,15 +654,27 @@
     "preset": "Export preset",
     "presets": {
       "youtube_1080p": "YouTube 1080p",
+      "youtube_1440p": "YouTube 1440p",
+      "youtube_4k": "YouTube 4K",
+      "master": "Master copy (ProRes)",
       "draft_720p": "Draft 720p"
     },
-    "start": "Export MP4",
+    "presetHints": {
+      "youtube_1440p": "2560×1440, H.264 ~24 Mbit/s. YouTube gives 1440p and 4K uploads better-quality streams, even to viewers watching at 1080p. Rendering takes about twice as long as 1080p.",
+      "youtube_4k": "3840×2160, HEVC ~45 Mbit/s (NVENC or x265). Rendering takes about four times as long as 1080p; without NVENC an hour of video can take several hours. Old archive pictures are not sharper in 4K: the gain is in text, graphics and maps.",
+      "master": "A file for archiving and further editing in other programs: ProRes 422 HQ in .mov, sound in 24-bit PCM, 1920×1080. About 1.6 GB per minute."
+    },
+    "stems": "Stems",
+    "stemsHint": "Also save the voice, music and effects as separate WAV files (32-bit float, 48 kHz, full length of the video). Placed together at 0:00 they sound like the video; for mixing in another program.",
+    "stemsReady": "Stems (WAV):",
+    "start": "Export",
     "stages": {
       "starting": "Starting…",
       "audio": "Mixing the sound",
       "loudness": "Normalising loudness",
       "part": "Rendering part {{part}}",
       "joining": "Joining the parts",
+      "stems": "Writing the stems",
       "graphics": "Preparing graphics"
     },
     "ready": "Ready:",
@@ -671,7 +683,7 @@
     "showInFolder": "Show in folder",
     "nvencDriver": "NVENC (graphics card encoder) did not start: the NVIDIA driver is too old for this FFmpeg. x264 was used — slower, same quality. Update the NVIDIA driver to speed up export.",
     "nvencOff": "NVENC (graphics card encoder) is not available on this computer, x264 was used: slower, same quality.",
-    "hint": "The video is rendered from the saved project into the renders folder: H.264 with NVENC when the graphics card supports it, otherwise x264; sound at −14 LUFS. Parts that did not change since the last export are reused.",
+    "hint": "The video is rendered from the saved project into the renders folder: with NVENC when the graphics card supports it, otherwise x264/x265; sound at −14 LUFS. Parts that did not change since the last export are reused.",
     "webLater": "Export in the web version needs WebCodecs: open StoryCut in Chrome or Edge, or use the desktop app.",
     "errors": {
       "noFfmpeg": "FFmpeg was not found. Reinstall StoryCut or put FFmpeg on PATH.",
@@ -681,7 +693,7 @@
     },
     "download": "Download",
     "subtitles": "Subtitles (SRT):",
-    "hintWeb": "The video is rendered in the browser (WebCodecs, H.264) from the saved project and kept in the site's storage until you download it; sound at −14 LUFS. Keep this tab open while it renders."
+    "hintWeb": "The video is rendered in the browser (WebCodecs: H.264, HEVC for 4K where the browser has it) from the saved project and kept in the site's storage until you download it; sound at −14 LUFS. Keep this tab open while it renders."
   },
   "inspector": {
     "start": "Start",

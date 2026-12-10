@@ -7,7 +7,7 @@
 
 import { FileSystemWritableFileStreamTarget, Muxer } from "mp4-muxer";
 import type { Clip, Project } from "../../engine/types";
-import { HEADROOM, mixItems } from "../../lib/audioMix";
+import { HEADROOM, mixItems, STEMS, type Stem } from "../../lib/audioMix";
 import { duckCurve, timelineDuck, type DuckPoint } from "../../lib/ducking";
 import { envelopeCurve, type EnvelopeCorner } from "../../lib/envelope";
 import { clipEnd, clipsAt, Compositor, sourceTime, type FrameSource } from "../../lib/compositor";
@@ -20,6 +20,7 @@ import { CancelledError, type JobHandler } from "../jobQueue";
 import { mediaKey } from "../pipeline/media";
 import type { KeyValueStore } from "../storage";
 import { integratedLoudness, LoudnessMeter } from "./loudness";
+import { wavHeader } from "./wav";
 
 export const RENDERS_DIR = "renders";
 const RATE = 48_000;
@@ -32,16 +33,21 @@ const PART_SECONDS = 180;
 const KEYFRAME_S = 2;
 
 interface Preset {
-  id: "youtube_1080p" | "draft_720p";
+  id: "youtube_1080p" | "youtube_1440p" | "youtube_4k" | "draft_720p";
   width: number;
   height: number;
   videoKbps: number;
   audioKbps: number;
+  /** File name ending after the video's name, as in the desktop export. */
+  suffix: string;
 }
 
+/** The desktop presets (render/encode.py) but the master copy: browsers have no ProRes encoder. */
 export const PRESETS: Record<string, Preset> = {
-  youtube_1080p: { id: "youtube_1080p", width: 1920, height: 1080, videoKbps: 12_000, audioKbps: 320 },
-  draft_720p: { id: "draft_720p", width: 1280, height: 720, videoKbps: 4_000, audioKbps: 192 },
+  youtube_1080p: { id: "youtube_1080p", width: 1920, height: 1080, videoKbps: 12_000, audioKbps: 320, suffix: "" },
+  youtube_1440p: { id: "youtube_1440p", width: 2560, height: 1440, videoKbps: 24_000, audioKbps: 320, suffix: "_1440p" },
+  youtube_4k: { id: "youtube_4k", width: 3840, height: 2160, videoKbps: 45_000, audioKbps: 320, suffix: "_4k" },
+  draft_720p: { id: "draft_720p", width: 1280, height: 720, videoKbps: 4_000, audioKbps: 192, suffix: "_draft" },
 };
 
 const RESERVED = new Set(["CON", "PRN", "AUX", "NUL", ...[1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((n) => [`COM${n}`, `LPT${n}`])]);
@@ -116,6 +122,7 @@ interface AudioItem {
   duck: number;
   /** Volume envelope (ADR 0034). */
   envelope: EnvelopeCorner[];
+  stem: Stem;
 }
 
 export function audioItems(project: Project): AudioItem[] {
@@ -130,6 +137,7 @@ export function audioItems(project: Project): AudioItem[] {
     fadeOut: Math.round((item.fadeOutUs * RATE) / 1e6),
     duck: item.duck,
     envelope: item.envelope,
+    stem: item.stem ?? "effects",
   }));
 }
 
@@ -201,25 +209,35 @@ class Mixer {
 }
 
 // -- encoders -------------------------------------------------------------------------------
-const AVC_CODECS: Record<Preset["id"], string[]> = {
+const VIDEO_CODECS: Record<Preset["id"], string[]> = {
   // High, Main, Baseline at level 4.0 (1080p30) / 3.1 (720p30).
   youtube_1080p: ["avc1.640028", "avc1.4d0028", "avc1.420028"],
+  // Level 5.0 holds 1440p30, 5.1 holds 2160p30. HEVC first for 4K, as on the desktop
+  // (Main profile, level 5.1); browsers without a HEVC encoder fall back to H.264.
+  youtube_1440p: ["avc1.640032", "avc1.4d0032"],
+  youtube_4k: ["hvc1.1.6.L153.B0", "avc1.640033", "avc1.4d0033"],
   draft_720p: ["avc1.64001f", "avc1.4d001f", "avc1.42001f"],
 };
 
+const isHevc = (codec: string) => codec.startsWith("hvc1") || codec.startsWith("hev1");
+
 async function videoConfig(preset: Preset, fps: number): Promise<VideoEncoderConfig> {
-  for (const codec of AVC_CODECS[preset.id]) {
+  for (const codec of VIDEO_CODECS[preset.id]) {
     const config: VideoEncoderConfig = {
       codec,
       width: preset.width,
       height: preset.height,
       bitrate: preset.videoKbps * 1000,
       framerate: fps,
-      avc: { format: "avc" },
-    };
-    if ((await VideoEncoder.isConfigSupported(config)).supported) return config;
+      ...(isHevc(codec) ? { hevc: { format: "hevc" } } : { avc: { format: "avc" } }),
+    } as VideoEncoderConfig;
+    try {
+      if ((await VideoEncoder.isConfigSupported(config)).supported) return config;
+    } catch {
+      // a browser that does not know the codec string throws instead of answering
+    }
   }
-  throw new Error("this browser cannot encode H.264 video (WebCodecs)");
+  throw new Error(`this browser cannot encode ${preset.width}×${preset.height} video (WebCodecs)`);
 }
 
 async function audioConfig(preset: Preset): Promise<[AudioEncoderConfig, "aac" | "opus"]> {
@@ -391,14 +409,14 @@ export function exportHandler(
     const [vConfig, aSetup] = await Promise.all([videoConfig(preset, fps), audioConfig(preset)]);
     const [aConfig, audioCodec] = aSetup;
     const name = safeName(String(ctx.params.name ?? "") || project.title);
-    const suffix = preset.id === "youtube_1080p" ? "" : `_${preset.id.split("_")[0]}`;
+    const suffix = preset.suffix;
     const relative = `${RENDERS_DIR}/${name}/${name}${suffix}.mp4`;
     const dir = await opfsDir(["storycut", projectId, RENDERS_DIR, name], true);
     const handle = await dir.getFileHandle(`${name}${suffix}.mp4`, { create: true });
     const writable = await handle.createWritable();
     const muxer = new Muxer({
       target: new FileSystemWritableFileStreamTarget(writable),
-      video: { codec: "avc", width: preset.width, height: preset.height, frameRate: fps },
+      video: { codec: isHevc(vConfig.codec) ? "hevc" : "avc", width: preset.width, height: preset.height, frameRate: fps },
       audio: { codec: audioCodec, numberOfChannels: CHANNELS, sampleRate: RATE },
       fastStart: false,
       firstTimestampBehavior: "offset",
@@ -523,6 +541,22 @@ export function exportHandler(
       await srtWritable.close();
       subtitlesPath = `${RENDERS_DIR}/${name}/${name}${suffix}.srt`;
     }
+    // 4. Stems: each mixed apart with the gain of the whole mix (ADR 0067).
+    const stems: string[] = [];
+    if (ctx.params.stems) {
+      ctx.progress(0.98, "stems");
+      const stemsDir = await opfsDir(["storycut", projectId, RENDERS_DIR, name, "stems"], true);
+      for (const stem of STEMS) {
+        const own = items.filter((item) => item.stem === stem);
+        const file = `${name}_${stem}.wav`;
+        if (!own.length) {
+          await stemsDir.removeEntry(file).catch(() => undefined);
+          continue;
+        }
+        await writeStem(stemsDir, file, new Mixer(store, projectId, own, duck), totalSamples, blockSamples, gain, check);
+        stems.push(`${RENDERS_DIR}/${name}/stems/${file}`);
+      }
+    }
     return {
       path: relative,
       absolute_path: "",
@@ -536,6 +570,44 @@ export function exportHandler(
       seconds: Math.round((performance.now() - started) / 100) / 10,
       audio_codec: audioCodec,
       subtitles_path: subtitlesPath,
+      stems,
     };
   };
+}
+
+/** One stem as a 32-bit float WAV file the length of the video (not clipped: float). */
+async function writeStem(
+  dir: FileSystemDirectoryHandle,
+  file: string,
+  mixer: Mixer,
+  totalSamples: number,
+  blockSamples: number,
+  gain: number,
+  check: () => void,
+): Promise<void> {
+  const handle = await dir.getFileHandle(file, { create: true });
+  const writable = await handle.createWritable();
+  let finished = false;
+  try {
+    await writable.write(wavHeader(totalSamples, CHANNELS, RATE));
+    for (let b0 = 0; b0 < totalSamples; b0 += blockSamples) {
+      check();
+      const b1 = Math.min(totalSamples, b0 + blockSamples);
+      const [left, right] = await mixer.block(b0, b1);
+      const interleaved = new Float32Array(left.length * 2);
+      for (let i = 0; i < left.length; i++) {
+        interleaved[2 * i] = left[i]! * gain;
+        interleaved[2 * i + 1] = right[i]! * gain;
+      }
+      // WAV is little-endian, like every platform browsers run on.
+      await writable.write(interleaved);
+    }
+    await writable.close();
+    finished = true;
+  } finally {
+    if (!finished) {
+      await writable.abort().catch(() => undefined);
+      await dir.removeEntry(file).catch(() => undefined);
+    }
+  }
 }

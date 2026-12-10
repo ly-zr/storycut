@@ -60,6 +60,8 @@ describe("mix items", () => {
       ]),
     );
     expect(items.map((i) => i.id)).toEqual(["a", "v2"]);
+    // Stems: the voice track's clip is voice, a video's own sound counts as effects.
+    expect(items.map((i) => i.stem)).toEqual(["voice", "effects"]);
     expect(items[0]!.gain).toBeCloseTo(0.501, 3);
     // The preview plays the proxy of a video (it keeps the sound); the export the original.
     expect(items[1]!.previewPath).toBe("proxies/v.mp4");
