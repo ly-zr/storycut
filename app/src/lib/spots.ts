@@ -10,7 +10,7 @@ import catalog from "../../../engine/storycut_engine/prompts/spots.json";
 import type { ChapterSpots, Clip, Job, Project, ScriptChapter, SfxDensity, SpotCue, Timeline, Track } from "../engine/types";
 import { anchorIndex } from "../motion/autoplace";
 import { applySoundJob, failure, isAmbienceTrack, patchSoundMap, soundMapOf } from "./ambience";
-import { LEAD_IN_US } from "./assembly";
+import { narrationStartUs } from "./assembly";
 import { clipEnd } from "./compositor";
 import { finish } from "./edit";
 import { narrationLayout, retimeScenes, sceneWords, scenesOf, wordStarts } from "./storyboard";
@@ -248,7 +248,7 @@ export function spotCandidates(project: Project): SpotAt[] {
         const words = sceneWords(scene, layout, starts);
         if (!words?.length) continue;
         const word = words[anchorIndex(words.map((w) => w.text), cue.anchor)]!;
-        out.push({ kind: cue.kind, atUs: LEAD_IN_US + word.start_us, strength: cue.strength, centred: false });
+        out.push({ kind: cue.kind, atUs: narrationStartUs(project) + word.start_us, strength: cue.strength, centred: false });
       }
     }
   }

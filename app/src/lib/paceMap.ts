@@ -3,6 +3,7 @@
 // the web version, and it is recomputed on every change (a 60-minute project takes a few ms).
 
 import type { Clip, Language, MediaAsset, Project, Script, Timeline, Track } from "../engine/types";
+import { bodySpan } from "./bookends";
 import { clipEnd } from "./compositor";
 import { finish } from "./edit";
 import { stripMarkup } from "./voice";
@@ -183,7 +184,7 @@ function chaptersWithoutAccents(timeline: Timeline): PaceIssue[] {
     .flatMap((t) => t.clips.map((c): [number, number] => [c.start_us, clipEnd(c)]));
   return chapters.flatMap((marker, i) => {
     const start = marker.at_us;
-    const end = chapters[i + 1]?.at_us ?? timeline.duration_us;
+    const end = chapters[i + 1]?.at_us ?? bodySpan(timeline).endUs;
     if (end - start < MIN_CHAPTER_US || accents.some(([a, b]) => a < end && b > start)) return [];
     return [{ id: `no_accents:${marker.id}`, kind: "no_accents" as const, start_us: start, end_us: end, clip_id: null, label: marker.label, wpm: 0, target: 0 }];
   });
@@ -222,8 +223,10 @@ export function hasHook(text: string, language: Language): boolean {
 function noHook(project: Project, wpm: number): PaceIssue[] {
   const text = opening(scriptOf(project), wpm);
   if (!text || hasHook(text, project.language)) return [];
-  const end = Math.min(HOOK_US, project.timeline.duration_us || HOOK_US);
-  return [{ id: "no_hook", kind: "no_hook", start_us: 0, end_us: end, clip_id: null, label: "", wpm: 0, target: 0 }];
+  // The hook is in the narration, after the intro (ADR 0060).
+  const start = bodySpan(project.timeline).startUs;
+  const end = Math.min(start + HOOK_US, project.timeline.duration_us || start + HOOK_US);
+  return [{ id: "no_hook", kind: "no_hook", start_us: start, end_us: end, clip_id: null, label: "", wpm: 0, target: 0 }];
 }
 
 /** Every problem of the project's timeline, in time order. */

@@ -6,7 +6,7 @@
 // (or edits its texts); placing again replaces only the suggestions not accepted.
 
 import type { Clip, Project, Scene, Timeline } from "../engine/types";
-import { LEAD_IN_US } from "../lib/assembly";
+import { narrationStartUs } from "../lib/assembly";
 import { clipEnd } from "../lib/compositor";
 import { finish, remove } from "../lib/edit";
 import { narrationLayout, retimeScenes, sceneWords, wordStarts } from "../lib/storyboard";
@@ -122,7 +122,7 @@ function candidates(project: Project): Candidate[] {
     for (const suggestion of scene.overlays) {
       if (!TEMPLATES[suggestion.template_id]) continue;
       const word = words[anchorIndex(words.map((w) => w.text), suggestion.anchor)]!;
-      out.push({ scene, suggestion, atUs: LEAD_IN_US + word.start_us, priority: PRIORITY[suggestion.kind] ?? 2 });
+      out.push({ scene, suggestion, atUs: narrationStartUs(project) + word.start_us, priority: PRIORITY[suggestion.kind] ?? 2 });
     }
   }
   return out.sort((a, b) => a.priority - b.priority || a.atUs - b.atUs);

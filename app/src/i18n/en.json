@@ -1466,7 +1466,7 @@
   },
   "series": {
     "saveTitle": "Save as series preset",
-    "saveHint": "The next video of the series starts with the settings of this one: genre and narration, voices, style bible and characters, pronunciation dictionary, colour look, transitions, graphics theme, subtitles and music.",
+    "saveHint": "The next video of the series starts with the settings of this one: genre and narration, voices, style bible and characters, pronunciation dictionary, colour look, transitions, graphics theme, subtitles, music, intro and outro.",
     "name": "Series name",
     "replace": "Update the preset “{{name}}”",
     "carries": "The preset will carry:",
@@ -1495,7 +1495,27 @@
       "subtitles": "Subtitle style",
       "music": "Music settings (ducking, swells, generation)",
       "words_one": "Pronunciation dictionary: {{count}} word",
-      "words_other": "Pronunciation dictionary: {{count}} words"
+      "words_other": "Pronunciation dictionary: {{count}} words",
+      "bookends": "Intro and outro",
+      "intro": "Intro",
+      "outro": "Outro"
     }
+  },
+  "bookends": {
+    "title": "Intro and outro",
+    "hint": "Your own video or picture at the start and at the end of the video, such as the channel's sting. The voice starts after the intro; music, ambience and effects play between the intro and the outro. A video plays with its own sound.",
+    "noMedia": "The project's media library has no videos or pictures. Add the sting to the editor's media library and come back here.",
+    "intro": "Intro",
+    "outro": "Outro",
+    "none": "None",
+    "kind": {
+      "video": "Video",
+      "image": "Picture"
+    },
+    "seconds": "Duration, s",
+    "video": "The whole video: {{seconds}} s",
+    "videoCut": "The first {{seconds}} s of the video (a minute at most)",
+    "shift": "If the video is already assembled, the whole timeline moves by the length of the intro, and the outro goes at the end. The intro and outro go into the series preset.",
+    "apply": "Apply"
   }
 }

@@ -9,6 +9,7 @@ import { hasVisual, narrationLayout, retimeScenes, type NarrationLayout } from "
 import { styleOf, subtitleClips } from "./subtitles";
 import { pickTransitions, toClipType } from "./transitions";
 import { assemblyLook, assemblyPools } from "./seriesPreset";
+import { BOOKEND_JOINT_US, bookendClip, bookendsOf, briefWithBookends, introUs, shiftForBookends, type Bookends } from "./bookends";
 import { scriptOf } from "./wizard";
 
 /** Silence before the voice starts, and the picture held after it ends. */
@@ -17,6 +18,9 @@ export const TAIL_US = 2_000_000;
 /** The video comes out of black and goes back into it. */
 export const FADE_IN_US = 500_000;
 export const FADE_OUT_US = 1_500_000;
+
+/** Where the voice starts: after the intro (ADR 0060) and a moment of silence. */
+export const narrationStartUs = (project: Pick<Project, "assets" | "brief">): number => introUs(project) + LEAD_IN_US;
 
 const TRACK_KINDS: TrackKind[] = ["graphics", "overlay_video", "main_video", "voice", "music", "sfx", "subtitles"];
 
@@ -42,11 +46,12 @@ interface Slot {
 }
 
 /** Consecutive scenes sharing a picture, or without one, become one clip. */
-function slotsOf(project: Project, scenes: Scene[], endUs: number): Slot[] {
+function slotsOf(project: Project, scenes: Scene[], firstUs: number, endUs: number): Slot[] {
+  const lead = narrationStartUs(project);
   const slots: Slot[] = [];
   let leading: string[] = []; // scenes before the first picture
   for (const scene of scenes) {
-    const start = LEAD_IN_US + scene.start_us;
+    const start = lead + scene.start_us;
     const last = slots[slots.length - 1];
     if (!hasVisual(project, scene)) {
       if (last) last.sceneIds.push(scene.id);
@@ -61,7 +66,7 @@ function slotsOf(project: Project, scenes: Scene[], endUs: number): Slot[] {
     leading = [];
   }
   slots.forEach((slot, i) => {
-    if (i === 0) slot.start = 0;
+    if (i === 0) slot.start = firstUs;
     slot.end = i < slots.length - 1 ? slots[i + 1]!.start : endUs;
   });
   return slots;
@@ -93,7 +98,7 @@ function sceneMotion(scene: Scene | undefined): KenBurnsMotion | null {
   return isKenBurns(own) ? own : null;
 }
 
-function mainClips(project: Project, scenes: Scene[], slots: Slot[]): Clip[] {
+function mainClips(project: Project, scenes: Scene[], slots: Slot[], bookends: Bookends): Clip[] {
   const byId = new Map(scenes.map((s) => [s.id, s]));
   const [outW, outH] = project.settings.resolution;
   const aspect = outW / outH;
@@ -134,8 +139,10 @@ function mainClips(project: Project, scenes: Scene[], slots: Slot[]): Clip[] {
       clip.motion = motion as unknown as Record<string, unknown>;
     }
     if (inPick) clip.transition_in = { type: toClipType(inPick.type), duration_us: inPick.duration_us };
-    if (i === 0) clip.fade_in_us = FADE_IN_US;
-    if (i === slots.length - 1) clip.fade_out_us = FADE_OUT_US;
+    // The intro dissolves into the first picture, the last one into the outro.
+    if (i === 0 && bookends.intro) clip.transition_in = { type: toClipType("fade"), duration_us: BOOKEND_JOINT_US };
+    else if (i === 0) clip.fade_in_us = FADE_IN_US;
+    if (i === slots.length - 1 && !bookends.outro) clip.fade_out_us = FADE_OUT_US;
     if (look.length) clip.filters = JSON.parse(JSON.stringify(look)) as Clip["filters"];
     clip.params = { scene_ids: slot.sceneIds };
     return clip;
@@ -148,7 +155,7 @@ function voiceClips(project: Project, layout: NarrationLayout): Clip[] {
   for (const placed of layout.paragraphs) {
     const audio = paragraphs.get(placed.id)?.audio;
     if (!placed.voiced || !audio) continue;
-    let at = LEAD_IN_US + placed.start_us;
+    let at = narrationStartUs(project) + placed.start_us;
     for (const segment of audio.segments) {
       if (segment.asset_id && segment.duration_us > 0) {
         const clip = baseClip(`voice_${segment.id}`, segment.asset_id, at, segment.duration_us);
@@ -169,7 +176,7 @@ function chapterMarkers(project: Project, layout: NarrationLayout): Marker[] {
   for (const p of layout.paragraphs) {
     if (seen.has(p.chapter_id)) continue;
     seen.add(p.chapter_id);
-    markers.push({ id: `chapter_${p.chapter_id}`, at_us: LEAD_IN_US + p.start_us, label: titles.get(p.chapter_id) ?? "", kind: "chapter" });
+    markers.push({ id: `chapter_${p.chapter_id}`, at_us: narrationStartUs(project) + p.start_us, label: titles.get(p.chapter_id) ?? "", kind: "chapter" });
   }
   return markers;
 }
@@ -183,10 +190,15 @@ export interface Assembly {
 export function assemble(project: Project, layout = narrationLayout(project)): Assembly {
   const retimed = retimeScenes(project, layout);
   const scenes = retimed.scenes;
-  const narrationEnd = LEAD_IN_US + layout.duration_us;
-  const duration = layout.duration_us > 0 ? narrationEnd + TAIL_US : 0;
-  const slots = slotsOf(project, scenes, duration);
-  const main = mainClips(project, scenes, slots);
+  // Bookends come with something to put between them: an empty project stays empty.
+  const bookends: Bookends = layout.duration_us > 0 ? bookendsOf(project) : { intro: null, outro: null };
+  const narrationEnd = narrationStartUs(project) + layout.duration_us;
+  const bodyEnd = layout.duration_us > 0 ? narrationEnd + TAIL_US : 0;
+  const slots = slotsOf(project, scenes, bookends.intro ? bookends.intro.duration_us - BOOKEND_JOINT_US : 0, bodyEnd);
+  const main = mainClips(project, scenes, slots, bookends);
+  if (bookends.intro) main.unshift(bookendClip(project, "intro", bookends.intro, 0));
+  if (bookends.outro) main.push(bookendClip(project, "outro", bookends.outro, bodyEnd - BOOKEND_JOINT_US));
+  const duration = bookends.outro ? bodyEnd - BOOKEND_JOINT_US + bookends.outro.duration_us : bodyEnd;
   const voice = voiceClips(project, layout);
 
   // The first track of each kind is the one the assembly fills; further tracks of a kind (the
@@ -259,3 +271,16 @@ export function assemblyDiffers(project: Project, assembly = assemble(project)):
 /** True when the main video or voice track has clips. */
 export const isAssembled = (project: Project): boolean =>
   trackClips(project.timeline, "main_video").length > 0 || trackClips(project.timeline, "voice").length > 0;
+
+/**
+ * The project with a new intro and outro (ADR 0060). On an assembled timeline everything moves
+ * by the change of the intro; a timeline the user has not edited is simply assembled again.
+ */
+export function withBookends(project: Project, next: Bookends): Project {
+  const brief = briefWithBookends(project.brief, next);
+  if (!isAssembled(project)) return { ...project, brief };
+  const untouched = !assemblyDiffers(project);
+  const timeline = shiftForBookends(project, next, { in: FADE_IN_US, out: FADE_OUT_US });
+  const shifted = { ...project, brief, timeline };
+  return untouched ? applyAssembly(shifted) : shifted;
+}
