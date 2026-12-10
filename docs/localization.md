@@ -4,10 +4,10 @@
 
 | Код | Язык | Озвучка | Особенности |
 |---|---|---|---|
-| `en` | Английский | Piper, Chatterbox, XTTS, Edge | — |
-| `ru` | Русский | Piper, Chatterbox, XTTS, Edge | Ударения (см. [audio.md](audio.md#произношение-и-ударения)), склонение в шаблонах графики |
-| `es` | Испанский | Piper, Chatterbox, XTTS, Edge | Типографика ¿¡ |
-| `de` | Немецкий | Piper, Chatterbox, XTTS, Edge | Длинные слова — перенос в графике |
+| `en` | Английский | Piper, Chatterbox, Kokoro, Edge | — |
+| `ru` | Русский | Piper, Chatterbox, Edge | Ударения (см. [audio.md](audio.md#произношение-и-ударения)), склонение в шаблонах графики |
+| `es` | Испанский | Piper, Chatterbox, Kokoro, Edge | Типографика ¿¡ |
+| `de` | Немецкий | Piper, Chatterbox, Edge | Длинные слова — перенос в графике |
 
 Интерфейс программы: русский и английский (i18n-ключи, файлы `app/src/i18n/*.json`).
 Остальные языки можно добавить позже.

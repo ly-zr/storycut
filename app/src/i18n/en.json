@@ -300,7 +300,8 @@
     "cloudflareHint": "Free: 10,000 “neurons” a day (~250 FLUX.1-schnell pictures). Two ways:\n• Directly: the key is the account ID and an API token with the Workers AI permission, joined by a colon: ACCOUNT_ID:TOKEN.\n• Through your StoryCut Worker (also works in the web version): fill in the Worker address and save its STORYCUT_TOKEN as the key. Guide: docs/cloudflare-worker.md.",
     "cloudflareWebHint": "Free: 10,000 “neurons” a day (~250 FLUX.1-schnell pictures). The browser cannot call Cloudflare directly, so you need your own StoryCut Worker (5 minutes, free): fill in the Worker address above and save its STORYCUT_TOKEN as the key. Guide: docs/cloudflare-worker.md in the StoryCut repository.",
     "workerUrl": "StoryCut Worker address (optional)",
-    "kieHint": "A paid service: one key for pictures and videos. Prices are approximate (kie.ai/pricing); real spending is measured by the balance. Tip: set spending caps on the key itself at kie.ai."
+    "kieHint": "A paid service: one key for pictures and videos. Prices are approximate (kie.ai/pricing); real spending is measured by the balance. Tip: set spending caps on the key itself at kie.ai.",
+    "kokoroHint": "Install Kokoro-FastAPI (link above): start-gpu.ps1 (NVIDIA) or start-cpu.ps1 in its folder, or Docker. The server listens at http://127.0.0.1:8880. Kokoro speaks only English and Spanish; for Russian and German the voice step offers Chatterbox, Edge TTS or Piper."
   },
   "direction": {
     "placeholder": "For example: something about the Middle Ages",
@@ -449,12 +450,14 @@
     "providers": {
       "edge": "Edge TTS — online, free",
       "piper": "Piper — on this computer, offline",
-      "chatterbox": "Chatterbox — expressive, on the graphics card"
+      "chatterbox": "Chatterbox — expressive, on the graphics card",
+      "kokoro": "Kokoro — fast and natural, English and Spanish only"
     },
     "providerHints": {
       "edge": "Microsoft neural voices through unofficial access: high quality, but the service may stop working.",
       "piper": "Runs on the processor without the internet. A voice is downloaded once (20–110 MB).",
-      "chatterbox": "Expressive speech and voice cloning on the graphics card. Runs as a separate program (Chatterbox-TTS-Server) with the Multilingual model."
+      "chatterbox": "Expressive speech and voice cloning on the graphics card. Runs as a separate program (Chatterbox-TTS-Server) with the Multilingual model.",
+      "kokoro": "A small Apache-2.0 model (82M): very natural English and Spanish on the graphics card or even the processor. Runs as a separate program (Kokoro-FastAPI). It does not speak Russian or German."
     },
     "chatterbox": {
       "off": "Chatterbox is off. Install Chatterbox-TTS-Server and enable it in Settings → AI providers → Voices on this computer.",

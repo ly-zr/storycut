@@ -346,7 +346,10 @@ function VoiceSettingsCard({
         <label className="field">
           <span>{t("voice.provider")}</span>
           <select className="select" value={settings.provider} onChange={(e) => pickProvider(e.target.value as VoiceSettings["provider"])}>
-            {(catalog?.providers ?? []).map((p) => (
+            {(catalog?.providers ?? [])
+              // Kokoro speaks only en/es (ADR 0075): other languages use another provider.
+              .filter((p) => !p.languages || p.languages.includes(project.language) || p.id === settings.provider)
+              .map((p) => (
               <option key={p.id} value={p.id}>
                 {t(`voice.providers.${p.id}`, { defaultValue: p.name })}
               </option>

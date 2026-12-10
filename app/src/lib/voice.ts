@@ -50,7 +50,7 @@ const clamp = (value: unknown, min: number, max: number, fallback: number) =>
 
 export function voiceSettingsOf(project: Project): VoiceSettings {
   const saved = (project.voices.narrator ?? {}) as Partial<VoiceSettings>;
-  const provider = saved.provider === "piper" || saved.provider === "chatterbox" ? saved.provider : "edge";
+  const provider = saved.provider === "piper" || saved.provider === "chatterbox" || saved.provider === "kokoro" ? saved.provider : "edge";
   const settings: VoiceSettings = {
     provider,
     voice: saved.voice || DEFAULT_VOICES[project.language],
@@ -231,7 +231,7 @@ export function splitFragments(
 export function roleVoiceOf(project: Project, role: string): Pick<VoiceSettings, "provider" | "voice"> | null {
   if (role === NARRATOR) return null;
   const saved = (project.voices[role] ?? {}) as Partial<VoiceSettings>;
-  const provider = saved.provider === "piper" || saved.provider === "chatterbox" || saved.provider === "edge" ? saved.provider : null;
+  const provider = saved.provider === "piper" || saved.provider === "chatterbox" || saved.provider === "kokoro" || saved.provider === "edge" ? saved.provider : null;
   return provider && saved.voice ? { provider, voice: saved.voice } : null;
 }
 
@@ -454,6 +454,7 @@ const VOICE_LICENSES: Record<string, string> = {
   piper: "Piper voice: see its model card",
   // The generated speech belongs to the user; a cloned voice must be their own or licensed.
   chatterbox: "Chatterbox (MIT), generated locally",
+  kokoro: "Kokoro-82M (Apache-2.0), generated locally",
 };
 
 interface ResultItem {

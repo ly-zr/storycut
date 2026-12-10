@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from ..providers.base import HealthStatus, ProviderError, ProviderInfo
 from ..providers.image import secret_name
 from ..providers.settings import ProviderSettings
-from ..providers.tts import ChatterboxProvider
+from ..providers.tts import ChatterboxProvider, KokoroProvider
 from .app_deps import Ctx
 from .context import EngineContext
 
@@ -115,7 +115,7 @@ async def test_provider(provider_id: str, ctx: Ctx) -> HealthStatus:
         except ProviderError as exc:
             return HealthStatus(ok=False, message=f"{exc.kind}: {exc.message}")
     voice = ctx.tts.get(provider_id) if provider_id in ctx.tts_servers() else None
-    if isinstance(voice, ChatterboxProvider):
+    if isinstance(voice, ChatterboxProvider | KokoroProvider):
         entry = next((e for e in ctx.provider_settings().tts if e.id == provider_id), None)
         try:
             return await voice.health({"base_url": entry.base_url} if entry else {})

@@ -9,6 +9,7 @@ from ..settings import ProviderSettings
 from .base import TTS_LANGUAGES, Audio, TtsProvider, TtsVoice, VoiceStyle
 from .chatterbox import ChatterboxProvider
 from .edge import EdgeTtsProvider
+from .kokoro import KokoroProvider
 from .piper import PiperProvider
 
 
@@ -35,6 +36,7 @@ def build_tts_providers(
     ]
     if settings is not None:
         providers.append(ChatterboxProvider(http, local_voice_options(settings, "chatterbox")))
+        providers.append(KokoroProvider(http, local_voice_options(settings, "kokoro")))
     return {p.info.id: p for p in providers}
 
 
@@ -43,6 +45,7 @@ __all__ = [
     "Audio",
     "ChatterboxProvider",
     "EdgeTtsProvider",
+    "KokoroProvider",
     "PiperProvider",
     "TtsProvider",
     "TtsVoice",
