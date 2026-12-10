@@ -9,14 +9,18 @@ import {
   createVersion,
   deleteVersion,
   fitScenes,
+  graphicsRequest,
+  graphicsWanted,
   isTranslating,
   markChapterJob,
+  markGraphicsJob,
   nextChapterToTranslate,
   retranslate,
   sourceVersion,
   switchLanguage,
   titleRequest,
   translationProgress,
+  untranslatedGraphics,
   versionLanguages,
   withTranslation,
 } from "../lib/languages";
@@ -39,9 +43,11 @@ export function useTranslationFlow(): void {
   const translation = project?.translation ?? null;
   const next = project ? nextChapterToTranslate(project) : null;
   const titleWanted = !!translation && !translation.title_done && !translation.texts_job_id && !translation.texts_error;
+  // Texts of graphics go after the chapters, when the glossary has all the names (ADR 0064).
+  const graphics = !!project && !next && !titleWanted && graphicsWanted(project);
 
   useEffect(() => {
-    if (submitting || !project || (!next && !titleWanted)) return;
+    if (submitting || !project || (!next && !titleWanted && !graphics)) return;
     const { update } = useProject.getState();
     submitting = true;
     void (async () => {
@@ -64,14 +70,22 @@ export function useTranslationFlow(): void {
             update((p) => fitScenes(copyChapter(p, next.id)));
           }
         }
+        if (graphics) {
+          const request = graphicsRequest(project);
+          if (request) {
+            const job = await submitProjectJob("script.translate", request.params);
+            update((p) => markGraphicsJob(p, request.ids, job.id));
+          }
+        }
       } catch (e) {
-        if (next) update((p) => withScript(p, (s) => ({ chapters: s.chapters.map((c) => (c.id === next.id ? { ...c, error: message(e) } : c)) })));
+        if (graphics) update((p) => withTranslation(p, (t) => ({ ...t, graphics_error: message(e) })));
+        else if (next) update((p) => withScript(p, (s) => ({ chapters: s.chapters.map((c) => (c.id === next.id ? { ...c, error: message(e) } : c)) })));
         else update((p) => withTranslation(p, (t) => ({ ...t, texts_error: message(e) })));
       } finally {
         submitting = false;
       }
     })();
-  }, [project, next, titleWanted]);
+  }, [project, next, titleWanted, graphics]);
 
   // Scenes follow edits of the translated text (only the script and scenes matter here).
   const script = project?.script;
@@ -96,6 +110,7 @@ export function LanguageVersionsDialog({ onClose }: { onClose: () => void }) {
   const busy = pendingJobIds(project).length > 0;
   const translation = project.translation ?? null;
   const progress = translationProgress(project);
+  const graphicsLeft = untranslatedGraphics(project).length;
   const source = sourceVersion(project);
 
   const run = async (change: () => Promise<void> | void) => {
@@ -209,6 +224,19 @@ export function LanguageVersionsDialog({ onClose }: { onClose: () => void }) {
                 {t("langVersions.again")}
               </button>
             </div>
+            {(graphicsLeft > 0 || translation.graphics_error) && (
+              <div className="row small" style={{ gap: 10, alignItems: "center" }}>
+                <span className={translation.graphics_error ? "grow note warn" : "grow muted"}>
+                  {translation.graphics_error ? t("langVersions.graphicsFailed", { count: graphicsLeft }) : t("langVersions.graphicsLeft", { count: graphicsLeft })}
+                </span>
+                {translation.graphics_error && (
+                  <button className="btn small" onClick={() => update((p) => withTranslation(p, (tr) => ({ ...tr, graphics_error: null })))}>
+                    <RefreshCw size={13} />
+                    {t("langVersions.graphicsRetry")}
+                  </button>
+                )}
+              </div>
+            )}
             {!source && <p className="small note warn">{t("langVersions.noSource")}</p>}
             <p className="small muted">{t("langVersions.next")}</p>
             <Glossary terms={translation.glossary} onChange={setGlossary} />

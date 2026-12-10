@@ -7,6 +7,8 @@ import {
   createVersion,
   deleteVersion,
   fitScenes,
+  graphicsRequest,
+  graphicsWanted,
   mergeGlossary,
   nextChapterToTranslate,
   rescale,
@@ -15,9 +17,11 @@ import {
   switchLanguage,
   titleRequest,
   translationProgress,
+  untranslatedGraphics,
   versionLanguages,
   versionsOf,
 } from "./languages";
+import { framedTimes } from "./retime";
 import { buildScenes, paragraphWords, scenesOf } from "./storyboard";
 import { applyJob, pendingJobIds, scriptOf } from "./wizard";
 
@@ -236,6 +240,50 @@ describe("language versions", () => {
       { source: "Мехмед", target: "Mehmed" },
       { source: "Галата", target: "Galata" },
     ]);
+  });
+});
+
+describe("graphics of a translation", () => {
+  const graphic = (id: string, params: Record<string, unknown>) => ({ id, asset_id: null, template_id: "years_later", start_us: 0, in_us: 0, out_us: 4_500_000, speed: 1, params });
+  function withGraphics(): Project {
+    const p = makeProject();
+    const track = { id: "track_graphics", kind: "graphics", name: "", muted: false, locked: false, hidden: false, volume_db: 0 };
+    const clips = [graphic("clip_g1", { text: "Год спустя", caption: "Рим" }), graphic("clip_g2", { text: "", caption: "" })];
+    return { ...p, timeline: { ...p.timeline, tracks: [{ ...track, clips } as unknown as Project["timeline"]["tracks"][number], ...p.timeline.tracks] } };
+  }
+
+  it("marks the texts of graphics and translates them after the chapters", () => {
+    let en = createVersion(withGraphics(), "en");
+    // The timeline remembers the scene times its graphics and music were laid for.
+    expect(Object.keys(framedTimes(en.timeline) ?? {}).length).toBe(scenesOf(en).length);
+    expect(untranslatedGraphics(en).map((c) => c.id)).toEqual(["clip_g1"]);
+    expect(graphicsWanted(en)).toBe(false); // chapters first
+    en = { ...en, script: { chapters: scriptOf(en).chapters.map((c) => ({ ...c, translated: true })) } };
+    expect(graphicsWanted(en)).toBe(true);
+    const request = graphicsRequest(en)!;
+    expect(request.ids).toEqual(["clip_g1"]);
+    expect(request.params).toMatchObject({ kind: "texts", source_language: "ru", language: "en", items: [{ id: "clip_g1", parts: ["Год спустя", "Рим"] }] });
+
+    en = { ...en, translation: { ...en.translation!, graphics_job_id: "g1", graphics_ids: request.ids } };
+    expect(pendingJobIds(en)).toContain("g1");
+    const done = applyJob(en, job("g1", { items: [{ id: "clip_g1", parts: ["A year later", "Rome"] }], terms: [{ source: "Рим", target: "Rome" }] }))!;
+    const clip = done.timeline.tracks[0]!.clips[0]!;
+    expect(clip.params).toEqual({ text: "A year later", caption: "Rome" });
+    expect(untranslatedGraphics(done)).toEqual([]);
+    expect(done.translation!.glossary).toContainEqual({ source: "Рим", target: "Rome" });
+    expect(graphicsWanted(done)).toBe(false);
+  });
+
+  it("keeps the source's texts when the answer leaves a graphic out, and stops on failure", () => {
+    let en = createVersion(withGraphics(), "en");
+    en = { ...en, script: { chapters: scriptOf(en).chapters.map((c) => ({ ...c, translated: true })) } };
+    en = { ...en, translation: { ...en.translation!, graphics_job_id: "g1", graphics_ids: ["clip_g1"] } };
+    const failed = applyJob(en, job("g1", null, "failed"))!;
+    expect(failed.translation!.graphics_error).toBe("boom");
+    expect(graphicsWanted(failed)).toBe(false);
+    const empty = applyJob(en, job("g1", { items: [], terms: [] }))!;
+    expect(empty.timeline.tracks[0]!.clips[0]!.params).toEqual({ text: "Год спустя", caption: "Рим" });
+    expect(untranslatedGraphics(empty)).toEqual([]);
   });
 });
 

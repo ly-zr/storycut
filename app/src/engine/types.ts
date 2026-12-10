@@ -115,6 +115,10 @@ export interface Translation {
   /** A running script.translate job for texts outside the chapters (the title). */
   texts_job_id?: string | null;
   texts_error?: string | null;
+  /** A running script.translate job for texts of graphics clips, and the clips it carries (ADR 0064). */
+  graphics_job_id?: string | null;
+  graphics_ids?: string[];
+  graphics_error?: string | null;
 }
 
 /** project.stress[language]: the answer of pronunciation.stress for the script's words. */

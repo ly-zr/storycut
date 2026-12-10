@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { Paragraph, Project, Scene } from "../engine/types";
 import { applyAssembly, assemble, assemblyDiffers, FADE_OUT_US, isAssembled, LEAD_IN_US, TAIL_US } from "./assembly";
 import { chooseMotion, isKenBurns, motionRect, seededRandom, viewRect, type KenBurnsMotion } from "./kenBurns";
-import { buildScenes, narrationLayout } from "./storyboard";
+import { framedTimes } from "./retime";
+import { buildScenes, narrationLayout, scenesOf } from "./storyboard";
 import {
   CHAPTER_POOL,
   fromClipType,
@@ -174,6 +175,44 @@ describe("transitions", () => {
     expect(slideOffsets("slideleft", 0)).toEqual({ a: -0, b: 1 });
     expect(slideOffsets("slideleft", 1)).toEqual({ a: -1, b: 0 });
     expect(smoothstep(0, 1, 0.5)).toBe(0.5);
+  });
+});
+
+describe("tracks following the voice-over", () => {
+  /** p1 read twice as slowly: everything after it starts later. */
+  function slower(project: Project): Project {
+    const script = project.script as { chapters: { paragraphs: Paragraph[] }[] };
+    const chapters = script.chapters.map((c) => ({
+      ...c,
+      paragraphs: c.paragraphs.map((p) =>
+        p.id !== "p1"
+          ? p
+          : {
+              ...p,
+              audio: {
+                ...p.audio!,
+                segments: p.audio!.segments.map((g) => ({ ...g, duration_us: g.duration_us * 2, words: (g.words ?? []).map((w) => ({ ...w, start_us: w.start_us * 2, end_us: w.end_us * 2 })) })),
+              },
+            },
+      ),
+    }));
+    return { ...project, script: { ...project.script, chapters } } as Project;
+  }
+
+  it("moves graphics laid for the old scene times to the new ones", () => {
+    const first = applyAssembly(makeProject());
+    const times = framedTimes(first.timeline)!;
+    const scene = scenesOf(first).find((s) => s.paragraph_ids.includes("p2"))!;
+    const at = LEAD_IN_US + times[scene.id]![0];
+    const graphic = { id: "g", asset_id: null, template_id: "years_later", start_us: at, in_us: 0, out_us: 4_000_000, speed: 1, params: {} };
+    const laid = { ...first, timeline: { ...first.timeline, tracks: first.timeline.tracks.map((t) => (t.kind === "graphics" ? { ...t, clips: [graphic] } : t)) } } as Project;
+
+    const again = applyAssembly(slower(laid));
+    const now = framedTimes(again.timeline)![scene.id]![0];
+    expect(now).toBeGreaterThan(times[scene.id]![0]);
+    expect(track(again, "graphics").clips[0]!.start_us).toBe(LEAD_IN_US + now);
+    // Assembling again changes nothing more.
+    expect(track(applyAssembly(again), "graphics").clips[0]!.start_us).toBe(LEAD_IN_US + now);
   });
 });
 

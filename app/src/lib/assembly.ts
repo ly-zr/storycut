@@ -10,6 +10,7 @@ import { styleOf, subtitleClips } from "./subtitles";
 import { pickTransitions, toClipType } from "./transitions";
 import { assemblyLook, assemblyPools } from "./seriesPreset";
 import { BOOKEND_JOINT_US, bookendClip, bookendsOf, briefWithBookends, introUs, shiftForBookends, type Bookends } from "./bookends";
+import { durationsOf, framedTimes, moveFollowing, sceneTimesOf } from "./retime";
 import { scriptOf } from "./wizard";
 
 /** Silence before the voice starts, and the picture held after it ends. */
@@ -186,10 +187,16 @@ export interface Assembly {
   report: AssemblyReport;
 }
 
-/** Builds the timeline from the storyboard; tracks other than main video and voice are kept. */
+/**
+ * Builds the timeline from the storyboard. Tracks other than main video and voice are kept; the
+ * graphics, music and effects laid for other scene times move with the scenes (ADR 0064).
+ */
 export function assemble(project: Project, layout = narrationLayout(project)): Assembly {
   const retimed = retimeScenes(project, layout);
   const scenes = retimed.scenes;
+  const times = sceneTimesOf(scenes, retimed.stale);
+  const before = framedTimes(project.timeline);
+  const timeline = (before && moveFollowing(project.timeline, before, times, narrationStartUs(project), durationsOf(project))) || project.timeline;
   // Bookends come with something to put between them: an empty project stays empty.
   const bookends: Bookends = layout.duration_us > 0 ? bookendsOf(project) : { intro: null, outro: null };
   const narrationEnd = narrationStartUs(project) + layout.duration_us;
@@ -204,7 +211,7 @@ export function assemble(project: Project, layout = narrationLayout(project)): A
   // The first track of each kind is the one the assembly fills; further tracks of a kind (the
   // ambience effects track, ADR 0036) stay right after it.
   const existing = new Map<TrackKind, Track>();
-  for (const track of project.timeline.tracks) if (!existing.has(track.kind)) existing.set(track.kind, track);
+  for (const track of timeline.tracks) if (!existing.has(track.kind)) existing.set(track.kind, track);
   const known: Track[] = TRACK_KINDS.map((kind) => {
     const track: Track = existing.get(kind) ?? {
       id: `track_${kind}`,
@@ -216,7 +223,7 @@ export function assemble(project: Project, layout = narrationLayout(project)): A
       volume_db: 0,
       clips: [],
     };
-    if (kind === "main_video") return { ...track, clips: main };
+    if (kind === "main_video") return { ...track, clips: main, params: { ...track.params, scene_times: times } };
     if (kind === "voice") return { ...track, clips: voice };
     // Subtitles are made once, when the track is empty: later the user may have edited them
     // ("Make subtitles" in the editor makes them again).
@@ -225,12 +232,12 @@ export function assemble(project: Project, layout = narrationLayout(project)): A
     }
     return track;
   });
-  const tracks = known.flatMap((track) => [track, ...project.timeline.tracks.filter((t) => t.kind === track.kind && t !== existing.get(t.kind))]);
+  const tracks = known.flatMap((track) => [track, ...timeline.tracks.filter((t) => t.kind === track.kind && t !== existing.get(t.kind))]);
   // Tracks of kinds this version does not know stay where they were, after the known ones.
-  for (const track of project.timeline.tracks) if (!TRACK_KINDS.includes(track.kind)) tracks.push(track);
+  for (const track of timeline.tracks) if (!TRACK_KINDS.includes(track.kind)) tracks.push(track);
 
   const markers = [
-    ...project.timeline.markers.filter((m) => m.kind !== "chapter"),
+    ...timeline.markers.filter((m) => m.kind !== "chapter"),
     ...chapterMarkers(project, layout),
   ].sort((a, b) => a.at_us - b.at_us);
 
