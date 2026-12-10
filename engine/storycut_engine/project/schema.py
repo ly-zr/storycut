@@ -178,5 +178,7 @@ class Project(_Model):
     scenes: list[dict[str, Any]] = Field(default_factory=list)
     assets: dict[str, Asset] = Field(default_factory=dict)
     timeline: Timeline = Field(default_factory=Timeline)
+    # Other language versions of the video, and how the open one was translated (ADR 0063).
     variants: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    translation: dict[str, Any] | None = None
     publish: dict[str, Any] = Field(default_factory=dict)

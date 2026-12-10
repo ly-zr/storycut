@@ -39,10 +39,32 @@
   "scenes": [ /* Scene */ ],
   "assets": { "<asset_id>": { /* Asset */ } },
   "timeline": { /* Timeline */ },
-  "variants": { "en": { /* мультиязычная версия, см. localization.md */ } },
+  "variants": { "en": LanguageVersion },   // версии на других языках (ADR 0063)
+  "translation": { "from": "ru",           // открытая версия переведена с этого языка
+                   "glossary": [ { "source": "Мехмед II", "target": "Mehmed II" } ],
+                   "title_done": true, "texts_job_id": null, "texts_error": null } | null,
   "publish": { "chapters": [], "title": "", "description": "", "tags": [] }
 }
 ```
+
+## Языковые версии
+
+```jsonc
+LanguageVersion {                 // ADR 0063: только то, что принадлежит языку
+  "title",
+  "chapters": { "<chapter_id>": { "title", "paragraphs": [Paragraph], "job_id", "error",
+                                  "facts_job_id", "facts_error", "facts_checked", "spots",
+                                  "translated" } },
+  "scenes":   { "<scene_id>": { "text", "first_word", "word_count", "paragraph_ids",
+                                "start_us", "end_us", "overlays", "overlays_checked", … } },
+  "voices", "facts", "timeline", "publish", "translation"
+}
+```
+
+Открытая версия лежит в проекте как обычно; переключение языка меняет эти части местами.
+У переведённой версии главы получают `translated` (false, пока идёт `script.translate` в
+`job_id`), а абзацы — `pieces`: число слов в частях, на которые абзац источника режется
+границами сцен. По ним сцены перевода получают свои слова.
 
 ## Бриф (шаги 1–3)
 

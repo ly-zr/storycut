@@ -633,5 +633,59 @@
    "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in Russian, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
    "You check the claims of a documentary voice-over against encyclopedia excerpts.\nJudge every claim only by its evidence below, not by your own memory.\n\nClaim 1: Constantinople fell on 29 May 1453.\nSaid in the video: \"29 мая 1453 года город пал\"\nEvidence:\n[1] Wikipedia (ru): Падение Константинополя\nПадение Константинополя — захват столицы Византийской империи османскими войсками 29 мая 1453 года.\nОсада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город\nзащищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов.\nМехмед II вступил в город в тот же день.\n[2] Wikidata: Fall of Constantinople (Q190029)\n- start time: 5th century BC\n- point in time: 1453-05-29; 1453\n- area: 12.5 km²\n- number of deaths: 4000\n\nClaim 2: Mehmed II was 21.\nSaid in the video: \"был 21 год\"\nEvidence: none found.\n\nFor every claim choose a status:\n- \"confirmed\": the evidence states the same (small rounding and wording differences are fine);\n- \"contradicts\": the evidence clearly states something else (another date, number, name);\n- \"not_found\": the evidence says nothing about it, or there is no evidence.\n\"found\": for \"contradicts\", what the evidence says instead, one short sentence in\nRussian; otherwise \"\".\n\"source\": the number of the evidence item that decides the status (the one confirming or\ncontradicting the claim); 0 when the status is \"not_found\".\n\nAnswer in JSON:\n{\"verdicts\": [{\"claim\": 1, \"status\": \"confirmed\", \"found\": \"\", \"source\": 1}]}"
   ]
+ },
+ {
+  "kind": "translate",
+  "language": "en",
+  "params": {
+   "source_language": "ru",
+   "context": "Падение Константинополя",
+   "title": "Последний  штурм",
+   "glossary": [
+    {
+     "source": "Мехмед II",
+     "target": "Mehmed II"
+    }
+   ],
+   "items": [
+    {
+     "id": "p1",
+     "parts": [
+      "29 мая 1453 года султан",
+      "отдал приказ «вперёд»."
+     ]
+    },
+    {
+     "id": "p2",
+     "parts": [
+      "[[voice:quote:tense]]Город пал![[/voice]] [[pause:600]]"
+     ]
+    }
+   ]
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in English, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Translate one chapter of the voice-over script of a documentary video from Russian into English.\nVideo: Падение Константинополя\n\nThe narrator reads this chapter aloud. Keep the meaning, the facts, the tone and the length: do not add, drop or explain anything. It must sound natural, not translated.\n\nRules:\n- Every item is split into parts. Translate each part so that the parts of an item, joined\n  with spaces, read as one natural text. Keep every item id and the number of its parts.\n- Keep markup in double square brackets exactly as it is, for example [[voice:quote]],\n  [[/voice]] or [[pause:600]]; translate only the text around it.\n- Names, dates and numbers must stay correct. Write numbers and dates the way\n  English speakers write them.\n- Use these translations of names and terms:\n  - Мехмед II → Mehmed II\n\nChapter title: \"Последний штурм\"\n\nItems:\n[\n {\n  \"id\": \"p1\",\n  \"parts\": [\n   \"29 мая 1453 года султан\",\n   \"отдал приказ «вперёд».\"\n  ]\n },\n {\n  \"id\": \"p2\",\n  \"parts\": [\n   \"[[voice:quote:tense]]Город пал![[/voice]] [[pause:600]]\"\n  ]\n }\n]\n\nAnswer in JSON:\n{\"title\": \"the translated chapter title\",\n \"items\": [{\"id\": \"the item id\", \"parts\": [\"translated part\", \"...\"]}],\n \"terms\": [{\"source\": \"a name or term in Russian\", \"target\": \"its translation\"}]}\nIn \"terms\" list the proper names and special terms of this text (people, places, peoples,\ntitles, institutions) with the translation you used."
+  ]
+ },
+ {
+  "kind": "translate",
+  "language": "de",
+  "params": {
+   "source_language": "en",
+   "kind": "texts",
+   "items": [
+    {
+     "id": "c1.caption",
+     "parts": [
+      "Siege of Constantinople\nApril 1453"
+     ]
+    }
+   ]
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in German, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Translate on-screen texts of motion graphics of a documentary video from English into German.\nVideo: (untitled)\n\nThese are short on-screen texts: dates, captions, labels, list items. Keep them as short as the original; line breaks stay line breaks.\n\nRules:\n- Every item is split into parts. Translate each part so that the parts of an item, joined\n  with spaces, read as one natural text. Keep every item id and the number of its parts.\n- Keep markup in double square brackets exactly as it is, for example [[voice:quote]],\n  [[/voice]] or [[pause:600]]; translate only the text around it.\n- Names, dates and numbers must stay correct. Write numbers and dates the way\n  German speakers write them.\n- Use these translations of names and terms:\n  (none yet)\n\nItems:\n[\n {\n  \"id\": \"c1.caption\",\n  \"parts\": [\n   \"Siege of Constantinople\\nApril 1453\"\n  ]\n }\n]\n\nAnswer in JSON:\n{\"title\": \"\",\n \"items\": [{\"id\": \"the item id\", \"parts\": [\"translated part\", \"...\"]}],\n \"terms\": [{\"source\": \"a name or term in English\", \"target\": \"its translation\"}]}\nIn \"terms\" list the proper names and special terms of this text (people, places, peoples,\ntitles, institutions) with the translation you used."
+  ]
  }
 ]

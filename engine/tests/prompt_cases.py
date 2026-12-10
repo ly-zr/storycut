@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from storycut_engine.pipeline import facts, music, overlays, sfx, storyboard, writing
+from storycut_engine.pipeline import facts, music, overlays, sfx, storyboard, translate, writing
 
 FIXTURE = Path(__file__).parent / "fixtures" / "prompt_cases.json"
 
@@ -216,6 +216,29 @@ CASES: list[tuple[str, str, dict[str, Any]]] = [
             ]
         },
     ),
+    (
+        "translate",
+        "en",
+        {
+            "source_language": "ru",
+            "context": "Падение Константинополя",
+            "title": "Последний  штурм",
+            "glossary": [{"source": "Мехмед II", "target": "Mehmed II"}],
+            "items": [
+                {"id": "p1", "parts": ["29 мая 1453 года султан", "отдал приказ «вперёд»."]},
+                {"id": "p2", "parts": ["[[voice:quote:tense]]Город пал![[/voice]] [[pause:600]]"]},
+            ],
+        },
+    ),
+    (
+        "translate",
+        "de",
+        {
+            "source_language": "en",
+            "kind": "texts",
+            "items": [{"id": "c1.caption", "parts": ["Siege of Constantinople\nApril 1453"]}],
+        },
+    ),
 ]
 
 
@@ -247,6 +270,8 @@ def render_case(kind: str, language: str, params: dict[str, Any]) -> list[str]:
         prompt = facts.extract_prompt(params)
     elif kind == "facts_verify":
         prompt = facts.verify_prompt(language, params["claims"])
+    elif kind == "translate":
+        prompt = translate.translate_prompt(params)
     else:
         prompt = writing.rewrite_prompt(params)
     return [m["content"] for m in writing.messages(language, prompt)]

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { FactClaim, FactSource, FactStatus, Paragraph, ScriptChapter } from "../../engine/types";
 import { factCounts, factsOf, factsParams, isStale, projectSources, sourcesText, withFacts, withFactsJob } from "../../lib/facts";
 import { submitProjectJob, useJob } from "../../lib/jobs";
+import { retranslate } from "../../lib/languages";
 import { openUrl } from "../../lib/platform";
 import { formatDuration, seconds } from "../../lib/time";
 import {
@@ -89,8 +90,22 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
     }
   };
 
+  // A translated version (ADR 0063) is not written: its chapters are translated again.
+  const translation = project.translation ?? null;
+
+  const translateAgain = async (chapterIds: string[] | null) => {
+    if (!chapterIds && !window.confirm(t("langVersions.againConfirm"))) return;
+    if (!chapterIds) await snapshotBefore("translate");
+    update((p) => retranslate(p, chapterIds));
+  };
+
   const rewriteChapter = async (index: number) => {
     setError(null);
+    if (translation) {
+      const id = script.chapters[index]?.id;
+      if (id) void translateAgain([id]);
+      return;
+    }
     try {
       const job = await chapterJob(script.chapters, index);
       update((p) =>
@@ -178,11 +193,21 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
           <ShieldCheck size={15} />
           {t("facts.checkAll")}
         </button>
-        <button className="btn primary" disabled={writing} onClick={() => void writeAll()}>
-          <Sparkles size={15} />
-          {script.chapters.length ? t("script.rewriteAll") : t("script.write")}
-        </button>
+        {translation ? (
+          <button className="btn" disabled={writing} onClick={() => void translateAgain(null)}>
+            <RefreshCw size={15} />
+            {t("langVersions.again")}
+          </button>
+        ) : (
+          <button className="btn primary" disabled={writing} onClick={() => void writeAll()}>
+            <Sparkles size={15} />
+            {script.chapters.length ? t("script.rewriteAll") : t("script.write")}
+          </button>
+        )}
       </div>
+      {translation && (
+        <p className="note small">{t("langVersions.scriptNote", { language: t(`languages.${translation.from}`) })}</p>
+      )}
       {error && <JobLine error={error} onOpenSettings={onOpenSettings} />}
 
       {script.chapters.length > 0 && (
@@ -220,6 +245,7 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
           onCheckFacts={() => void checkFacts([chapter])}
           onDismissClaim={dismissClaim}
           onOpenSettings={onOpenSettings}
+          translated={!!translation}
           onRewrite={() => void rewriteChapter(index)}
           onChange={(change) => patchChapter(chapter.id, change)}
           onSelect={(paragraphId, text) => setSelection(text ? { chapterId: chapter.id, paragraphId, text } : null)}
@@ -246,6 +272,8 @@ function patchParagraph(
 
 interface ChapterProps {
   chapter: ScriptChapter;
+  /** A chapter of a translated version: "write again" translates it again. */
+  translated: boolean;
   index: number;
   claims: FactClaim[];
   onCheckFacts: () => void;
@@ -256,7 +284,7 @@ interface ChapterProps {
   onSelect: (paragraphId: string, text: string) => void;
 }
 
-function ChapterView({ chapter, index, claims, onCheckFacts, onDismissClaim, onOpenSettings, onRewrite, onChange, onSelect }: ChapterProps) {
+function ChapterView({ chapter, translated, index, claims, onCheckFacts, onDismissClaim, onOpenSettings, onRewrite, onChange, onSelect }: ChapterProps) {
   const { t } = useTranslation();
   const job = useJob(chapter.job_id);
   const words = chapter.paragraphs.reduce((n, p) => n + p.text.split(/\s+/).filter(Boolean).length, 0);
@@ -277,9 +305,14 @@ function ChapterView({ chapter, index, claims, onCheckFacts, onDismissClaim, onO
         >
           <ShieldCheck size={14} />
         </button>
-        <button className="btn ghost" disabled={!!chapter.job_id} onClick={onRewrite} title={t("script.rewriteChapterHint")}>
+        <button
+          className="btn ghost"
+          disabled={!!chapter.job_id}
+          onClick={onRewrite}
+          title={translated ? t("langVersions.chapterAgainHint") : t("script.rewriteChapterHint")}
+        >
           <RefreshCw size={14} />
-          {chapter.paragraphs.length ? t("script.rewriteChapter") : t("script.writeChapter")}
+          {translated ? t("langVersions.chapterAgain") : chapter.paragraphs.length ? t("script.rewriteChapter") : t("script.writeChapter")}
         </button>
       </div>
       <JobLine job={job} error={chapter.error} onOpenSettings={onOpenSettings} />

@@ -25,6 +25,7 @@ from ..pipeline.restore import register_restore
 from ..pipeline.sfx import register_sfx
 from ..pipeline.storyboard import register_storyboard
 from ..pipeline.stress import register_stress
+from ..pipeline.translate import register_translate
 from ..pipeline.voice import register_voice
 from ..pipeline.writing import register_writing
 from ..project import ProjectStore
@@ -140,6 +141,7 @@ class EngineContext:
         )
         register_writing(queue, ctx.llm)
         register_facts(queue, ctx.llm, ctx.http)
+        register_translate(queue, ctx.llm)
         register_voice(queue, ctx.tts, ctx.models)
         register_align(queue, ctx.stt)
         register_storyboard(queue, ctx.llm)
