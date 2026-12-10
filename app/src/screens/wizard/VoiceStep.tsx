@@ -1,11 +1,12 @@
 import { AudioLines, ChevronDown, ChevronRight, Download, FileAudio, Mic, Play, RefreshCw, Square, UserPlus, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Paragraph, Project, TtsVoice, VoiceCatalog, VoiceSegment, VoiceSettings } from "../../engine/types";
 import { cachedUrl, play, stopPlayback, usePlayer } from "../../lib/audioPlayer";
 import { checkStress, submitProjectJob, useJob } from "../../lib/jobs";
 import { isTauri, pickMediaFiles } from "../../lib/platform";
 import { formatDuration } from "../../lib/time";
+import { useStable } from "../../lib/useStable";
 import {
   alignJob,
   audioDurationUs,
@@ -53,7 +54,7 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
   const project = useProject((s) => s.project)!;
   const directory = useProject((s) => s.directory)!;
   const update = useProject((s) => s.update);
-  const settings = voiceSettingsOf(project);
+  const settings = useMemo(() => voiceSettingsOf(project), [project.voices]);
   const [catalog, setCatalog] = useState<VoiceCatalog | null>(null);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -92,6 +93,10 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
     const fallback = catalog.voices.find((v) => v.provider === preferred && v.language === project.language);
     if (fallback) update((p) => withVoiceSettings(p, { ...voiceSettingsOf(p), provider: preferred, voice: fallback.id }));
   }, [catalog, preferred, chosen, settings.provider, project.language, update]);
+
+  // Stable handlers: a change of one paragraph renders only its card (150 paragraphs in an hour).
+  const voiceOne = useStable((paragraph: Paragraph) => void voiceParagraph(paragraph).catch((e: unknown) => setError(message(e))));
+  const voiceOneSegment = useStable((paragraph: Paragraph, segment: VoiceSegment) => void voiceSegment(paragraph, segment));
 
   if (!client?.capabilities.voice) return <p className="note">{t("voice.webLater")}</p>;
   if (!paragraphs.length) {
@@ -251,8 +256,8 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
                 settings={settings}
                 directory={directory}
                 canVoice={!!voice}
-                onVoice={() => void voiceParagraph(paragraph).catch((e: unknown) => setError(message(e)))}
-                onVoiceSegment={(segment) => void voiceSegment(paragraph, segment)}
+                onVoice={voiceOne}
+                onVoiceSegment={voiceOneSegment}
               />
             ))}
         </section>
@@ -262,11 +267,15 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
 }
 
 /** Fragments to re-voice when the paragraph's text and voices are unchanged but readings are not. */
+/** No fragments: one array for all paragraphs, so their memoized cards keep their props. */
+const NO_SEGMENTS: VoiceSegment[] = [];
+
 function onlyRespoken(project: Project, paragraph: Paragraph, ctx: VoiceContext): VoiceSegment[] {
   const audio = paragraph.audio;
-  if (!audio || audio.source_text !== paragraph.text || audio.voice_key !== paragraphVoiceKey(project, paragraph)) return [];
-  if (audio.segments.some((s) => !s.asset_id)) return [];
-  return respokenSegments(paragraph, ctx);
+  if (!audio || audio.source_text !== paragraph.text || audio.voice_key !== paragraphVoiceKey(project, paragraph)) return NO_SEGMENTS;
+  if (audio.segments.some((s) => !s.asset_id)) return NO_SEGMENTS;
+  const found = respokenSegments(paragraph, ctx);
+  return found.length ? found : NO_SEGMENTS;
 }
 
 function VoiceSettingsCard({
@@ -666,7 +675,7 @@ function CloneVoiceForm({ onDone, onCancel }: { onDone: (voiceId: string) => voi
   );
 }
 
-function ParagraphVoice({
+const ParagraphVoice = memo(function ParagraphVoice({
   paragraph,
   status,
   respoken,
@@ -682,21 +691,22 @@ function ParagraphVoice({
   settings: VoiceSettings;
   directory: string;
   canVoice: boolean;
-  onVoice: () => void;
-  onVoiceSegment: (segment: VoiceSegment) => void;
+  onVoice: (paragraph: Paragraph) => void;
+  onVoiceSegment: (paragraph: Paragraph, segment: VoiceSegment) => void;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [word, setWord] = useState<string | null>(null);
   const playing = usePlayer((s) => s.playing);
-  const project = useProject((s) => s.project)!;
+  // Only an open paragraph (its words and dictionary) follows every change of the project.
+  const project = useProject((s) => (open ? s.project : null));
   const job = useJob(paragraph.audio?.job_id);
   const alignJobState = useJob(paragraph.audio?.align_job_id);
   const segments = paragraph.audio?.segments ?? [];
   const playable = segments.filter((s) => s.asset_id);
 
   const urlOf = (segment: VoiceSegment) => () => {
-    const asset = project.assets[segment.asset_id!] as { path: string } | undefined;
+    const asset = useProject.getState().project?.assets[segment.asset_id!] as { path: string } | undefined;
     if (!asset) return Promise.reject(new Error("audio file is missing from the project"));
     return cachedUrl(`${directory}|${asset.path}`, () => requireClient().readMedia!(directory, asset.path));
   };
@@ -725,7 +735,7 @@ function ParagraphVoice({
           className="btn ghost icon small"
           disabled={!canVoice || status === "working"}
           title={respoken.length ? t("voice.dictionary.revoice", { count: respoken.length }) : t("voice.regenerate")}
-          onClick={() => (respoken.length ? respoken.forEach(onVoiceSegment) : onVoice())}
+          onClick={() => (respoken.length ? respoken.forEach((s) => onVoiceSegment(paragraph, s)) : onVoice(paragraph))}
         >
           <RefreshCw size={13} />
         </button>
@@ -734,10 +744,10 @@ function ParagraphVoice({
       {paragraph.audio?.error && status === "error" && <JobLine error={paragraph.audio.error} />}
       {alignJobState && <JobLine job={alignJobState} />}
       {paragraph.audio?.align_error && !paragraph.audio.align_job_id && <JobLine error={paragraph.audio.align_error} />}
-      {open && (
+      {open && project && (
         <ClickableText paragraph={paragraph} project={project} selected={word} onPick={(w) => setWord(w === word ? null : w)} />
       )}
-      {open && word && (
+      {open && project && word && (
         <WordEditor key={word} word={word} paragraph={paragraph} project={project} settings={settings} onClose={() => setWord(null)} />
       )}
       {open && segments.length > 0 && (
@@ -749,14 +759,14 @@ function ParagraphVoice({
               playing={playing === segment.id}
               canVoice={canVoice}
               onPlay={() => playSegments(segment.id, [segment])}
-              onVoice={() => onVoiceSegment(segment)}
+              onVoice={() => onVoiceSegment(paragraph, segment)}
             />
           ))}
         </div>
       )}
     </div>
   );
-}
+});
 
 function SegmentRow({
   segment,

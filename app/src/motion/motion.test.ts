@@ -365,7 +365,8 @@ describe("themes", () => {
       }
       expect(theme.accent.dim.alpha).toBeGreaterThan(0);
     }
-  });
+    // Draws every frame of every template in every theme: slow when the whole suite runs in parallel.
+  }, 30_000);
 
   it("time title lines one after another", () => {
     const lines = ["ONE TWO", "THREE"];

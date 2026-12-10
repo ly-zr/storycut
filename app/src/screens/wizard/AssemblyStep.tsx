@@ -26,10 +26,14 @@ export function AssemblyStep({
   const edit = useProject((s) => s.edit);
 
   const layout = useMemo(() => narrationLayout(project), [project.script, project.voices, project.brief]);
-  const assembly = useMemo(() => assemble(project, layout), [project, layout]);
+  // Only what the assembly reads: typing a YouTube title on this step does not assemble again.
+  const assembly = useMemo(
+    () => assemble(project, layout),
+    [layout, project.timeline, project.scenes, project.assets, project.script, project.voices, project.brief, project.settings, project.style_bible, project.pronunciation, project.language, project.title],
+  );
   const { report } = assembly;
   const assembled = isAssembled(project);
-  const differs = assembled && assemblyDiffers(project, assembly);
+  const differs = useMemo(() => assembled && assemblyDiffers(project, assembly), [assembled, project.timeline, assembly]);
 
   if (!scenesOf(project).length) {
     return (

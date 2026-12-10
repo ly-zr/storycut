@@ -1,5 +1,5 @@
 import { CircleCheck, CircleQuestionMark, CircleX, Copy, ExternalLink, EyeOff, Plus, RefreshCw, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { FactClaim, FactSource, FactStatus, Paragraph, ScriptChapter } from "../../engine/types";
 import { factCounts, factsOf, factsParams, isStale, projectSources, sourcesText, withFacts, withFactsJob } from "../../lib/facts";
@@ -7,6 +7,7 @@ import { submitProjectJob, useJob } from "../../lib/jobs";
 import { retranslate } from "../../lib/languages";
 import { openUrl } from "../../lib/platform";
 import { formatDuration, seconds } from "../../lib/time";
+import { useStable } from "../../lib/useStable";
 import {
   briefOf,
   chaptersFromConcept,
@@ -41,6 +42,21 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
   const [selection, setSelection] = useState<Selection | null>(null);
   const [instruction, setInstruction] = useState("");
   const [error, setError] = useState<string | null>(null);
+
+  // Claims of each chapter, and stable handlers: typing in a paragraph renders only its chapter.
+  const claimsByChapter = useMemo(() => {
+    const out = new Map<string, FactClaim[]>();
+    for (const claim of factsOf(project)) out.set(claim.chapter_id, [...(out.get(claim.chapter_id) ?? []), claim]);
+    return out;
+  }, [project.facts]);
+  const checkOne = useStable((chapter: ScriptChapter) => void checkFacts([chapter]));
+  const rewriteOne = useStable((index: number) => void rewriteChapter(index));
+  const changeChapter = useStable((chapterId: string, change: (c: ScriptChapter) => ScriptChapter) => patchChapter(chapterId, change));
+  const selectText = useStable((chapterId: string, paragraphId: string, text: string) =>
+    setSelection(text ? { chapterId, paragraphId, text } : null),
+  );
+  const dismissOne = useStable((id: string) => dismissClaim(id));
+  const openSettings = useStable(onOpenSettings);
 
   if (!brief.concept || !brief.topic) {
     return (
@@ -241,14 +257,14 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
           key={chapter.id}
           chapter={chapter}
           index={index}
-          claims={claims.filter((f) => f.chapter_id === chapter.id)}
-          onCheckFacts={() => void checkFacts([chapter])}
-          onDismissClaim={dismissClaim}
-          onOpenSettings={onOpenSettings}
+          claims={claimsByChapter.get(chapter.id) ?? NO_CLAIMS}
+          onCheckFacts={checkOne}
+          onDismissClaim={dismissOne}
+          onOpenSettings={openSettings}
           translated={!!translation}
-          onRewrite={() => void rewriteChapter(index)}
-          onChange={(change) => patchChapter(chapter.id, change)}
-          onSelect={(paragraphId, text) => setSelection(text ? { chapterId: chapter.id, paragraphId, text } : null)}
+          onRewrite={rewriteOne}
+          onChange={changeChapter}
+          onSelect={selectText}
         />
       ))}
 
@@ -276,16 +292,32 @@ interface ChapterProps {
   translated: boolean;
   index: number;
   claims: FactClaim[];
-  onCheckFacts: () => void;
+  onCheckFacts: (chapter: ScriptChapter) => void;
   onDismissClaim: (id: string) => void;
   onOpenSettings: () => void;
-  onRewrite: () => void;
-  onChange: (change: (c: ScriptChapter) => ScriptChapter) => void;
-  onSelect: (paragraphId: string, text: string) => void;
+  onRewrite: (index: number) => void;
+  onChange: (chapterId: string, change: (c: ScriptChapter) => ScriptChapter) => void;
+  onSelect: (chapterId: string, paragraphId: string, text: string) => void;
 }
 
-function ChapterView({ chapter, translated, index, claims, onCheckFacts, onDismissClaim, onOpenSettings, onRewrite, onChange, onSelect }: ChapterProps) {
+/** No claims: one array for all chapters, so their memoized views keep their props. */
+const NO_CLAIMS: FactClaim[] = [];
+
+const ChapterView = memo(function ChapterView({
+  chapter,
+  translated,
+  index,
+  claims,
+  onCheckFacts,
+  onDismissClaim,
+  onOpenSettings,
+  onRewrite,
+  onChange: onChapterChange,
+  onSelect: onChapterSelect,
+}: ChapterProps) {
   const { t } = useTranslation();
+  const onChange = (change: (c: ScriptChapter) => ScriptChapter) => onChapterChange(chapter.id, change);
+  const onSelect = (paragraphId: string, text: string) => onChapterSelect(chapter.id, paragraphId, text);
   const job = useJob(chapter.job_id);
   const words = chapter.paragraphs.reduce((n, p) => n + p.text.split(/\s+/).filter(Boolean).length, 0);
   const setParagraph = (id: string, change: Partial<Paragraph>) =>
@@ -300,7 +332,7 @@ function ChapterView({ chapter, translated, index, claims, onCheckFacts, onDismi
         <button
           className="btn ghost icon"
           disabled={!!chapter.job_id || !!chapter.facts_job_id || words === 0}
-          onClick={onCheckFacts}
+          onClick={() => onCheckFacts(chapter)}
           title={t("facts.checkChapter")}
         >
           <ShieldCheck size={14} />
@@ -308,7 +340,7 @@ function ChapterView({ chapter, translated, index, claims, onCheckFacts, onDismi
         <button
           className="btn ghost"
           disabled={!!chapter.job_id}
-          onClick={onRewrite}
+          onClick={() => onRewrite(index)}
           title={translated ? t("langVersions.chapterAgainHint") : t("script.rewriteChapterHint")}
         >
           <RefreshCw size={14} />
@@ -338,7 +370,7 @@ function ChapterView({ chapter, translated, index, claims, onCheckFacts, onDismi
       <ChapterFacts chapter={chapter} claims={claims} onDismiss={onDismissClaim} onOpenSettings={onOpenSettings} />
     </section>
   );
-}
+});
 
 function ParagraphView({
   paragraph,

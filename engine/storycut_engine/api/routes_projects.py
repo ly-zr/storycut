@@ -6,8 +6,9 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, Response
+from pydantic import BaseModel, Field, ValidationError
 
 from ..pipeline.library import ImportFailed, save_pasted
 from ..project import Project, ProjectStoreError, ProjectTooNewError
@@ -86,31 +87,51 @@ def _fail(exc: Exception) -> HTTPException:
     return HTTPException(400, str(exc))
 
 
-@router.post("/create")
-async def create_project(body: CreateProject, ctx: Ctx) -> ProjectResponse:
+# A project of an hour is a JSON of several megabytes: reading, checking and writing it takes
+# hundreds of milliseconds, which must not stop the event loop (job progress, other requests).
+# So these routes parse and serialize the project in a worker thread.
+
+
+async def _project_response(directory: str, project: Project) -> Response:
+    text = await asyncio.to_thread(
+        lambda: ProjectResponse(directory=directory, project=project).model_dump_json()
+    )
+    return Response(text, media_type="application/json")
+
+
+@router.post("/create", response_model=ProjectResponse)
+async def create_project(body: CreateProject, ctx: Ctx) -> Response:
     directory = Path(body.directory).expanduser().resolve()
     try:
         project = await asyncio.to_thread(ctx.projects.create, directory, body.title, body.language)
     except (ProjectStoreError, OSError) as exc:
         raise _fail(exc) from exc
-    return ProjectResponse(directory=str(directory), project=project)
+    return await _project_response(str(directory), project)
 
 
-@router.post("/open")
-async def open_project(body: OpenProject, ctx: Ctx) -> ProjectResponse:
+@router.post("/open", response_model=ProjectResponse)
+async def open_project(body: OpenProject, ctx: Ctx) -> Response:
     try:
         directory, project = await asyncio.to_thread(ctx.projects.load, Path(body.path))
     except (ProjectStoreError, ProjectTooNewError, OSError) as exc:
         raise _fail(exc) from exc
-    return ProjectResponse(directory=str(directory), project=project)
+    return await _project_response(str(directory), project)
 
 
 @router.put("/save")
-async def save_project(body: SaveProject, ctx: Ctx) -> dict[str, Any]:
+async def save_project(request: Request, ctx: Ctx) -> dict[str, Any]:
+    """Saves a project: the body is a SaveProject."""
+    raw = await request.body()
+
+    def run() -> Project:
+        body = SaveProject.model_validate_json(raw)
+        return ctx.projects.save(Path(body.directory), body.project, body.snapshot_request())
+
     try:
-        project = await asyncio.to_thread(
-            ctx.projects.save, Path(body.directory), body.project, body.snapshot_request()
-        )
+        project = await asyncio.to_thread(run)
+    except ValidationError as exc:
+        errors = [{**e, "loc": ("body", *e["loc"])} for e in exc.errors(include_url=False)]
+        raise RequestValidationError(errors) from exc
     except (ProjectStoreError, OSError) as exc:
         raise _fail(exc) from exc
     return {"updated_at": project.updated_at}
@@ -216,15 +237,15 @@ async def list_snapshots(directory: str, ctx: Ctx) -> list[dict[str, Any]]:
     return await asyncio.to_thread(ctx.projects.list_snapshots, Path(directory))
 
 
-@router.post("/snapshots/restore")
-async def restore_snapshot(body: SnapshotRef, ctx: Ctx) -> ProjectResponse:
+@router.post("/snapshots/restore", response_model=ProjectResponse)
+async def restore_snapshot(body: SnapshotRef, ctx: Ctx) -> Response:
     try:
         project = await asyncio.to_thread(
             ctx.projects.restore_snapshot, Path(body.directory), body.name
         )
     except (ProjectStoreError, OSError, ValueError) as exc:
         raise _fail(exc) from exc
-    return ProjectResponse(directory=body.directory, project=project)
+    return await _project_response(body.directory, project)
 
 
 @router.get("/snapshots/project")

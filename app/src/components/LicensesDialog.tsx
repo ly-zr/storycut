@@ -1,8 +1,7 @@
 import { AlertCircle, AlertTriangle, Copy, Download, ExternalLink, Info, Music, Pencil, Replace, Save, ShieldCheck, Volume2 } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { memo, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { MediaAsset } from "../engine/types";
-import { replaceable } from "../lib/library";
 import {
   LICENSE_CHOICES,
   LICENSE_CLASSES,
@@ -31,6 +30,9 @@ const SEVERITY_ICON: Record<IssueSeverity, ReactNode> = {
 };
 
 const USES: CreditKind[] = ["pictures", "music", "sounds"];
+/** Cards shown at first in each group, and how many more a click shows: an hour has ~1000. */
+const PAGE = 50;
+const MORE = 200;
 
 /**
  * "Project licenses" (ADR 0068): every asset the video uses and what its license asks for.
@@ -53,6 +55,16 @@ function LicensesPanel({ canReplace }: { canReplace: boolean }) {
   const summary = useMemo(() => projectLicenses(project), [project]);
   const canSave = useEngine((s) => !!s.client?.putPublishFile);
   const [onlyProblems, setOnlyProblems] = useState(false);
+  const [limits, setLimits] = useState<Partial<Record<CreditKind, number>>>({});
+  // Clips whose picture may be replaced (library.ts `replaceable`), found once for all cards.
+  const replaceableClips = useMemo(() => {
+    const ids = new Set<string>();
+    for (const track of project.timeline.tracks) {
+      if (track.locked || !(track.kind === "main_video" || track.kind === "overlay_video")) continue;
+      for (const clip of track.clips) if (clip.asset_id) ids.add(clip.id);
+    }
+    return ids;
+  }, [project.timeline]);
   const [message, setMessage] = useState<{ text: string; error?: boolean; path?: string } | null>(null);
 
   const report = () => licenseReport(project, summary, (key, vars) => t(key, vars ?? {}));
@@ -141,14 +153,24 @@ function LicensesPanel({ canReplace }: { canReplace: boolean }) {
         {USES.map((use) => {
           const group = shown.filter((e) => e.use === use);
           if (!group.length) return null;
+          const limit = limits[use] ?? PAGE;
           return (
             <section key={use} className="licenses-group">
               <h4>
                 {t(`licenses.use.${use}`)} <span className="faint">· {group.length}</span>
               </h4>
-              {group.map((entry) => (
-                <LicenseCard key={entry.asset_id} entry={entry} canReplace={canReplace} />
+              {group.slice(0, limit).map((entry) => (
+                <LicenseCard
+                  key={entry.asset_id}
+                  entry={entry}
+                  canReplace={canReplace && !!entry.first_clip_id && replaceableClips.has(entry.first_clip_id)}
+                />
               ))}
+              {group.length > limit && (
+                <button className="btn ghost small" onClick={() => setLimits((l) => ({ ...l, [use]: limit + MORE }))}>
+                  {t("licenses.more", { count: Math.min(MORE, group.length - limit), left: group.length - limit })}
+                </button>
+              )}
             </section>
           );
         })}
@@ -157,11 +179,14 @@ function LicensesPanel({ canReplace }: { canReplace: boolean }) {
   );
 }
 
-function LicenseCard({ entry, canReplace }: { entry: LicenseEntry; canReplace: boolean }) {
+/** Entries are made again on every change of the project: a card renders when its own did. */
+const sameCard = (a: { entry: LicenseEntry; canReplace: boolean }, b: { entry: LicenseEntry; canReplace: boolean }): boolean =>
+  a.canReplace === b.canReplace && (a.entry === b.entry || JSON.stringify(a.entry) === JSON.stringify(b.entry));
+
+const LicenseCard = memo(function LicenseCard({ entry, canReplace }: { entry: LicenseEntry; canReplace: boolean }) {
   const { t } = useTranslation();
-  const project = useProject((s) => s.project)!;
+  const asset = useProject((s) => s.project?.assets[entry.asset_id]) as MediaAsset;
   const [editing, setEditing] = useState(false);
-  const asset = project.assets[entry.asset_id] as MediaAsset;
   const worst = worstOf(entry);
   const url = licenseUrl(entry.license);
   const close = () => useEditor.getState().setLicensesOpen(false);
@@ -221,7 +246,7 @@ function LicenseCard({ entry, canReplace }: { entry: LicenseEntry; canReplace: b
           <button className="btn ghost small" disabled={entry.first_us === null} onClick={show}>
             {t("licenses.show")}
           </button>
-          {canReplace && entry.first_clip_id && replaceable(project, entry.first_clip_id) && (
+          {canReplace && (
             <button className="btn ghost small" onClick={replace}>
               <Replace size={13} />
               {t("licenses.replace")}
@@ -242,7 +267,7 @@ function LicenseCard({ entry, canReplace }: { entry: LicenseEntry; canReplace: b
       </div>
     </div>
   );
-}
+}, sameCard);
 
 /** Fixes the origin of an asset: what the archive left out, or the license of the author's own file. */
 function OriginForm({ entry, onDone }: { entry: LicenseEntry; onDone: () => void }) {

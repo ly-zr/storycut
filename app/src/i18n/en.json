@@ -1725,6 +1725,7 @@
     "saved": "Saved: {{path}}",
     "empty": "The video has no pictures, footage, music or sounds yet.",
     "noProblems": "No problems.",
+    "more": "Show {{count}} more ({{left}} left)",
     "use": {
       "pictures": "Images and footage",
       "music": "Music",
