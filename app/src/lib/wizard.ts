@@ -29,6 +29,7 @@ export const DEFAULT_NARRATION: Narration = {
   pace: "medium",
   audience: "general",
   duration_min: 20,
+  shot_length: "short",
 };
 
 export const NARRATION_OPTIONS = {
@@ -37,6 +38,7 @@ export const NARRATION_OPTIONS = {
   mood: ["epic", "tense", "nostalgic", "inspiring"],
   pace: ["slow", "medium", "fast"],
   audience: ["general", "teens", "enthusiasts"],
+  shot_length: ["short", "medium", "long"],
 } as const;
 
 export const WORDS_PER_MINUTE = { slow: 120, medium: 145, fast: 165 } as const;

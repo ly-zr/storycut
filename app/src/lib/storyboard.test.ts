@@ -22,6 +22,7 @@ import {
   withScenes,
   type LayoutWord,
 } from "./storyboard";
+import { SHOT_LENGTHS, shotLengthOf } from "./shotLength";
 import { applyJobs, pendingJobIds } from "./wizard";
 
 const KEY = "edge|ru-RU-DmitryNeural|1|paragraph";
@@ -159,6 +160,24 @@ describe("splitting into scenes", () => {
     // No punctuation at all: the cut lands near 6.5 s.
     texts[11] = "w11";
     expect(splitRanges(words(texts))[0]).toEqual([0, 13]);
+  });
+
+  it("makes longer scenes when the narration asks for them", () => {
+    // Sentences of 12 words = 6 s: two make a 12 s scene.
+    const list = words(Array.from({ length: 6 }, (_, i) => sentence(12, `s${i}`)).join(" ").split(" "));
+    expect(splitRanges(list, SHOT_LENGTHS.medium)).toEqual([
+      [0, 24],
+      [24, 48],
+      [48, 72],
+    ]);
+    expect(splitRanges(list, SHOT_LENGTHS.long)).toEqual([
+      [0, 24],
+      [24, 48],
+      [48, 72],
+    ]);
+    expect(splitRanges(list)).toHaveLength(6);
+    // Unknown values keep 5–8 s.
+    expect(shotLengthOf("huge")).toBe("short");
   });
 
   it("joins a tiny tail to the previous scene", () => {

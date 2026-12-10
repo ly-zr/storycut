@@ -57,6 +57,8 @@ ANIMATE_VERSION = 1
 # looks broken).
 MAX_STRETCH = 2.0
 MAX_DURATION_US = int(MAX_FRAMES / FPS * MAX_STRETCH * 1_000_000)
+# "Boomerang": the video plays forward, then back, so one generation covers twice as long.
+MAX_BOOMERANG_US = int((2 * MAX_FRAMES - 1) / FPS * MAX_STRETCH * 1_000_000)
 MAX_VIDEO_BYTES = 500 * 1024 * 1024
 RAW_DIR = "cache/animate"
 # What every prompt adds: documentary footage, calm motion.
@@ -69,7 +71,7 @@ class AnimateParams(BaseModel):
     directory: str
     # The picture, inside the project folder.
     path: str = Field(min_length=1, max_length=300)
-    duration_us: int = Field(ge=500_000, le=MAX_DURATION_US)
+    duration_us: int = Field(ge=500_000, le=MAX_BOOMERANG_US)
     width: int = Field(1920, ge=64, le=3840)
     height: int = Field(1080, ge=64, le=2160)
     fps: int = Field(30, ge=1, le=120)
@@ -78,6 +80,8 @@ class AnimateParams(BaseModel):
     # Empty: a new random seed (another variant).
     seed: int | None = Field(None, ge=0, le=2**32 - 1)
     size: Literal["hd", "draft"] = "hd"
+    # Forward, then back: twice as long from one generation (calm motion: smoke, water, flags).
+    boomerang: bool = False
     # The point of the picture kept in view (the Ken Burns centre), in fractions of it.
     center: tuple[float, float] = (0.5, 0.5)
 
@@ -128,6 +132,17 @@ def source_index(index: int, count: int, frames: int, source_fps: float, fps: in
     return min(frames - 1, index * frames // count)
 
 
+def play_order(frames: int, boomerang: bool) -> list[int]:
+    """The model's frames in the order they are shown: forward, then back for a boomerang."""
+    forward = list(range(frames))
+    return forward + forward[-2::-1] if boomerang and frames > 1 else forward
+
+
+def model_duration_us(params: AnimateParams) -> int:
+    """How much video the model has to make: half the clip for a boomerang."""
+    return params.duration_us // 2 if params.boomerang else params.duration_us
+
+
 def read_frames(path: Path) -> tuple[list[Image.Image], float]:
     """All frames of the model's video and its frame rate."""
     import av
@@ -153,9 +168,10 @@ def write_clip(params: AnimateParams, raw: Path, out: Path, report: Report, stop
     width, height = params.width - params.width % 2, params.height - params.height % 2
     count = frame_count(params.duration_us, params.fps)
     cache: dict[int, Image.Image] = {}
+    order = play_order(len(source), params.boomerang)
 
     def frame(index: int) -> Image.Image:
-        src = source_index(index, count, len(source), rate, params.fps)
+        src = order[source_index(index, count, len(order), rate, params.fps)]
         image = cache.get(src)
         if image is None:
             image = source[src]
@@ -208,6 +224,11 @@ def make_handler(
                 "no video generator is enabled — open Settings → AI providers → Video generation"
             )
         provider, options = active
+        if model_duration_us(params) > MAX_DURATION_US:
+            raise ValueError(
+                f"the clip is longer than {MAX_DURATION_US / 1e6:.0f} s — split it or play it"
+                " forward and back"
+            )
         source, data = read_picture(folder, params.path)
         digest = hashlib.sha256(data).hexdigest()
         seed = params.seed if params.seed is not None else random.randint(0, 2**31 - 1)
@@ -248,7 +269,7 @@ def make_handler(
                     (f"{source.stem}.png", start),
                     prompt,
                     seed=seed,
-                    frames=frames_for(params.duration_us),
+                    frames=frames_for(model_duration_us(params)),
                     size=params.size,
                     options=options,
                     progress=progress,

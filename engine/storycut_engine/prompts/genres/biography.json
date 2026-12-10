@@ -1,5 +1,5 @@
 {
-  "narration": { "style": "dramatic", "mood": "inspiring", "pace": "medium", "audience": "general" },
+  "narration": { "style": "dramatic", "mood": "inspiring", "pace": "medium", "audience": "general", "shot_length": "medium" },
   "structure": "chapters follow the stages of one life: origins, formation, the main achievement or conflict, the late years, legacy; show the person's character through their decisions",
   "opening": "open with a defining moment of the person's life, then go back to where they came from",
   "ending": "end with the person's legacy and how they are remembered",

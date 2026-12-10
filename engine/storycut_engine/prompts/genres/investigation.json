@@ -1,5 +1,5 @@
 {
-  "narration": { "style": "dark", "mood": "tense", "pace": "medium", "audience": "enthusiasts" },
+  "narration": { "style": "dark", "mood": "tense", "pace": "medium", "audience": "enthusiasts", "shot_length": "medium" },
   "structure": "an investigation: the mystery, the evidence step by step, the versions and suspects, the contradictions, the most likely answer; keep established facts apart from hypotheses",
   "opening": "open with the mystery itself: the strange fact that nobody can explain",
   "ending": "give the most likely explanation, name what is still unknown and leave one open question",

@@ -237,7 +237,7 @@ export function paceIssues(project: Project): PaceIssue[] {
   const spoken = spokenParts(timeline, project.assets, wordsByAsset(scriptOf(project)));
   return [
     ...noHook(project, target),
-    ...longShots(timeline, project.assets, longShotUs(narration.genre)),
+    ...longShots(timeline, project.assets, longShotUs(narration.genre, narration.shot_length)),
     ...denseSpeech(spoken, target),
     ...silences(timeline, spoken),
     ...chaptersWithoutAccents(timeline),

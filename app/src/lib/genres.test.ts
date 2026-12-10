@@ -36,7 +36,8 @@ describe("genre templates", () => {
 
   it("fills in the narration defaults and keeps the duration", () => {
     const n = narrationWithGenre({ ...DEFAULT_NARRATION, duration_min: 42 }, "top_n");
-    expect(n).toEqual({ genre: "top_n", style: "conversational", mood: "epic", pace: "fast", audience: "general", duration_min: 42 });
+    expect(n).toEqual({ genre: "top_n", style: "conversational", mood: "epic", pace: "fast", audience: "general", duration_min: 42, shot_length: "short" });
+    expect(narrationWithGenre(DEFAULT_NARRATION, "story").shot_length).toBe("long");
     expect(narrationWithGenre(DEFAULT_NARRATION, "custom")).toEqual({ ...DEFAULT_NARRATION, genre: "custom" });
   });
 
@@ -44,6 +45,9 @@ describe("genre templates", () => {
     expect(longShotUs("top_n")).toBe(8_000_000);
     expect(longShotUs("story")).toBe(12_000_000);
     expect(longShotUs("custom")).toBe(10_000_000);
+    // Longer scenes are not long shots: the limit grows with them.
+    expect(longShotUs("top_n", "medium")).toBe(14_000_000);
+    expect(longShotUs("story", "long")).toBe(17_000_000);
   });
 
   it("uses the genre's transitions and never repeats within a small set", () => {

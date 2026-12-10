@@ -3,6 +3,11 @@ import type { Clip, MediaAsset, Project, Timeline } from "../engine/types";
 import {
   animateAsset,
   animateBlocker,
+  animateMinutes,
+  defaultAnimateCount,
+  modelFrames,
+  motionHits,
+  pickScenesToAnimate,
   animateOf,
   animateParams,
   applyAnimate,
@@ -87,11 +92,15 @@ describe("image-to-video", () => {
     expect(defaultMotionPrompt(p, clip())).toBe("A harbour");
   });
 
-  it("is only for pictures of at most ten seconds", () => {
+  it("is only for pictures of at most twenty seconds; past ten it plays forward and back", () => {
     expect(animateBlocker(project(clip()), clip())).toBeNull();
-    const long = clip({ out_us: 11 * S });
-    expect(animateBlocker(project(long), long)).toBe("tooLong");
-    expect(animateParams(project(long), "/p", long, "x", "hd")).toBeNull();
+    expect(animateParams(project(clip()), "/p", clip(), "x", "hd")!.boomerang).toBe(false);
+    const long = clip({ out_us: 12 * S });
+    expect(animateBlocker(project(long), long)).toBeNull();
+    expect(animateParams(project(long), "/p", long, "x", "hd")!.boomerang).toBe(true);
+    const tooLong = clip({ out_us: 21 * S });
+    expect(animateBlocker(project(tooLong), tooLong)).toBe("tooLong");
+    expect(animateParams(project(tooLong), "/p", tooLong, "x", "hd")).toBeNull();
     const p = project(clip());
     p.assets.pic = { ...picture, kind: "video", duration_us: 9 * S };
     expect(animateBlocker(p, clip())).toBe("notPicture");
@@ -114,5 +123,44 @@ describe("image-to-video", () => {
     expect(animateOf(back)).toBeNull();
     expect(back.params.scene_ids).toEqual(["s1"]);
     expect(removeAnimate(on, "c1", { v1: video }, RES)).toBeNull();
+  });
+
+  it("estimates the model's frames and minutes", () => {
+    expect(modelFrames(5 * S, false)).toBe(121);
+    expect(modelFrames(2 * S, false)).toBe(49);
+    expect(modelFrames(4 * S, true)).toBe(49);
+    expect(animateMinutes(5 * S, "hd", false)).toBe(35);
+    expect(animateMinutes(5 * S, "draft", false)).toBe(12);
+    expect(animateMinutes(2 * S, "draft", false)).toBe(5);
+    expect(defaultAnimateCount(30 * 60 * S)).toBe(15);
+    expect(defaultAnimateCount(5 * 60 * S)).toBe(3);
+  });
+
+  it("counts things that move in the prompt", () => {
+    expect(motionHits("Waves crash on the shore under a stormy sky")).toBe(2);
+    expect(motionHits("A portrait of Peter the Great")).toBe(0);
+    expect(motionHits("smoke, smoke and more smoke")).toBe(1);
+  });
+
+  it("picks the opening, chapter starts and moving scenes, spread over the video", () => {
+    const prompts = ["A map of Europe", "A quiet room", "Ships with sails on a stormy sea", "A letter", "A portrait", "Smoke over the city"];
+    const chapters = ["c1", "c1", "c1", "c2", "c2", "c2"];
+    const clips = prompts.map((_, i) => clip({ id: `k${i}`, start_us: i * 6 * S, in_us: 0, out_us: 6 * S, params: { scene_ids: [`s${i}`] } }));
+    const p = {
+      settings: { resolution: RES, fps: 30, sample_rate: 48000 },
+      scenes: prompts.map((image_prompt, i) => ({ id: `s${i}`, chapter_id: chapters[i], image_prompt, text: `scene ${i}` })),
+      assets: { pic: picture },
+      timeline: { duration_us: 36 * S, markers: [], tracks: [{ id: "m", kind: "main_video", name: "", muted: false, locked: false, hidden: false, volume_db: 0, clips }] },
+    } as unknown as Project;
+    const picks = pickScenesToAnimate(p, 3);
+    expect(picks.map((x) => x.clip_id)).toEqual(["k0", "k2", "k3"]);
+    expect(picks[0]!.reasons).toEqual(["opening"]);
+    expect(picks[1]!.reasons).toEqual(["motion"]);
+    expect(picks[2]!.reasons).toEqual(["chapter"]);
+    expect(picks[1]!.prompt).toBe("Ships with sails on a stormy sea");
+    expect(pickScenesToAnimate(p, 0)).toEqual([]);
+    // Already animated clips are not offered again.
+    clips[0]!.params = { ...clips[0]!.params, animate: { source: "pic" } };
+    expect(pickScenesToAnimate(p, 2).map((x) => x.clip_id)).toEqual(["k2", "k3"]);
   });
 });
