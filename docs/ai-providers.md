@@ -54,7 +54,7 @@ class Provider(Protocol):
 |---|---|---|---|
 | Piper | local (CPU) | en ru es de | Быстро, офлайн, стабильно — базовый вариант |
 | Chatterbox Multilingual | local (GPU) | en ru es de (+др.) | Выразительный, эмоции, клонирование голоса; MIT |
-| XTTS v2 | local (GPU) | en ru es de | Клонирование голоса; **некоммерческая** лицензия |
+| Kokoro-82M | local (GPU или CPU) | en es | Быстрый и естественный; Apache 2.0; отдельный сервер Kokoro-FastAPI ([ADR 0075](decisions/0075-kokoro.md)) |
 | Edge TTS | free_api | en ru es de | Качественные нейроголоса; неофициальный доступ, может пропасть |
 
 Подробнее о голосе → [audio.md](audio.md).

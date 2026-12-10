@@ -20,6 +20,9 @@ import { newId, scriptOf, withScript } from "./wizard";
 
 export { applyPronunciation };
 
+/** The voice key of imported voice-over (lib/voiceImport.ts, ADR 0074). */
+export const IMPORTED_VOICE = "imported";
+
 /** Voices that read long documentary narration well; any other voice can be chosen. */
 export const DEFAULT_VOICES: Record<Language, string> = {
   en: "en-US-GuyNeural",
@@ -47,7 +50,7 @@ const clamp = (value: unknown, min: number, max: number, fallback: number) =>
 
 export function voiceSettingsOf(project: Project): VoiceSettings {
   const saved = (project.voices.narrator ?? {}) as Partial<VoiceSettings>;
-  const provider = saved.provider === "piper" || saved.provider === "chatterbox" ? saved.provider : "edge";
+  const provider = saved.provider === "piper" || saved.provider === "chatterbox" || saved.provider === "kokoro" ? saved.provider : "edge";
   const settings: VoiceSettings = {
     provider,
     voice: saved.voice || DEFAULT_VOICES[project.language],
@@ -228,7 +231,7 @@ export function splitFragments(
 export function roleVoiceOf(project: Project, role: string): Pick<VoiceSettings, "provider" | "voice"> | null {
   if (role === NARRATOR) return null;
   const saved = (project.voices[role] ?? {}) as Partial<VoiceSettings>;
-  const provider = saved.provider === "piper" || saved.provider === "chatterbox" || saved.provider === "edge" ? saved.provider : null;
+  const provider = saved.provider === "piper" || saved.provider === "chatterbox" || saved.provider === "kokoro" || saved.provider === "edge" ? saved.provider : null;
   return provider && saved.voice ? { provider, voice: saved.voice } : null;
 }
 
@@ -289,7 +292,8 @@ export function voiceStatus(paragraph: Paragraph, key: string, spoken?: (segment
   if (audio?.job_id || audio?.segments.some((s) => s.job_id)) return "working";
   if (audio?.error) return "error";
   if (!audio?.segments.length || audio.segments.some((s) => !s.asset_id)) return "none";
-  if (audio.source_text !== paragraph.text || audio.voice_key !== key) return "stale";
+  // Imported voice-over (ADR 0074) does not depend on the voice settings, only on the text.
+  if (audio.source_text !== paragraph.text || (audio.voice_key !== key && audio.voice_key !== IMPORTED_VOICE)) return "stale";
   if (spoken && audio.segments.some((s) => s.spoken !== undefined && s.spoken !== spoken(s))) return "stale";
   return "ready";
 }
@@ -450,6 +454,7 @@ const VOICE_LICENSES: Record<string, string> = {
   piper: "Piper voice: see its model card",
   // The generated speech belongs to the user; a cloned voice must be their own or licensed.
   chatterbox: "Chatterbox (MIT), generated locally",
+  kokoro: "Kokoro-82M (Apache-2.0), generated locally",
 };
 
 interface ResultItem {

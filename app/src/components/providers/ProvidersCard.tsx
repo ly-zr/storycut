@@ -136,6 +136,7 @@ export function ProvidersCard() {
 const LOCAL_URLS: Record<string, string> = {
   ace_step: "http://127.0.0.1:8001",
   chatterbox: "http://127.0.0.1:8000",
+  kokoro: "http://127.0.0.1:8880",
   comfyui: "http://127.0.0.1:8188",
   comfyui_video: "http://127.0.0.1:8188",
 };
@@ -285,6 +286,7 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
           {info.id === "ollama" && <p className="muted small">{web ? t("providers.ollamaWeb") : t("providers.ollamaHint")}</p>}
           {info.id === "ace_step" && <p className="muted small">{t("providers.aceStepHint")}</p>}
           {info.id === "chatterbox" && <p className="muted small">{t("providers.chatterboxHint")}</p>}
+          {info.id === "kokoro" && <p className="muted small">{t("providers.kokoroHint")}</p>}
           {info.id === "comfyui" && <p className="muted small pre">{t("providers.comfyuiHint")}</p>}
           {info.id === "comfyui_video" && <p className="muted small pre">{t("providers.comfyuiVideoHint")}</p>}
           {info.id === "pollinations" && <p className="muted small">{t("providers.pollinationsHint")}</p>}

@@ -357,7 +357,8 @@ export interface Brief {
   errors?: Partial<Record<BriefJob, string>>;
 }
 
-export type BriefJob = "topics" | "concepts" | "concept";
+/** voice_import: a ready voice-over being recognized and cut (ADR 0074). */
+export type BriefJob = "topics" | "concepts" | "concept" | "voice_import";
 
 export interface Paragraph {
   id: string;
@@ -379,7 +380,7 @@ export interface Paragraph {
 
 // -- Step 5: voice-over (docs/audio.md, ADR 0004) ------------------------------------------
 
-export type VoiceProviderId = "edge" | "piper" | "chatterbox";
+export type VoiceProviderId = "edge" | "piper" | "chatterbox" | "kokoro";
 export type VoiceSplit = "paragraph" | "sentence";
 
 /** project.voices.narrator */

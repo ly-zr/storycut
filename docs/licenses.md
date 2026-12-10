@@ -30,7 +30,7 @@
 | Шрифты Oswald, Inter (Google Fonts, `github.com/google/fonts`) | SIL Open Font License 1.1 | Шрифты темы графики «Кинематограф» (переменные, с кириллицей); файлы в `app/src/assets/fonts/`, движку не нужны: кадры графики рисует интерфейс ([ADR 0018](decisions/0018-motion-graphics-engine.md)) |
 | Шрифты Old Standard TT, PT Mono, Playfair Display, IBM Plex Mono, Exo 2, JetBrains Mono, Cormorant (Google Fonts) | SIL Open Font License 1.1 | Шрифты остальных пяти тем графики (все с кириллицей); файлы в `app/src/assets/fonts/`, движку не нужны |
 | Chatterbox | MIT | Модель Multilingual 0.5B (~4 ГБ VRAM); ставится пользователем отдельно вместе с Chatterbox-TTS-Server (MIT, `devnen/Chatterbox-TTS-Server`), [ADR 0038](decisions/0038-chatterbox.md). Клонировать можно только свой голос или голос, на который есть право |
-| XTTS v2 | Coqui Public Model License | ⚠️ Только некоммерческое |
+| Kokoro-82M | Apache 2.0 | ~1 ГБ VRAM или CPU; ставится пользователем вместе с Kokoro-FastAPI (Apache 2.0, `remsky/Kokoro-FastAPI`), [ADR 0075](decisions/0075-kokoro.md). XTTS v2 не используется: Coqui Public Model License — только некоммерческое |
 | Edge TTS | Неофициальный доступ к сервису Microsoft | ⚠️ Может перестать работать; условия сервиса. Веб-версия обращается к нему напрямую по WebSocket (протокол edge-tts) |
 | faster-whisper / Whisper | MIT | — |
 | CTranslate2, PyAV | MIT / BSD-3-Clause | Зависимости faster-whisper; PyAV также декодирует миниатюры и волны таймлайна (колёса PyAV содержат FFmpeg под LGPL) |

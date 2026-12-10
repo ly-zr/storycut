@@ -33,8 +33,9 @@ DEFAULT_MEDIA_CHAIN = (
 )
 # Music generators are local servers installed separately (ADR 0035), so they start disabled.
 DEFAULT_MUSIC_CHAIN = ("ace_step",)
-# Local voice servers with settings (Chatterbox, ADR 0038); Edge TTS and Piper need none.
-DEFAULT_TTS_CHAIN = ("chatterbox",)
+# Local voice servers with settings (Chatterbox ADR 0038, Kokoro ADR 0075); Edge TTS and Piper
+# need none.
+DEFAULT_TTS_CHAIN = ("chatterbox", "kokoro")
 # Image generators (ADR 0042, 0071): all disabled at first; cloud ones send the prompt away.
 DEFAULT_IMAGE_CHAIN = ("comfyui", "pollinations", "cloudflare", "kie_image")
 # Video generators (image-to-video in ComfyUI, ADR 0061): a separate install, disabled at first.
