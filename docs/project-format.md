@@ -56,6 +56,8 @@ YoutubePackage {                    // своё у каждой языковой
   "titles": ["5 вариантов от ИИ"], "title": "выбранный или свой заголовок",
   "description": "слова описания (главы, источники и атрибуции добавляются при выводе)",
   "tags": ["…"], "thumbnail_texts": ["3 текста для превью"],
+  "thumbnails": [ { "text": "свой текст", "layout": "left|bottom|center",  // правки автора
+                   "asset_id": "кадр" } ],                                  // (ADR 0066)
   "saved": { "folder": "renders/youtube-ru", "absolute_path", "at" } | null
 }
 ```

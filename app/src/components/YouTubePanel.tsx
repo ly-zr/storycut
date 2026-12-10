@@ -18,8 +18,12 @@ import {
   youtubeParams,
   type YoutubeState,
 } from "../lib/youtube";
+import { themeOf } from "../motion/graphics";
+import { thumbnailFileName, thumbnails } from "../lib/thumbnail";
+import { thumbnailPng } from "../lib/thumbnailDraw";
 import { JobLine } from "../screens/wizard/JobLine";
 import { requireClient, useEngine } from "../state/engineStore";
+import { ThumbnailEditor } from "./ThumbnailEditor";
 import { useProject } from "../state/projectStore";
 
 /** The YouTube package: titles, description with chapters, sources and credits, tags (ADR 0065). */
@@ -81,6 +85,11 @@ export function YouTubePanel() {
       for (const file of packageFiles(project)) {
         const saved = await client.putPublishFile(directory, folder, file.name, new Blob([file.text], { type: "text/plain" }));
         absolute = saved.absolute_path;
+      }
+      const theme = themeOf(project.timeline);
+      for (const [i, thumb] of thumbnails(project).entries()) {
+        const png = await thumbnailPng(client, directory, thumb, theme);
+        await client.putPublishFile(directory, folder, thumbnailFileName(i), png);
       }
       update((p) => withYoutube(p, (s) => ({ ...s, saved: { folder: `renders/${folder}`, absolute_path: absolute, at: Date.now() / 1000 } })));
     } catch (e) {
@@ -214,12 +223,7 @@ export function YouTubePanel() {
         {tags.dropped.length > 0 && <div className="faint small">{t("youtube.tagsDropped", { tags: tags.dropped.join(", ") })}</div>}
       </div>
 
-      {(state.thumbnail_texts ?? []).length > 0 && (
-        <div className="youtube-field">
-          <strong className="small">{t("youtube.thumbnailTexts")}</strong>
-          <div className="faint small">{state.thumbnail_texts!.join(" · ")}</div>
-        </div>
-      )}
+      <ThumbnailEditor canSave={canSave} />
 
       <div className="row">
         {canSave ? (
