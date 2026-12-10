@@ -39,6 +39,8 @@
 | Stable Diffusion 1.5 / SDXL base 1.0 | CreativeML OpenRAIL(-M/++) | Правила допустимого использования; картинки можно использовать коммерчески. Пресет `sdxl` (~5 ГБ VRAM с выгрузкой ComfyUI) |
 | IP-Adapter Plus SDXL (Tencent AI Lab) + CLIP ViT-H-14 (LAION) | Apache 2.0 / MIT | Опорная картинка для SDXL ([ADR 0043](decisions/0043-ip-adapter.md)), ~0,7 ГБ VRAM сверх SDXL; узел ComfyUI_IPAdapter_plus — GPL-3.0, ставится в ComfyUI пользователем |
 | Pollinations (FLUX.1-schnell) | Apache 2.0 (модель); условия сервиса pollinations.ai | Онлайн, без ключа, выключен по умолчанию ([ADR 0044](decisions/0044-online-images.md)). Модель `turbo` (SDXL-Turbo, некоммерческая) отклоняется |
+| Cloudflare Workers AI (FLUX.1-schnell, FLUX.2-klein-4B) | Apache 2.0 (модели); условия Cloudflare | Свой бесплатный аккаунт, 10 000 «нейронов» в день; выключен по умолчанию ([ADR 0071](decisions/0071-paid-and-free-generators.md)) |
+| kie.ai (картинки и видео) | Условия kie.ai + условия исходной модели (Google, ByteDance, Kuaishou, Alibaba, MiniMax, Ideogram) | Платно, ключ пользователя; перед монетизацией проверить коммерческие права в условиях kie.ai. Музыку kie.ai не подключаем, пока права не ясны |
 | SDXL-Lightning (ByteDance) | CreativeML OpenRAIL++ | Пресет `sdxl-lightning`, 4 шага; правила допустимого использования |
 | SDXL-Turbo | Stability AI Non-Commercial Research Community License | ⚠️ Только некоммерческое — в пресеты не входит |
 | FLUX.1-schnell (GGUF Q4, city96), T5-XXL fp8, CLIP-L, VAE `ae` | Apache 2.0 / Apache 2.0 / MIT / Apache 2.0 | Пресет `flux-schnell`; FLUX.1-dev (некоммерческая) не используется |

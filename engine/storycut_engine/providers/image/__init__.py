@@ -9,7 +9,9 @@ import httpx
 
 from ..base import HealthStatus, ProviderInfo
 from ..settings import ProviderSettings
+from .cloudflare import CloudflareImageProvider
 from .comfyui import PRESETS, ComfyUiProvider, GeneratedImage, Progress, preset_for
+from .kie import KieImageProvider
 from .pollinations import PollinationsProvider
 
 
@@ -36,39 +38,74 @@ class ImageProvider(Protocol):
 
 
 def build_image_providers(http: httpx.AsyncClient) -> dict[str, ImageProvider]:
-    return {"comfyui": ComfyUiProvider(http), "pollinations": PollinationsProvider(http)}
+    return {
+        "comfyui": ComfyUiProvider(http),
+        "pollinations": PollinationsProvider(http),
+        "cloudflare": CloudflareImageProvider(http),
+        "kie_image": KieImageProvider(http),
+    }
+
+
+Keys = Callable[[ProviderInfo], str | None]
+
+
+def secret_name(info: ProviderInfo) -> str:
+    """Where a provider's key is kept: providers of one service share it (kie.ai)."""
+    return f"{info.key_name or info.id}.api_key"
 
 
 class ImageGenerators:
-    """The image generators of the user's settings: the first enabled one makes the pictures."""
+    """The image generators of the user's settings: the first enabled one makes the pictures,
+    unless a job names another (one picture through a paid service, ADR 0071)."""
 
     def __init__(
         self,
         providers: dict[str, ImageProvider],
         settings: Callable[[], ProviderSettings],
+        keys: Keys | None = None,
     ) -> None:
         self.providers = providers
         self._settings = settings
+        self._keys = keys
 
     def options(self, provider_id: str) -> dict[str, str]:
         entry = next((e for e in self._settings().image if e.id == provider_id), None)
-        return {"model": entry.model, "base_url": entry.base_url} if entry else {}
+        options = {"model": entry.model, "base_url": entry.base_url} if entry else {}
+        provider = self.providers.get(provider_id)
+        key = self._keys(provider.info) if self._keys and provider is not None else None
+        return {**options, "key": key} if key else options
+
+    def pick(
+        self, provider_id: str | None, model: str = ""
+    ) -> tuple[ImageProvider, dict[str, str]] | None:
+        """The named generator (enabled or not), or the first enabled one."""
+        if provider_id:
+            provider = self.providers.get(provider_id)
+            if provider is None:
+                raise ValueError(f"no image generator {provider_id}")
+            options = self.options(provider_id)
+            return provider, {**options, "model": model} if model else options
+        return self.active()
 
     def active(self) -> tuple[ImageProvider, dict[str, str]] | None:
         for entry in self._settings().image:
             provider = self.providers.get(entry.id)
             if provider is not None and entry.enabled:
-                return provider, {"model": entry.model, "base_url": entry.base_url}
+                return provider, self.options(entry.id)
         return None
 
 
 __all__ = [
     "PRESETS",
+    "CloudflareImageProvider",
     "ComfyUiProvider",
     "GeneratedImage",
     "ImageGenerators",
     "ImageProvider",
+    "Keys",
+    "KieImageProvider",
     "PollinationsProvider",
     "build_image_providers",
     "preset_for",
+    "secret_name",
 ]

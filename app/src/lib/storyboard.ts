@@ -568,6 +568,7 @@ export function assetFor(assets: Record<string, unknown>, candidate: MediaCandid
       prompt: candidate.prompt ?? null,
       seed: candidate.seed ?? null,
       model: candidate.model ?? null,
+      ...(candidate.cost_usd ? { cost_usd: candidate.cost_usd } : {}),
     },
   };
   assets[asset.id] = asset;

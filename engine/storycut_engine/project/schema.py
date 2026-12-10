@@ -146,6 +146,8 @@ class AssetOrigin(_Model):
     prompt: str | None = None
     seed: int | None = None
     model: str | None = None
+    # Made by a paid service (ADR 0071): what it cost, in USD.
+    cost_usd: float | None = None
 
 
 class Asset(_Model):

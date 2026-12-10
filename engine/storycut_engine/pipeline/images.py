@@ -59,6 +59,11 @@ class GenerateParams(BaseModel):
     # What the style bible forbids (anachronisms): the negative prompt where the model takes
     # one, otherwise "without ..." at the end of the prompt.
     negative: str = Field("", max_length=500)
+    # A generator other than the first enabled one, e.g. a paid one for one picture (ADR 0071).
+    provider: str | None = Field(None, max_length=64)
+    model: str = Field("", max_length=200)
+    # The most a paid generator may spend in this job, in USD: the job stops before it.
+    budget_usd: float | None = Field(None, ge=0, le=1000)
 
 
 def full_prompt(prompt: str, style: str, negative: str = "") -> str:
@@ -132,18 +137,73 @@ def save_generated(
     }
 
 
+class SpendMeter:
+    """What a paid generator spends in a job (ADR 0071): the service's balance before and after
+    each picture where it tells it, otherwise the price list."""
+
+    def __init__(self, provider: Any, options: dict[str, str], budget: float | None) -> None:
+        self.provider = provider
+        self.options = options
+        self.budget = budget
+        prices = provider.info.prices or {}
+        model = options.get("model") or provider.info.default_model or ""
+        self.price = prices.get(model, max(prices.values(), default=0.0))
+        self.paid_for = bool(prices)
+        self.spent = 0.0
+        self._last: float | None = None
+
+    async def _balance(self) -> float | None:
+        read = getattr(self.provider, "balance_usd", None)
+        if read is None:
+            return None
+        try:
+            return float(await read(self.options))
+        except ProviderError as exc:
+            log.warning("No balance from %s: %s", self.provider.info.id, exc)
+            return None
+
+    async def start(self) -> None:
+        if self.paid_for:
+            self._last = await self._balance()
+
+    async def over_budget(self) -> str | None:
+        if not self.paid_for or self.budget is None:
+            return None
+        if self.spent + self.price > self.budget + 1e-9:
+            return (
+                f"budget: ${self.spent:.2f} of ${self.budget:.2f} spent, "
+                f"the next picture costs about ${self.price:.3f}"
+            )
+        return None
+
+    async def paid(self) -> float | None:
+        """The cost of the picture just made."""
+        if not self.paid_for:
+            return None
+        now = await self._balance() if self._last is not None else None
+        cost = (
+            max(0.0, self._last - now) if now is not None and self._last is not None else self.price
+        )
+        self._last = now if now is not None else self._last
+        cost = round(cost, 4)
+        self.spent = round(self.spent + cost, 4)
+        return cost
+
+
 def make_handlers(
     generators: ImageGenerators, http: httpx.AsyncClient, models: ModelManager | None = None
 ) -> dict[str, Any]:
     async def generate(ctx: JobContext) -> dict[str, Any]:
         params = GenerateParams(**ctx.params)
         folder = project_folder(params.directory)
-        active = generators.active()
+        active = generators.pick(params.provider, params.model)
         if active is None:
             raise ValueError(
                 "no image generator is enabled — open Settings → AI providers → Image generation"
             )
         provider, options = active
+        meter = SpendMeter(provider, options, params.budget_usd)
+        await meter.start()
         # ComfyUI has a negative prompt; for the others the rules go into the prompt.
         takes_negative = provider.info.id == "comfyui"
         negative = params.negative if not takes_negative else ""
@@ -167,6 +227,10 @@ def make_handlers(
                 if down is not None:
                     done[scene.id] = {**item, "error": down}
                     continue
+                if (over := await meter.over_budget()) is not None:
+                    # Not saved in the checkpoint: a resumed job with more budget makes it.
+                    done[scene.id] = {**item, "error": over}
+                    continue
                 seed = scene.seed if scene.seed is not None else random.randint(0, 2**31 - 1)
 
                 def progress(part: float, message: str, index: int = index) -> None:
@@ -185,6 +249,7 @@ def make_handlers(
                     )
                     ctx.check_cancelled()
                     candidate = generated_candidate(image, provider.info.id)
+                    candidate.cost_usd = await meter.paid()
                     if image.data is not None:
                         item["chosen"] = save_generated(folder, candidate, image)
                     else:
@@ -205,7 +270,11 @@ def make_handlers(
             # Nothing was made: the job fails with the reason (no server, no model).
             raise ValueError(down)
         ctx.progress(1.0, f"{total} scene(s)")
-        return {"items": [done[s.id] for s in params.scenes if s.id in done]}
+        return {
+            "items": [done[s.id] for s in params.scenes if s.id in done],
+            "provider": provider.info.id,
+            "spent_usd": meter.spent,
+        }
 
     return {"image.generate": generate}
 

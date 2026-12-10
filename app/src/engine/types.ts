@@ -258,6 +258,11 @@ export interface ProviderInfo {
   vram_mb: number | null;
   languages: string[] | null;
   default_model: string | null;
+  /** Paid services (ADR 0071): approximate USD per `price_unit`, by model. */
+  prices?: Record<string, number> | null;
+  price_unit?: "image" | "second" | null;
+  /** Providers of one service share a key (kie.ai). */
+  key_name?: string | null;
 }
 
 export interface ProviderStatus extends ProviderInfo {
@@ -659,6 +664,8 @@ export interface MediaCandidate {
   prompt?: string | null;
   seed?: number | null;
   model?: string | null;
+  /** A picture from a paid service (ADR 0071): what it cost, in USD. */
+  cost_usd?: number | null;
   /** A generated picture (ADR 0042): its file in the project, shown instead of `thumb_url`. */
   path?: string | null;
 }
@@ -735,6 +742,8 @@ export interface MediaAsset {
     prompt: string | null;
     seed: number | null;
     model: string | null;
+    /** Made by a paid service (ADR 0071): what it cost, in USD. */
+    cost_usd?: number | null;
   };
 }
 

@@ -13,6 +13,8 @@ import {
   type AnimateSize,
 } from "../lib/animate";
 import { animateClip, usePendingAnimations } from "../lib/animateQueue";
+import { billedSeconds, choiceParams, useGenerators } from "../lib/generators";
+import { GeneratorPicker } from "./GeneratorPicker";
 import { useJob } from "../lib/jobs";
 import { useEngine } from "../state/engineStore";
 import { useProject } from "../state/projectStore";
@@ -29,6 +31,7 @@ export function AnimateFields({ clip, locked }: { clip: Clip; locked: boolean })
   const [prompt, setPrompt] = useState<string | null>(null);
   const [size, setSize] = useState<AnimateSize>("hd");
   const [boomerang, setBoomerang] = useState(false);
+  const [generators, choice, setChoice] = useGenerators("video");
   const mark = animateOf(clip);
   const blocker = animateBlocker(project, clip);
   if (!available || !directory || (!mark && blocker === "notPicture")) return null;
@@ -37,6 +40,7 @@ export function AnimateFields({ clip, locked }: { clip: Clip; locked: boolean })
   const forced = needsBoomerang(clip);
   const loop = boomerang || forced;
   const minutes = animateMinutes(clip.out_us - clip.in_us, size, loop);
+  const seconds = billedSeconds(loop ? (clip.out_us - clip.in_us) / 2 : clip.out_us - clip.in_us);
 
   const undo = () =>
     useProject.getState().edit("history.animateOff", (tl) => removeAnimate(tl, clip.id, useProject.getState().project!.assets, project.settings.resolution));
@@ -75,7 +79,15 @@ export function AnimateFields({ clip, locked }: { clip: Clip; locked: boolean })
             <input type="checkbox" checked={loop} disabled={forced || busy || locked} onChange={(e) => setBoomerang(e.target.checked)} />
             {t(forced ? "animate.boomerangForced" : "animate.boomerang")}
           </label>
-          <button className="btn small" disabled={busy || locked} onClick={() => void animateClip(clip, text, size, loop)} title={t("animate.hint")}>
+          {choice && generators.length > 1 && (
+            <GeneratorPicker generators={generators} value={choice} onChange={setChoice} disabled={busy || locked} units={seconds} />
+          )}
+          <button
+            className="btn small"
+            disabled={busy || locked}
+            onClick={() => void animateClip(clip, text, size, loop, choiceParams(generators, choice, seconds))}
+            title={t("animate.hint")}
+          >
             {busy ? <Loader2 size={13} className="spin" /> : <Clapperboard size={13} />}
             {busy ? t("animate.making", { percent: Math.round((job?.progress ?? 0) * 100) }) : t("animate.make")}
           </button>

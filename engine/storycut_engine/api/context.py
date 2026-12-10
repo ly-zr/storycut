@@ -30,9 +30,10 @@ from ..pipeline.translate import register_translate
 from ..pipeline.voice import register_voice
 from ..pipeline.writing import register_writing
 from ..project import ProjectStore
+from ..providers.base import ProviderInfo
 from ..providers.colorize import build_colorizers
 from ..providers.depth import build_depth
-from ..providers.image import ImageGenerators, build_image_providers
+from ..providers.image import ImageGenerators, build_image_providers, secret_name
 from ..providers.llm import LlmChain, build_llm_providers
 from ..providers.media import MediaSources, build_media_providers
 from ..providers.music import MusicGenerators, build_music_providers
@@ -75,8 +76,16 @@ class EngineContext:
             build_media_providers(self.http), self.provider_settings, self.secrets
         )
         self.music = MusicGenerators(build_music_providers(self.http), self.provider_settings)
-        self.images = ImageGenerators(build_image_providers(self.http), self.provider_settings)
-        self.videos = VideoGenerators(build_video_providers(self.http), self.provider_settings)
+
+        def keys(info: ProviderInfo) -> str | None:
+            return self.secrets.get(secret_name(info))
+
+        self.images = ImageGenerators(
+            build_image_providers(self.http), self.provider_settings, keys
+        )
+        self.videos = VideoGenerators(
+            build_video_providers(self.http), self.provider_settings, keys
+        )
         self.rankers = Rankers(
             build_rankers(self.http, self.settings.data_dir / "cache"), self.provider_settings
         )

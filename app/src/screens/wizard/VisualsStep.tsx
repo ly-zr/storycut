@@ -1,9 +1,11 @@
 import { ChevronDown, ChevronRight, ExternalLink, ImageOff, Images, Search, Settings2, Sparkles, X } from "lucide-react";
 import { memo, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Modal } from "../../components/Modal";
 import { StyleBiblePanel } from "../../components/StyleBiblePanel";
 import { CandidateThumb } from "../../components/CandidateThumb";
 import type { MediaCandidate, ProvidersState, Scene } from "../../engine/types";
+import { budgetFor, formatUsd, generatorsOf, isPaid, modelOf, priceOf, projectSpend } from "../../lib/generators";
 import { submitProjectJob, useJob } from "../../lib/jobs";
 import { openUrl } from "../../lib/platform";
 import {
@@ -46,6 +48,9 @@ export function VisualsStep({
   const [error, setError] = useState<string | null>(null);
   const [sources, setSources] = useState<ProvidersState | null>(null);
   const [open, setOpen] = useState<Set<string> | null>(null);
+  // Pictures a paid generator would make, waiting for the user's yes and limit (ADR 0071).
+  const [spend, setSpend] = useState<{ requests: SceneJobRequest[]; count: number; then?: () => Promise<void> } | null>(null);
+  const [limit, setLimit] = useState("");
 
   useEffect(() => {
     if (!client?.capabilities.mediaSearch) return;
@@ -64,10 +69,36 @@ export function VisualsStep({
     }
   };
 
+  /** Pictures from a paid generator wait for the user's yes and limit; free ones go at once. */
+  const paint = (requests: SceneJobRequest[]) => {
+    const state = sources ? generatorsOf(sources, "image").find((g) => g.entry?.enabled && g.ready) : undefined;
+    if (state && isPaid(state.info)) ask(requests);
+    else void submit("image.generate", requests);
+  };
+  function ask(requests: SceneJobRequest[], then?: () => Promise<void>) {
+    const count = requests.reduce((n, r) => n + r.sceneIds.length, 0);
+    const state = generatorsOf(sources, "image").find((g) => g.entry?.enabled && g.ready);
+    const each = state ? (priceOf(state.info, modelOf(state)) ?? 0) : 0;
+    setLimit(budgetFor(each * count).toFixed(2));
+    setSpend({ requests, count, then });
+  }
+  const confirmSpend = async () => {
+    if (!spend) return;
+    const total = Math.max(0, Number(limit) || 0);
+    const { requests, count, then } = spend;
+    setSpend(null);
+    // The limit is shared by the batches in proportion to their pictures.
+    await submit(
+      "image.generate",
+      requests.map((r) => ({ ...r, params: { ...r.params, budget_usd: Math.round((total * r.sceneIds.length * 1000) / count) / 1000 } })),
+    );
+    await then?.();
+  };
+
   // Stable handlers: a change of one scene renders only its card.
   const pick = useStable((scene: Scene, c: MediaCandidate) => void submit("media.download", [downloadRequest(scene, c, directory)]));
   const generateOne = useStable(
-    (scene: Scene) => void submit("image.generate", generateRequests([scene], directory, { bible: bibleOf(useProject.getState().project!) })),
+    (scene: Scene) => void paint(generateRequests([scene], directory, { bible: bibleOf(useProject.getState().project!) })),
   );
   const searchOne = useStable(
     (scene: Scene, query: string) => void submit("media.search", [customSearchRequest(useProject.getState().project!, scene, query, directory)]),
@@ -93,9 +124,12 @@ export function VisualsStep({
   const bible = bibleOf(project);
   const withVisual = scenes.filter((s) => hasVisual(project, s)).length;
   const noQueries = scenes.filter((s) => !s.search_queries.length).length;
-  // The first enabled image generator (ComfyUI, ADR 0042); the web version has none.
-  const generator = (sources?.settings.image ?? []).find((e) => e.enabled && sources?.providers.some((p) => p.id === e.id));
-  const generatorName = generator ? sources?.providers.find((p) => p.id === generator.id)?.name : undefined;
+  // The first enabled image generator (ADR 0042, 0071).
+  const active = generatorsOf(sources, "image").find((g) => g.entry?.enabled && g.ready);
+  const generator = active?.entry;
+  const generatorName = active?.info.name;
+  const price = active ? priceOf(active.info, modelOf(active)) : null;
+  const spent = projectSpend(project);
   const pending = scenes.filter((s) => !hasVisual(project, s) && !s.media_job_id);
   // "Generated" shots are made by the generator when it is on; the others are searched for.
   const toGenerate = generator ? pending.filter((s) => s.shot_type === "generated" && canGenerate(s)) : [];
@@ -105,8 +139,10 @@ export function VisualsStep({
   const working = scenes.filter((s) => s.media_job_id).length;
 
   const findMissing = async () => {
+    const search = () => submit("media.search", searchRequests(project, toSearch, directory));
+    if (price !== null && toGenerate.length) return ask(generateRequests(toGenerate, directory, { bible }), search);
     await submit("image.generate", generateRequests(toGenerate, directory, { bible }));
-    await submit("media.search", searchRequests(project, toSearch, directory));
+    await search();
   };
 
   const cancelAll = async () => {
@@ -141,6 +177,7 @@ export function VisualsStep({
             <div className="muted small">
               {sourceLine ? t("visuals.sources", { list: sourceLine }) : t("visuals.noSources")}
               {working > 0 && ` · ${t("voice.working", { count: working })}`}
+              {spent > 0 && ` · ${t("generators.spent", { usd: formatUsd(spent) })}`}
             </div>
           </div>
           <button className="btn ghost" onClick={onOpenSettings} title={t("visuals.sourcesSettings")}>
@@ -157,7 +194,7 @@ export function VisualsStep({
               className="btn"
               disabled={!missingGenerable.length}
               title={t("visuals.generateHint")}
-              onClick={() => void submit("image.generate", generateRequests(missingGenerable, directory, { bible }))}
+              onClick={() => paint(generateRequests(missingGenerable, directory, { bible }))}
             >
               <Sparkles size={15} />
               {t("visuals.generateMissing", { count: missingGenerable.length })}
@@ -179,6 +216,35 @@ export function VisualsStep({
         )}
         {error && <JobLine error={error} onOpenSettings={onOpenSettings} />}
       </div>
+      {spend && active && (
+        <Modal title={t("generators.confirmTitle")} onClose={() => setSpend(null)}>
+          <div className="column">
+            <p>
+              {t("generators.confirmText", {
+                count: spend.count,
+                name: active.info.name,
+                model: modelOf(active),
+                total: formatUsd((price ?? 0) * spend.count),
+              })}
+            </p>
+            <label className="field">
+              <span>{t("generators.limit")}</span>
+              <input className="input" type="number" min={0} step={0.01} value={limit} onChange={(e) => setLimit(e.target.value)} />
+            </label>
+            <p className="faint small">{t("generators.limitHint")}</p>
+            <div className="row">
+              <span className="grow" />
+              <button className="btn" onClick={() => setSpend(null)}>
+                {t("common.cancel")}
+              </button>
+              <button className="btn primary" disabled={!(Number(limit) > 0)} onClick={() => void confirmSpend()}>
+                <Sparkles size={15} />
+                {t("generators.confirm", { usd: formatUsd(Number(limit) || 0) })}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
       <StyleBiblePanel />
 
       {chapters.map((chapter, index) => {

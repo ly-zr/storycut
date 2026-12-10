@@ -276,6 +276,8 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
           {info.id === "comfyui" && <p className="muted small pre">{t("providers.comfyuiHint")}</p>}
           {info.id === "comfyui_video" && <p className="muted small pre">{t("providers.comfyuiVideoHint")}</p>}
           {info.id === "pollinations" && <p className="muted small">{t("providers.pollinationsHint")}</p>}
+          {info.id === "cloudflare" && <p className="muted small pre">{t("providers.cloudflareHint")}</p>}
+          {info.key_name === "kie" && <p className="muted small pre">{t("providers.kieHint")}</p>}
           {info.vram_mb && <p className="faint small">{t("providers.vram", { gb: (info.vram_mb / 1024).toFixed(1) })}</p>}
         </div>
       )}
