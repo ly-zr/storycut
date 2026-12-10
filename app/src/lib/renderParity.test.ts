@@ -187,11 +187,19 @@ function build() {
   };
 }
 
+/** Numbers rounded to 12 significant digits: `10 ** x` differs in the last bit between Windows and Linux. */
+function rounded(value: unknown): unknown {
+  if (typeof value === "number") return Number.isFinite(value) ? Number(value.toPrecision(12)) : value;
+  if (Array.isArray(value)) return value.map(rounded);
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, rounded(v)]));
+  return value;
+}
+
 describe("render parity fixture", () => {
   it("matches what the preview computes", () => {
     const current = build();
     if (process.env.UPDATE_RENDER_PARITY) writeFileSync(FIXTURE, JSON.stringify(current, null, 1) + "\n");
     const saved = JSON.parse(readFileSync(FIXTURE, "utf-8")) as unknown;
-    expect(saved).toEqual(JSON.parse(JSON.stringify(current)));
+    expect(rounded(saved)).toEqual(rounded(JSON.parse(JSON.stringify(current))));
   });
 });
