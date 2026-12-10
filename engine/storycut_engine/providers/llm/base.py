@@ -111,9 +111,16 @@ NOT_CHAT = re.compile(
 )
 MODEL_GONE = re.compile(
     r"decommission|model_not_found|not[_ ]found|does not exist|no endpoints|is not supported"
-    r"|deprecated",
+    r"|deprecated|no longer available|unavailable for free",
     re.IGNORECASE,
 )
+# How many models a request tries when the default ones are gone.
+MAX_MODEL_TRIES = 4
+
+
+def suggested_models(message: str) -> list[str]:
+    """Models an error message suggests instead ("please use models/gemini-…")."""
+    return re.findall(r"models/([\w.-]+\w)", message)
 
 
 def pick_model(
@@ -157,20 +164,33 @@ class AutoModel:
         return options.get("model") or self._picked.get(key) or self._info.default_model or ""
 
     async def run(self, options: LlmOptions, key: str, call: Callable[[str], Awaitable[T]]) -> T:
-        """Runs `call` with the model; once more with an available one if a default is gone."""
+        """Runs `call` with the model; with available ones if a default model is gone."""
         model = self.current(options, key)
-        try:
-            return await call(model)
-        except ProviderError as exc:
-            if options.get("model") or not is_model_gone(exc):
-                raise
-            models = [m for m in await self._list(key) if m != model]
-            next_model = pick_model(models, self._preferred, self._prefer)
-            if next_model is None:
-                raise
-            log.warning("%s: model %s is gone, using %s", self._info.id, model, next_model)
-            self._picked[key] = next_model
-            return await call(next_model)
+        tried: list[str] = []
+        models: list[str] | None = None
+        while True:
+            try:
+                result = await call(model)
+            except ProviderError as exc:
+                if options.get("model") or not is_model_gone(exc):
+                    raise
+                tried.append(model)
+                if len(tried) >= MAX_MODEL_TRIES:
+                    raise
+                if models is None:
+                    models = await self._list(key)
+                left = [m for m in models if m not in tried]
+                # A model the service itself suggests comes first, if the key can use it.
+                preferred = [*suggested_models(exc.message), *self._preferred]
+                next_model = pick_model(left, preferred, self._prefer)
+                if next_model is None:
+                    raise
+                log.warning("%s: model %s is gone, trying %s", self._info.id, model, next_model)
+                model = next_model
+                continue
+            if tried:
+                self._picked[key] = model
+            return result
 
     def health(self, options: LlmOptions, key: str, models: list[str]) -> HealthStatus:
         """The health of a service given its models: the chosen model, or a picked one."""
