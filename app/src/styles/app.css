@@ -551,3 +551,9 @@ body.dragging-asset, body.dragging-asset * { cursor: copy !important; }
 .pace-long_shot { color: var(--warning); }
 .pace-dense_speech, .pace-silence { color: var(--danger); }
 .pace-no_accents { color: var(--track-graphics); }
+.thumb-grid { display: flex; flex-direction: column; gap: 14px; }
+.thumb-card { display: flex; flex-direction: column; gap: 6px; }
+.thumb-views { display: flex; gap: 10px; align-items: flex-start; }
+.thumb-big { flex: 1; min-width: 0; width: 100%; aspect-ratio: 16 / 9; border-radius: 6px; background: var(--bg-2, #111); }
+.thumb-small-wrap { display: flex; flex-direction: column; gap: 4px; width: 168px; flex: none; }
+.thumb-small { width: 168px; height: 94px; border-radius: 4px; }

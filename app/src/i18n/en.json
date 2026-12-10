@@ -1636,7 +1636,25 @@
     "tags": "Tags",
     "tagsHint": "comma-separated",
     "tagsDropped": "Over the 500-character limit: {{tags}}",
-    "thumbnailTexts": "Thumbnail texts",
+    "thumbnails": {
+      "heading": "Thumbnails (1280×720)",
+      "noFrames": "No pictures on the main track yet: assemble the video to get frames.",
+      "textHint": "Big text: 2–5 words",
+      "smallHint": "This is how big the thumbnail is in the list next to a video and on phones.",
+      "smallSize": "text {{px}} px high",
+      "layout": { "left": "Text on the left", "bottom": "Text at the bottom", "center": "Text in the middle" },
+      "prevFrame": "Previous frame",
+      "nextFrame": "Next frame",
+      "frame": "frame {{n}} of {{count}}",
+      "problem": {
+        "tooLong": "Too long: at a readable size the text does not fit. Shorten it.",
+        "wordy": "Many words: a thumbnail is read in a second, 2–5 words are better.",
+        "contrast": "The background behind the text is bright: choose another frame or layout.",
+        "noFrame": "No frame: the thumbnail has a plain background.",
+        "noText": "No text.",
+        "frameFailed": "The frame could not be read: try another one."
+      }
+    },
     "copy": "Copy",
     "copied": "Copied",
     "save": "Save files",

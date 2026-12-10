@@ -5,6 +5,7 @@
 
 import type { Job, Project, Timeline } from "../engine/types";
 import { projectSources, sourcesText } from "./facts";
+import type { ThumbnailSpec } from "./thumbnail";
 import { hasSubtitles, toSrt } from "./subtitles";
 import { briefOf, narrationOf, scriptOf } from "./wizard";
 
@@ -31,6 +32,8 @@ export interface YoutubeState {
   description?: string;
   tags?: string[];
   thumbnail_texts?: string[];
+  /** The author's changes to the three thumbnails (lib/thumbnail.ts, ADR 0066). */
+  thumbnails?: ThumbnailSpec[];
   /** Where the files were saved last (desktop). */
   saved?: { folder: string; absolute_path: string; at: number } | null;
 }
