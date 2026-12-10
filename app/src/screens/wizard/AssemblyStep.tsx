@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { ExportPanel } from "../../components/ExportPanel";
 import { YouTubePanel } from "../../components/YouTubePanel";
+import { LicensesDialog } from "../../components/LicensesDialog";
 import { AutoGraphics } from "../../components/AutoGraphics";
 import { AutoAmbience } from "../../components/AutoAmbience";
 import { AutoSpots } from "../../components/AutoSpots";
@@ -126,6 +127,7 @@ export function AssemblyStep({
             <strong>{t("youtube.heading")}</strong>
             <YouTubePanel />
           </div>
+          <LicensesDialog canReplace={false} />
         </>
       )}
     </div>

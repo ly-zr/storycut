@@ -1654,7 +1654,11 @@
       "textHint": "Big text: 2–5 words",
       "smallHint": "This is how big the thumbnail is in the list next to a video and on phones.",
       "smallSize": "text {{px}} px high",
-      "layout": { "left": "Text on the left", "bottom": "Text at the bottom", "center": "Text in the middle" },
+      "layout": {
+        "left": "Text on the left",
+        "bottom": "Text at the bottom",
+        "center": "Text in the middle"
+      },
       "prevFrame": "Previous frame",
       "nextFrame": "Next frame",
       "frame": "frame {{n}} of {{count}}",
@@ -1671,5 +1675,95 @@
     "copied": "Copied",
     "save": "Save files",
     "saved": "Saved to {{folder}}"
+  },
+  "licenses": {
+    "title": "Project licenses",
+    "buttonHint": "Licenses of every picture, video, music and sound of the video, and their problems",
+    "button_one": "Licenses: {{count}} problem",
+    "button_other": "Licenses: {{count}} problems",
+    "youtubeWarning_one": "{{count}} asset has a license problem: check it before publishing.",
+    "youtubeWarning_other": "{{count}} assets have license problems: check them before publishing.",
+    "intro": "Everything on the timeline (in every language version) except the voice-over. Errors can lead to a claim or lost monetization; warnings are worth checking. Credits from here go to the description of the YouTube package.",
+    "class": {
+      "free": "PD / CC0",
+      "attribution": "CC BY",
+      "share_alike": "CC BY-SA",
+      "stock": "Stocks",
+      "generated": "Generated",
+      "manual_ai": "Web AI",
+      "own": "Own work",
+      "user": "Own file",
+      "noncommercial": "Non-commercial",
+      "no_derivatives": "No derivatives",
+      "unknown": "Unknown"
+    },
+    "classHint": {
+      "free": "Public domain: use it any way, no credit needed.",
+      "attribution": "Free to use and change, but the author must be credited in the description.",
+      "share_alike": "The author must be credited; a changed version is shared under the same license.",
+      "stock": "Free under the stock's license; credit is optional.",
+      "generated": "Made by a generator of the app, under its model's license.",
+      "manual_ai": "Made by hand in a web AI service: its terms apply.",
+      "own": "Your own work.",
+      "user": "Your file with no license given.",
+      "noncommercial": "NC: not allowed in a monetized video.",
+      "no_derivatives": "ND: the material may not be changed.",
+      "unknown": "The license is missing or not recognized."
+    },
+    "allClear_one": "{{count}} asset, no problems",
+    "allClear_other": "{{count}} assets, no problems",
+    "errors_one": "{{count}} with an error",
+    "errors_other": "{{count}} with errors",
+    "warnings_one": "{{count}} with a warning",
+    "warnings_other": "{{count}} with warnings",
+    "unused_one": "{{count}} more in the media library is not used",
+    "unused_other": "{{count}} more in the media library are not used",
+    "onlyProblems": "Problems only",
+    "copy": "Copy list",
+    "copied": "List copied.",
+    "save": "Save licenses.txt",
+    "saved": "Saved: {{path}}",
+    "empty": "The video has no pictures, footage, music or sounds yet.",
+    "noProblems": "No problems.",
+    "use": {
+      "pictures": "Images and footage",
+      "music": "Music",
+      "sounds": "Sound effects"
+    },
+    "licensePage": "License text",
+    "author": "Author: {{author}}",
+    "made": "Made with: {{by}}",
+    "uses_one": "{{count}} clip, from {{at}}",
+    "uses_other": "{{count}} clips, from {{at}}",
+    "languages": "in versions: {{languages}}",
+    "credit": "In the description: {{line}}",
+    "issue": {
+      "noncommercial": "Non-commercial license (NC): not allowed in a monetized video. Replace it.",
+      "unknown": "Unknown license: there is no sure way to use it. Replace it or give the license.",
+      "sa_music": "Music under CC BY-SA: in a video it is adapted, and SA would bind the whole video. Replace it.",
+      "no_derivatives": "No derivatives (ND): cropping, camera moves, filters and editing may count as changes. Better replace it.",
+      "unconfirmed": "Your file has no license. Mark it as your own work, or give the license and author.",
+      "no_author": "The license asks for the author, who is unknown. Enter the author or a ready credit line.",
+      "no_source": "No link to the source: nothing to prove the license with if the video is claimed.",
+      "share_alike": "CC BY-SA: if you changed the picture (upscale, colorize, parallax), its new version may only be shared under the same license.",
+      "service_terms": "Made in a web AI service: check that its terms allow commercial use."
+    },
+    "show": "Show",
+    "replace": "Replace",
+    "source": "Source",
+    "edit": "Details",
+    "field": {
+      "license": "License",
+      "author": "Author",
+      "url": "Link to the source",
+      "attribution": "Credit line",
+      "attributionHint": "When empty: author, license and link",
+      "ownHint": "For your own photos and drawings choose \"Own work\". A CC BY license adds a line to the video's description.",
+      "apply": "Save"
+    },
+    "report": {
+      "heading": "Licenses of the material of \"{{title}}\"",
+      "made": "made with: {{by}}"
+    }
   }
 }
