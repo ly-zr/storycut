@@ -528,3 +528,17 @@ body.dragging-asset, body.dragging-asset * { cursor: copy !important; }
 .voice-word.homograph { border-bottom: 1px dotted var(--warning); }
 .homograph-list { display: flex; flex-direction: column; gap: 2px; max-height: 260px; overflow-y: auto; }
 .homograph-row { display: flex; align-items: center; gap: 6px; }
+
+/* Pace map (ADR 0057) */
+.pace-button.warn { color: var(--warning); }
+.pace-list { display: flex; flex-direction: column; gap: 8px; max-height: 60vh; overflow-y: auto; min-width: 420px; }
+.pace-card { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-2); }
+.pace-card p { margin: 0; }
+.pace-card-title { gap: 6px; font-weight: 500; }
+.pace-popover { width: 340px; padding: 0; }
+.pace-popover .pace-card { border: none; background: transparent; }
+.pace-icon { display: inline-flex; }
+.pace-no_hook { color: var(--accent); }
+.pace-long_shot { color: var(--warning); }
+.pace-dense_speech, .pace-silence { color: var(--danger); }
+.pace-no_accents { color: var(--track-graphics); }

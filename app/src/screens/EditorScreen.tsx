@@ -1,4 +1,4 @@
-import { Captions, Clapperboard, Copy, Keyboard, Redo2, Replace, Scissors, Trash2, Undo2, ZoomIn, ZoomOut } from "lucide-react";
+import { Captions, Clapperboard, Copy, Gauge, Keyboard, Redo2, Replace, Scissors, Trash2, Undo2, ZoomIn, ZoomOut } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ClipInspector } from "../components/ClipInspector";
@@ -11,7 +11,9 @@ import { Modal } from "../components/Modal";
 import { PreviewPlayer } from "../components/PreviewPlayer";
 import { ReplaceDialog } from "../components/ReplaceDialog";
 import { SubtitlesDialog } from "../components/SubtitlePanel";
+import { PaceList, PacePopover, paceSummary, type PaceActions } from "../components/PaceMap";
 import { Timeline } from "../components/Timeline";
+import { paceIssues, type PaceIssue } from "../lib/paceMap";
 import { runAction, type ActionContext } from "../lib/editorActions";
 import { actionOf, comboOf, loadKeymap, type Action, type Keymap } from "../lib/hotkeys";
 import { useProxies } from "../lib/proxies";
@@ -50,6 +52,11 @@ export function EditorScreen() {
   const [libraryTab, setLibraryTab] = useState<"media" | "graphics">("media");
   const [keymap, setKeymap] = useState<Keymap>(loadKeymap);
   const [showKeys, setShowKeys] = useState(false);
+  const [paceOpen, setPaceOpen] = useState(false);
+  const [paceIssue, setPaceIssue] = useState<{ issue: PaceIssue; x: number; y: number } | null>(null);
+  const closePaceIssue = useCallback(() => setPaceIssue(null), []);
+  const issues = useMemo(() => (project ? paceIssues(project) : []), [project]);
+  const paceActions = useMemo<PaceActions>(() => ({ openGraphics: () => setLibraryTab("graphics") }), []);
   useProxies();
 
   const ctx = useMemo<ActionContext>(() => ({ setZoom: (change) => setZoom((z) => clampZoom(change(z))) }), []);
@@ -164,6 +171,11 @@ export function EditorScreen() {
               <Captions size={14} />
               {t("subtitles.button")}
             </button>
+            <span className="tl-sep" />
+            <button className={`btn ghost small ${issues.length ? "pace-button warn" : "pace-button"}`} title={paceSummary(project, issues, t)} onClick={() => setPaceOpen(true)}>
+              <Gauge size={14} />
+              {t("pace.button", { count: issues.length })}
+            </button>
             {shuttle !== 0 && <span className="faint small">{t("editor.shuttle", { speed: shuttle })}</span>}
           </div>
           <div className="row">
@@ -179,7 +191,13 @@ export function EditorScreen() {
             </button>
           </div>
         </div>
-        <Timeline pxPerSecond={zoom} onZoom={setZoom} onClipMenu={(clipId, x, y) => setMenu({ clipId, x, y })} />
+        <Timeline
+          pxPerSecond={zoom}
+          onZoom={setZoom}
+          onClipMenu={(clipId, x, y) => setMenu({ clipId, x, y })}
+          pace={issues}
+          onPaceIssue={(issue, x, y) => setPaceIssue({ issue, x, y })}
+        />
       </section>
       {exporting && (
         <Modal title={t("export.title")} onClose={() => setExporting(false)}>
@@ -206,6 +224,12 @@ export function EditorScreen() {
       )}
       {replacing && <ReplaceDialog clipId={replacing} />}
       {subtitlesOpen && <SubtitlesDialog />}
+      {paceOpen && (
+        <Modal title={t("pace.title")} onClose={() => setPaceOpen(false)}>
+          <PaceList issues={issues} actions={paceActions} onDone={() => setPaceOpen(false)} />
+        </Modal>
+      )}
+      {paceIssue && <PacePopover issue={paceIssue.issue} x={paceIssue.x} y={paceIssue.y} actions={paceActions} onClose={closePaceIssue} />}
       {showKeys && <HotkeysDialog keymap={keymap} onChange={setKeymap} onClose={() => setShowKeys(false)} />}
     </div>
   );
