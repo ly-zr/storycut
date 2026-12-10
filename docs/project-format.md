@@ -42,7 +42,9 @@
   "variants": { "en": LanguageVersion },   // версии на других языках (ADR 0063)
   "translation": { "from": "ru",           // открытая версия переведена с этого языка
                    "glossary": [ { "source": "Мехмед II", "target": "Mehmed II" } ],
-                   "title_done": true, "texts_job_id": null, "texts_error": null } | null,
+                   "title_done": true, "texts_job_id": null, "texts_error": null,
+                   "graphics_job_id": null, "graphics_ids": [],  // перевод текстов графики
+                   "graphics_error": null } | null,                // (ADR 0064)
   "publish": { "chapters": [], "title": "", "description": "", "tags": [] }
 }
 ```
@@ -227,7 +229,10 @@ Track {
                                 // у дорожки графики: { "theme": "cinematic" } — или staff,
                                 // analytic, noir, science, legend (ADR 0018, 0019);
                                 // дорожка эффектов «Атмосфера»: { "ambience": true } (ADR 0036);
-                                // дорожка «Эффекты» (точечные звуки): { "spots": true } (ADR 0037)
+                                // дорожка «Эффекты» (точечные звуки): { "spots": true } (ADR 0037);
+                                // у основного видео: { "scene_times": { "<scene_id>": [start_us,
+                                // end_us] } } — время сцен (от начала речи), под которое лежат
+                                // графика, доп. видео, музыка и эффекты (ADR 0064)
   "clips": [ Clip ]
 }
 Clip {
@@ -260,6 +265,8 @@ Clip {
                                 // \n) и words [{text, start_us, end_us}] от начала клипа;
                                 // у графики (template_id шаблона, ADR 0018): тексты шаблона,
                                 // например { "date": "29 мая 1453", "caption": "…" };
+                                // translate_from: "ru" — тексты графики ещё на языке
+                                // источника и ждут перевода (ADR 0064);
                                 // клип-видео из картинки помнит её: parallax { source, motion,
                                 // pattern, strength } (ADR 0053) или animate { source, motion,
                                 // prompt, seed, model, size, boomerang? } (ADR 0061, 0062)

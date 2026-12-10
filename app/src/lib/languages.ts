@@ -8,7 +8,9 @@
 // A translation keeps the scenes of its source: each paragraph is translated in parts cut where
 // scenes change, and every scene gets the translated words of its parts (Paragraph.pieces).
 
-import { LANGUAGES, type GlossaryTerm, type Job, type Language, type Paragraph, type Project, type Scene, type ScriptChapter, type Timeline, type Translation } from "../engine/types";
+import { LANGUAGES, type Clip, type GlossaryTerm, type Job, type Language, type Paragraph, type Project, type Scene, type ScriptChapter, type Timeline, type Translation } from "../engine/types";
+import { TEMPLATES } from "../motion/graphics";
+import { framedTimes, sceneTimesOf, withFrame } from "./retime";
 import { paragraphWords, retimeScenes, scenesOf, withScenes } from "./storyboard";
 import { scriptOf, withScript } from "./wizard";
 
@@ -133,12 +135,21 @@ export function switchLanguage(project: Project, target: Language): Project {
   return withVersion({ ...project, language: target, variants }, incoming);
 }
 
-/** The timeline of a new translation: the source's, without its voice-over and subtitles. */
-function withoutSpeech(timeline: Timeline): Timeline {
-  return {
-    ...timeline,
-    tracks: timeline.tracks.map((t) => (t.kind === "voice" || t.kind === "subtitles" ? { ...t, clips: [] } : t)),
-  };
+/**
+ * The timeline of a new translation: the source's, without its voice-over and subtitles. It
+ * keeps the scene times its graphics, music and effects were laid for, so the first assembly
+ * of the translation moves them to the translated narration (ADR 0064); graphics are marked
+ * for the translation of their texts.
+ */
+function translatedTimeline(project: Project): Timeline {
+  const timeline = project.timeline;
+  const tracks = timeline.tracks.map((t) => {
+    if (t.kind === "voice" || t.kind === "subtitles") return { ...t, clips: [] };
+    if (t.kind !== "graphics" || t.locked) return t;
+    return { ...t, clips: t.clips.map((c) => (graphicTexts(c) ? { ...c, params: { ...c.params, translate_from: project.language } } : c)) };
+  });
+  const retimed = retimeScenes(project);
+  return withFrame({ ...timeline, tracks }, framedTimes(timeline) ?? sceneTimesOf(retimed.scenes, retimed.stale));
 }
 
 /**
@@ -159,7 +170,7 @@ export function createVersion(project: Project, target: Language): Project {
     scenes: {},
     voices: {},
     facts: [],
-    timeline: withoutSpeech(project.timeline),
+    timeline: translatedTimeline(project),
     publish: {},
     translation: { from: project.language, glossary: [], title_done: false, texts_job_id: null, texts_error: null },
   };
@@ -385,7 +396,9 @@ export function translationProgress(project: Project): { done: number; total: nu
 /** True while chapters or texts of the open version are being translated. */
 export const isTranslating = (project: Project): boolean =>
   !!project.translation &&
-  (!!project.translation.texts_job_id || scriptOf(project).chapters.some((c) => c.job_id || (c.translated === false && !c.error)));
+  (!!project.translation.texts_job_id ||
+    !!project.translation.graphics_job_id ||
+    scriptOf(project).chapters.some((c) => c.job_id || (c.translated === false && !c.error)));
 
 /** Params of script.translate for a chapter, or null when it has nothing to translate. */
 export function chapterRequest(project: Project, chapter: ScriptChapter): Record<string, unknown> | null {
@@ -483,6 +496,11 @@ export function applyTranslateJob(project: Project, job: Job): Project | null {
   const result = (job.result ?? {}) as { title?: string; items?: TranslatedItem[]; terms?: GlossaryTerm[] };
   const glossary = (p: Project) => (ok ? withTranslation(p, (t) => ({ ...t, glossary: mergeGlossary(t.glossary, result.terms ?? []) })) : p);
 
+  if (translation.graphics_job_id === job.id) {
+    const next = withTranslation(project, (t) => ({ ...t, graphics_job_id: null, graphics_ids: [], graphics_error: ok ? null : failure(job) }));
+    return ok ? glossary(withGraphicTexts(next, translation.graphics_ids ?? [], result.items ?? [])) : next;
+  }
+
   if (translation.texts_job_id === job.id) {
     const title = (result.items ?? []).find((i) => i.id === "title")?.parts.join(" ").trim().slice(0, MAX_TITLE);
     const next = withTranslation(project, (t) => ({
@@ -509,4 +527,90 @@ export function applyTranslateJob(project: Project, job: Job): Project | null {
 }
 
 /** Jobs of the open version's translation (chapter jobs are in ScriptChapter.job_id). */
-export const translationJobIds = (project: Project): string[] => (project.translation?.texts_job_id ? [project.translation.texts_job_id] : []);
+export const translationJobIds = (project: Project): string[] =>
+  [project.translation?.texts_job_id, project.translation?.graphics_job_id].filter((id): id is string => !!id);
+
+// -- texts of graphics ----------------------------------------------------------------------------
+
+/** Clips of graphics whose texts one script.translate job carries. */
+export const GRAPHICS_BATCH = 40;
+/** Parameter kinds that are words on screen; places, shapes and choices stay as they are. */
+const TEXT_KINDS = new Set(["text", "multiline"]);
+/** Ids script.translate accepts as item ids. */
+const ITEM_ID = /^[A-Za-z0-9_.:-]{1,64}$/;
+
+/** The texts of a graphic to translate (the keys of its non-empty text parameters), or null. */
+export function graphicTexts(clip: Clip): { keys: string[]; parts: string[] } | null {
+  const tpl = TEMPLATES[clip.template_id ?? ""];
+  if (!tpl || !ITEM_ID.test(clip.id)) return null;
+  const keys = tpl.params.filter((p) => TEXT_KINDS.has(p.kind) && typeof clip.params?.[p.key] === "string" && (clip.params[p.key] as string).trim()).map((p) => p.key);
+  return keys.length ? { keys, parts: keys.map((k) => clip.params[k] as string) } : null;
+}
+
+const marked = (clip: Clip): boolean => typeof clip.params?.translate_from === "string";
+
+/** Graphics of the open version whose texts are still in the source language. */
+export const untranslatedGraphics = (project: Project): Clip[] =>
+  project.timeline.tracks.filter((t) => t.kind === "graphics" && !t.locked).flatMap((t) => t.clips.filter((c) => marked(c) && graphicTexts(c)));
+
+/** True when the texts of graphics should be sent now: after the chapters, one job at a time. */
+export function graphicsWanted(project: Project): boolean {
+  const t = project.translation;
+  if (!t || t.graphics_job_id || t.graphics_error || t.texts_job_id || !sourceVersion(project)) return false;
+  if (scriptOf(project).chapters.some((c) => c.translated === false || c.job_id)) return false;
+  return untranslatedGraphics(project).length > 0;
+}
+
+/** Params of script.translate for the next texts of graphics, with the clips they carry. */
+export function graphicsRequest(project: Project): { ids: string[]; params: Record<string, unknown> } | null {
+  const source = sourceVersion(project);
+  const translation = project.translation;
+  const clips = untranslatedGraphics(project).slice(0, GRAPHICS_BATCH);
+  if (!source || !translation || !clips.length) return null;
+  return {
+    ids: clips.map((c) => c.id),
+    params: {
+      source_language: translation.from,
+      language: project.language,
+      kind: "texts",
+      context: source.title,
+      glossary: translation.glossary.slice(0, MAX_GLOSSARY),
+      items: clips.map((c) => ({ id: c.id, parts: graphicTexts(c)!.parts })),
+    },
+  };
+}
+
+export const markGraphicsJob = (project: Project, ids: string[], jobId: string): Project =>
+  withTranslation(project, (t) => ({ ...t, graphics_job_id: jobId, graphics_ids: ids, graphics_error: null }));
+
+/**
+ * Puts translated texts into the graphics `ids`; every one of them loses its mark, so a text the
+ * model left out keeps the source's words instead of being asked for again and again.
+ */
+export function withGraphicTexts(project: Project, ids: string[], items: TranslatedItem[]): Project {
+  const wanted = new Set(ids);
+  const found = new Map(items.map((i) => [i.id, i.parts]));
+  let changed = false;
+  const tracks = project.timeline.tracks.map((track) => {
+    if (track.kind !== "graphics" || track.locked || !track.clips.some((c) => wanted.has(c.id) && marked(c))) return track;
+    const clips = track.clips.map((clip) => {
+      if (!wanted.has(clip.id) || !marked(clip)) return clip;
+      changed = true;
+      const params = { ...clip.params };
+      delete params.translate_from;
+      const texts = graphicTexts(clip);
+      const parts = found.get(clip.id);
+      const tpl = TEMPLATES[clip.template_id ?? ""];
+      if (texts && tpl && parts && parts.length === texts.keys.length) {
+        texts.keys.forEach((key, i) => {
+          const max = tpl.params.find((p) => p.key === key)?.max ?? 0;
+          const text = parts[i]!.trim();
+          if (text) params[key] = text.slice(0, max);
+        });
+      }
+      return { ...clip, params };
+    });
+    return { ...track, clips };
+  });
+  return changed ? { ...project, timeline: { ...project.timeline, tracks } } : project;
+}
