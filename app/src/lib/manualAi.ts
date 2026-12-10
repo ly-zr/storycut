@@ -19,7 +19,17 @@ export const MANUAL_SERVICES: ManualService[] = [
   { id: "copilot", name: "Copilot", url: "https://copilot.microsoft.com/" },
 ];
 
-export const manualService = (id: string): ManualService => MANUAL_SERVICES.find((s) => s.id === id) ?? MANUAL_SERVICES[0]!;
+/** Web chats for manual text: the script is written in the user's own account (ADR 0070). */
+export const MANUAL_TEXT_SERVICES: ManualService[] = [
+  { id: "claude", name: "Claude", url: "https://claude.ai/new" },
+  { id: "chatgpt", name: "ChatGPT", url: "https://chatgpt.com/" },
+  { id: "gemini", name: "Gemini", url: "https://gemini.google.com/app" },
+  { id: "grok", name: "Grok", url: "https://grok.com/" },
+  { id: "deepseek", name: "DeepSeek", url: "https://chat.deepseek.com/" },
+];
+
+export const manualService = (id: string, services: ManualService[] = MANUAL_SERVICES): ManualService =>
+  services.find((s) => s.id === id) ?? services[0]!;
 
 /** The prompt to paste into a web generator: the scene's picture, the look and the 16:9 frame. */
 export function manualPrompt(scene: Pick<Scene, "image_prompt" | "visual_description" | "text">, bible?: StyleBible): string {

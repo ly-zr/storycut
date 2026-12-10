@@ -36,6 +36,7 @@ from ..providers.base import ProviderError
 from ..providers.video import VideoGenerators, frames_for
 from ..providers.video.wan import FPS, MAX_FRAMES, SIZES
 from ..render.export import run_in_thread
+from .images import SpendMeter
 from .media import MEDIA_DIR
 from .parallax import (
     ParallaxCancelledError,
@@ -84,6 +85,11 @@ class AnimateParams(BaseModel):
     boomerang: bool = False
     # The point of the picture kept in view (the Ken Burns centre), in fractions of it.
     center: tuple[float, float] = (0.5, 0.5)
+    # A generator other than the first enabled one, e.g. a paid one for one clip (ADR 0071).
+    provider: str | None = Field(None, max_length=64)
+    model: str = Field("", max_length=200)
+    # The most a paid generator may spend on this clip, in USD.
+    budget_usd: float | None = Field(None, ge=0, le=1000)
 
 
 def full_motion_prompt(prompt: str) -> str:
@@ -218,7 +224,7 @@ def make_handler(
     async def animate(ctx: JobContext) -> dict[str, Any]:
         params = AnimateParams(**ctx.params)
         folder = project_folder(params.directory)
-        active = generators.active()
+        active = generators.pick(params.provider, params.model)
         if active is None:
             raise ValueError(
                 "no video generator is enabled — open Settings → AI providers → Video generation"
@@ -248,6 +254,8 @@ def make_handler(
             "seed": seed,
             "prompt": prompt,
             "source": params.path,
+            "provider": provider.info.id,
+            "cost_usd": None,
         }
         if out.is_file() and out.stat().st_size > 0:
             ctx.progress(1.0, "ready")
@@ -264,6 +272,12 @@ def make_handler(
                 ctx.check_cancelled()
                 ctx.progress(0.8 * part, message)
 
+            meter = SpendMeter(provider, options, params.budget_usd)
+            await meter.start()
+            seconds = model_duration_us(params) / 1_000_000
+            meter.price = meter.price * (10 if seconds > 5.05 else 5) if meter.paid_for else 0.0
+            if (over := await meter.over_budget()) is not None:
+                raise ValueError(over.replace("picture", "clip"))
             try:
                 video = await provider.animate(
                     (f"{source.stem}.png", start),
@@ -277,6 +291,7 @@ def make_handler(
                 ctx.check_cancelled()
                 ctx.progress(0.82, "download")
                 await fetch_video(http, video.download_url, raw)
+                result["cost_usd"] = await meter.paid()
             except ProviderError as exc:
                 raise ValueError(f"{exc.provider}: {exc.kind}: {exc.message}") from exc
             finally:

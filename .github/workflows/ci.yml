@@ -43,6 +43,9 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run build:web
+      - name: StoryCut Worker tests (ADR 0072)
+        working-directory: worker
+        run: node --test
 
       - name: Install Tauri system dependencies
         run: |

@@ -258,6 +258,18 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
             </datalist>
           </label>
           )}
+          {info.id === "cloudflare" && (
+            <label className="field">
+              <span>{t("providers.workerUrl")}</span>
+              <input
+                className="input"
+                placeholder="https://storycut-flux.<you>.workers.dev"
+                value={baseUrl}
+                onChange={(e) => setBaseUrl(e.target.value)}
+                onBlur={() => baseUrl !== entry.base_url && onPatch({ base_url: baseUrl.trim() })}
+              />
+            </label>
+          )}
           {info.mode === "local" && info.category !== "ranking" && (
             <label className="field">
               <span>{t("providers.serverUrl")}</span>
@@ -276,6 +288,8 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
           {info.id === "comfyui" && <p className="muted small pre">{t("providers.comfyuiHint")}</p>}
           {info.id === "comfyui_video" && <p className="muted small pre">{t("providers.comfyuiVideoHint")}</p>}
           {info.id === "pollinations" && <p className="muted small">{t("providers.pollinationsHint")}</p>}
+          {info.id === "cloudflare" && <p className="muted small pre">{t(web ? "providers.cloudflareWebHint" : "providers.cloudflareHint")}</p>}
+          {info.key_name === "kie" && <p className="muted small pre">{t("providers.kieHint")}</p>}
           {info.vram_mb && <p className="faint small">{t("providers.vram", { gb: (info.vram_mb / 1024).toFixed(1) })}</p>}
         </div>
       )}

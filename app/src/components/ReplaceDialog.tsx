@@ -1,12 +1,13 @@
 import { ClipboardPaste, ExternalLink, FileUp, Loader2, Search, Sparkles, Video } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { MediaAsset, MediaCandidate } from "../engine/types";
+import type { MediaAsset, MediaCandidate, ProvidersState } from "../engine/types";
 import { submitProjectJob, waitForJob } from "../lib/jobs";
 import { clipScenes, fileName, IMPORT_TYPES, libraryAssets, replaceable } from "../lib/library";
 import { bibleOf } from "../lib/styleBible";
 import { assetFor, canGenerate, generateRequests, patchScenes, withGenerated } from "../lib/storyboard";
 import { downloadCandidate, importFiles, replaceWith } from "../lib/libraryActions";
+import { budgetFor, defaultChoice, formatUsd, generatorsOf, priceOf, type GeneratorChoice } from "../lib/generators";
 import { MANUAL_SERVICES, manualPrompt, manualService, markManual, pastedPicture } from "../lib/manualAi";
 import { openUrl, pickMediaFiles } from "../lib/platform";
 import { formatDuration } from "../lib/time";
@@ -15,9 +16,10 @@ import { useEditor } from "../state/editor";
 import { useProject } from "../state/projectStore";
 import { AssetThumb } from "./AssetThumb";
 import { CandidateThumb } from "./CandidateThumb";
+import { GeneratorPicker } from "./GeneratorPicker";
 import { Modal } from "./Modal";
 
-type Tab = "candidates" | "search" | "library" | "manual" | "file";
+type Tab = "generate" | "manual" | "candidates" | "search" | "library" | "file";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -35,21 +37,25 @@ export function ReplaceDialog({ clipId }: { clipId: string }) {
     return scenes.flatMap((s) => s.candidates).filter((c) => !seen.has(c.id) && !!seen.add(c.id));
   }, [scenes]);
   const searchable = !!client?.capabilities.mediaSearch;
-  const [tab, setTab] = useState<Tab>(candidates.length ? "candidates" : searchable ? "search" : "library");
+  const [tab, setTab] = useState<Tab | null>(null);
   const [query, setQuery] = useState(scenes[0]?.search_queries[0] ?? "");
   const [found, setFound] = useState<MediaCandidate[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [canPaint, setCanPaint] = useState(false);
+  const [providers, setProviders] = useState<ProvidersState | null>(null);
+  const [choice, setChoice] = useState<GeneratorChoice | null>(null);
   const [serviceId, setServiceId] = useState(MANUAL_SERVICES[0]!.id);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (!client?.capabilities.mediaSearch) return;
-    // An image generator is enabled (ComfyUI, ADR 0042): the dialog can make a new picture.
+    // Image generators (ADR 0042, 0071): free ones and paid ones, chosen for this picture.
     client.providers().then(
-      (s) => setCanPaint((s.settings.image ?? []).some((e) => e.enabled && s.providers.some((p) => p.id === e.id))),
-      () => setCanPaint(false),
+      (s) => {
+        setProviders(s);
+        setChoice((c) => c ?? defaultChoice(generatorsOf(s, "image")));
+      },
+      () => setProviders(null),
     );
   }, [client]);
 
@@ -93,10 +99,20 @@ export function ReplaceDialog({ clipId }: { clipId: string }) {
   // The clip's picture can steer a new one (IP-Adapter, ADR 0043): the same face, place, look.
   const currentAsset = current ? (project.assets[current] as MediaAsset | undefined) : undefined;
   const reference = currentAsset?.kind === "image" ? currentAsset.path : undefined;
+  const generators = generatorsOf(providers, "image");
+  const canPaint = !!choice && generators.some((g) => g.ready);
+  const chosen = generators.find((g) => g.info.id === choice?.provider);
+  const price = chosen && choice ? priceOf(chosen.info, choice.model) : null;
   const generate = (like?: string) =>
     attempt(like ? "generateLike" : "generate", async () => {
       const request = generateRequests([paintScene!], directory, { reference: like, bible: bibleOf(project) })[0]!;
-      const job = await submitProjectJob("image.generate", request.params);
+      const job = await submitProjectJob("image.generate", {
+        ...request.params,
+        provider: choice!.provider,
+        model: choice!.model,
+        // A paid generator gets a limit just above one picture (ADR 0071).
+        ...(price !== null ? { budget_usd: budgetFor(price) } : {}),
+      });
       const done = await waitForJob(job.id);
       if (done.status !== "done") throw new Error(done.error || done.status);
       type Made = { candidates: MediaCandidate[]; chosen: Parameters<typeof assetFor>[2] | null; error: string | null };
@@ -163,43 +179,55 @@ export function ReplaceDialog({ clipId }: { clipId: string }) {
   pasteRef.current = takePicture;
 
   const visuals = libraryAssets(project).filter((a): a is MediaAsset => a.kind !== "audio");
-  const tabs: Tab[] = ["candidates", ...(searchable ? (["search"] as Tab[]) : []), "library", ...(client?.importMedia && manualScene ? (["manual"] as Tab[]) : []), ...(client?.importMedia ? (["file"] as Tab[]) : [])];
+  const tabs: Tab[] = [
+    ...(canPaint && paintScene ? (["generate"] as Tab[]) : []),
+    ...(client?.importMedia && manualScene ? (["manual"] as Tab[]) : []),
+    "candidates", ...(searchable ? (["search"] as Tab[]) : []), "library", ...(client?.importMedia ? (["file"] as Tab[]) : [])];
+
+  // Generate or paste by hand first (the two ways to change one picture), then the rest.
+  const shown: Tab = tab && tabs.includes(tab) ? tab : tabs.includes("generate") ? "generate" : candidates.length ? "candidates" : searchable ? "search" : "library";
 
   return (
     <Modal title={t("replace.title")} onClose={close} wide>
       <div className="replace">
         <div className="tabs">
           {tabs.map((id) => (
-            <button key={id} className={`tab ${tab === id ? "active" : ""}`} onClick={() => setTab(id)}>
+            <button key={id} className={`tab ${shown === id ? "active" : ""}`} onClick={() => setTab(id)}>
               {t(`replace.tabs.${id}`)}
             </button>
           ))}
         </div>
         {scenes[0] && <p className="faint small replace-scene">{scenes[0].visual_description || scenes[0].text}</p>}
 
-        {tab === "candidates" && canPaint && paintScene && (
-          <div className="row">
-            <button className="btn" disabled={!!busy} title={paintScene.image_prompt} onClick={() => void generate()}>
-              {busy === "generate" ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />}
-              {t("replace.generate")}
-            </button>
-            {reference && (
-              <button className="btn" disabled={!!busy} title={t("replace.generateLikeHint")} onClick={() => void generate(reference)}>
-                {busy === "generateLike" ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />}
-                {t("replace.generateLike")}
+        {shown === "generate" && paintScene && choice && (
+          <div className="column">
+            <p className="small">{t("replace.generateTabHint")}</p>
+            <GeneratorPicker generators={generators} value={choice} onChange={setChoice} disabled={!!busy} />
+            <div className="row">
+              <button className="btn primary" disabled={!!busy || !chosen?.ready} title={paintScene.image_prompt} onClick={() => void generate()}>
+                {busy === "generate" ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />}
+                {t("replace.generate")}
+                {price !== null && ` · ≈${formatUsd(price)}`}
               </button>
-            )}
-            <span className="faint small">{t("replace.generateHint")}</span>
+              {reference && choice.provider === "comfyui" && (
+                <button className="btn" disabled={!!busy} title={t("replace.generateLikeHint")} onClick={() => void generate(reference)}>
+                  {busy === "generateLike" ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />}
+                  {t("replace.generateLike")}
+                </button>
+              )}
+            </div>
+            <textarea className="input" readOnly rows={3} value={paintScene.image_prompt} />
+            <p className="faint small">{t("replace.generateHint")}</p>
           </div>
         )}
-        {tab === "candidates" &&
+        {shown === "candidates" &&
           (candidates.length ? (
             <CandidateGrid items={candidates} selected={chosenCandidate} busy={busy} onPick={(c) => void pickCandidate(c)} />
           ) : (
             <p className="note">{t(scenes.length ? "replace.noCandidates" : "replace.noScene")}</p>
           ))}
 
-        {tab === "search" && (
+        {shown === "search" && (
           <>
             <form
               className="row"
@@ -219,7 +247,7 @@ export function ReplaceDialog({ clipId }: { clipId: string }) {
           </>
         )}
 
-        {tab === "library" &&
+        {shown === "library" &&
           (visuals.length ? (
             <div className="replace-grid">
               {visuals.map((asset) => (
@@ -244,7 +272,7 @@ export function ReplaceDialog({ clipId }: { clipId: string }) {
             <p className="note">{t("library.nothing")}</p>
           ))}
 
-        {tab === "manual" && manualScene && (
+        {shown === "manual" && manualScene && (
           <div className="column">
             <p className="small">{t("replace.manualHint")}</p>
             <div className="row">
@@ -277,7 +305,7 @@ export function ReplaceDialog({ clipId }: { clipId: string }) {
           </div>
         )}
 
-        {tab === "file" && (
+        {shown === "file" && (
           <div className="column">
             <p className="small">{t("replace.fileHint")}</p>
             <div className="row">

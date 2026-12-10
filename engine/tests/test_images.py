@@ -398,7 +398,7 @@ def test_generate_job_online(tmp_path: Path) -> None:
         ).raise_for_status()
         state = client.get("/api/providers").json()
         chain = [{**e, "enabled": e["id"] == "pollinations"} for e in state["settings"]["image"]]
-        assert [e["id"] for e in chain] == ["comfyui", "pollinations"]
+        assert [e["id"] for e in chain] == ["comfyui", "pollinations", "cloudflare", "kie_image"]
         client.put(
             "/api/providers/settings", json={**state["settings"], "image": chain}
         ).raise_for_status()

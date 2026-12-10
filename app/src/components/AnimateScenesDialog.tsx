@@ -8,6 +8,8 @@ import {
   type AnimateSize,
 } from "../lib/animate";
 import { animateClip, usePendingAnimations } from "../lib/animateQueue";
+import { billedSeconds, choiceParams, formatUsd, priceOf, useGenerators } from "../lib/generators";
+import { GeneratorPicker } from "./GeneratorPicker";
 import { formatDuration } from "../lib/time";
 import { useEngine } from "../state/engineStore";
 import { useProject } from "../state/projectStore";
@@ -31,11 +33,18 @@ export function AnimateScenesDialog({ onClose }: { onClose: () => void }) {
   const [boomerang, setBoomerang] = useState(false);
   const picks = useMemo(() => (project ? pickScenesToAnimate(project, count) : []), [project, count]);
   const [skipped, setSkipped] = useState<Set<string>>(new Set());
+  const [generators, choice, setChoice] = useGenerators("video");
 
   if (!project) return null;
   const chosen = picks.filter((p) => !skipped.has(p.clip_id) && !(p.clip_id in pending));
   const minutes = chosen.reduce((sum, p) => sum + animateMinutes(p.duration_us, size, boomerang || p.boomerang), 0);
   const time = hours(minutes);
+  // A paid generator (ADR 0071): what the chosen clips cost, each with its own limit.
+  const chosenGenerator = generators.find((g) => g.info.id === choice?.provider);
+  const price = chosenGenerator && choice ? priceOf(chosenGenerator.info, choice.model) : null;
+  const secondsOf = (pick: { duration_us: number; boomerang: boolean }) =>
+    billedSeconds(boomerang || pick.boomerang ? pick.duration_us / 2 : pick.duration_us);
+  const cost = price === null ? null : chosen.reduce((sum, p) => sum + price * secondsOf(p), 0);
 
   const toggle = (id: string) =>
     setSkipped((s) => {
@@ -47,11 +56,12 @@ export function AnimateScenesDialog({ onClose }: { onClose: () => void }) {
 
   const queue = (event: React.FormEvent) => {
     event.preventDefault();
+    if (cost !== null && !window.confirm(t("generators.clipsConfirm", { count: chosen.length, usd: formatUsd(cost) }))) return;
     const clips = new Map(project.timeline.tracks.flatMap((tr) => tr.clips).map((c) => [c.id, c]));
     for (const pick of chosen) {
       const clip = clips.get(pick.clip_id);
       // Jobs run one at a time in the GPU queue; each result goes into its own clip.
-      if (clip) void animateClip(clip, pick.prompt, size, boomerang || pick.boomerang);
+      if (clip) void animateClip(clip, pick.prompt, size, boomerang || pick.boomerang, choiceParams(generators, choice, secondsOf(pick)));
     }
     onClose();
   };
@@ -113,8 +123,11 @@ export function AnimateScenesDialog({ onClose }: { onClose: () => void }) {
                 })}
               </div>
             )}
+            {choice && generators.length > 1 && <GeneratorPicker generators={generators} value={choice} onChange={setChoice} />}
             <p className="small">
-              {t("animateScenes.total", { count: chosen.length, hours: time.h, minutes: time.m })}
+              {cost !== null
+                ? t("generators.clipsTotal", { count: chosen.length, usd: formatUsd(cost) })
+                : t("animateScenes.total", { count: chosen.length, hours: time.h, minutes: time.m })}
             </p>
             <p className="small faint">{t("animateScenes.note")}</p>
           </>

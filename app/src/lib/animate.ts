@@ -46,6 +46,9 @@ export interface AnimateResult {
   model: string;
   seed: number;
   prompt: string;
+  /** A clip from a paid service (ADR 0071): what it cost, in USD. */
+  cost_usd?: number | null;
+  provider?: string;
 }
 
 export function animateOf(clip: Clip): AnimateMark | null {
@@ -119,6 +122,8 @@ export function animateParams(
 
 /** The video asset made from a picture: the picture's source, author and license stay. */
 export function animateAsset(id: string, picture: MediaAsset, result: AnimateResult): MediaAsset {
+  // The picture's own price is not the clip's: a paid clip carries what it cost (ADR 0071).
+  const { cost_usd: _pictureCost, ...origin } = picture.origin;
   return {
     id,
     kind: "video",
@@ -127,7 +132,7 @@ export function animateAsset(id: string, picture: MediaAsset, result: AnimateRes
     width: result.width,
     height: result.height,
     duration_us: result.duration_us,
-    origin: { ...picture.origin },
+    origin: result.cost_usd ? { ...origin, cost_usd: result.cost_usd } : origin,
   };
 }
 

@@ -87,7 +87,7 @@
       "sound": "Background music, sound effects and volume.",
       "edit": "Automatic assembly, manual edits and export."
     },
-    "noProvider": "No text model is available. Add a free key (Gemini, Groq or OpenRouter) or enable Ollama in Settings.",
+    "noProvider": "No text model is available. Add a free key (Gemini, Groq, Mistral, Cerebras or OpenRouter) or enable Ollama in Settings.",
     "llmFailed": "The text models did not answer: {{reasons}}.",
     "llmReason": {
       "quota": "{{name}}: free request limit reached, wait a minute or add another service",
@@ -296,7 +296,11 @@
     "videoTitle": "Video generation (experimental)",
     "videoHint": "A model that brings a clip's picture to life: a short video of up to 5 seconds made from the chosen picture. With 6 GB of video memory one clip takes tens of minutes — queue a few and leave the computer working. Only models licensed for monetized videos are offered.",
     "comfyuiVideoHint": "The same ComfyUI server as for pictures (a recent version with the Wan22ImageToVideoLatent and SaveVideo nodes).\nWan 2.2 TI2V-5B (Apache 2.0) from Comfy-Org/Wan_2.2_ComfyUI_Repackaged: umt5_xxl_fp8_e4m3fn_scaled.safetensors into models/text_encoders, wan2.2_vae.safetensors into models/vae.\nModel field: wan22-5b-gguf (default, fits 6 GB) — Wan2.2-TI2V-5B-Q4_K_M.gguf from QuantStack/Wan2.2-TI2V-5B-GGUF into models/unet with the ComfyUI-GGUF node; wan22-5b — wan2.2_ti2v_5B_fp16.safetensors into models/diffusion_models, better quality, but part of the model goes to RAM.\nComfyUI frees the GPU after each clip.",
-    "pollinationsHint": "Free, no key and no GPU: the scene's prompt is sent to pollinations.ai, which draws it with FLUX.1-schnell (Apache 2.0). Anonymous use makes one picture at a time, so a batch takes a while. The turbo model is refused: its license forbids commercial use."
+    "pollinationsHint": "Free, no key and no GPU: the scene's prompt is sent to pollinations.ai, which draws it with FLUX.1-schnell (Apache 2.0). Anonymous use makes one picture at a time, so a batch takes a while. The turbo model is refused: its license forbids commercial use.",
+    "cloudflareHint": "Free: 10,000 “neurons” a day (~250 FLUX.1-schnell pictures). Two ways:\n• Directly: the key is the account ID and an API token with the Workers AI permission, joined by a colon: ACCOUNT_ID:TOKEN.\n• Through your StoryCut Worker (also works in the web version): fill in the Worker address and save its STORYCUT_TOKEN as the key. Guide: docs/cloudflare-worker.md.",
+    "cloudflareWebHint": "Free: 10,000 “neurons” a day (~250 FLUX.1-schnell pictures). The browser cannot call Cloudflare directly, so you need your own StoryCut Worker (5 minutes, free): fill in the Worker address above and save its STORYCUT_TOKEN as the key. Guide: docs/cloudflare-worker.md in the StoryCut repository.",
+    "workerUrl": "StoryCut Worker address (optional)",
+    "kieHint": "A paid service: one key for pictures and videos. Prices are approximate (kie.ai/pricing); real spending is measured by the balance. Tip: set spending caps on the key itself at kie.ai."
   },
   "direction": {
     "placeholder": "For example: something about the Middle Ages",
@@ -966,7 +970,8 @@
       "search": "Search",
       "library": "Library",
       "file": "File",
-      "manual": "Web AI"
+      "manual": "By hand (ChatGPT, Gemini, Grok)",
+      "generate": "Generate"
     },
     "doesNotFit": "This file does not fit the clip (a video too short, or the track is locked).",
     "noCandidates": "The scene has no candidates yet: search for them.",
@@ -986,7 +991,8 @@
     "manualCopied": "Prompt copied.",
     "manualDrop": "Paste a picture (Ctrl+V) or drop it here",
     "manualNoPicture": "This is not a PNG, JPEG, WebP or GIF picture.",
-    "manualTerms": "The rights to the picture follow the chosen service's terms; they are kept with the asset."
+    "manualTerms": "The rights to the picture follow the chosen service's terms; they are kept with the asset.",
+    "generateTabHint": "A new picture from the scene's prompt. Free: Pollinations, Cloudflare, ComfyUI; paid: kie.ai (the price shows before it runs)."
   },
   "subtitles": {
     "button": "Subtitles",
@@ -1775,5 +1781,33 @@
       "heading": "Licenses of the material of \"{{title}}\"",
       "made": "made with: {{by}}"
     }
+  },
+  "manualScript": {
+    "button": "Via Claude manually",
+    "buttonHint": "Write chapters in your own free chat (claude.ai, ChatGPT, Gemini…) and paste the answers here",
+    "title": "Script via a web chat",
+    "hint": "StoryCut copies a ready prompt for the chapter and opens the chat. Paste the prompt into a new chat, wait for the answer, copy all of it and paste it below. Chapters go in order: each continues the previous one.",
+    "open": "Copy prompt and open {{service}}",
+    "copied": "Prompt copied: paste it into the chat (Ctrl+V)",
+    "answer": "Chat answer",
+    "answerPlaceholder": "Paste the whole answer here (JSON or plain text in paragraphs)",
+    "limits": "Free chat plans limit messages: a long script can be written over several sittings. The app does not control the site: its terms forbid that.",
+    "insert": "Insert and finish",
+    "insertNext": "Insert and go to the next chapter"
+  },
+  "generators": {
+    "paid": "paid",
+    "free": "free",
+    "perSecond": "/s",
+    "estimate": "About {{price}} each",
+    "balance": "Balance",
+    "spent": "{{usd}} spent on paid services",
+    "confirmTitle": "Paid generation",
+    "confirmText": "{{count}} picture(s) will be made with {{name}} ({{model}}), about {{total}}. The job stops as soon as spending reaches the limit.",
+    "limit": "Limit for this generation, $",
+    "limitHint": "Spending is measured by the kie.ai balance before and after each picture. Each picture's price is saved in the project.",
+    "confirm": "Generate, at most {{usd}}",
+    "clipsTotal": "{{count}} clip(s), about {{usd}} (each has its own limit)",
+    "clipsConfirm": "Animate {{count}} clip(s) with a paid service for about {{usd}}?"
   }
 }

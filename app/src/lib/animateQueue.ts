@@ -31,7 +31,14 @@ function settle(clipId: string, error: string | null): void {
 }
 
 /** Queues an image.animate job for a picture clip and puts the video into the clip when done. */
-export async function animateClip(clip: Clip, prompt: string, size: AnimateSize, boomerang = false): Promise<void> {
+export async function animateClip(
+  clip: Clip,
+  prompt: string,
+  size: AnimateSize,
+  boomerang = false,
+  /** A generator other than the first enabled one, with its limit (ADR 0071). */
+  generator: Record<string, unknown> = {},
+): Promise<void> {
   const { project, directory } = useProject.getState();
   if (!project || !directory || clip.id in usePendingAnimations.getState().jobs) return;
   const params = animateParams(project, directory, clip, prompt, size, null, boomerang);
@@ -40,7 +47,7 @@ export async function animateClip(clip: Clip, prompt: string, size: AnimateSize,
   const loop = params.boomerang === true;
   usePendingAnimations.setState((s) => ({ jobs: { ...s.jobs, [clip.id]: "" } }));
   try {
-    const job = await submitProjectJob("image.animate", params);
+    const job = await submitProjectJob("image.animate", { ...params, ...generator });
     usePendingAnimations.setState((s) => ({ jobs: { ...s.jobs, [clip.id]: job.id } }));
     const done = await waitForJob(job.id);
     if (done.status === "cancelled") return settle(clip.id, null);

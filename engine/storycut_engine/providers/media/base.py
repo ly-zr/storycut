@@ -62,6 +62,8 @@ class MediaCandidate(BaseModel):
     prompt: str | None = None
     seed: int | None = None
     model: str | None = None
+    # A picture from a paid service (ADR 0071): what it cost, in USD.
+    cost_usd: float | None = None
     # A generated picture (ADR 0042): its file in the project, shown instead of `thumb_url`.
     path: str | None = None
 

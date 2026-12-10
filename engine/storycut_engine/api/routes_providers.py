@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from ..providers.base import HealthStatus, ProviderError, ProviderInfo
+from ..providers.image import secret_name
 from ..providers.settings import ProviderSettings
 from ..providers.tts import ChatterboxProvider
 from .app_deps import Ctx
@@ -41,8 +42,13 @@ def _infos(ctx: EngineContext) -> dict[str, ProviderInfo]:
     return infos
 
 
+def _secret(ctx: EngineContext, provider_id: str) -> str:
+    info = _infos(ctx).get(provider_id)
+    return secret_name(info) if info is not None else f"{provider_id}.api_key"
+
+
 def _key_for(ctx: EngineContext, provider_id: str) -> str | None:
-    return ctx.secrets.get(f"{provider_id}.api_key")
+    return ctx.secrets.get(_secret(ctx, provider_id))
 
 
 def _state(ctx: EngineContext) -> ProvidersState:
@@ -72,7 +78,7 @@ async def set_key(provider_id: str, body: SetKey, ctx: Ctx) -> ProvidersState:
     if provider_id not in _infos(ctx):
         raise HTTPException(404, "no such provider")
     key = (body.key or "").strip() or None
-    ctx.secrets.set(f"{provider_id}.api_key", key)
+    ctx.secrets.set(_secret(ctx, provider_id), key)
     return _state(ctx)
 
 

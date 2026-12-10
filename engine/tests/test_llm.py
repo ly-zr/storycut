@@ -190,6 +190,8 @@ def test_provider_routes_and_jobs(mocked_client: TestClient) -> None:
         assert [e["id"] for e in state["settings"]["llm"]] == [
             "gemini",
             "groq",
+            "mistral",
+            "cerebras",
             "openrouter",
             "ollama",
         ]
@@ -205,6 +207,8 @@ def test_provider_routes_and_jobs(mocked_client: TestClient) -> None:
         assert [e["id"] for e in state["settings"]["llm"]] == [
             "groq",
             "gemini",
+            "mistral",
+            "cerebras",
             "openrouter",
             "ollama",
         ]

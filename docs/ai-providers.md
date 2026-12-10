@@ -30,8 +30,11 @@ class Provider(Protocol):
 | Ollama + Qwen 2.5/3 7–8B (Q4) | local | ~5 ГБ VRAM; хорошо знает все 4 языка; работает офлайн |
 | Gemini (бесплатный тариф) | free_api | Большой контекст — удобно для длинных сценариев |
 | Groq (бесплатный тариф) | free_api | Очень быстро; open-модели |
+| Mistral (бесплатный тариф Experiment) | free_api | Хорошо пишет по-русски; большой контекст |
+| Cerebras (бесплатный тариф) | free_api | Очень быстро; gpt-oss, Qwen, Llama |
 | OpenRouter (бесплатные модели) | free_api | Резерв |
 | OpenAI / Anthropic / xAI | user_key | Только если пользователь сам ввёл ключ |
+| Ручной режим (claude.ai, ChatGPT, Gemini, Grok, DeepSeek) | manual | Пользователь сам переносит запрос и ответ, [ADR 0070](decisions/0070-manual-text-mode.md) |
 
 - Все промпты лежат в `engine/storycut_engine/prompts/` как шаблоны и версионируются.
   Веб-движок использует те же файлы ([ADR 0003](decisions/0003-text-ai-providers.md)).
@@ -83,8 +86,8 @@ faster-whisper (large-v3-turbo int8_float16 на GPU ≈ 1,8 ГБ VRAM или sm
 | Режим | Провайдеры |
 |---|---|
 | **Авто, бесплатно, локально** | ComfyUI — локальный сервер, который пользователь ставит сам ([ADR 0042](decisions/0042-comfyui-images.md)): SDXL-Lightning 4 шага (быстро), SDXL base (качество), FLUX.1-schnell в GGUF (медленнее, лучшие детали). SDXL-Turbo не используется — лицензия некоммерческая. IP-Adapter Plus (SDXL) рисует картинку, похожую на опорную ([ADR 0043](decisions/0043-ip-adapter.md)) |
-| **Авто, бесплатно, онлайн** | Pollinations — без ключа, FLUX.1-schnell, и в веб-версии ([ADR 0044](decisions/0044-online-images.md)); позже Cloudflare Workers AI (дневная бесплатная квота), Hugging Face Inference |
-| **Свой ключ** | Gemini, OpenAI, xAI (Grok) и другие — если ключ введён |
+| **Авто, бесплатно, онлайн** | Pollinations — без ключа, FLUX.1-schnell, и в веб-версии ([ADR 0044](decisions/0044-online-images.md)); Cloudflare Workers AI — FLUX.1-schnell и FLUX.2-klein-4B, 10 000 «нейронов» в день бесплатно, ключ `ACCOUNT_ID:TOKEN` ([ADR 0071](decisions/0071-paid-and-free-generators.md)); в вебе и по желанию в десктопе — через свой StoryCut Worker ([ADR 0072](decisions/0072-cloudflare-worker.md), [инструкция](cloudflare-worker.md)) |
+| **Свой ключ, платно** | kie.ai — Nano Banana, Seedream, Ideogram; цена видна до запуска, лимит расходов на задачу ([ADR 0071](decisions/0071-paid-and-free-generators.md)) |
 | **Ручной режим** | Любая веб-нейросеть: ChatGPT, Grok, Gemini, Copilot, Midjourney… |
 
 ### Ручной режим
@@ -122,6 +125,7 @@ faster-whisper (large-v3-turbo int8_float16 на GPU ≈ 1,8 ГБ VRAM или sm
 | Провайдер | Режим | Примечание |
 |---|---|---|
 | ComfyUI · Wan 2.2 TI2V-5B | local (свой сервер) | Apache 2.0; GGUF Q4_K_M влезает в 6 ГБ, fp16 — с выгрузкой в ОЗУ; до 5 с при 24 fps, 720p или 480p → [ADR 0061](decisions/0061-image-to-video.md) |
+| kie.ai · Wan, Kling, Seedance, Hailuo | user_key (платно) | 5 или 10 с, 720p; цена за секунду видна до запуска, у каждого клипа свой лимит → [ADR 0071](decisions/0071-paid-and-free-generators.md) |
 
 LTX-Video пресетом не берётся: лицензия весов меняется от версии к версии.
 

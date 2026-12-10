@@ -3,7 +3,7 @@
 
 import type { HealthStatus, ProviderInfo } from "../../engine/types";
 import { CancelledError } from "../jobQueue";
-import { ProviderError } from "./llm";
+import { ProviderError, type ErrorKind } from "./llm";
 
 export const WIDTH = 1344;
 export const HEIGHT = 768;
@@ -20,6 +20,8 @@ export const IMAGE_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image
 export interface ImageOptions {
   model?: string;
   base_url?: string;
+  /** The provider's key: for Cloudflare, the StoryCut Worker's secret. */
+  key?: string;
 }
 
 export interface GeneratedPicture {
@@ -150,6 +152,116 @@ export class PollinationsProvider implements ImageProvider {
   }
 }
 
+// -- Cloudflare through the user's StoryCut Worker (ADR 0072) ------------------------------
+export const CF_SCHNELL = "@cf/black-forest-labs/flux-1-schnell";
+export const CF_KLEIN = "@cf/black-forest-labs/flux-2-klein-4b";
+const CF_MODELS = [CF_SCHNELL, CF_KLEIN];
+
+/** Cuts the middle band of a picture to the frame's shape and size (PNG). */
+export type FrameCutter = (blob: Blob, width: number, height: number) => Promise<Blob>;
+
+export const cutToFrame: FrameCutter = async (blob, width, height) => {
+  const picture = await createImageBitmap(blob);
+  const band = Math.min(picture.height, Math.round((picture.width * height) / width));
+  const top = Math.floor((picture.height - band) / 2);
+  const canvas = new OffscreenCanvas(width, height);
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("no 2D canvas");
+  context.imageSmoothingQuality = "high";
+  context.drawImage(picture, 0, top, picture.width, band, 0, 0, width, height);
+  picture.close();
+  return canvas.convertToBlob({ type: "image/png" });
+};
+
+export class CloudflareWorkerProvider implements ImageProvider {
+  readonly info: ProviderInfo = {
+    id: "cloudflare",
+    category: "image",
+    mode: "free_api",
+    name: "Cloudflare Workers AI (FLUX, free daily quota)",
+    license: "Apache-2.0",
+    needs_key: true,
+    key_url: "https://dash.cloudflare.com/?to=/:account/workers-and-pages",
+    vram_mb: null,
+    languages: null,
+    default_model: CF_SCHNELL,
+  };
+
+  constructor(
+    private readonly fetchFn: typeof fetch,
+    private readonly cut: FrameCutter = cutToFrame,
+  ) {}
+
+  private worker(options: ImageOptions): [string, string] {
+    const base = (options.base_url ?? "").trim().replace(/\/+$/, "");
+    if (!base) throw new ProviderError("cloudflare", "bad_request", "set the StoryCut Worker address (Settings → AI providers → Cloudflare → More)");
+    if (!base.startsWith("https://")) throw new ProviderError("cloudflare", "bad_request", "the Worker address must start with https://");
+    const token = (options.key ?? "").trim();
+    if (!token) throw new ProviderError("cloudflare", "no_key", "save the Worker's STORYCUT_TOKEN as the Cloudflare key");
+    return [base, token];
+  }
+
+  private async call(options: ImageOptions, path: string, init: RequestInit): Promise<Response> {
+    const [base, token] = this.worker(options);
+    let response: Response;
+    try {
+      response = await this.fetchFn(`${base}${path}`, {
+        ...init,
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        headers: { Authorization: `Bearer ${token}`, ...(init.body ? { "Content-Type": "application/json" } : {}) },
+      });
+    } catch (error) {
+      if (init.signal?.aborted) throw new CancelledError();
+      throw new ProviderError("cloudflare", "unavailable", `no answer from the Worker (${String(error)})`);
+    }
+    if (response.status !== 200) {
+      const body = (await response.json().catch(() => ({}))) as { kind?: string; error?: string };
+      const status = response.status;
+      const kinds: ErrorKind[] = ["no_key", "auth", "quota", "unavailable", "bad_request", "bad_response"];
+      const fallback: ErrorKind = status === 401 || status === 403 ? "auth" : status === 429 ? "quota" : status >= 500 ? "unavailable" : "bad_response";
+      const kind = kinds.find((k) => k === body.kind) ?? fallback;
+      throw new ProviderError("cloudflare", kind, `Worker HTTP ${status}: ${body.error ?? ""}`.trim());
+    }
+    return response;
+  }
+
+  private model(options: ImageOptions): string {
+    return (options.model ?? "").trim() || CF_SCHNELL;
+  }
+
+  async health(options: ImageOptions): Promise<HealthStatus> {
+    await this.call(options, "/health", { method: "GET" });
+    return { ok: true, message: `Worker · ${this.model(options)}`, models: CF_MODELS };
+  }
+
+  async generate(
+    prompt: string,
+    seed: number,
+    options: ImageOptions,
+    signal?: AbortSignal,
+    progress?: (message: string) => void,
+  ): Promise<GeneratedPicture> {
+    const model = this.model(options);
+    const short = model.split("/").pop() ?? model;
+    progress?.(`Cloudflare ${short}`);
+    const body = JSON.stringify({ prompt: prompt.slice(0, 2048), model, width: WIDTH, height: HEIGHT, seed });
+    const response = await this.call(options, "/image", { method: "POST", body, signal });
+    const raw = await response.blob();
+    if (!raw.size || raw.size > MAX_BYTES) throw new ProviderError("cloudflare", "bad_response", "not a picture");
+    let blob: Blob;
+    try {
+      blob = await this.cut(raw, WIDTH, HEIGHT);
+    } catch (error) {
+      throw new ProviderError("cloudflare", "bad_response", `not a picture (${String(error)})`);
+    }
+    return { blob, extension: "png", url: "", width: WIDTH, height: HEIGHT, seed, model: short, prompt };
+  }
+}
+
 export function buildImageProviders(fetchFn: typeof fetch): Map<string, ImageProvider> {
-  return new Map([["pollinations", new PollinationsProvider(fetchFn)]]);
+  return new Map<string, ImageProvider>([
+    ["pollinations", new PollinationsProvider(fetchFn)],
+    ["cloudflare", new CloudflareWorkerProvider(fetchFn)],
+  ]);
 }

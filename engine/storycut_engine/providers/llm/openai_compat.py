@@ -1,4 +1,4 @@
-"""Services with an OpenAI-compatible chat API: Groq and OpenRouter (free models)."""
+"""Services with an OpenAI-compatible chat API: Groq, Mistral, Cerebras, OpenRouter (free)."""
 
 from __future__ import annotations
 
@@ -121,6 +121,19 @@ OPENROUTER_MODELS = [
     "qwen/qwen3-235b-a22b:free",
     "google/gemma-3-27b-it:free",
 ]
+MISTRAL_MODELS = [
+    "mistral-large-latest",
+    "mistral-medium-latest",
+    "mistral-small-latest",
+    "open-mistral-nemo",
+]
+CEREBRAS_MODELS = [
+    "gpt-oss-120b",
+    "qwen-3-235b-a22b-instruct-2507",
+    "llama-3.3-70b",
+    "qwen-3-32b",
+    "llama3.1-8b",
+]
 
 
 def groq(http: httpx.AsyncClient) -> OpenAiCompatibleProvider:
@@ -164,4 +177,46 @@ def openrouter(http: httpx.AsyncClient) -> OpenAiCompatibleProvider:
         preferred=OPENROUTER_MODELS,
         prefer=re.compile("llama|deepseek|qwen|gpt-oss|gemma"),
         model_filter=":free",
+    )
+
+
+def mistral(http: httpx.AsyncClient) -> OpenAiCompatibleProvider:
+    return OpenAiCompatibleProvider(
+        http,
+        ProviderInfo(
+            id="mistral",
+            category="llm",
+            mode="free_api",
+            name="Mistral",
+            license="mistral",
+            needs_key=True,
+            key_url="https://console.mistral.ai/api-keys",
+            languages=["en", "ru", "es", "de"],
+            default_model=MISTRAL_MODELS[0],
+        ),
+        "https://api.mistral.ai/v1",
+        supports_json_mode=True,
+        preferred=MISTRAL_MODELS,
+        prefer=re.compile("mistral-(large|medium|small)"),
+    )
+
+
+def cerebras(http: httpx.AsyncClient) -> OpenAiCompatibleProvider:
+    return OpenAiCompatibleProvider(
+        http,
+        ProviderInfo(
+            id="cerebras",
+            category="llm",
+            mode="free_api",
+            name="Cerebras",
+            license="cerebras",
+            needs_key=True,
+            key_url="https://cloud.cerebras.ai/platform",
+            languages=["en", "ru", "es", "de"],
+            default_model=CEREBRAS_MODELS[0],
+        ),
+        "https://api.cerebras.ai/v1",
+        supports_json_mode=True,
+        preferred=CEREBRAS_MODELS,
+        prefer=re.compile("gpt-oss|qwen|llama"),
     )

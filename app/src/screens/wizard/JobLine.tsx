@@ -19,7 +19,7 @@ function errorHintKey(error: string): string | null {
   return null;
 }
 
-const LLM_NAMES: Record<string, string> = { gemini: "Gemini", groq: "Groq", openrouter: "OpenRouter", ollama: "Ollama" };
+const LLM_NAMES: Record<string, string> = { gemini: "Gemini", groq: "Groq", mistral: "Mistral", cerebras: "Cerebras", openrouter: "OpenRouter", ollama: "Ollama" };
 const LLM_KINDS = ["quota", "auth", "unavailable", "bad_response", "bad_request"];
 
 /**

@@ -36,6 +36,12 @@ class ProviderInfo(BaseModel):
     vram_mb: int | None = None
     languages: list[str] | None = None
     default_model: str | None = None
+    # Paid services (ADR 0071): an approximate price in USD per `price_unit` for each model,
+    # shown before a job runs. The service's own balance is the real measure of spending.
+    prices: dict[str, float] | None = None
+    price_unit: Literal["image", "second"] | None = None
+    # Providers sharing one key (kie.ai for pictures and videos) store it under this name.
+    key_name: str | None = None
 
 
 class HealthStatus(BaseModel):

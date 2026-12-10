@@ -276,7 +276,7 @@ function geminiText(data: Record<string, unknown>): string {
   return text;
 }
 
-// -- OpenAI-compatible: Groq, OpenRouter ----------------------------------------------------
+// -- OpenAI-compatible: Groq, Mistral, Cerebras, OpenRouter ----------------------------------------------------
 function openAiCompatible(
   fetchFn: FetchFn,
   providerInfo: ProviderInfo,
@@ -360,6 +360,9 @@ export const OPENROUTER_MODELS = [
   "google/gemma-3-27b-it:free",
 ];
 
+export const MISTRAL_MODELS = ["mistral-large-latest", "mistral-medium-latest", "mistral-small-latest", "open-mistral-nemo"];
+export const CEREBRAS_MODELS = ["gpt-oss-120b", "qwen-3-235b-a22b-instruct-2507", "llama-3.3-70b", "qwen-3-32b", "llama3.1-8b"];
+
 export const groq = (fetchFn: FetchFn) =>
   openAiCompatible(
     fetchFn,
@@ -391,6 +394,38 @@ export const openrouter = (fetchFn: FetchFn) =>
     OPENROUTER_MODELS,
     /llama|deepseek|qwen|gpt-oss|gemma/,
     ":free",
+  );
+
+export const mistral = (fetchFn: FetchFn) =>
+  openAiCompatible(
+    fetchFn,
+    info({
+      id: "mistral",
+      name: "Mistral",
+      mode: "free_api",
+      key_url: "https://console.mistral.ai/api-keys",
+      default_model: MISTRAL_MODELS[0]!,
+    }),
+    "https://api.mistral.ai/v1",
+    true,
+    MISTRAL_MODELS,
+    /mistral-(large|medium|small)/,
+  );
+
+export const cerebras = (fetchFn: FetchFn) =>
+  openAiCompatible(
+    fetchFn,
+    info({
+      id: "cerebras",
+      name: "Cerebras",
+      mode: "free_api",
+      key_url: "https://cloud.cerebras.ai/platform",
+      default_model: CEREBRAS_MODELS[0]!,
+    }),
+    "https://api.cerebras.ai/v1",
+    true,
+    CEREBRAS_MODELS,
+    /gpt-oss|qwen|llama/,
   );
 
 // -- Ollama ---------------------------------------------------------------------------------
@@ -434,11 +469,11 @@ export function ollama(fetchFn: FetchFn): LlmProvider {
 }
 
 export function buildLlmProviders(fetchFn: FetchFn): Map<string, LlmProvider> {
-  return new Map([gemini(fetchFn), groq(fetchFn), openrouter(fetchFn), ollama(fetchFn)].map((p) => [p.info.id, p]));
+  return new Map([gemini(fetchFn), groq(fetchFn), mistral(fetchFn), cerebras(fetchFn), openrouter(fetchFn), ollama(fetchFn)].map((p) => [p.info.id, p]));
 }
 
 // -- settings and chain ---------------------------------------------------------------------
-export const DEFAULT_LLM_CHAIN = ["gemini", "groq", "openrouter", "ollama"];
+export const DEFAULT_LLM_CHAIN = ["gemini", "groq", "mistral", "cerebras", "openrouter", "ollama"];
 /** Search order of media sources: archives first (docs/pipeline.md, step 7). */
 export const DEFAULT_MEDIA_CHAIN = ["wikimedia", "met", "smithsonian", "europeana", "pexels", "pixabay", "nasa", "internet_archive", "freesound"];
 
@@ -579,4 +614,30 @@ export async function generateStructured<T>(
     }
   }
   throw new ProviderError("llm", "bad_response", `invalid JSON after retries: ${lastError}`);
+}
+
+// -- manual mode: the user asks a web chat (claude.ai, ChatGPT...) and pastes the answer ------
+export const MANUAL_TAIL = "Reply with only the JSON object described above: no introduction, no comments, no Markdown around it.";
+
+/** One text to paste into a web chat: the system rules, the task and the answer format. */
+export function manualPromptText(messages: Message[]): string {
+  return [...messages.map((m) => m.content.trim()).filter(Boolean), MANUAL_TAIL].join("\n\n");
+}
+
+/** Validates a pasted answer; plain text is accepted where the task allows it. */
+export function parseManual<T>(text: string, validate: Validator<T>, plain?: (text: string) => unknown): T {
+  if (!text.trim()) throw new ProviderError("manual", "bad_response", "the pasted answer is empty");
+  try {
+    return validate(extractJson(text));
+  } catch (error) {
+    if (plain) {
+      try {
+        return validate(plain(text));
+      } catch {
+        // fall through to the JSON error
+      }
+    }
+    const detail = (error instanceof Error ? error.message : String(error)).slice(0, 500);
+    throw new ProviderError("manual", "bad_response", `the pasted answer is not the expected JSON: ${detail}`);
+  }
 }

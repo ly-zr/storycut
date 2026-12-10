@@ -1,4 +1,4 @@
-import { CircleCheck, CircleQuestionMark, CircleX, Copy, ExternalLink, EyeOff, Plus, RefreshCw, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
+import { CircleCheck, MessageSquareText, CircleQuestionMark, CircleX, Copy, ExternalLink, EyeOff, Plus, RefreshCw, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { FactClaim, FactSource, FactStatus, Paragraph, ScriptChapter } from "../../engine/types";
@@ -22,6 +22,7 @@ import {
 } from "../../lib/wizard";
 import { snapshotBefore, useProject } from "../../state/projectStore";
 import { JobLine } from "./JobLine";
+import { ManualScriptDialog } from "./ManualScriptDialog";
 
 const REWRITE_MODES = ["rewrite", "shorten", "strengthen", "simplify", "dramatize"] as const;
 
@@ -42,6 +43,7 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
   const [selection, setSelection] = useState<Selection | null>(null);
   const [instruction, setInstruction] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [manualFrom, setManualFrom] = useState<number | null>(null);
 
   // Claims of each chapter, and stable handlers: typing in a paragraph renders only its chapter.
   const claimsByChapter = useMemo(() => {
@@ -78,9 +80,10 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
   const checking = script.chapters.some((c) => c.facts_job_id);
   const counts = factCounts(claims);
 
-  const chapterJob = async (chapters: ScriptChapter[], index: number) => {
+  const chapterJob = async (chapters: ScriptChapter[], index: number, extra: Record<string, unknown> = {}) => {
     const previous = chapters[index - 1]?.paragraphs.at(-1)?.text ?? "";
     return submitProjectJob("script.chapter", {
+      ...extra,
       language: project.language,
       topic: brief.topic,
       narration,
@@ -105,6 +108,19 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
       setError(e instanceof Error ? e.message : String(e));
     }
   };
+
+  // Manual mode (ADR 0070): chapters are written in a web chat and pasted back one by one.
+  const writeManually = () => {
+    setError(null);
+    if (!script.chapters.length) update((p) => withScript(p, () => ({ chapters: chaptersFromConcept(concept) })));
+    setManualFrom(Math.max(0, script.chapters.findIndex((c) => !c.paragraphs.length)));
+  };
+  const manualAnswerJob = (index: number, job: { id: string }) =>
+    update((p) =>
+      withScript(p, (s) => ({
+        chapters: s.chapters.map((c, i) => (i === index ? { ...c, job_id: job.id, error: null } : c)),
+      })),
+    );
 
   // A translated version (ADR 0063) is not written: its chapters are translated again.
   const translation = project.translation ?? null;
@@ -215,16 +231,25 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
             {t("langVersions.again")}
           </button>
         ) : (
-          <button className="btn primary" disabled={writing} onClick={() => void writeAll()}>
-            <Sparkles size={15} />
-            {script.chapters.length ? t("script.rewriteAll") : t("script.write")}
-          </button>
+          <>
+            <button className="btn" disabled={writing} onClick={writeManually} title={t("manualScript.buttonHint")}>
+              <MessageSquareText size={15} />
+              {t("manualScript.button")}
+            </button>
+            <button className="btn primary" disabled={writing} onClick={() => void writeAll()}>
+              <Sparkles size={15} />
+              {script.chapters.length ? t("script.rewriteAll") : t("script.write")}
+            </button>
+          </>
         )}
       </div>
       {translation && (
         <p className="note small">{t("langVersions.scriptNote", { language: t(`languages.${translation.from}`) })}</p>
       )}
       {error && <JobLine error={error} onOpenSettings={onOpenSettings} />}
+      {manualFrom !== null && (
+        <ManualScriptDialog startIndex={manualFrom} chapterJob={chapterJob} onAnswerJob={manualAnswerJob} onClose={() => setManualFrom(null)} />
+      )}
 
       {script.chapters.length > 0 && (
         <div className="rewrite-bar">

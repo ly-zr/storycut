@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 log = logging.getLogger(__name__)
 
-DEFAULT_LLM_CHAIN = ("gemini", "groq", "openrouter", "ollama")
+DEFAULT_LLM_CHAIN = ("gemini", "groq", "mistral", "cerebras", "openrouter", "ollama")
 # Search order of media sources: archives first (docs/pipeline.md, step 7). Music sources
 # and sound sources (Freesound) are in the same list; each source is asked only for the kinds
 # of media it has.
@@ -35,10 +35,10 @@ DEFAULT_MEDIA_CHAIN = (
 DEFAULT_MUSIC_CHAIN = ("ace_step",)
 # Local voice servers with settings (Chatterbox, ADR 0038); Edge TTS and Piper need none.
 DEFAULT_TTS_CHAIN = ("chatterbox",)
-# Image generators: local servers installed separately (ComfyUI, ADR 0042), disabled at first.
-DEFAULT_IMAGE_CHAIN = ("comfyui", "pollinations")
+# Image generators (ADR 0042, 0071): all disabled at first; cloud ones send the prompt away.
+DEFAULT_IMAGE_CHAIN = ("comfyui", "pollinations", "cloudflare", "kie_image")
 # Video generators (image-to-video in ComfyUI, ADR 0061): a separate install, disabled at first.
-DEFAULT_VIDEO_CHAIN = ("comfyui_video",)
+DEFAULT_VIDEO_CHAIN = ("comfyui_video", "kie_video")
 # Rankers of found pictures (CLIP on the CPU, ADR 0050): on by default.
 DEFAULT_RANKING_CHAIN = ("clip",)
 
