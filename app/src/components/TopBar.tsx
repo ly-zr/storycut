@@ -4,6 +4,7 @@ import {
   Film,
   FolderOpen,
   History,
+  Languages,
   Library,
   ListChecks,
   Settings,
@@ -25,9 +26,10 @@ interface Props {
   onOpenSeries: () => void;
   onOpenBookends: () => void;
   onOpenAnimate: () => void;
+  onOpenVersions: () => void;
 }
 
-export function TopBar({ screen, onNavigate, onToggleJobs, onOpenHistory, onOpenSeries, onOpenBookends, onOpenAnimate }: Props) {
+export function TopBar({ screen, onNavigate, onToggleJobs, onOpenHistory, onOpenSeries, onOpenBookends, onOpenAnimate, onOpenVersions }: Props) {
   const { t } = useTranslation();
   const project = useProject((s) => s.project);
   const saveState = useProject((s) => s.saveState);
@@ -86,6 +88,13 @@ export function TopBar({ screen, onNavigate, onToggleJobs, onOpenHistory, onOpen
           </>
         )}
       </div>
+      {project && (
+        <button className="btn ghost" title={t("langVersions.title")} onClick={onOpenVersions}>
+          <Languages size={16} />
+          {project.language.toUpperCase()}
+          {Object.keys(project.variants ?? {}).length > 0 && <span className="badge">{Object.keys(project.variants).length + 1}</span>}
+        </button>
+      )}
       {project && canExport && (
         <button className="btn ghost icon" title={t("web.export")} onClick={() => void exportProject()}>
           <Download size={16} />

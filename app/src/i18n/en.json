@@ -1041,7 +1041,8 @@
       "script": "Before a new script",
       "storyboard": "Before a new storyboard",
       "assembly": "Before reassembly",
-      "subtitles": "Before remaking subtitles"
+      "subtitles": "Before remaking subtitles",
+      "translate": "Before translating"
     },
     "summary": {
       "chapters_one": "{{count}} chapter",
@@ -1572,5 +1573,36 @@
     "videoCut": "The first {{seconds}} s of the video (a minute at most)",
     "shift": "If the video is already assembled, the whole timeline moves by the length of the intro, and the outro goes at the end. The intro and outro go into the series preset.",
     "apply": "Apply"
+  },
+  "langVersions": {
+    "title": "Language versions",
+    "hint": "A version in another language is the same video with a translated script and its own voice-over, subtitles and timeline. Pictures, the storyboard and the style bible are shared. Every step and the editor work on the open version.",
+    "open": "open",
+    "openTranslated": "open · translated from {{language}}",
+    "kept": "available",
+    "none": "none",
+    "switch": "Open",
+    "delete": "Delete version",
+    "deleteConfirm": "Delete the {{language}} version with its voice-over and timeline? It can be restored from the version history.",
+    "create": "Translate",
+    "createHint": "Create a version: translate the script from {{language}} chapter by chapter",
+    "busy": "Wait for the jobs to finish: the language cannot be switched while they run.",
+    "progress": "Chapters translated: {{done}} of {{total}}",
+    "titleFailed": "title not translated",
+    "retry": "Retry ({{count}})",
+    "again": "Translate again",
+    "againConfirm": "Translate the whole script again? Your edits of the translation will be lost and the voice-over will become stale.",
+    "noSource": "The source version is no longer in the project: it cannot be translated again.",
+    "next": "Then as usual: choose a voice and record it in the Voice-over step, then assemble the video. Scenes keep the pictures of the source version.",
+    "glossary": "Glossary ({{count}})",
+    "glossaryHint": "Names and terms are translated once and the same way in every chapter. The AI adds new terms itself; correct a translation and translate the chapters again.",
+    "termSource": "original",
+    "termTarget": "translation",
+    "addTerm": "Add term",
+    "removeTerm": "Remove term",
+    "scriptNote": "This is a translation from {{language}}. Chapters are translated one after another; the text can be edited and the scenes follow it.",
+    "chapterAgain": "Translate again",
+    "chapterAgainHint": "Translate the chapter again (with the current glossary)",
+    "storyboardNote": "A translation uses the scenes of its source version: split into scenes there."
   }
 }

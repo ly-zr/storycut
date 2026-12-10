@@ -16,6 +16,7 @@ import type {
 import { applyRenderJob, renderJobIds } from "./exportVideo";
 import { applyAmbienceJob, ambienceJobIds } from "./ambience";
 import { applyFactsJob, factsJobIds } from "./facts";
+import { applyTranslateJob, translationJobIds } from "./languages";
 import { applySpotsJob, spotJobIds } from "./spots";
 import { applyMusicJob, musicJobIds } from "./music";
 import { applyOverlaysJob, overlayJobIds } from "./overlays";
@@ -115,7 +116,7 @@ export function pendingJobIds(project: Project): string[] {
     if (chapter.job_id) ids.push(chapter.job_id);
     for (const p of chapter.paragraphs) if (p.pending) ids.push(p.pending.job_id);
   }
-  return [...ids, ...factsJobIds(project), ...voiceJobIds(project), ...sceneJobIds(project), ...overlayJobIds(project), ...musicJobIds(project), ...ambienceJobIds(project), ...spotJobIds(project), ...renderJobIds(project)];
+  return [...ids, ...translationJobIds(project), ...factsJobIds(project), ...voiceJobIds(project), ...sceneJobIds(project), ...overlayJobIds(project), ...musicJobIds(project), ...ambienceJobIds(project), ...spotJobIds(project), ...renderJobIds(project)];
 }
 
 const FINISHED = new Set<Job["status"]>(["done", "failed", "cancelled"]);
@@ -157,6 +158,10 @@ export function applyJob(project: Project, job: Job): Project | null {
       return next;
     });
   }
+
+  // A translated version's chapters are written by script.translate (ADR 0063).
+  const translated = applyTranslateJob(project, job);
+  if (translated) return translated;
 
   const script = scriptOf(project);
   for (const chapter of script.chapters) {

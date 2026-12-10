@@ -127,7 +127,13 @@ export function StoryboardStep({
               {t("voice.stop")}
             </button>
           )}
-          <button className={`btn ${scenes.length ? "" : "primary"}`} onClick={() => void split()}>
+          <button
+            className={`btn ${scenes.length ? "" : "primary"}`}
+            // A translation keeps the scenes of its source (ADR 0063).
+            disabled={!!project.translation}
+            title={project.translation ? t("langVersions.storyboardNote") : undefined}
+            onClick={() => void split()}
+          >
             <Scissors size={15} />
             {scenes.length ? t("storyboard.rebuild") : t("storyboard.split")}
           </button>

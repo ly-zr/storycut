@@ -6,6 +6,7 @@ import { BookendsDialog } from "./components/BookendsDialog";
 import { HistoryDialog } from "./components/HistoryDialog";
 import { SeriesPresetDialog } from "./components/SeriesPresetDialog";
 import { JobsDrawer } from "./components/JobsDrawer";
+import { LanguageVersionsDialog, useTranslationFlow } from "./components/LanguageVersions";
 import { TopBar, type Screen } from "./components/TopBar";
 import { useApplyJobResults, useBordersSource } from "./lib/jobs";
 import { useAutosave } from "./lib/useAutosave";
@@ -31,6 +32,7 @@ export function App() {
   const [seriesOpen, setSeriesOpen] = useState(false);
   const [bookendsOpen, setBookendsOpen] = useState(false);
   const [animateOpen, setAnimateOpen] = useState(false);
+  const [versionsOpen, setVersionsOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -51,6 +53,7 @@ export function App() {
   useAutoAmbienceFlow();
   useAutoSpotsFlow();
   useBordersSource();
+  useTranslationFlow();
 
   if (phase !== "ready") return <EngineGate />;
 
@@ -66,6 +69,7 @@ export function App() {
         onOpenSeries={() => setSeriesOpen(true)}
         onOpenBookends={() => setBookendsOpen(true)}
         onOpenAnimate={() => setAnimateOpen(true)}
+        onOpenVersions={() => setVersionsOpen(true)}
       />
       {connected === false && <div className="banner">{t("engine.disconnected")}</div>}
       <main className="main">
@@ -79,6 +83,7 @@ export function App() {
       {seriesOpen && <SeriesPresetDialog onClose={() => setSeriesOpen(false)} />}
       {bookendsOpen && <BookendsDialog onClose={() => setBookendsOpen(false)} />}
       {animateOpen && <AnimateScenesDialog onClose={() => setAnimateOpen(false)} />}
+      {versionsOpen && <LanguageVersionsDialog onClose={() => setVersionsOpen(false)} />}
       {toast && <div className="toast">{toast}</div>}
     </div>
   );

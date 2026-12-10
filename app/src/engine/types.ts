@@ -92,8 +92,29 @@ export interface Project {
   scenes: Record<string, unknown>[];
   assets: Record<string, unknown>;
   timeline: Timeline;
+  /** Other language versions of the video, by language (LanguageVersion, ADR 0063). */
   variants: Record<string, Record<string, unknown>>;
+  /** How the open version was translated; null for a version written in its language. */
+  translation?: Translation | null;
   publish: Record<string, unknown>;
+}
+
+/** A name or term and its translation, kept the same in every chapter (ADR 0063). */
+export interface GlossaryTerm {
+  source: string;
+  target: string;
+}
+
+/** project.translation: the open language version is a translation of another one. */
+export interface Translation {
+  /** The language of the version it was translated from (kept in project.variants). */
+  from: Language;
+  glossary: GlossaryTerm[];
+  /** The video title was translated (script.translate of kind "texts"). */
+  title_done?: boolean;
+  /** A running script.translate job for texts outside the chapters (the title). */
+  texts_job_id?: string | null;
+  texts_error?: string | null;
 }
 
 /** project.stress[language]: the answer of pronunciation.stress for the script's words. */
@@ -340,6 +361,11 @@ export interface Paragraph {
   audio?: ParagraphAudio | null;
   /** How words of this paragraph are read, over the project's dictionary (ADR 0040). */
   pronunciation?: Record<string, string>;
+  /**
+   * A translated paragraph: the number of words in each part where the source's scenes change,
+   * so the scenes keep their pictures in the translation (ADR 0063).
+   */
+  pieces?: number[];
 }
 
 // -- Step 5: voice-over (docs/audio.md, ADR 0004) ------------------------------------------
@@ -495,6 +521,8 @@ export interface ScriptChapter {
   ambience?: ChapterAmbience;
   /** Spot effects on words of the chapter (step 9, ADR 0037). */
   spots?: ChapterSpots;
+  /** In a translated version: false until script.translate (in job_id) translates it (ADR 0063). */
+  translated?: boolean;
 }
 
 /** A short sound effect on words of a scene (lib/spots.ts, ADR 0037). */
