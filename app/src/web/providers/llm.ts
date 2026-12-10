@@ -121,8 +121,18 @@ export function pickModel(models: string[], preferred: string[], prefer?: RegExp
 /** An error that says the requested model does not exist (any more). */
 export function isModelGone(error: ProviderError): boolean {
   if (error.kind !== "unavailable" && error.kind !== "bad_request") return false;
-  return /decommission|model_not_found|not[_ ]found|does not exist|no endpoints|is not supported|deprecated/i.test(error.detail);
+  return /decommission|model_not_found|not[_ ]found|does not exist|no endpoints|is not supported|deprecated|no longer available|unavailable for free/i.test(
+    error.detail,
+  );
 }
+
+/** Models an error message suggests instead ("please use models/gemini-…"). */
+export function suggestedModels(detail: string): string[] {
+  return [...detail.matchAll(/models\/([\w.-]+[\w])/g)].map((m) => m[1]!);
+}
+
+/** How many models a request tries when the default ones are gone. */
+const MAX_MODEL_TRIES = 4;
 
 export class AutoModel {
   /** The replacement for a retired default model, by API key. */
@@ -140,16 +150,26 @@ export class AutoModel {
 
   /** Runs `call` with the model; once more with an available one if a default model is gone. */
   async run<T>(options: LlmOptions, key: string, call: (model: string) => Promise<T>): Promise<T> {
-    const model = this.current(options, key);
-    try {
-      return await call(model);
-    } catch (error) {
-      if (options.model || !(error instanceof ProviderError) || !isModelGone(error)) throw error;
-      const next = pickModel((await this.list(key)).filter((m) => m !== model), this.preferred, this.prefer);
-      if (!next) throw error;
-      console.warn(`${this.info.id}: model ${model} is gone, using ${next}`);
-      this.picked.set(key, next);
-      return call(next);
+    let model = this.current(options, key);
+    const tried: string[] = [];
+    let models: string[] | null = null;
+    for (;;) {
+      try {
+        const result = await call(model);
+        if (tried.length) this.picked.set(key, model);
+        return result;
+      } catch (error) {
+        if (options.model || !(error instanceof ProviderError) || !isModelGone(error)) throw error;
+        tried.push(model);
+        if (tried.length >= MAX_MODEL_TRIES) throw error;
+        models ??= await this.list(key);
+        const left = models.filter((m) => !tried.includes(m));
+        // A model the service itself suggests comes first, if the key can use it.
+        const next = pickModel(left, [...suggestedModels(error.detail), ...this.preferred], this.prefer);
+        if (!next) throw error;
+        console.warn(`${this.info.id}: model ${model} is gone, trying ${next}`);
+        model = next;
+      }
     }
   }
 
@@ -180,7 +200,15 @@ const info = (partial: Partial<ProviderInfo> & Pick<ProviderInfo, "id" | "name" 
 // -- Gemini ---------------------------------------------------------------------------------
 const GEMINI = "https://generativelanguage.googleapis.com/v1beta";
 
-export const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-flash-latest", "gemini-2.5-flash-lite", "gemini-flash-lite-latest"];
+/** Preferred models, best first: "gemini-flash-latest" follows Google's newest Flash model. */
+export const GEMINI_MODELS = [
+  "gemini-flash-latest",
+  "gemini-3.5-flash",
+  "gemini-3-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-flash-lite-latest",
+  "gemini-2.5-flash",
+];
 
 export function gemini(fetchFn: FetchFn): LlmProvider {
   const providerInfo = info({
@@ -279,8 +307,24 @@ function openAiCompatible(
           temperature: gen.temperature ?? 0.8,
           max_tokens: gen.maxTokens ?? 8192,
         };
-        if (gen.jsonMode && supportsJsonMode) body.response_format = { type: "json_object" };
-        const data = await postJson(fetchFn, providerInfo.id, `${baseUrl}/chat/completions`, body, headers(apiKey), gen.signal);
+        // Reasoning models spend the answer's tokens on thinking: keep it short for long texts.
+        if (model.includes("gpt-oss")) body.reasoning_effort = "low";
+        const post = () => postJson(fetchFn, providerInfo.id, `${baseUrl}/chat/completions`, body, headers(apiKey), gen.signal);
+        let data: Record<string, unknown>;
+        if (gen.jsonMode && supportsJsonMode) {
+          body.response_format = { type: "json_object" };
+          try {
+            data = await post();
+          } catch (error) {
+            // Strict JSON mode refuses some long answers (Groq: json_validate_failed); the
+            // prompt asks for JSON anyway and the answer is parsed leniently.
+            if (!(error instanceof ProviderError) || !error.detail.includes("json_validate_failed")) throw error;
+            delete body.response_format;
+            data = await post();
+          }
+        } else {
+          data = await post();
+        }
         if ("error" in data) throw new ProviderError(providerInfo.id, "unavailable", JSON.stringify(data.error).slice(0, 300));
         const choice = ((data.choices as Record<string, unknown>[] | undefined) ?? [])[0];
         if (!choice) throw new ProviderError(providerInfo.id, "bad_response", "no choices in the answer");

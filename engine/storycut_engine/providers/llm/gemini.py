@@ -12,11 +12,14 @@ from .base import AutoModel, LlmOptions, Message, get_json, post_json, require_k
 
 API = "https://generativelanguage.googleapis.com/v1beta"
 # Preferred models, best first: the first is the default (same list in the web engine).
+# "gemini-flash-latest" follows Google's newest Flash model.
 MODELS = [
-    "gemini-2.5-flash",
     "gemini-flash-latest",
-    "gemini-2.5-flash-lite",
+    "gemini-3.5-flash",
+    "gemini-3-flash",
+    "gemini-3.5-flash-lite",
     "gemini-flash-lite-latest",
+    "gemini-2.5-flash",
 ]
 
 

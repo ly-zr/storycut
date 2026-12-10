@@ -54,15 +54,24 @@ class OpenAiCompatibleProvider:
                 "temperature": temperature,
                 "max_tokens": max_tokens,
             }
+            # Reasoning models spend the answer's tokens on thinking: keep it short.
+            if "gpt-oss" in model:
+                body["reasoning_effort"] = "low"
+            url = f"{self._base_url}/chat/completions"
+            headers = self._headers(api_key)
             if json_mode and self._json_mode:
                 body["response_format"] = {"type": "json_object"}
-            data = await post_json(
-                self._http,
-                self.info.id,
-                f"{self._base_url}/chat/completions",
-                body,
-                headers=self._headers(api_key),
-            )
+                try:
+                    data = await post_json(self._http, self.info.id, url, body, headers=headers)
+                except ProviderError as exc:
+                    # Strict JSON mode refuses some long answers (Groq: json_validate_failed);
+                    # the prompt asks for JSON anyway and the answer is parsed leniently.
+                    if "json_validate_failed" not in exc.message:
+                        raise
+                    del body["response_format"]
+                    data = await post_json(self._http, self.info.id, url, body, headers=headers)
+            else:
+                data = await post_json(self._http, self.info.id, url, body, headers=headers)
             if "error" in data:
                 raise ProviderError(self.info.id, "unavailable", str(data["error"])[:300])
             return extract_text(self.info.id, data)
