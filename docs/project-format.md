@@ -26,7 +26,7 @@
               "ambience": { "<kind>": AmbienceSound },     // записи атмосферы (ADR 0036)
               "spot_sounds": { "<kind>": AmbienceSound },  // записи точечных эффектов (ADR 0037)
               "sfx_density": "moderate" },                 // minimal | moderate | cinematic
-  "facts": [ /* Claim: text, status, sources[] */ ],
+  "facts": [ /* FactClaim — проверенные утверждения сценария (ADR 0056) */ ],
   "pronunciation": { "ru": { "Константин XI": "Константи́н Оди́ннадцатый" } },
   "stress": { "ru": {                    // авторасстановка ударений (ADR 0041), только слова сценария
     "auto": true,                        // голос читает слова с этими ударениями
@@ -75,14 +75,26 @@ Chapter   { "id", "title", "beats": ["…"], "paragraphs": [Paragraph],
                           "checked": false, "job_id": null, "error": null },  // ADR 0036
             "spots": { "cues": [ { "scene_id", "anchor": "ударили пушки", "kind": "cannon",
                                    "strength": 1 | 2 | 3 } ],
-                       "checked": false, "job_id": null, "error": null } }  // ADR 0037
+                       "checked": false, "job_id": null, "error": null },  // ADR 0037
+            "facts_job_id": "задача facts.check" | null, "facts_error": null,
+            "facts_checked": false }                                // ADR 0056
 AmbienceSound { "candidates": [MediaCandidate], "asset_id", "candidate_id",
                 "loudness_lufs": -30.5 | null, "job_id": null, "error": null }
 Paragraph { "id", "text", "stale": false,
             "pending": { "job_id", "original": "переписываемый фрагмент" } | null, "error": null,
             "audio": ParagraphAudio | null,
             "pronunciation": { "замок": "за́мок" } }   // словарь абзаца, необязательно (ADR 0040)
+FactClaim { "id", "chapter_id", "paragraph_id",
+            "quote": "слова сценария, где сказано утверждение",
+            "claim": "утверждение одной фразой по-английски",
+            "status": "confirmed | not_found | contradicts",
+            "found": "что говорит источник (для contradicts), на языке проекта",
+            "sources": [ { "kind": "wikipedia | wikidata", "title", "url" } ],
+            "dismissed": false }   // скрыто автором; источник остаётся в списке (ADR 0056)
 ```
+
+Список источников проекта не хранится отдельно: это источники всех утверждений в порядке
+глав, каждый один раз. Новая проверка главы заменяет её утверждения.
 
 ## Озвучка (шаг 5)
 

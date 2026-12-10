@@ -51,6 +51,8 @@
 | OpenHistoricalMap (границы государств на дату, через Overpass API OHM) | CC0 1.0 | Исторические границы карт; снимки хранятся в проекте (`maps/`) ([ADR 0025](decisions/0025-historical-borders.md)); атрибуция не требуется, монетизация разрешена |
 | OpenStreetMap | ODbL | Атрибуция обязательна |
 | Wikimedia Commons API | Условия Wikimedia, лицензия каждого файла | Политика User-Agent; берутся только PD, CC0, CC BY, CC BY-SA |
+| Wikipedia API (MediaWiki Action API) | Тексты CC BY-SA 4.0 | Только для проверки фактов: отрывки статей уходят в промпт, в ролик и проект не копируются, хранится лишь ссылка на статью ([ADR 0056](decisions/0056-fact-check.md)) |
+| Wikidata API (`wbgetentities`) | CC0 1.0 | Даты и числа элементов для проверки фактов ([ADR 0056](decisions/0056-fact-check.md)) |
 | Wikimedia Commons, аудио (записи Musopen и др.) | Лицензия каждого файла | Для музыки только PD, CC0, CC BY (без SA); скачивается MP3-копия Commons ([ADR 0033](decisions/0033-music-by-chapters.md)) |
 | Incompetech (Kevin MacLeod), каталог `pieces.json` и MP3 | CC BY 4.0 | Атрибуция обязательна (строка «"Название" Kevin MacLeod (incompetech.com), Licensed under Creative Commons: By Attribution 4.0» попадает в описание); монетизация разрешена; заявки Content ID на его музыку оспариваются по инструкции сайта |
 | The Met Collection API | Open Access, CC0 | Берутся только объекты `isPublicDomain`; размер картинки измеряется после загрузки ([ADR 0047](decisions/0047-met-and-nasa.md)) |

@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from storycut_engine.pipeline import music, overlays, sfx, storyboard, writing
+from storycut_engine.pipeline import facts, music, overlays, sfx, storyboard, writing
 
 FIXTURE = Path(__file__).parent / "fixtures" / "prompt_cases.json"
 
@@ -27,6 +27,31 @@ CONCEPT = {
 }
 TOPIC = {"title": "Падение Константинополя", "summary": "1453", "hook": "Конец империи"}
 NARRATION = {"genre": "top_n", "pace": "fast", "duration_min": 33}
+
+LONG_EXTRACT = (
+    "Падение Константинополя — захват столицы Византийской империи османскими войсками"
+    " 29 мая 1453 года.\n\n== Осада ==\n"
+    + " ".join(["Осада длилась 53 дня, город защищали около 7000 воинов."] * 16)
+    + "\nМехмед II вступил в город в тот же день.\n\n== Память ==\nО событии писали хронисты."
+)
+
+
+def _snak(kind: str, value: dict[str, Any]) -> dict[str, Any]:
+    return {"mainsnak": {"datavalue": {"type": kind, "value": value}}}
+
+
+WIKIDATA_CLAIMS = {
+    "P585": [
+        _snak("time", {"time": "+1453-05-29T00:00:00Z", "precision": 11}),
+        _snak("time", {"time": "+1453-00-00T00:00:00Z", "precision": 9}),
+    ],
+    "P580": [_snak("time", {"time": "-0480-00-00T00:00:00Z", "precision": 7})],
+    "P1120": [_snak("quantity", {"amount": "+4000", "unit": "1"})],
+    "P2046": [
+        _snak("quantity", {"amount": "+12.5", "unit": "http://www.wikidata.org/entity/Q712226"})
+    ],
+    "P31": [_snak("wikibase-entityid", {"id": "Q178561"})],
+}
 
 CASES: list[tuple[str, str, dict[str, Any]]] = [
     ("topics", "ru", {"query": "средневековье", "count": 12}),
@@ -144,6 +169,43 @@ CASES: list[tuple[str, str, dict[str, Any]]] = [
             ],
         },
     ),
+    (
+        "facts_extract",
+        "ru",
+        {
+            "topic": TOPIC,
+            "title": "Последний день",
+            "chapter_title": "Штурм",
+            "paragraphs": [
+                {"id": "p1", "text": "29 мая  1453 года\nгород пал."},
+                {"id": "p2", "text": "Султану Мехмеду II был 21 год."},
+            ],
+        },
+    ),
+    (
+        "facts_verify",
+        "ru",
+        {
+            "claims": [
+                {
+                    "claim": "Constantinople fell on 29 May 1453.",
+                    "quote": "29 мая 1453 года город пал",
+                    "page": {
+                        "wiki": "ru",
+                        "title": "Падение Константинополя",
+                        "url": "https://ru.wikipedia.org/wiki/Падение_Константинополя",
+                        "extract": LONG_EXTRACT,
+                        "entity": {
+                            "id": "Q190029",
+                            "labels": {"en": {"value": "Fall of Constantinople"}},
+                            "claims": WIKIDATA_CLAIMS,
+                        },
+                    },
+                },
+                {"claim": "Mehmed II was 21.", "quote": "был 21 год", "page": None},
+            ]
+        },
+    ),
 ]
 
 
@@ -171,6 +233,10 @@ def render_case(kind: str, language: str, params: dict[str, Any]) -> list[str]:
         prompt = sfx.ambience_prompt(params)
     elif kind == "spots":
         prompt = sfx.spots_prompt(params)
+    elif kind == "facts_extract":
+        prompt = facts.extract_prompt(params)
+    elif kind == "facts_verify":
+        prompt = facts.verify_prompt(language, params["claims"])
     else:
         prompt = writing.rewrite_prompt(params)
     return [m["content"] for m in writing.messages(language, prompt)]

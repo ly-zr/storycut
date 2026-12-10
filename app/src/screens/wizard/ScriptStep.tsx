@@ -1,8 +1,10 @@
-import { Plus, RefreshCw, Sparkles, Trash2 } from "lucide-react";
+import { CircleCheck, CircleQuestionMark, CircleX, Copy, ExternalLink, EyeOff, Plus, RefreshCw, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { Paragraph, ScriptChapter } from "../../engine/types";
+import type { FactClaim, FactSource, FactStatus, Paragraph, ScriptChapter } from "../../engine/types";
+import { factCounts, factsOf, factsParams, isStale, projectSources, sourcesText, withFacts, withFactsJob } from "../../lib/facts";
 import { submitProjectJob, useJob } from "../../lib/jobs";
+import { openUrl } from "../../lib/platform";
 import { formatDuration, seconds } from "../../lib/time";
 import {
   briefOf,
@@ -55,6 +57,9 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
   const words = scriptWords(script);
   const target = narration.duration_min * WORDS_PER_MINUTE[narration.pace];
   const writing = script.chapters.some((c) => c.job_id);
+  const claims = factsOf(project);
+  const checking = script.chapters.some((c) => c.facts_job_id);
+  const counts = factCounts(claims);
 
   const chapterJob = async (chapters: ScriptChapter[], index: number) => {
     const previous = chapters[index - 1]?.paragraphs.at(-1)?.text ?? "";
@@ -118,6 +123,23 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
     }
   };
 
+  const checkFacts = async (chapters: ScriptChapter[]) => {
+    setError(null);
+    try {
+      for (const chapter of chapters) {
+        const params = factsParams(project, chapter, { topic: brief.topic, title: concept.title });
+        if (!params) continue;
+        const job = await submitProjectJob("facts.check", params);
+        update((p) => withFactsJob(p, chapter.id, job.id));
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const dismissClaim = (id: string) =>
+    update((p) => withFacts(p, factsOf(p).map((f) => (f.id === id ? { ...f, dismissed: true } : f))));
+
   const patchChapter = (chapterId: string, change: (c: ScriptChapter) => ScriptChapter) =>
     update((p) => withScript(p, (s) => ({ chapters: s.chapters.map((c) => (c.id === chapterId ? change(c) : c)) })));
 
@@ -134,6 +156,28 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
             })}
           </div>
         </div>
+        {claims.length > 0 && (
+          <span className="fact-counts small" title={t("facts.countsHint")}>
+            <span className="fact-ok">
+              <CircleCheck size={13} /> {counts.confirmed}
+            </span>
+            <span className="fact-unknown">
+              <CircleQuestionMark size={13} /> {counts.not_found}
+            </span>
+            <span className="fact-bad">
+              <CircleX size={13} /> {counts.contradicts}
+            </span>
+          </span>
+        )}
+        <button
+          className="btn"
+          disabled={writing || checking || words === 0}
+          title={t("facts.checkAllHint")}
+          onClick={() => void checkFacts(script.chapters)}
+        >
+          <ShieldCheck size={15} />
+          {t("facts.checkAll")}
+        </button>
         <button className="btn primary" disabled={writing} onClick={() => void writeAll()}>
           <Sparkles size={15} />
           {script.chapters.length ? t("script.rewriteAll") : t("script.write")}
@@ -172,12 +216,17 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
           key={chapter.id}
           chapter={chapter}
           index={index}
+          claims={claims.filter((f) => f.chapter_id === chapter.id)}
+          onCheckFacts={() => void checkFacts([chapter])}
+          onDismissClaim={dismissClaim}
           onOpenSettings={onOpenSettings}
           onRewrite={() => void rewriteChapter(index)}
           onChange={(change) => patchChapter(chapter.id, change)}
           onSelect={(paragraphId, text) => setSelection(text ? { chapterId: chapter.id, paragraphId, text } : null)}
         />
       ))}
+
+      <SourcesPanel sources={projectSources(project)} />
     </div>
   );
 }
@@ -198,13 +247,16 @@ function patchParagraph(
 interface ChapterProps {
   chapter: ScriptChapter;
   index: number;
+  claims: FactClaim[];
+  onCheckFacts: () => void;
+  onDismissClaim: (id: string) => void;
   onOpenSettings: () => void;
   onRewrite: () => void;
   onChange: (change: (c: ScriptChapter) => ScriptChapter) => void;
   onSelect: (paragraphId: string, text: string) => void;
 }
 
-function ChapterView({ chapter, index, onOpenSettings, onRewrite, onChange, onSelect }: ChapterProps) {
+function ChapterView({ chapter, index, claims, onCheckFacts, onDismissClaim, onOpenSettings, onRewrite, onChange, onSelect }: ChapterProps) {
   const { t } = useTranslation();
   const job = useJob(chapter.job_id);
   const words = chapter.paragraphs.reduce((n, p) => n + p.text.split(/\s+/).filter(Boolean).length, 0);
@@ -217,6 +269,14 @@ function ChapterView({ chapter, index, onOpenSettings, onRewrite, onChange, onSe
         <span className="step-num">{index + 1}</span>
         <input className="input chapter-title grow" value={chapter.title} onChange={(e) => onChange((c) => ({ ...c, title: e.target.value }))} />
         <span className="faint small">{t("script.words", { count: words })}</span>
+        <button
+          className="btn ghost icon"
+          disabled={!!chapter.job_id || !!chapter.facts_job_id || words === 0}
+          onClick={onCheckFacts}
+          title={t("facts.checkChapter")}
+        >
+          <ShieldCheck size={14} />
+        </button>
         <button className="btn ghost" disabled={!!chapter.job_id} onClick={onRewrite} title={t("script.rewriteChapterHint")}>
           <RefreshCw size={14} />
           {chapter.paragraphs.length ? t("script.rewriteChapter") : t("script.writeChapter")}
@@ -242,6 +302,7 @@ function ChapterView({ chapter, index, onOpenSettings, onRewrite, onChange, onSe
           {t("script.addParagraph")}
         </button>
       )}
+      <ChapterFacts chapter={chapter} claims={claims} onDismiss={onDismissClaim} onOpenSettings={onOpenSettings} />
     </section>
   );
 }
@@ -297,5 +358,100 @@ function ParagraphView({
       {paragraph.pending && <JobLine job={job} />}
       {paragraph.error && !paragraph.pending && <p className="error-text small">{paragraph.error}</p>}
     </div>
+  );
+}
+
+const STATUS_ICON: Record<FactStatus, typeof CircleCheck> = {
+  confirmed: CircleCheck,
+  not_found: CircleQuestionMark,
+  contradicts: CircleX,
+};
+const STATUS_CLASS: Record<FactStatus, string> = { confirmed: "fact-ok", not_found: "fact-unknown", contradicts: "fact-bad" };
+// Problems first: what the author has to look at.
+const STATUS_ORDER: Record<FactStatus, number> = { contradicts: 0, not_found: 1, confirmed: 2 };
+
+function ChapterFacts({
+  chapter,
+  claims,
+  onDismiss,
+  onOpenSettings,
+}: {
+  chapter: ScriptChapter;
+  claims: FactClaim[];
+  onDismiss: (id: string) => void;
+  onOpenSettings: () => void;
+}) {
+  const { t } = useTranslation();
+  const job = useJob(chapter.facts_job_id);
+  const shown = claims.filter((c) => !c.dismissed).sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
+  const hidden = claims.length - shown.length;
+  if (!chapter.facts_job_id && !chapter.facts_error && !claims.length && !chapter.facts_checked) return null;
+  return (
+    <div className="chapter-facts">
+      <JobLine job={job} error={chapter.facts_error} onOpenSettings={onOpenSettings} />
+      {shown.map((claim) => {
+        const Icon = STATUS_ICON[claim.status];
+        const stale = isStale(claim, chapter);
+        return (
+          <div key={claim.id} className={`fact ${STATUS_CLASS[claim.status]}`} title={claim.claim}>
+            <Icon size={14} className="fact-icon" />
+            <div className="grow">
+              <div>
+                <span className="muted small">{t(`facts.status.${claim.status}`)}</span> «{claim.quote || claim.claim}»
+                {stale && <span className="faint small"> · {t("facts.stale")}</span>}
+              </div>
+              {claim.found && (
+                <div className="small">
+                  {t("facts.found")}: {claim.found}
+                </div>
+              )}
+              {claim.sources.map((source) => (
+                <button key={source.url} className="btn ghost link small fact-source" onClick={() => void openUrl(source.url)}>
+                  <ExternalLink size={12} />
+                  {source.title}
+                </button>
+              ))}
+            </div>
+            <button className="btn ghost icon small" title={t("facts.dismiss")} onClick={() => onDismiss(claim.id)}>
+              <EyeOff size={13} />
+            </button>
+          </div>
+        );
+      })}
+      {!chapter.facts_job_id && claims.length === 0 && !chapter.facts_error && <p className="faint small">{t("facts.none")}</p>}
+      {hidden > 0 && <p className="faint small">{t("facts.hidden", { count: hidden })}</p>}
+    </div>
+  );
+}
+
+function SourcesPanel({ sources }: { sources: FactSource[] }) {
+  const { t } = useTranslation();
+  const [copied, setCopied] = useState(false);
+  if (!sources.length) return null;
+  const copy = async () => {
+    await navigator.clipboard.writeText(sourcesText(sources));
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1500);
+  };
+  return (
+    <section className="sources-panel">
+      <div className="chapter-head">
+        <strong className="grow">{t("facts.sources", { count: sources.length })}</strong>
+        <button className="btn ghost small" onClick={() => void copy()}>
+          <Copy size={13} />
+          {copied ? t("facts.copied") : t("facts.copy")}
+        </button>
+      </div>
+      <p className="faint small">{t("facts.sourcesHint")}</p>
+      <ol className="sources-list small">
+        {sources.map((source) => (
+          <li key={source.url}>
+            <button className="btn ghost link small" onClick={() => void openUrl(source.url)}>
+              {source.title}
+            </button>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }

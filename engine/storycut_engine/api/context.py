@@ -13,6 +13,7 @@ from ..jobs.builtin import register_builtin
 from ..models import ModelManager
 from ..pipeline.align import register_align
 from ..pipeline.borders import register_borders
+from ..pipeline.facts import register_facts
 from ..pipeline.images import register_images
 from ..pipeline.library import register_library
 from ..pipeline.media import register_media
@@ -132,6 +133,7 @@ class EngineContext:
             settings_store=SettingsStore(settings.data_dir / "providers.json"),
         )
         register_writing(queue, ctx.llm)
+        register_facts(queue, ctx.llm, ctx.http)
         register_voice(queue, ctx.tts, ctx.models)
         register_align(queue, ctx.stt)
         register_storyboard(queue, ctx.llm)

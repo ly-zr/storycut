@@ -83,6 +83,7 @@ export interface Project {
   brief: Record<string, unknown>;
   style_bible: Record<string, unknown>;
   script: Record<string, unknown>;
+  /** Checked claims of the script (FactClaim, ADR 0056). */
   facts: Record<string, unknown>[];
   pronunciation: Record<string, Record<string, string>>;
   /** Automatic stress marks by language: the script's words looked up (ADR 0041). */
@@ -443,6 +444,32 @@ export interface AudioAsset {
   };
 }
 
+export type FactStatus = "confirmed" | "not_found" | "contradicts";
+
+/** Where a claim was confirmed or contradicted: a Wikipedia article or a Wikidata item. */
+export interface FactSource {
+  kind: "wikipedia" | "wikidata" | string;
+  title: string;
+  url: string;
+}
+
+/** A checked claim of the script, an item of project.facts (ADR 0056). */
+export interface FactClaim {
+  id: string;
+  chapter_id: string;
+  paragraph_id: string;
+  /** The words of the script where the claim is made. */
+  quote: string;
+  /** The claim as one English sentence. */
+  claim: string;
+  status: FactStatus;
+  /** For "contradicts": what the source says instead, in the project language. */
+  found: string;
+  sources: FactSource[];
+  /** Hidden by the user from the list; its sources stay in the project's list. */
+  dismissed?: boolean;
+}
+
 export interface ScriptChapter {
   id: string;
   title: string;
@@ -451,6 +478,11 @@ export interface ScriptChapter {
   /** A running script.chapter job writing this chapter. */
   job_id?: string | null;
   error?: string | null;
+  /** A running facts.check job checking this chapter (ADR 0056). */
+  facts_job_id?: string | null;
+  facts_error?: string | null;
+  /** The chapter was checked (it may have no checkable claims). */
+  facts_checked?: boolean;
   /** Background music of the chapter (step 9, ADR 0033). */
   music?: ChapterMusic;
   /** Ambience beds of the chapter (step 9, ADR 0036). */
