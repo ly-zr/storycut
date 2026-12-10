@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Job, Project } from "../engine/types";
-import { applyRenderJob, exportStage, formatSize, renderJobIds, renderOf, withRender } from "./exportVideo";
+import { applyRenderJob, encoderLabel, exportStage, formatSize, PRESET_SIZE, presetsFor, renderJobIds, renderOf, withRender } from "./exportVideo";
 import { applyJob, pendingJobIds } from "./wizard";
 
 const project = (): Project =>
@@ -33,7 +33,22 @@ describe("export state", () => {
     expect(exportStage("2/5")).toEqual({ key: "part", part: "2/5" });
     expect(exportStage("joining")).toEqual({ key: "joining" });
     expect(exportStage("started")).toEqual({ key: "starting" });
+    expect(exportStage("stems")).toEqual({ key: "stems" });
     expect(formatSize(1_234_000_000)).toBe("1.23 GB");
     expect(formatSize(52_000_000)).toBe("52.0 MB");
+  });
+
+  it("offers the master copy only where FFmpeg renders", () => {
+    expect(presetsFor(true)).toContain("master");
+    expect(presetsFor(false)).not.toContain("master");
+    expect(presetsFor(false)).toContain("youtube_4k");
+    expect(PRESET_SIZE.youtube_4k).toEqual([3840, 2160]);
+  });
+
+  it("names encoders", () => {
+    expect(encoderLabel("hevc_nvenc")).toBe("NVENC HEVC");
+    expect(encoderLabel("prores_ks")).toBe("ProRes 422 HQ");
+    expect(encoderLabel("webcodecs:avc1.640033")).toBe("WebCodecs");
+    expect(encoderLabel("webcodecs:hvc1.1.6.L153.B0")).toBe("WebCodecs HEVC");
   });
 });

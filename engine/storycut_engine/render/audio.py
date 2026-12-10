@@ -33,6 +33,9 @@ TARGET_LUFS = -14.0
 TARGET_TP = -1.0
 TARGET_LRA = 11.0
 AUDIO_TRACKS = ("voice", "music", "sfx")
+# Stems of the export (ADR 0067): each audio clip goes to the stem of its track; the sound of
+# video clips and of graphics counts as effects.
+STEMS = ("voice", "music", "effects")
 CACHE_SCRIPT = "cache/render/audio_filters.txt"
 
 
@@ -50,6 +53,8 @@ class AudioItem:
     duck: float = 1.0
     # Corners of the volume envelope (µs from the clip's start, linear gain; ADR 0034).
     envelope: tuple[tuple[float, float], ...] = ()
+    # The stem the clip belongs to (STEMS); not part of the key: the mix does not depend on it.
+    stem: str = "effects"
 
     @property
     def length_us(self) -> int:
@@ -115,6 +120,7 @@ def audio_items(
                         gain=_db((audio.volume_db if audio else 0.0) + track.volume_db + sound_db),
                         fade_in_us=audio.fade_in_us if audio else 0,
                         fade_out_us=audio.fade_out_us if audio else 0,
+                        stem="effects",
                     )
                 )
                 continue
@@ -141,10 +147,15 @@ def audio_items(
                     envelope=envelope.corners(audio.envelope, clip.in_us, clip.speed)
                     if audio is not None
                     else (),
+                    stem=_stem_of(track.kind),
                 )
             )
     items.sort(key=lambda item: item.start_us)
     return items
+
+
+def _stem_of(track_kind: str) -> str:
+    return track_kind if track_kind in ("voice", "music") else "effects"
 
 
 def _atempo(speed: float) -> list[str]:
@@ -371,16 +382,62 @@ def measure_loudness(ffmpeg: Path, source: Path) -> dict[str, str] | None:
 
 
 def encode_aac(
-    ffmpeg: Path, source: Path, out: Path, kbps: int, measured: dict[str, str] | None
+    ffmpeg: Path,
+    source: Path,
+    out: Path,
+    kbps: int,
+    measured: dict[str, str] | None,
+    pcm: bool = False,
 ) -> None:
-    """The second pass: normalised loudness, AAC at 48 kHz."""
+    """The second pass: normalised loudness, AAC at 48 kHz (or 24-bit PCM with `pcm`)."""
     # loudnorm resamples to 192 kHz internally: bring it back to 48 kHz.
     gain = "" if measured else f"volume={1 / HEADROOM},"
     filters = f"{gain}{_loudnorm_filter(measured)}," if measured else gain
     cmd = [str(ffmpeg), "-hide_banner", "-v", "error", "-nostdin", "-y", "-i", str(source)]
-    cmd += ["-af", f"{filters}aresample={RATE}", "-c:a", "aac", "-b:a", f"{kbps}k", str(out)]
+    codec = ["-c:a", "pcm_s24le"] if pcm else ["-c:a", "aac", "-b:a", f"{kbps}k"]
+    cmd += ["-af", f"{filters}aresample={RATE}", *codec, str(out)]
     result = subprocess.run(
         cmd, capture_output=True, text=True, timeout=3600, creationflags=NO_WINDOW
     )
     if result.returncode != 0:
         raise RenderError(f"audio encoding failed: {result.stderr.strip()[-300:]}")
+
+
+def stem_gain(measured: dict[str, str] | None) -> float:
+    """The gain that brings the mix (written at HEADROOM) to the target loudness, as one number.
+
+    The stems are multiplied by it, so that together they sound like the video's own mix. It is
+    the gain of loudnorm's linear mode, lowered when the peak would go over the true-peak
+    target; loudnorm then limits the peaks of the video's mix itself, the stems keep them (they
+    are 32-bit float and cannot clip).
+    """
+    if measured is None:
+        return 1 / HEADROOM
+    try:
+        level, peak = float(measured["input_i"]), float(measured["input_tp"])
+    except (KeyError, ValueError):
+        return 1 / HEADROOM
+    gain_db = TARGET_LUFS - level
+    if math.isfinite(peak):
+        gain_db = min(gain_db, TARGET_TP - peak)
+    return _db(gain_db)
+
+
+def write_stem(ffmpeg: Path, source: Path, out: Path, gain: float) -> None:
+    """A mixed stem (FLAC at HEADROOM) as a 32-bit float WAV file with the mix's gain."""
+    tmp = out.with_name(out.stem + ".tmp.wav")
+    cmd = [str(ffmpeg), "-hide_banner", "-v", "error", "-nostdin", "-y", "-i", str(source)]
+    cmd += ["-af", f"volume={gain:.6f}", "-c:a", "pcm_f32le", str(tmp)]
+    result = subprocess.run(
+        cmd, capture_output=True, text=True, timeout=3600, creationflags=NO_WINDOW
+    )
+    if result.returncode != 0:
+        tmp.unlink(missing_ok=True)
+        raise RenderError(f"writing the {out.stem} stem failed: {result.stderr.strip()[-300:]}")
+    try:
+        tmp.replace(out)
+    except PermissionError as exc:
+        tmp.unlink(missing_ok=True)
+        raise RenderError(
+            f"{out.name} is open in another program: close it and export again"
+        ) from exc

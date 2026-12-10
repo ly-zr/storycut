@@ -9,6 +9,13 @@ import { duckFloor, duckSettings } from "./ducking";
 import { envelopeCorners, type EnvelopeCorner } from "./envelope";
 
 export const AUDIO_TRACKS = new Set(["voice", "music", "sfx"]);
+/**
+ * Stems of the export (ADR 0067): a clip goes to the stem of its track; the sound of video
+ * clips and of graphics counts as effects (render/audio.py STEMS).
+ */
+export type Stem = "voice" | "music" | "effects";
+export const STEMS: Stem[] = ["voice", "music", "effects"];
+const stemOf = (trackKind: string): Stem => (trackKind === "voice" || trackKind === "music" ? trackKind : "effects");
 /** The mix is made at -6 dB so that summed clips do not clip before normalisation. */
 export const HEADROOM = 0.5;
 
@@ -36,6 +43,8 @@ export interface MixItem {
   duck: number;
   /** Corners of the clip's volume envelope (µs from its start, linear gain; ADR 0034). */
   envelope: EnvelopeCorner[];
+  /** The stem the clip is written to when the export writes stems. */
+  stem?: Stem;
 }
 
 interface AssetRef {
@@ -77,6 +86,7 @@ export function mixItems(project: Project): MixItem[] {
           // Sounds of graphics fall on spoken words on purpose; their level is set for that.
           duck: 1,
           envelope: [],
+          stem: "effects",
         });
         continue;
       }
@@ -99,6 +109,7 @@ export function mixItems(project: Project): MixItem[] {
         fadeOutUs: clip.audio?.fade_out_us ?? 0,
         duck: clip.audio?.ducking ? floor : 1,
         envelope: envelopeCorners(clip.audio?.envelope, clip.in_us, clip.speed),
+        stem: stemOf(track.kind),
       });
     }
   }

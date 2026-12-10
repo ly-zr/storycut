@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import json
 import subprocess
 from pathlib import Path
@@ -25,6 +26,7 @@ from storycut_engine.project.schema import (
 from storycut_engine.project.store import PROJECT_FILE
 from storycut_engine.render import audio as audio_module
 from storycut_engine.render import ducking, envelope
+from storycut_engine.render import encode as encode_module
 from storycut_engine.render import export as export_module
 from storycut_engine.render.compositor import (
     MainTrackRenderer,
@@ -398,6 +400,75 @@ def test_export_renders_parts_and_reuses_them(
     again = export(tmp_path, params, None, lambda *_: None, lambda: False)
     assert again["reused_parts"] == 2
     assert len(list((tmp_path / "cache" / "render").glob("part_*.mp4"))) == 2
+
+
+@needs_ffmpeg
+def test_master_copy_is_prores_with_pcm_and_stems(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _project(tmp_path)
+    small = dataclasses.replace(export_module.PRESETS["master"], width=320, height=180)
+    monkeypatch.setitem(export_module.PRESETS, "master", small)
+    params = ExportParams(directory=str(tmp_path), preset="master", stems=True)
+    result = export(tmp_path, params, None, lambda *_: None, lambda: False)
+
+    assert result["path"] == "renders/Render test/Render test_master.mov"
+    assert result["encoder"] == "prores_ks"
+    info = _probe(tmp_path / result["path"])
+    kinds = {s["codec_type"]: s for s in info["streams"]}
+    assert kinds["video"]["codec_name"] == "prores"
+    assert kinds["video"]["pix_fmt"] == "yuv422p10le"
+    assert kinds["audio"]["codec_name"] == "pcm_s24le"
+    assert float(info["format"]["duration"]) == pytest.approx(4.0, abs=0.1)
+    # Only the voice track has clips: one stem, as long as the video, in float.
+    assert result["stems"] == ["renders/Render test/stems/Render test_voice.wav"]
+    stem = _probe(tmp_path / result["stems"][0])["streams"][0]
+    assert stem["codec_name"] == "pcm_f32le" and stem["sample_rate"] == "48000"
+    assert float(stem["duration"]) == pytest.approx(4.0, abs=0.05)
+
+    # The sound is reused from the cache, and the stems still get their gain.
+    again = export(tmp_path, params, None, lambda *_: None, lambda: False)
+    assert again["reused_parts"] == again["parts"]
+    assert again["stems"] == result["stems"]
+
+
+def test_presets_pick_codecs_and_names(monkeypatch: pytest.MonkeyPatch) -> None:
+    presets = export_module.PRESETS
+    assert presets["youtube_4k"].codec == "hevc" and presets["youtube_4k"].width == 3840
+    assert presets["youtube_1440p"].codec == "h264" and presets["youtube_1440p"].suffix == "_1440p"
+    assert presets["master"].container == "mov" and presets["master"].pcm
+    assert presets["draft_720p"].suffix == "_draft" and presets["youtube_1080p"].suffix == ""
+
+    ffmpeg = Path("ffmpeg")
+    monkeypatch.setattr(encode_module, "nvenc_problem", lambda _f, _e: None)
+    assert encode_module.pick_encoder(ffmpeg, "auto", "hevc") == ("hevc_nvenc", None)
+    assert encode_module.pick_encoder(ffmpeg, "libx264", "hevc") == ("libx265", None)
+    assert encode_module.pick_encoder(ffmpeg, "auto", "prores") == ("prores_ks", None)
+    monkeypatch.setattr(encode_module, "nvenc_problem", lambda _f, _e: "old driver")
+    assert encode_module.pick_encoder(ffmpeg, "auto", "hevc") == ("libx265", "old driver")
+
+    hevc = encode_module.video_args(presets["youtube_4k"], "libx265", 30)
+    assert hevc[hevc.index("-c:v") + 1] == "libx265" and "hvc1" in hevc
+    assert "-crf" in hevc and "-profile:v" in hevc and "main" in hevc
+    prores = encode_module.video_args(presets["master"], "prores_ks", 30)
+    assert prores[prores.index("-profile:v") + 1] == "3"
+    assert "yuv422p10le" in prores and "-b:v" not in prores
+
+
+def test_stem_gain_follows_the_mix_loudness() -> None:
+    # A quiet mix is raised to -14 LUFS...
+    gain = audio_module.stem_gain({"input_i": "-26", "input_tp": "-20"})
+    assert gain == pytest.approx(10 ** (12 / 20))
+    # ...unless the peaks would pass -1 dBTP.
+    gain = audio_module.stem_gain({"input_i": "-26", "input_tp": "-5"})
+    assert gain == pytest.approx(10 ** (4 / 20))
+    assert audio_module.stem_gain(None) == pytest.approx(2.0)
+
+
+def test_audio_items_know_their_stem(tmp_path: Path) -> None:
+    project = _project(tmp_path)
+    items = audio_module.audio_items(project, tmp_path)
+    assert [i.stem for i in items] == ["voice"]
 
 
 def test_parts_change_only_where_the_timeline_changed(tmp_path: Path) -> None:

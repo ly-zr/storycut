@@ -45,7 +45,7 @@
                    "title_done": true, "texts_job_id": null, "texts_error": null,
                    "graphics_job_id": null, "graphics_ids": [],  // перевод текстов графики
                    "graphics_error": null } | null,                // (ADR 0064)
-  "publish": { "render": RenderState,       // последний экспорт (ADR 0008)
+  "publish": { "render": RenderState,       // последний экспорт (ADR 0008; stems — ADR 0067)
                "youtube": YoutubePackage }   // пакет для YouTube (ADR 0065)
 }
 ```

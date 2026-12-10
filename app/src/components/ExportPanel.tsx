@@ -2,7 +2,7 @@ import { Clapperboard, Download, FolderOpen, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isAssembled } from "../lib/assembly";
-import { EXPORT_PRESETS, exportStage, formatSize, PRESET_SIZE, renderOf, withRender, type ExportPreset } from "../lib/exportVideo";
+import { encoderLabel, exportStage, formatSize, PRESET_SIZE, presetsFor, renderOf, withRender, type ExportPreset } from "../lib/exportVideo";
 import { submitProjectJob, useJob } from "../lib/jobs";
 import { isTauri, revealPath } from "../lib/platform";
 import { formatDuration } from "../lib/time";
@@ -19,9 +19,12 @@ export function ExportPanel() {
   const update = useProject((s) => s.update);
   const canRender = useEngine((s) => s.client?.capabilities.render ?? false);
   const web = useEngine((s) => s.client?.kind === "browser");
+  const masterCopy = useEngine((s) => s.client?.capabilities.masterCopy ?? false);
   const state = renderOf(project);
   const job = useJob(state.job_id);
-  const [preset, setPreset] = useState<ExportPreset>(state.preset ?? "youtube_1080p");
+  const presets = presetsFor(masterCopy);
+  const [preset, setPreset] = useState<ExportPreset>(state.preset && presets.includes(state.preset) ? state.preset : "youtube_1080p");
+  const [stems, setStems] = useState(state.stems ?? false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [baking, setBaking] = useState<BakeProgress | null>(null);
@@ -51,8 +54,8 @@ export function ExportPanel() {
         bakeAbort.current = null;
         setBaking(null);
       }
-      const submitted = await submitProjectJob("render.export", { directory, preset, graphics, sounds });
-      update((p) => withRender(p, (r) => ({ ...r, job_id: submitted.id, preset, error: null })));
+      const submitted = await submitProjectJob("render.export", { directory, preset, graphics, sounds, stems });
+      update((p) => withRender(p, (r) => ({ ...r, job_id: submitted.id, preset, stems, error: null })));
     } catch (e) {
       if (!(e instanceof DOMException && e.name === "AbortError")) setSubmitError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -91,12 +94,16 @@ export function ExportPanel() {
           onChange={(e) => setPreset(e.target.value as ExportPreset)}
           aria-label={t("export.preset")}
         >
-          {EXPORT_PRESETS.map((id) => (
+          {presets.map((id) => (
             <option key={id} value={id}>
               {t(`export.presets.${id}`)}
             </option>
           ))}
         </select>
+        <label className="check small" title={t("export.stemsHint")}>
+          <input type="checkbox" checked={stems} disabled={running} onChange={(e) => setStems(e.target.checked)} />
+          {t("export.stems")}
+        </label>
         <button className="btn primary" disabled={running || submitting || !isAssembled(project)} onClick={() => void start()}>
           <Clapperboard size={15} />
           {t("export.start")}
@@ -151,7 +158,7 @@ export function ExportPanel() {
                 t(`export.presets.${last.preset}`),
                 formatDuration(last.duration_us),
                 formatSize(last.size_bytes),
-                last.encoder === "h264_nvenc" ? "NVENC" : last.encoder.startsWith("webcodecs") ? "WebCodecs" : "x264",
+                encoderLabel(last.encoder),
                 t("export.took", { seconds: Math.round(last.seconds) }),
               ].join(" · ")}
               {last.reused_parts > 0 && ` · ${t("export.reused", { done: last.reused_parts, total: last.parts })}`}
@@ -164,6 +171,21 @@ export function ExportPanel() {
                     {t("export.download")}
                   </button>
                 )}
+              </div>
+            )}
+            {!!last.stems?.length && (
+              <div className="faint small">
+                {t("export.stemsReady")}{" "}
+                {last.stems.map((path) => (
+                  <span key={path} className="export-stem">
+                    {path.split("/").pop()}
+                    {web && (
+                      <button className="btn link small" onClick={() => void download(path)}>
+                        {t("export.download")}
+                      </button>
+                    )}
+                  </span>
+                ))}
               </div>
             )}
             {last.encoder_note && (
@@ -186,6 +208,7 @@ export function ExportPanel() {
           )}
         </div>
       )}
+      {preset !== "youtube_1080p" && preset !== "draft_720p" && <p className="faint small">{t(`export.presetHints.${preset}`)}</p>}
       <p className="faint small">{t(web ? "export.hintWeb" : "export.hint")}</p>
     </div>
   );
