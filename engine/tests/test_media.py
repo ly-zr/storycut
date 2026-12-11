@@ -878,3 +878,11 @@ def test_kinds_follow_the_media_preference() -> None:
     assert kinds_for("footage", "mixed") == ("video", "image")
     assert kinds_for("footage", "photo") == ("image", "video")
     assert kinds_for("archive_photo", "photo") == ("image",)
+
+
+def test_unfitting_candidates_are_not_offered() -> None:
+    from storycut_engine.pipeline.media import fits_scene
+
+    assert fits_scene(0.30, 0.31)
+    assert not fits_scene(0.18, 0.19)  # below the floor: unrelated
+    assert not fits_scene(0.23, 0.31)  # far behind the best one

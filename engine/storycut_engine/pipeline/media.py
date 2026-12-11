@@ -73,7 +73,7 @@ KINDS_FOR_SHOT: dict[str, tuple[MediaKind, ...]] = {"footage": ("video", "image"
 # Shots that are pictures by nature: no video is looked for them even when video is preferred.
 STILL_SHOTS = frozenset({"painting", "map", "graphic"})
 # Extra points of a video when the project prefers video (narration.media = "video").
-VIDEO_BONUS = 8.0
+VIDEO_BONUS = 12.0
 
 
 def kinds_for(shot_type: str, prefer: str = "mixed") -> tuple[MediaKind, ...]:
@@ -171,6 +171,17 @@ def match_texts(scene: SceneQuery) -> list[str]:
     if not texts:
         texts = [q.strip() for q in scene.queries if q.strip() and latin_text(q)]
     return texts[:4]
+
+
+# A candidate CLIP checked is dropped, not offered, when it does not show the scene:
+# below an absolute floor (unrelated pictures sit near 0.15-0.20) or far behind the best one.
+CLIP_FLOOR = 0.20
+CLIP_BEHIND = 0.06
+
+
+def fits_scene(similarity: float, best: float) -> bool:
+    """Whether a checked candidate is close enough to the scene to be offered at all."""
+    return similarity >= CLIP_FLOOR and similarity >= best - CLIP_BEHIND
 
 
 def clip_value(value: float, candidate: MediaCandidate, similarity: float, mean: float) -> float:
@@ -377,7 +388,11 @@ class SceneSearch:
     async def rerank(
         self, scene: SceneQuery, scored: dict[str, tuple[float, MediaCandidate]]
     ) -> None:
-        """Adds CLIP's opinion to the scores of the best candidates (in place)."""
+        """Adds CLIP's opinion to the scores of the best candidates (in place).
+
+        When CLIP has judged them, candidates that do not show the scene, and those it did not
+        look at, are removed: an unfitting shot is not offered at all.
+        """
         ranker = self.ranker
         texts = match_texts(scene)
         if ranker is None or self.http is None or not texts or len(scored) < 2:
@@ -406,7 +421,12 @@ class SceneSearch:
         if len(similarity) < 2:
             return
         mean = sum(similarity.values()) / len(similarity)
-        for cid, sim in similarity.items():
+        best = max(similarity.values())
+        for cid in list(scored):
+            sim = similarity.get(cid)
+            if sim is None or not fits_scene(sim, best):
+                del scored[cid]
+                continue
             value, candidate = scored[cid]
             scored[cid] = (clip_value(value, candidate, sim, mean), candidate)
 

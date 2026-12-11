@@ -42,7 +42,7 @@ const KINDS_FOR_SHOT: Record<string, MediaKind[]> = { footage: ["video", "image"
 /** Shots that are pictures by nature: no video is looked for them even when video is preferred. */
 const STILL_SHOTS = new Set(["painting", "map", "graphic"]);
 /** Extra points of a video when the project prefers video (narration.media = "video"). */
-export const VIDEO_BONUS = 8;
+export const VIDEO_BONUS = 12;
 export type MediaPreference = "video" | "mixed" | "photo";
 
 /** Kinds of media to look for, in order: the project's preference changes the shot's own. */
@@ -144,6 +144,14 @@ export function matchTexts(scene: SceneQuery): string[] {
   if (!texts.length) texts = scene.queries.map((q) => q.trim()).filter((q) => q && latinText(q));
   return texts.slice(0, 4);
 }
+
+// A candidate CLIP checked is dropped, not offered, when it does not show the scene:
+// below an absolute floor (unrelated pictures sit near 0.15–0.20) or far behind the best one.
+export const CLIP_FLOOR = 0.2;
+export const CLIP_BEHIND = 0.06;
+
+/** Whether a checked candidate is close enough to the scene to be offered at all. */
+export const fitsScene = (similarity: number, best: number) => similarity >= CLIP_FLOOR && similarity >= best - CLIP_BEHIND;
 
 /** A candidate's score after CLIP: what it sees replaces most of the source's own order. */
 export const clipValue = (value: number, candidate: MediaCandidate, similarity: number, mean: number) =>
@@ -365,7 +373,10 @@ export class SceneSearch {
     }
   }
 
-  /** Adds CLIP's opinion to the scores of the best candidates (in place). */
+  /**
+   * Adds CLIP's opinion to the scores of the best candidates (in place). When CLIP has judged
+   * them, candidates that do not show the scene, and those it did not look at, are removed.
+   */
   async rerank(scene: SceneQuery, scored: Map<string, [number, MediaCandidate]>): Promise<void> {
     const ranker = this.ranker;
     const texts = matchTexts(scene);
@@ -389,7 +400,13 @@ export class SceneSearch {
     }
     if (similarity.size < 2) return;
     const mean = [...similarity.values()].reduce((a, b) => a + b, 0) / similarity.size;
-    for (const [id, sim] of similarity) {
+    const best = Math.max(...similarity.values());
+    for (const id of [...scored.keys()]) {
+      const sim = similarity.get(id);
+      if (sim === undefined || !fitsScene(sim, best)) {
+        scored.delete(id);
+        continue;
+      }
       const [value, candidate] = scored.get(id)!;
       scored.set(id, [clipValue(value, candidate, sim, mean), candidate]);
     }

@@ -108,9 +108,10 @@ describe("ranking by meaning", () => {
     ]);
     const shot = scene({ queries: ["red thing"], describe: ["a red thing"] });
     await search.rerank(shot, scored);
-    const order = [...scored.entries()].sort((x, y) => y[1][0] - x[1][0]).map(([id]) => id);
-    expect(order[0]).toBe("b");
-    expect(scored.get("c")![0]).toBe(-1);
+    // Only the matching picture stays: "a" does not show the scene, "c" had no preview to judge.
+    expect([...scored.keys()]).toEqual(["b"]);
+    expect(scored.get("b")![0]).toBeGreaterThan(-5);
+    scored.set("c", [-1, candidate("c", 1)]);
     fetched.length = 0;
     await search.rerank(shot, scored);
     expect(fetched).toEqual(["c"]);

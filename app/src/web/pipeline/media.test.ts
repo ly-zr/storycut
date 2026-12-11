@@ -3,7 +3,7 @@ import type { MediaCandidate } from "../../engine/types";
 import { ProviderError } from "../providers/llm";
 import { archiveCandidate, europeana, europeanaCandidate, licenseFromUrl, metCandidate, nasaCandidate, normalizeLicense, pexelsPhoto, smithsonian, smithsonianCandidate, smithsonianName, wikimediaCandidate, type MediaProvider } from "../providers/media";
 import { MemoryStore } from "../storage";
-import { download, fileStem, kindsFor, mediaKey, SceneSearch, score, SearchCache, usable } from "./media";
+import { download, fileStem, fitsScene, kindsFor, mediaKey, SceneSearch, score, SearchCache, usable } from "./media";
 
 const candidate = (patch: Partial<MediaCandidate>): MediaCandidate => ({
   id: "wikimedia:1",
@@ -289,5 +289,13 @@ describe("media preference", () => {
     expect(kindsFor("footage")).toEqual(["video", "image"]);
     expect(kindsFor("footage", "photo")).toEqual(["image", "video"]);
     expect(kindsFor("archive_photo", "photo")).toEqual(["image"]);
+  });
+});
+
+describe("unfitting candidates", () => {
+  it("drops what CLIP sees as unrelated or far behind the best", () => {
+    expect(fitsScene(0.3, 0.31)).toBe(true);
+    expect(fitsScene(0.18, 0.19)).toBe(false);
+    expect(fitsScene(0.23, 0.31)).toBe(false);
   });
 });
