@@ -8,6 +8,8 @@ The web engine mirrors this module in app/src/web/pipeline/writing.ts.
 from __future__ import annotations
 
 import json
+import re
+from collections.abc import Callable
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
@@ -16,7 +18,8 @@ from ..jobs.models import JobPool
 from ..jobs.queue import JobContext, JobQueue
 from ..prompts import render
 from ..providers.llm import LlmChain, Message
-from ..providers.llm.structured import generate_structured
+from ..providers.llm.structured import generate_structured, manual_prompt_text, parse_manual
+from .genres import script_lines
 
 LANGUAGE_NAMES = {"en": "English", "ru": "Russian", "es": "Spanish", "de": "German"}
 WORDS_PER_MINUTE = {"slow": 120, "medium": 145, "fast": 165}
@@ -120,6 +123,7 @@ def narration_block(narration: Narration) -> str:
             f"- pace: {narration.pace} (~{words_per_minute(narration)} words per minute)",
             f"- audience: {narration.audience.replace('_', ' ')}",
             f"- duration: {narration.duration_min} minutes (~{target_words(narration)} words)",
+            *script_lines(narration.genre),
         ]
     )
 
@@ -293,52 +297,95 @@ def count_words(paragraphs: list[str]) -> int:
     return sum(len(p.split()) for p in paragraphs)
 
 
+# -- manual mode (ADR 0070) ------------------------------------------------------------------
+_HEADING = re.compile(r"^\s*(#+\s|\*\*[^*]+\*\*\s*$)")
+
+
+def plain_paragraphs(text: str) -> dict[str, Any]:
+    """A chapter pasted as plain text: paragraphs split by blank lines, headings dropped."""
+    blocks = re.split(r"\n\s*\n", text.strip())
+    paragraphs = [
+        " ".join(line.strip() for line in block.splitlines() if not _HEADING.match(line))
+        for block in blocks
+    ]
+    return {"paragraphs": [p for p in paragraphs if p.strip()]}
+
+
+def plain_text(text: str) -> dict[str, Any]:
+    return {"text": text.strip()}
+
+
+def manual_request(ctx: JobContext, msgs: list[Message]) -> dict[str, Any] | None:
+    """manual="prompt": the job only returns the text to paste into a web chat."""
+    if ctx.params.get("manual") == "prompt":
+        return {"manual_prompt": manual_prompt_text(msgs)}
+    return None
+
+
+async def ask[T: BaseModel](
+    chain: LlmChain,
+    ctx: JobContext,
+    msgs: list[Message],
+    model: type[T],
+    plain: Callable[[str], dict[str, Any]] | None = None,
+    **options: Any,
+) -> tuple[T, str]:
+    """The chain's answer, or the answer the user pasted from a web chat (manual_answer)."""
+    pasted = ctx.params.get("manual_answer")
+    if isinstance(pasted, str):
+        return parse_manual(pasted, model, plain), "manual"
+    return await generate_structured(chain, msgs, model, **options)
+
+
 # -- job handlers ---------------------------------------------------------------------------
 def make_handlers(chain: LlmChain) -> dict[str, Any]:
+    def lang(ctx: JobContext) -> str:
+        return str(ctx.params.get("language", "en"))
+
     async def topics(ctx: JobContext) -> dict[str, Any]:
+        msgs = messages(lang(ctx), topics_prompt(ctx.params))
+        if (manual := manual_request(ctx, msgs)) is not None:
+            return manual
         ctx.progress(0.05, "asking the text model")
-        answer, provider = await generate_structured(
-            chain,
-            messages(ctx.params.get("language", "en"), topics_prompt(ctx.params)),
-            TopicsAnswer,
-        )
+        answer, provider = await ask(chain, ctx, msgs, TopicsAnswer)
         return {"topics": [t.model_dump() for t in answer.topics], "provider": provider}
 
     async def concepts(ctx: JobContext) -> dict[str, Any]:
+        msgs = messages(lang(ctx), concepts_prompt(ctx.params))
+        if (manual := manual_request(ctx, msgs)) is not None:
+            return manual
         ctx.progress(0.05, "asking the text model")
-        answer, provider = await generate_structured(
-            chain,
-            messages(ctx.params.get("language", "en"), concepts_prompt(ctx.params)),
-            ConceptsAnswer,
-            max_tokens=12000,
-        )
+        answer, provider = await ask(chain, ctx, msgs, ConceptsAnswer, max_tokens=12000)
         return {"concepts": [c.model_dump() for c in answer.concepts], "provider": provider}
 
     async def refine(ctx: JobContext) -> dict[str, Any]:
+        msgs = messages(lang(ctx), refine_prompt(ctx.params))
+        if (manual := manual_request(ctx, msgs)) is not None:
+            return manual
         ctx.progress(0.05, "asking the text model")
-        answer, provider = await generate_structured(
-            chain,
-            messages(ctx.params.get("language", "en"), refine_prompt(ctx.params)),
-            ConceptAnswer,
-        )
+        answer, provider = await ask(chain, ctx, msgs, ConceptAnswer)
         return {"concept": answer.concept.model_dump(), "provider": provider}
 
     async def merge(ctx: JobContext) -> dict[str, Any]:
+        msgs = messages(lang(ctx), merge_prompt(ctx.params))
+        if (manual := manual_request(ctx, msgs)) is not None:
+            return manual
         ctx.progress(0.05, "asking the text model")
-        answer, provider = await generate_structured(
-            chain,
-            messages(ctx.params.get("language", "en"), merge_prompt(ctx.params)),
-            ConceptAnswer,
-        )
+        answer, provider = await ask(chain, ctx, msgs, ConceptAnswer)
         return {"concept": answer.concept.model_dump(), "provider": provider}
 
     async def chapter(ctx: JobContext) -> dict[str, Any]:
         prompt, words = chapter_prompt(ctx.params)
+        msgs = messages(lang(ctx), prompt)
+        if (manual := manual_request(ctx, msgs)) is not None:
+            return manual
         ctx.progress(0.05, f"writing ~{words} words")
-        answer, provider = await generate_structured(
+        answer, provider = await ask(
             chain,
-            messages(ctx.params.get("language", "en"), prompt),
+            ctx,
+            msgs,
             ChapterAnswer,
+            plain_paragraphs,
             temperature=0.85,
             max_tokens=max(4096, words * 4),
         )
@@ -350,13 +397,11 @@ def make_handlers(chain: LlmChain) -> dict[str, Any]:
         }
 
     async def rewrite(ctx: JobContext) -> dict[str, Any]:
+        msgs = messages(lang(ctx), rewrite_prompt(ctx.params))
+        if (manual := manual_request(ctx, msgs)) is not None:
+            return manual
         ctx.progress(0.05, "asking the text model")
-        answer, provider = await generate_structured(
-            chain,
-            messages(ctx.params.get("language", "en"), rewrite_prompt(ctx.params)),
-            RewriteAnswer,
-            temperature=0.7,
-        )
+        answer, provider = await ask(chain, ctx, msgs, RewriteAnswer, plain_text, temperature=0.7)
         return {"text": answer.text.strip(), "provider": provider}
 
     return {

@@ -1,0 +1,22 @@
+{
+  "kinds": ["date", "quote", "number", "comparison", "list", "term", "person", "place", "route", "kinship", "cause"],
+  "templates": [
+    {"id": "big_date", "kind": "date", "use": "an important date of an event", "params": {"date": "the date as said (29 May 1453, 1812)", "caption": "what happened, up to 8 words"}},
+    {"id": "years_later", "kind": "date", "use": "a jump in time (years later, a century before)", "params": {"text": "the jump as said, e.g. Twenty years later", "caption": "the year it leads to, if known"}},
+    {"id": "timeline_events", "kind": "date", "use": "three to six dated events in a row", "params": {"title": "a short title", "events": "one event a line: \"date — event\""}},
+    {"id": "quote", "kind": "quote", "use": "words of a real person or a document, quoted by the narrator", "params": {"quote": "the quotation, up to 30 words", "author": "who said or wrote it"}},
+    {"id": "stat_counter", "kind": "number", "use": "one striking number", "params": {"value": "the number with its unit (50,000; 70 mln; 40%)", "caption": "what it counts, up to 12 words"}},
+    {"id": "number_compare", "kind": "comparison", "use": "two numbers set against each other", "params": {"title": "a short title", "label_a": "the first side", "value_a": "its number", "label_b": "the second side", "value_b": "its number"}},
+    {"id": "army_compare", "kind": "comparison", "use": "the strengths of two to four armies or fleets", "params": {"title": "the battle or war and year", "forces": "one side a line: \"side — strength\" (80,000; 120 ships)"}},
+    {"id": "bar_chart", "kind": "list", "use": "three to eight things with numbers to rank", "params": {"title": "a short title", "items": "one a line: \"label — number\"", "unit": "what the numbers count"}},
+    {"id": "pie_chart", "kind": "list", "use": "shares of a whole (per cent)", "params": {"title": "a short title", "items": "one a line: \"label — share\""}},
+    {"id": "key_term", "kind": "term", "use": "a term or a foreign word the viewer may not know", "params": {"term": "the term", "definition": "one short sentence"}},
+    {"id": "lower_third", "kind": "person", "use": "a person named for the first time", "params": {"name": "the full name", "role": "who they are, up to 8 words"}},
+    {"id": "place_caption", "kind": "place", "use": "a place where the action now happens", "params": {"place": "the place name", "year": "the year, if known"}},
+    {"id": "map_zoom", "kind": "place", "use": "a city or country to show on the map", "params": {"target": "the present-day name of the city or country", "label": "the name as said in the narration", "caption": "the year or a short note"}},
+    {"id": "map_places", "kind": "place", "use": "two to six places to mark on one map", "params": {"title": "a short title", "places": "one a line: \"City\", or \"Old name — present-day name\""}},
+    {"id": "map_route", "kind": "route", "use": "a journey, campaign or voyage through named places", "params": {"title": "a short title", "caption": "the years", "routes": "\"Name: City > City ~ City\": > by land, ~ by sea; a stop may be \"Old name — present-day name\""}},
+    {"id": "family_tree", "kind": "kinship", "use": "family ties of several people", "params": {"title": "a short title", "people": "one person a line, children indented by two spaces under their parent, \"Name — years\""}},
+    {"id": "cause_effect", "kind": "cause", "use": "a chain of causes and consequences", "params": {"title": "a short title", "steps": "one step a line, three to five steps"}}
+  ]
+}

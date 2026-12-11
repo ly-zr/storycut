@@ -5,7 +5,10 @@ import {
   extractJson,
   generateStructured,
   LlmChain,
+  gemini,
+  groq,
   NoProviderError,
+  pickModel,
 } from "./llm";
 import type { ProviderSettings } from "../../engine/types";
 
@@ -38,7 +41,7 @@ describe("LLM chain", () => {
     );
     expect(result).toEqual(['{"ok":true}', "gemini"]);
     const [url, init] = calls[0]!;
-    expect(url).toContain("/models/gemini-2.5-flash:generateContent");
+    expect(url).toContain("/models/gemini-flash-latest:generateContent");
     expect((init.headers as Record<string, string>)["x-goog-api-key"]).toBe("g");
     const body = JSON.parse(String(init.body));
     expect(body.systemInstruction.parts[0].text).toBe("sys");
@@ -55,7 +58,7 @@ describe("LLM chain", () => {
     const error = await c.generate([{ role: "user", content: "x" }]).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(NoProviderError);
     const kinds = (error as NoProviderError).errors.map((e) => `${e.provider}:${e.kind}`);
-    expect(kinds).toEqual(["gemini:auth", "groq:no_key", "openrouter:no_key"]);
+    expect(kinds).toEqual(["gemini:auth", "groq:no_key", "mistral:no_key", "cerebras:no_key", "openrouter:no_key"]);
   });
 
   it("treats a network (CORS) failure as unavailable", async () => {
@@ -85,5 +88,72 @@ describe("LLM chain", () => {
 
   it("extracts JSON from wrapped answers", () => {
     expect(extractJson('<think>{"x"}</think> Sure: {"a": 1} ok')).toEqual({ a: 1 });
+  });
+});
+
+describe("retired default models", () => {
+  const groqModels = () => json(200, { data: [{ id: "whisper-large-v3" }, { id: "qwen/qwen3-32b" }, { id: "llama-3.1-8b-instant" }] });
+
+  it("picks the best available chat model", () => {
+    expect(pickModel(["whisper-large-v3", "llama-3.1-8b-instant", "qwen/qwen3-32b"], ["gone", "qwen/qwen3-32b"])).toBe("qwen/qwen3-32b");
+    expect(pickModel(["whisper-large-v3", "gemma-3", "gemini-9-flash"], [], /flash/)).toBe("gemini-9-flash");
+    expect(pickModel(["whisper-large-v3"], [])).toBeNull();
+  });
+
+  it("reports a replacement in the health check instead of failing", async () => {
+    const provider = groq((async () => groqModels()) as unknown as typeof fetch);
+    const status = await provider.health("k", {});
+    expect(status).toMatchObject({ ok: true, message: "qwen/qwen3-32b" });
+    // A model the user chose is checked as it is.
+    expect(await provider.health("k", { model: "llama-3.3-70b-versatile" })).toMatchObject({ ok: false });
+  });
+
+  it("retries a request with an available model when the default one is gone", async () => {
+    const models: string[] = [];
+    const provider = groq((async (url: string, init: RequestInit) => {
+      if (String(url).endsWith("/models")) return groqModels();
+      const model = JSON.parse(String(init.body)).model as string;
+      models.push(model);
+      return model === "qwen/qwen3-32b"
+        ? openAiAnswer("ok")
+        : json(400, { error: { message: `The model ${model} has been decommissioned`, code: "model_decommissioned" } });
+    }) as unknown as typeof fetch);
+    expect(await provider.generate([{ role: "user", content: "x" }], "k", {}, {})).toBe("ok");
+    expect(await provider.generate([{ role: "user", content: "x" }], "k", {}, {})).toBe("ok");
+    // The replacement is remembered: the second request goes straight to it.
+    expect(models).toEqual(["openai/gpt-oss-120b", "qwen/qwen3-32b", "qwen/qwen3-32b"]);
+    // A model the user chose is not replaced.
+    await expect(provider.generate([{ role: "user", content: "x" }], "k", { model: "gone" }, {})).rejects.toThrow(/decommissioned/);
+  });
+
+  it("follows the model a service suggests and tries several", async () => {
+    const urls: string[] = [];
+    const provider = gemini((async (url: string) => {
+      if (String(url).includes("/models?")) {
+        const names = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-3.5-flash-lite"];
+        return json(200, { models: names.map((n) => ({ name: `models/${n}`, supportedGenerationMethods: ["generateContent"] })) });
+      }
+      urls.push(String(url));
+      if (String(url).includes("gemini-3.5-flash-lite")) return geminiAnswer("ok");
+      return json(404, {
+        error: { code: 404, message: "This model is no longer available to new users. Please use models/gemini-3.5-flash-lite instead." },
+      });
+    }) as unknown as typeof fetch);
+    expect(await provider.generate([{ role: "user", content: "x" }], "k", {}, {})).toBe("ok");
+    expect(urls.map((u) => u.split("/models/")[1]!.split(":")[0])).toEqual(["gemini-flash-latest", "gemini-3.5-flash-lite"]);
+  });
+
+  it("asks Groq again without strict JSON when it refuses the answer", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const provider = groq((async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+      bodies.push(body);
+      return body.response_format
+        ? json(400, { error: { message: "Failed to validate JSON", code: "json_validate_failed", failed_generation: "" } })
+        : openAiAnswer('{"ok":true}');
+    }) as unknown as typeof fetch);
+    expect(await provider.generate([{ role: "user", content: "x" }], "k", {}, { jsonMode: true })).toBe('{"ok":true}');
+    expect(bodies.map((b) => Boolean(b.response_format))).toEqual([true, false]);
+    expect(bodies[0]!.reasoning_effort).toBe("low");
   });
 });

@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { Concept } from "../../engine/types";
 import { submitProjectJob, useJob } from "../../lib/jobs";
 import { briefOf, narrationOf, withBrief } from "../../lib/wizard";
-import { useProject } from "../../state/projectStore";
+import { snapshotBefore, useProject } from "../../state/projectStore";
 import { JobLine } from "./JobLine";
 
 export function PlotStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => void; onGoTo: (step: "direction") => void }) {
@@ -37,6 +37,7 @@ export function PlotStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => voi
   const run = async (purpose: "concepts" | "concept", kind: string, params: Record<string, unknown>) => {
     setError(null);
     try {
+      if (purpose === "concepts" && concepts.length) await snapshotBefore("concepts");
       const job = await submitProjectJob(kind, { ...base(), ...params });
       update((p) =>
         withBrief(p, (b) => ({ ...b, jobs: { ...b.jobs, [purpose]: job.id }, errors: { ...b.errors, [purpose]: undefined } })),

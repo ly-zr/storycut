@@ -34,26 +34,19 @@ export function ProvidersCard() {
     );
   }
 
-  const chain = state.settings.llm;
-  const saveChain = (llm: ChainEntry[]) =>
-    run(() => requireClient().saveProviderSettings({ ...state.settings, llm }));
-  const move = (index: number, delta: number) => {
-    const next = [...chain];
-    const [entry] = next.splice(index, 1);
-    next.splice(index + delta, 0, entry!);
-    void saveChain(next);
-  };
-  const patch = (id: string, change: Partial<ChainEntry>) =>
-    void saveChain(chain.map((e) => (e.id === id ? { ...e, ...change } : e)));
-
-  return (
-    <section className="card">
-      <h3>{t("providers.title")}</h3>
-      <p className="muted">{t("providers.llmHint")}</p>
-      <p className="note">
-        {web ? t("providers.keysWeb") : state.keys_persistent ? t("providers.keysSystem") : t("providers.keysMemory")}
-      </p>
-      {error && <p className="error-text">{error}</p>}
+  const chainList = (field: "llm" | "media" | "music" | "tts" | "image" | "ranking" | "video") => {
+    const chain = state.settings[field] ?? [];
+    const save = (entries: ChainEntry[]) =>
+      run(() => requireClient().saveProviderSettings({ ...state.settings, [field]: entries }));
+    const move = (index: number, delta: number) => {
+      const next = [...chain];
+      const [entry] = next.splice(index, 1);
+      next.splice(index + delta, 0, entry!);
+      void save(next);
+    };
+    const patch = (id: string, change: Partial<ChainEntry>) =>
+      void save(chain.map((e) => (e.id === id ? { ...e, ...change } : e)));
+    return (
       <div className="provider-list">
         {chain.map((entry, index) => {
           const info = state.providers.find((p) => p.id === entry.id);
@@ -73,9 +66,83 @@ export function ProvidersCard() {
           );
         })}
       </div>
-    </section>
+    );
+  };
+  const hasMedia = state.providers.some((p) => p.category === "media");
+  const hasMusic = state.providers.some((p) => p.category === "music");
+  const hasImage = (state.settings.image ?? []).some((e) => state.providers.some((p) => p.id === e.id));
+  const hasTts = (state.settings.tts ?? []).some((e) => state.providers.some((p) => p.id === e.id));
+  const hasVideo = (state.settings.video ?? []).some((e) => state.providers.some((p) => p.id === e.id));
+  const hasRanking = (state.settings.ranking ?? []).some((e) => state.providers.some((p) => p.id === e.id));
+
+  return (
+    <>
+      <section className="card">
+        <h3>{t("providers.title")}</h3>
+        <p className="muted">{t("providers.llmHint")}</p>
+        <p className="note">
+          {web ? t("providers.keysWeb") : state.keys_persistent ? t("providers.keysSystem") : t("providers.keysMemory")}
+        </p>
+        {error && <p className="error-text">{error}</p>}
+        {chainList("llm")}
+      </section>
+      {hasMedia && (
+        <section className="card">
+          <h3>{t("providers.mediaTitle")}</h3>
+          <p className="muted">{t("providers.mediaHint")}</p>
+          {chainList("media")}
+        </section>
+      )}
+      {hasRanking && (
+        <section className="card">
+          <h3>{t("providers.rankingTitle")}</h3>
+          <p className="muted">{t("providers.rankingHint")}</p>
+          {chainList("ranking")}
+        </section>
+      )}
+      {hasMusic && (
+        <section className="card">
+          <h3>{t("providers.musicTitle")}</h3>
+          <p className="muted">{t("providers.musicHint")}</p>
+          {chainList("music")}
+        </section>
+      )}
+      {hasImage && (
+        <section className="card">
+          <h3>{t("providers.imageTitle")}</h3>
+          <p className="muted">{t("providers.imageHint")}</p>
+          {chainList("image")}
+        </section>
+      )}
+      {hasVideo && (
+        <section className="card">
+          <h3>{t("providers.videoTitle")}</h3>
+          <p className="muted">{t("providers.videoHint")}</p>
+          {chainList("video")}
+        </section>
+      )}
+      {hasTts && (
+        <section className="card">
+          <h3>{t("providers.ttsTitle")}</h3>
+          <p className="muted">{t("providers.ttsHint")}</p>
+          {chainList("tts")}
+        </section>
+      )}
+    </>
   );
 }
+
+/** Default addresses of local servers (the placeholder of the address field). */
+const LOCAL_URLS: Record<string, string> = {
+  ace_step: "http://127.0.0.1:8001",
+  chatterbox: "http://127.0.0.1:8004",
+  kokoro: "http://127.0.0.1:8880",
+  comfyui: "http://127.0.0.1:8188",
+  comfyui_video: "http://127.0.0.1:8188",
+};
+
+/** Local servers StoryCut starts in the background while they are enabled (desktop only). */
+const AUTOSTART = new Set(["ace_step", "chatterbox", "kokoro"]);
 
 interface RowProps {
   entry: ChainEntry;
@@ -94,11 +161,13 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
   const [key, setKey] = useState("");
   const [model, setModel] = useState(entry.model);
   const [baseUrl, setBaseUrl] = useState(entry.base_url);
+  const [serverDir, setServerDir] = useState(entry.server_dir ?? "");
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [testing, setTesting] = useState(false);
 
   useEffect(() => setModel(entry.model), [entry.model]);
   useEffect(() => setBaseUrl(entry.base_url), [entry.base_url]);
+  useEffect(() => setServerDir(entry.server_dir ?? ""), [entry.server_dir]);
 
   const test = async () => {
     setTesting(true);
@@ -176,9 +245,10 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
           {info.key_url && (
             <button className="btn ghost link" onClick={() => void openUrl(info.key_url!)}>
               <ExternalLink size={13} />
-              {info.needs_key ? t("providers.getKey") : t("providers.install")}
+              {info.needs_key ? t("providers.getKey") : info.mode === "local" ? t("providers.install") : t("providers.site")}
             </button>
           )}
+          {(info.category === "llm" || info.category === "music" || info.category === "image" || info.category === "video") && (
           <label className="field">
             <span>{t("providers.model")}</span>
             <input
@@ -193,12 +263,25 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
               {health?.models.map((m) => <option key={m} value={m} />)}
             </datalist>
           </label>
-          {info.mode === "local" && (
+          )}
+          {info.id === "cloudflare" && (
+            <label className="field">
+              <span>{t("providers.workerUrl")}</span>
+              <input
+                className="input"
+                placeholder="https://storycut-flux.<you>.workers.dev"
+                value={baseUrl}
+                onChange={(e) => setBaseUrl(e.target.value)}
+                onBlur={() => baseUrl !== entry.base_url && onPatch({ base_url: baseUrl.trim() })}
+              />
+            </label>
+          )}
+          {info.mode === "local" && info.category !== "ranking" && (
             <label className="field">
               <span>{t("providers.serverUrl")}</span>
               <input
                 className="input"
-                placeholder="http://127.0.0.1:11434"
+                placeholder={LOCAL_URLS[info.id] ?? "http://127.0.0.1:11434"}
                 value={baseUrl}
                 onChange={(e) => setBaseUrl(e.target.value)}
                 onBlur={() => baseUrl !== entry.base_url && onPatch({ base_url: baseUrl.trim() })}
@@ -206,6 +289,27 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
             </label>
           )}
           {info.id === "ollama" && <p className="muted small">{web ? t("providers.ollamaWeb") : t("providers.ollamaHint")}</p>}
+          {AUTOSTART.has(info.id) && !web && (
+            <label className="field">
+              <span>{t("providers.serverFolder")}</span>
+              <input
+                className="input"
+                placeholder={t("providers.serverFolderAuto")}
+                value={serverDir}
+                onChange={(e) => setServerDir(e.target.value)}
+                onBlur={() => serverDir !== (entry.server_dir ?? "") && onPatch({ server_dir: serverDir.trim() })}
+              />
+              <span className="faint small">{t("providers.autostartHint")}</span>
+            </label>
+          )}
+          {info.id === "ace_step" && <p className="muted small">{t("providers.aceStepHint")}</p>}
+          {info.id === "chatterbox" && <p className="muted small">{t("providers.chatterboxHint")}</p>}
+          {info.id === "kokoro" && <p className="muted small">{t("providers.kokoroHint")}</p>}
+          {info.id === "comfyui" && <p className="muted small pre">{t("providers.comfyuiHint")}</p>}
+          {info.id === "comfyui_video" && <p className="muted small pre">{t("providers.comfyuiVideoHint")}</p>}
+          {info.id === "pollinations" && <p className="muted small">{t("providers.pollinationsHint")}</p>}
+          {info.id === "cloudflare" && <p className="muted small pre">{t(web ? "providers.cloudflareWebHint" : "providers.cloudflareHint")}</p>}
+          {info.key_name === "kie" && <p className="muted small pre">{t("providers.kieHint")}</p>}
           {info.vram_mb && <p className="faint small">{t("providers.vram", { gb: (info.vram_mb / 1024).toFixed(1) })}</p>}
         </div>
       )}

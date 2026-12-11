@@ -1,0 +1,13 @@
+{
+  "narration": { "style": "conversational", "mood": "inspiring", "pace": "medium", "audience": "general", "shot_length": "short" },
+  "structure": "question and answer: each chapter answers one sub-question, from simple to complex, with analogies and everyday examples",
+  "opening": "open with a surprising question or a common misconception that the video will answer",
+  "ending": "sum up the answer in a few clear sentences and connect it to the viewer's life",
+  "music": "light, unobtrusive music: calm and light moods, electronic or orchestral style; avoid epic and dark moods",
+  "theme": "analytic",
+  "transitions": {
+    "soft": { "cut": 4, "fade": 2, "slideleft": 1, "slideright": 1, "smoothleft": 1, "smoothright": 1 },
+    "chapter": { "wipeleft": 2, "wiperight": 2, "slideleft": 2, "slideright": 2, "fadewhite": 1 }
+  },
+  "long_shot_s": 10
+}

@@ -1,6 +1,9 @@
 import { useTranslation } from "react-i18next";
 import { LANGUAGES, type Language, type Narration } from "../../engine/types";
+import { genreOf, genreTheme, narrationWithGenre } from "../../lib/genres";
 import { NARRATION_OPTIONS, narrationOf, withBrief, WORDS_PER_MINUTE } from "../../lib/wizard";
+import { setTheme } from "../../motion/edit";
+import { graphicsTrack } from "../../motion/graphics";
 import { useProject } from "../../state/projectStore";
 
 type Choice = keyof typeof NARRATION_OPTIONS;
@@ -13,6 +16,20 @@ export function NarrationStep() {
   const set = (change: Partial<Narration>) =>
     update((p) => withBrief(p, (b) => ({ ...b, narration: { ...narration, ...change } })));
   const words = narration.duration_min * WORDS_PER_MINUTE[narration.pace];
+  const template = genreOf(narration.genre);
+
+  // A genre template brings its narration defaults and its theme of graphics; a theme the
+  // user chose by hand (not the previous genre's) is kept.
+  const chooseGenre = (genre: string) =>
+    update((p) => {
+      const before = narrationOf(p);
+      const next = withBrief(p, (b) => ({ ...b, narration: narrationWithGenre(before, genre) }));
+      const theme = genreTheme(genre);
+      const current = graphicsTrack(p.timeline)?.params?.theme;
+      const auto = current === undefined || current === genreTheme(before.genre);
+      const timeline = theme && auto ? setTheme(p.timeline, theme) : null;
+      return timeline ? { ...next, timeline } : next;
+    });
 
   return (
     <div className="step">
@@ -22,8 +39,10 @@ export function NarrationStep() {
             <span>{t(`narration.${field}`)}</span>
             <select
               className="select"
-              value={narration[field]}
-              onChange={(e) => set({ [field]: e.target.value } as Partial<Narration>)}
+              value={narration[field] ?? NARRATION_OPTIONS[field][0]}
+              onChange={(e) =>
+                field === "genre" ? chooseGenre(e.target.value) : set({ [field]: e.target.value } as Partial<Narration>)
+              }
             >
               {NARRATION_OPTIONS[field].map((value) => (
                 <option key={value} value={value}>
@@ -61,6 +80,12 @@ export function NarrationStep() {
           onChange={(e) => set({ duration_min: Number(e.target.value) })}
         />
       </label>
+      {template && (
+        <p className="note">
+          {t(`narration.genreInfo.${template.id}`)}{" "}
+          {t("narration.genreTheme", { theme: t(`motion.themes.${template.theme}`) })}
+        </p>
+      )}
       <p className="note">{t("narration.summary", { words: words.toLocaleString(), wpm: WORDS_PER_MINUTE[narration.pace] })}</p>
     </div>
   );

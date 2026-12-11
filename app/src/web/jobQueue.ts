@@ -8,6 +8,7 @@ import { nowSeconds, uid } from "./project";
 export type JobPool = Job["pool"];
 
 export interface JobContext {
+  readonly jobId: string;
   readonly params: Record<string, unknown>;
   readonly checkpoint: Record<string, unknown> | null;
   /** Aborted when the job is cancelled. */
@@ -191,6 +192,7 @@ export class BrowserJobQueue {
       if (!entry) throw new Error(`unknown job kind: ${job.kind}`);
       const result = await entry.handler({
         params: job.params,
+        jobId: job.id,
         checkpoint: job.checkpoint,
         signal: controller.signal,
         progress: (value, message) => {

@@ -1,0 +1,13 @@
+{
+  "narration": { "style": "dark", "mood": "tense", "pace": "medium", "audience": "enthusiasts", "shot_length": "medium" },
+  "structure": "an investigation: the mystery, the evidence step by step, the versions and suspects, the contradictions, the most likely answer; keep established facts apart from hypotheses",
+  "opening": "open with the mystery itself: the strange fact that nobody can explain",
+  "ending": "give the most likely explanation, name what is still unknown and leave one open question",
+  "music": "suspenseful music: tense, mysterious and dark moods; calm only for reflection",
+  "theme": "noir",
+  "transitions": {
+    "soft": { "cut": 4, "fade": 2, "fadeblack": 2 },
+    "chapter": { "fadeblack": 5, "circleclose": 2, "wipeleft": 1, "wiperight": 1 }
+  },
+  "long_shot_s": 10
+}

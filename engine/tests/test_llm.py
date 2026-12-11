@@ -55,7 +55,7 @@ async def test_gemini_request_shape() -> None:
     )
     assert (text, provider) == ('{"ok": true}', "gemini")
     request = seen[0]
-    assert request.url.path.endswith("/models/gemini-2.5-flash:generateContent")
+    assert request.url.path.endswith("/models/gemini-flash-latest:generateContent")
     assert request.headers["x-goog-api-key"] == "AIza-test"
     body = json.loads(request.content)
     assert body["systemInstruction"]["parts"][0]["text"] == "sys"
@@ -190,6 +190,8 @@ def test_provider_routes_and_jobs(mocked_client: TestClient) -> None:
         assert [e["id"] for e in state["settings"]["llm"]] == [
             "gemini",
             "groq",
+            "mistral",
+            "cerebras",
             "openrouter",
             "ollama",
         ]
@@ -205,6 +207,8 @@ def test_provider_routes_and_jobs(mocked_client: TestClient) -> None:
         assert [e["id"] for e in state["settings"]["llm"]] == [
             "groq",
             "gemini",
+            "mistral",
+            "cerebras",
             "openrouter",
             "ollama",
         ]
@@ -229,3 +233,105 @@ def test_provider_routes_and_jobs(mocked_client: TestClient) -> None:
         done = wait_job(client, job["id"])
         assert done["result"]["paragraphs"] == ["One two three.", "Four."]
         assert done["result"]["words"] == 4
+
+
+# -- retired default models -----------------------------------------------------------------
+
+
+def _groq_with(models_seen: list[str]) -> Any:
+    from storycut_engine.providers.llm.openai_compat import groq
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/models"):
+            ids = ["whisper-large-v3", "qwen/qwen3-32b", "llama-3.1-8b-instant"]
+            return httpx.Response(200, json={"data": [{"id": i} for i in ids]})
+        model = json.loads(request.content)["model"]
+        models_seen.append(model)
+        if model == "qwen/qwen3-32b":
+            return openai_answer("ok")
+        error = {"message": f"The model {model} has been decommissioned"}
+        return httpx.Response(400, json={"error": {**error, "code": "model_decommissioned"}})
+
+    return groq(httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+
+
+def test_pick_model() -> None:
+    import re
+
+    from storycut_engine.providers.llm.base import pick_model
+
+    models = ["whisper-large-v3", "llama-3.1-8b-instant", "qwen/qwen3-32b"]
+    assert pick_model(models, ["gone", "qwen/qwen3-32b"]) == "qwen/qwen3-32b"
+    assert pick_model(["whisper", "gemma-3", "gemini-9-flash"], [], re.compile("flash")) == (
+        "gemini-9-flash"
+    )
+    assert pick_model(["whisper-large-v3"], []) is None
+
+
+async def test_health_reports_a_replacement_model() -> None:
+    provider = _groq_with([])
+    status = await provider.health(key="k", options={})
+    assert status.ok and status.message == "qwen/qwen3-32b"
+    chosen = await provider.health(key="k", options={"model": "llama-3.3-70b-versatile"})
+    assert not chosen.ok
+
+
+async def test_request_retries_with_an_available_model() -> None:
+    from storycut_engine.providers.base import ProviderError
+
+    seen: list[str] = []
+    provider = _groq_with(seen)
+    messages: list[Any] = [{"role": "user", "content": "x"}]
+    assert await provider.generate(messages, key="k", options={}) == "ok"
+    assert await provider.generate(messages, key="k", options={}) == "ok"
+    assert seen == ["openai/gpt-oss-120b", "qwen/qwen3-32b", "qwen/qwen3-32b"]
+    with pytest.raises(ProviderError, match="decommissioned"):
+        await provider.generate(messages, key="k", options={"model": "gone"})
+
+
+async def test_request_follows_the_suggested_model() -> None:
+    from storycut_engine.providers.llm.gemini import GeminiProvider
+
+    paths: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/models"):
+            names = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-3.5-flash-lite"]
+            models = [
+                {"name": f"models/{n}", "supportedGenerationMethods": ["generateContent"]}
+                for n in names
+            ]
+            return httpx.Response(200, json={"models": models})
+        paths.append(request.url.path)
+        if "gemini-3.5-flash-lite" in request.url.path:
+            return gemini_answer("ok")
+        message = "no longer available to new users. Please use models/gemini-3.5-flash-lite"
+        return httpx.Response(404, json={"error": {"code": 404, "message": message}})
+
+    provider = GeminiProvider(httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    messages: list[Any] = [{"role": "user", "content": "x"}]
+    assert await provider.generate(messages, key="k", options={}) == "ok"
+    assert [p.split("/models/")[1].split(":")[0] for p in paths] == [
+        "gemini-flash-latest",
+        "gemini-3.5-flash-lite",
+    ]
+
+
+async def test_groq_retries_without_strict_json() -> None:
+    from storycut_engine.providers.llm.openai_compat import groq
+
+    bodies: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        bodies.append(body)
+        if "response_format" in body:
+            error = {"message": "Failed to validate JSON", "code": "json_validate_failed"}
+            return httpx.Response(400, json={"error": error})
+        return openai_answer('{"ok": true}')
+
+    provider = groq(httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    messages: list[Any] = [{"role": "user", "content": "x"}]
+    assert await provider.generate(messages, key="k", options={}, json_mode=True) == '{"ok": true}'
+    assert ["response_format" in b for b in bodies] == [True, False]
+    assert bodies[0]["reasoning_effort"] == "low"

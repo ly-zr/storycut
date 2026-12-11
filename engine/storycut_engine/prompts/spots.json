@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "kinds": [
+    {"id": "impact", "use": "a heavy blow, a fall, a decisive turn told with force", "freesound": ["cinematic impact hit", "deep boom impact"]},
+    {"id": "explosion", "use": "an explosion, a mine, a powder magazine blowing up", "freesound": ["explosion distant", "explosion boom"]},
+    {"id": "cannon", "use": "a cannon or artillery shot, a bombardment, a salute", "freesound": ["cannon shot", "artillery fire distant"]},
+    {"id": "gunshot", "use": "a musket, rifle or pistol shot, an execution, a volley", "freesound": ["musket shot", "gunshot single"]},
+    {"id": "sword", "use": "swords drawn or clashing, a duel, close combat", "freesound": ["sword clash metal", "sword unsheath"]},
+    {"id": "arrow", "use": "arrows flying, a volley of archers, a spear thrown", "freesound": ["arrow whoosh", "arrow flyby"]},
+    {"id": "horses", "use": "a cavalry charge, a rider arriving, horses galloping", "freesound": ["horse gallop", "horses galloping"]},
+    {"id": "march", "use": "soldiers marching, an army setting out, a parade", "freesound": ["soldiers marching footsteps", "army march boots"]},
+    {"id": "drums", "use": "war drums, a drum roll before a battle or an execution", "freesound": ["war drums", "military drum roll"]},
+    {"id": "horn", "use": "a horn, trumpet or bugle call: an alarm, a signal to attack, a fanfare", "freesound": ["war horn", "bugle call"]},
+    {"id": "bell", "use": "a church bell tolling: an alarm, a death, a coronation, a victory", "freesound": ["church bell toll", "bell single strike"]},
+    {"id": "cheer", "use": "a crowd cheering, a triumph, a victory proclaimed", "freesound": ["crowd cheer", "crowd applause cheering"]},
+    {"id": "gasp", "use": "a crowd's shocked murmur at a terrible news", "freesound": ["crowd gasp", "crowd murmur shock"]},
+    {"id": "thunder", "use": "a single thunderclap: an omen, a sudden blow of fate", "freesound": ["thunder clap", "thunder crack"]},
+    {"id": "door", "use": "a heavy door or gate slamming, a prison door, a gate opening", "freesound": ["heavy door slam", "castle gate creak"]},
+    {"id": "chains", "use": "chains, captivity, prisoners, slaves", "freesound": ["chains rattle", "metal chains"]},
+    {"id": "quill", "use": "writing with a quill: a letter, a treaty, an order, a decree signed", "freesound": ["quill pen writing", "pen writing paper"]},
+    {"id": "page", "use": "turning the pages of a book, a chronicle, a diary", "freesound": ["page turn book", "paper page flip"]},
+    {"id": "seal", "use": "a stamp or wax seal pressed: an order sealed, a treaty ratified", "freesound": ["stamp paper thud", "rubber stamp"]},
+    {"id": "coins", "use": "coins, money, a bribe, a treasury, a ransom paid", "freesound": ["coins drop", "coins jingle"]},
+    {"id": "glass", "use": "glass or a cup breaking, a feast ending badly", "freesound": ["glass break", "glass shatter"]},
+    {"id": "clock", "use": "a clock ticking: time running out, a deadline, waiting", "freesound": ["clock ticking", "pocket watch tick"]},
+    {"id": "heartbeat", "use": "a heartbeat: fear, suspense, the last moments", "freesound": ["heartbeat slow", "heart beat"]},
+    {"id": "typewriter", "use": "a typewriter: a telegram, a report, a modern document (from the late 19th century)", "freesound": ["typewriter typing", "typewriter keys"]},
+    {"id": "camera", "use": "a camera shutter or flash: a photograph taken (from the 19th century)", "freesound": ["camera shutter", "old camera shutter"]},
+    {"id": "whoosh", "transition": true, "use": "", "freesound": ["whoosh transition", "swoosh soft"]}
+  ]
+}

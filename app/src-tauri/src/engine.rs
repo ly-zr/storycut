@@ -119,6 +119,31 @@ fn resolve_plan(app: &AppHandle) -> Result<LaunchPlan, String> {
     })
 }
 
+/// The python.org Python 3.12 install (signed by the PSF), if present. `STORYCUT_PYTHON`
+/// overrides the search.
+fn signed_system_python() -> Option<PathBuf> {
+    if let Some(custom) = std::env::var_os("STORYCUT_PYTHON") {
+        let path = PathBuf::from(custom);
+        return path.is_file().then_some(path);
+    }
+    if !cfg!(windows) {
+        return None;
+    }
+    let roots = ["LOCALAPPDATA", "ProgramFiles"]
+        .iter()
+        .filter_map(std::env::var_os)
+        .map(PathBuf::from);
+    roots
+        .flat_map(|root| {
+            [
+                root.join("Programs").join("Python").join("Python312"),
+                root.join("Python312"),
+            ]
+        })
+        .map(|dir| dir.join("python.exe"))
+        .find(|exe| exe.is_file())
+}
+
 fn build_command(plan: &LaunchPlan, token: &str) -> Command {
     let mut cmd = Command::new(&plan.uv);
     cmd.arg("run").arg("--project").arg(&plan.engine_dir);
@@ -128,8 +153,19 @@ fn build_command(plan: &LaunchPlan, token: &str) -> Command {
         cmd.env("UV_PROJECT_ENVIRONMENT", plan.data_dir.join("venv"))
             .env("UV_PYTHON_INSTALL_DIR", plan.data_dir.join("python"))
             .env("UV_CACHE_DIR", plan.data_dir.join("uv-cache"))
-            .env("UV_PYTHON_PREFERENCE", "only-managed")
             .env("UV_NO_CONFIG", "1");
+        // Windows Smart App Control blocks the unsigned Python builds uv downloads, so prefer
+        // the signed python.org interpreter when it is installed.
+        match signed_system_python() {
+            Some(python) => {
+                eprintln!("engine: using system Python {}", python.display());
+                cmd.env("UV_PYTHON", python)
+                    .env("UV_PYTHON_PREFERENCE", "system");
+            }
+            None => {
+                cmd.env("UV_PYTHON_PREFERENCE", "only-managed");
+            }
+        }
     }
     cmd.args(["python", "-m", "storycut_engine", "--watch-stdin"])
         .current_dir(&plan.engine_dir)

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
 import cases from "../../../../engine/tests/fixtures/prompt_cases.json";
+import { extractPrompt, verifyPrompt, type ExtractedClaim } from "./facts";
+import { momentsPrompt, planPrompt } from "./music";
+import { ambiencePrompt, spotsPrompt } from "./sfx";
+import { suggestPrompt } from "./overlays";
+import { describePrompt } from "./storyboard";
+import { youtubePrompt } from "./publish";
+import { translatePrompt } from "./translate";
 import {
   chapterPrompt,
   chapterRange,
@@ -20,6 +27,16 @@ const builders: Record<string, (p: Record<string, unknown>) => string> = {
   merge: mergePrompt,
   chapter: (p) => chapterPrompt(p)[0],
   rewrite: rewritePrompt,
+  storyboard: describePrompt,
+  overlays: suggestPrompt,
+  music: planPrompt,
+  music_moments: momentsPrompt,
+  ambience: ambiencePrompt,
+  spots: spotsPrompt,
+  facts_extract: extractPrompt,
+  facts_verify: (p) => verifyPrompt(String(p.language), p.claims as ExtractedClaim[]),
+  translate: translatePrompt,
+  youtube: youtubePrompt,
 };
 
 describe("prompts", () => {

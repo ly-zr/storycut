@@ -1,9 +1,13 @@
-import { Plus, RefreshCw, Sparkles, Trash2 } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { CircleCheck, FileUp, MessageSquareText, CircleQuestionMark, CircleX, Copy, ExternalLink, EyeOff, Plus, RefreshCw, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
+import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { Paragraph, ScriptChapter } from "../../engine/types";
+import type { FactClaim, FactSource, FactStatus, Paragraph, ScriptChapter } from "../../engine/types";
+import { factCounts, factsOf, factsParams, isStale, projectSources, sourcesText, withFacts, withFactsJob } from "../../lib/facts";
 import { submitProjectJob, useJob } from "../../lib/jobs";
+import { retranslate } from "../../lib/languages";
+import { openUrl } from "../../lib/platform";
 import { formatDuration, seconds } from "../../lib/time";
+import { useStable } from "../../lib/useStable";
 import {
   briefOf,
   chaptersFromConcept,
@@ -16,8 +20,10 @@ import {
   withScript,
   WORDS_PER_MINUTE,
 } from "../../lib/wizard";
-import { useProject } from "../../state/projectStore";
+import { snapshotBefore, useProject } from "../../state/projectStore";
 import { JobLine } from "./JobLine";
+import { ImportScriptDialog } from "./ImportScriptDialog";
+import { ManualScriptDialog } from "./ManualScriptDialog";
 
 const REWRITE_MODES = ["rewrite", "shorten", "strengthen", "simplify", "dramatize"] as const;
 
@@ -38,6 +44,23 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
   const [selection, setSelection] = useState<Selection | null>(null);
   const [instruction, setInstruction] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [manualFrom, setManualFrom] = useState<number | null>(null);
+  const [importing, setImporting] = useState(false);
+
+  // Claims of each chapter, and stable handlers: typing in a paragraph renders only its chapter.
+  const claimsByChapter = useMemo(() => {
+    const out = new Map<string, FactClaim[]>();
+    for (const claim of factsOf(project)) out.set(claim.chapter_id, [...(out.get(claim.chapter_id) ?? []), claim]);
+    return out;
+  }, [project.facts]);
+  const checkOne = useStable((chapter: ScriptChapter) => void checkFacts([chapter]));
+  const rewriteOne = useStable((index: number) => void rewriteChapter(index));
+  const changeChapter = useStable((chapterId: string, change: (c: ScriptChapter) => ScriptChapter) => patchChapter(chapterId, change));
+  const selectText = useStable((chapterId: string, paragraphId: string, text: string) =>
+    setSelection(text ? { chapterId, paragraphId, text } : null),
+  );
+  const dismissOne = useStable((id: string) => dismissClaim(id));
+  const openSettings = useStable(onOpenSettings);
 
   if (!brief.concept || !brief.topic) {
     return (
@@ -47,7 +70,12 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
           <button className="btn" onClick={() => onGoTo("plot")}>
             {t("wizard.steps.plot")}
           </button>
+          <button className="btn primary" onClick={() => setImporting(true)} title={t("importScript.buttonHint")}>
+            <FileUp size={15} />
+            {t("importScript.button")}
+          </button>
         </div>
+        {importing && <ImportScriptDialog onClose={() => setImporting(false)} />}
       </div>
     );
   }
@@ -55,10 +83,14 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
   const words = scriptWords(script);
   const target = narration.duration_min * WORDS_PER_MINUTE[narration.pace];
   const writing = script.chapters.some((c) => c.job_id);
+  const claims = factsOf(project);
+  const checking = script.chapters.some((c) => c.facts_job_id);
+  const counts = factCounts(claims);
 
-  const chapterJob = async (chapters: ScriptChapter[], index: number) => {
+  const chapterJob = async (chapters: ScriptChapter[], index: number, extra: Record<string, unknown> = {}) => {
     const previous = chapters[index - 1]?.paragraphs.at(-1)?.text ?? "";
     return submitProjectJob("script.chapter", {
+      ...extra,
       language: project.language,
       topic: brief.topic,
       narration,
@@ -73,7 +105,7 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
     setError(null);
     try {
       // A version snapshot before a mass AI operation, so the old script can be restored.
-      if (words > 0) await useProject.getState().save(true);
+      if (words > 0) await snapshotBefore("script");
       const chapters = chaptersFromConcept(concept);
       for (let i = 0; i < chapters.length; i++) {
         chapters[i]!.job_id = (await chapterJob(chapters, i)).id;
@@ -84,8 +116,35 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
     }
   };
 
+  // Manual mode (ADR 0070): chapters are written in a web chat and pasted back one by one.
+  const writeManually = () => {
+    setError(null);
+    if (!script.chapters.length) update((p) => withScript(p, () => ({ chapters: chaptersFromConcept(concept) })));
+    setManualFrom(Math.max(0, script.chapters.findIndex((c) => !c.paragraphs.length)));
+  };
+  const manualAnswerJob = (index: number, job: { id: string }) =>
+    update((p) =>
+      withScript(p, (s) => ({
+        chapters: s.chapters.map((c, i) => (i === index ? { ...c, job_id: job.id, error: null } : c)),
+      })),
+    );
+
+  // A translated version (ADR 0063) is not written: its chapters are translated again.
+  const translation = project.translation ?? null;
+
+  const translateAgain = async (chapterIds: string[] | null) => {
+    if (!chapterIds && !window.confirm(t("langVersions.againConfirm"))) return;
+    if (!chapterIds) await snapshotBefore("translate");
+    update((p) => retranslate(p, chapterIds));
+  };
+
   const rewriteChapter = async (index: number) => {
     setError(null);
+    if (translation) {
+      const id = script.chapters[index]?.id;
+      if (id) void translateAgain([id]);
+      return;
+    }
     try {
       const job = await chapterJob(script.chapters, index);
       update((p) =>
@@ -118,6 +177,23 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
     }
   };
 
+  const checkFacts = async (chapters: ScriptChapter[]) => {
+    setError(null);
+    try {
+      for (const chapter of chapters) {
+        const params = factsParams(project, chapter, { topic: brief.topic, title: concept.title });
+        if (!params) continue;
+        const job = await submitProjectJob("facts.check", params);
+        update((p) => withFactsJob(p, chapter.id, job.id));
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const dismissClaim = (id: string) =>
+    update((p) => withFacts(p, factsOf(p).map((f) => (f.id === id ? { ...f, dismissed: true } : f))));
+
   const patchChapter = (chapterId: string, change: (c: ScriptChapter) => ScriptChapter) =>
     update((p) => withScript(p, (s) => ({ chapters: s.chapters.map((c) => (c.id === chapterId ? change(c) : c)) })));
 
@@ -134,12 +210,58 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
             })}
           </div>
         </div>
-        <button className="btn primary" disabled={writing} onClick={() => void writeAll()}>
-          <Sparkles size={15} />
-          {script.chapters.length ? t("script.rewriteAll") : t("script.write")}
+        {claims.length > 0 && (
+          <span className="fact-counts small" title={t("facts.countsHint")}>
+            <span className="fact-ok">
+              <CircleCheck size={13} /> {counts.confirmed}
+            </span>
+            <span className="fact-unknown">
+              <CircleQuestionMark size={13} /> {counts.not_found}
+            </span>
+            <span className="fact-bad">
+              <CircleX size={13} /> {counts.contradicts}
+            </span>
+          </span>
+        )}
+        <button
+          className="btn"
+          disabled={writing || checking || words === 0}
+          title={t("facts.checkAllHint")}
+          onClick={() => void checkFacts(script.chapters)}
+        >
+          <ShieldCheck size={15} />
+          {t("facts.checkAll")}
         </button>
+        {translation ? (
+          <button className="btn" disabled={writing} onClick={() => void translateAgain(null)}>
+            <RefreshCw size={15} />
+            {t("langVersions.again")}
+          </button>
+        ) : (
+          <>
+            <button className="btn" disabled={writing} onClick={() => setImporting(true)} title={t("importScript.buttonHint")}>
+              <FileUp size={15} />
+              {t("importScript.button")}
+            </button>
+            <button className="btn" disabled={writing} onClick={writeManually} title={t("manualScript.buttonHint")}>
+              <MessageSquareText size={15} />
+              {t("manualScript.button")}
+            </button>
+            <button className="btn primary" disabled={writing} onClick={() => void writeAll()}>
+              <Sparkles size={15} />
+              {script.chapters.length ? t("script.rewriteAll") : t("script.write")}
+            </button>
+          </>
+        )}
       </div>
+      {translation && (
+        <p className="note small">{t("langVersions.scriptNote", { language: t(`languages.${translation.from}`) })}</p>
+      )}
       {error && <JobLine error={error} onOpenSettings={onOpenSettings} />}
+      {importing && <ImportScriptDialog onClose={() => setImporting(false)} />}
+      {manualFrom !== null && (
+        <ManualScriptDialog startIndex={manualFrom} chapterJob={chapterJob} onAnswerJob={manualAnswerJob} onClose={() => setManualFrom(null)} />
+      )}
 
       {script.chapters.length > 0 && (
         <div className="rewrite-bar">
@@ -172,12 +294,18 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
           key={chapter.id}
           chapter={chapter}
           index={index}
-          onOpenSettings={onOpenSettings}
-          onRewrite={() => void rewriteChapter(index)}
-          onChange={(change) => patchChapter(chapter.id, change)}
-          onSelect={(paragraphId, text) => setSelection(text ? { chapterId: chapter.id, paragraphId, text } : null)}
+          claims={claimsByChapter.get(chapter.id) ?? NO_CLAIMS}
+          onCheckFacts={checkOne}
+          onDismissClaim={dismissOne}
+          onOpenSettings={openSettings}
+          translated={!!translation}
+          onRewrite={rewriteOne}
+          onChange={changeChapter}
+          onSelect={selectText}
         />
       ))}
+
+      <SourcesPanel sources={projectSources(project)} />
     </div>
   );
 }
@@ -197,15 +325,36 @@ function patchParagraph(
 
 interface ChapterProps {
   chapter: ScriptChapter;
+  /** A chapter of a translated version: "write again" translates it again. */
+  translated: boolean;
   index: number;
+  claims: FactClaim[];
+  onCheckFacts: (chapter: ScriptChapter) => void;
+  onDismissClaim: (id: string) => void;
   onOpenSettings: () => void;
-  onRewrite: () => void;
-  onChange: (change: (c: ScriptChapter) => ScriptChapter) => void;
-  onSelect: (paragraphId: string, text: string) => void;
+  onRewrite: (index: number) => void;
+  onChange: (chapterId: string, change: (c: ScriptChapter) => ScriptChapter) => void;
+  onSelect: (chapterId: string, paragraphId: string, text: string) => void;
 }
 
-function ChapterView({ chapter, index, onOpenSettings, onRewrite, onChange, onSelect }: ChapterProps) {
+/** No claims: one array for all chapters, so their memoized views keep their props. */
+const NO_CLAIMS: FactClaim[] = [];
+
+const ChapterView = memo(function ChapterView({
+  chapter,
+  translated,
+  index,
+  claims,
+  onCheckFacts,
+  onDismissClaim,
+  onOpenSettings,
+  onRewrite,
+  onChange: onChapterChange,
+  onSelect: onChapterSelect,
+}: ChapterProps) {
   const { t } = useTranslation();
+  const onChange = (change: (c: ScriptChapter) => ScriptChapter) => onChapterChange(chapter.id, change);
+  const onSelect = (paragraphId: string, text: string) => onChapterSelect(chapter.id, paragraphId, text);
   const job = useJob(chapter.job_id);
   const words = chapter.paragraphs.reduce((n, p) => n + p.text.split(/\s+/).filter(Boolean).length, 0);
   const setParagraph = (id: string, change: Partial<Paragraph>) =>
@@ -217,9 +366,22 @@ function ChapterView({ chapter, index, onOpenSettings, onRewrite, onChange, onSe
         <span className="step-num">{index + 1}</span>
         <input className="input chapter-title grow" value={chapter.title} onChange={(e) => onChange((c) => ({ ...c, title: e.target.value }))} />
         <span className="faint small">{t("script.words", { count: words })}</span>
-        <button className="btn ghost" disabled={!!chapter.job_id} onClick={onRewrite} title={t("script.rewriteChapterHint")}>
+        <button
+          className="btn ghost icon"
+          disabled={!!chapter.job_id || !!chapter.facts_job_id || words === 0}
+          onClick={() => onCheckFacts(chapter)}
+          title={t("facts.checkChapter")}
+        >
+          <ShieldCheck size={14} />
+        </button>
+        <button
+          className="btn ghost"
+          disabled={!!chapter.job_id}
+          onClick={() => onRewrite(index)}
+          title={translated ? t("langVersions.chapterAgainHint") : t("script.rewriteChapterHint")}
+        >
           <RefreshCw size={14} />
-          {chapter.paragraphs.length ? t("script.rewriteChapter") : t("script.writeChapter")}
+          {translated ? t("langVersions.chapterAgain") : chapter.paragraphs.length ? t("script.rewriteChapter") : t("script.writeChapter")}
         </button>
       </div>
       <JobLine job={job} error={chapter.error} onOpenSettings={onOpenSettings} />
@@ -242,9 +404,10 @@ function ChapterView({ chapter, index, onOpenSettings, onRewrite, onChange, onSe
           {t("script.addParagraph")}
         </button>
       )}
+      <ChapterFacts chapter={chapter} claims={claims} onDismiss={onDismissClaim} onOpenSettings={onOpenSettings} />
     </section>
   );
-}
+});
 
 function ParagraphView({
   paragraph,
@@ -297,5 +460,100 @@ function ParagraphView({
       {paragraph.pending && <JobLine job={job} />}
       {paragraph.error && !paragraph.pending && <p className="error-text small">{paragraph.error}</p>}
     </div>
+  );
+}
+
+const STATUS_ICON: Record<FactStatus, typeof CircleCheck> = {
+  confirmed: CircleCheck,
+  not_found: CircleQuestionMark,
+  contradicts: CircleX,
+};
+const STATUS_CLASS: Record<FactStatus, string> = { confirmed: "fact-ok", not_found: "fact-unknown", contradicts: "fact-bad" };
+// Problems first: what the author has to look at.
+const STATUS_ORDER: Record<FactStatus, number> = { contradicts: 0, not_found: 1, confirmed: 2 };
+
+function ChapterFacts({
+  chapter,
+  claims,
+  onDismiss,
+  onOpenSettings,
+}: {
+  chapter: ScriptChapter;
+  claims: FactClaim[];
+  onDismiss: (id: string) => void;
+  onOpenSettings: () => void;
+}) {
+  const { t } = useTranslation();
+  const job = useJob(chapter.facts_job_id);
+  const shown = claims.filter((c) => !c.dismissed).sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
+  const hidden = claims.length - shown.length;
+  if (!chapter.facts_job_id && !chapter.facts_error && !claims.length && !chapter.facts_checked) return null;
+  return (
+    <div className="chapter-facts">
+      <JobLine job={job} error={chapter.facts_error} onOpenSettings={onOpenSettings} />
+      {shown.map((claim) => {
+        const Icon = STATUS_ICON[claim.status];
+        const stale = isStale(claim, chapter);
+        return (
+          <div key={claim.id} className={`fact ${STATUS_CLASS[claim.status]}`} title={claim.claim}>
+            <Icon size={14} className="fact-icon" />
+            <div className="grow">
+              <div>
+                <span className="muted small">{t(`facts.status.${claim.status}`)}</span> «{claim.quote || claim.claim}»
+                {stale && <span className="faint small"> · {t("facts.stale")}</span>}
+              </div>
+              {claim.found && (
+                <div className="small">
+                  {t("facts.found")}: {claim.found}
+                </div>
+              )}
+              {claim.sources.map((source) => (
+                <button key={source.url} className="btn ghost link small fact-source" onClick={() => void openUrl(source.url)}>
+                  <ExternalLink size={12} />
+                  {source.title}
+                </button>
+              ))}
+            </div>
+            <button className="btn ghost icon small" title={t("facts.dismiss")} onClick={() => onDismiss(claim.id)}>
+              <EyeOff size={13} />
+            </button>
+          </div>
+        );
+      })}
+      {!chapter.facts_job_id && claims.length === 0 && !chapter.facts_error && <p className="faint small">{t("facts.none")}</p>}
+      {hidden > 0 && <p className="faint small">{t("facts.hidden", { count: hidden })}</p>}
+    </div>
+  );
+}
+
+function SourcesPanel({ sources }: { sources: FactSource[] }) {
+  const { t } = useTranslation();
+  const [copied, setCopied] = useState(false);
+  if (!sources.length) return null;
+  const copy = async () => {
+    await navigator.clipboard.writeText(sourcesText(sources));
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1500);
+  };
+  return (
+    <section className="sources-panel">
+      <div className="chapter-head">
+        <strong className="grow">{t("facts.sources", { count: sources.length })}</strong>
+        <button className="btn ghost small" onClick={() => void copy()}>
+          <Copy size={13} />
+          {copied ? t("facts.copied") : t("facts.copy")}
+        </button>
+      </div>
+      <p className="faint small">{t("facts.sourcesHint")}</p>
+      <ol className="sources-list small">
+        {sources.map((source) => (
+          <li key={source.url}>
+            <button className="btn ghost link small" onClick={() => void openUrl(source.url)}>
+              {source.title}
+            </button>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }

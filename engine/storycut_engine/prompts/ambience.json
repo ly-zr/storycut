@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "kinds": [
+    {"id": "wind", "use": "open land in the wind: plains, steppe, hills, mountain passes, a lonely outpost", "freesound": ["wind ambience field", "wind howling"]},
+    {"id": "rain", "use": "rain falling: a rainy march, a wet camp, rain over a town", "freesound": ["rain ambience", "rain on roof"]},
+    {"id": "storm", "use": "a thunderstorm on land, a tempest", "freesound": ["thunderstorm ambience", "thunder rain storm"]},
+    {"id": "sea", "use": "a seashore, a coast, a harbour, waves on rocks", "freesound": ["sea waves shore ambience", "ocean waves beach"]},
+    {"id": "ship", "use": "aboard a wooden ship at sea: a voyage, a fleet under sail", "freesound": ["wooden ship creaking sea", "sailing ship ambience"]},
+    {"id": "river", "use": "a river, a stream, a river crossing", "freesound": ["river stream ambience", "brook water flowing"]},
+    {"id": "forest", "use": "a forest by day: woods, a hunt, a march through trees", "freesound": ["forest ambience birds", "woodland birds ambience"]},
+    {"id": "countryside", "use": "fields and villages by day, farms, a peaceful countryside", "freesound": ["countryside ambience birds", "village farm ambience"]},
+    {"id": "night", "use": "outdoors at night: a night camp, a night march, crickets", "freesound": ["night crickets ambience", "night forest ambience"]},
+    {"id": "jungle", "use": "a jungle, a tropical forest", "freesound": ["jungle ambience", "rainforest ambience"]},
+    {"id": "desert", "use": "a desert, dry hot wind, sand", "freesound": ["desert wind ambience", "desert ambience"]},
+    {"id": "snow", "use": "winter cold: a blizzard, a frozen retreat, snow", "freesound": ["blizzard wind snow", "snowstorm ambience"]},
+    {"id": "crowd", "use": "many people gathered: an assembly, a coronation crowd, a speech, a protest", "freesound": ["crowd murmur ambience", "large crowd outdoor"]},
+    {"id": "town", "use": "a pre-industrial town street: horses, carts, footsteps, bells", "freesound": ["medieval town ambience", "horse carriage street ambience"]},
+    {"id": "city", "use": "a modern city street, 20th century traffic", "freesound": ["city street ambience traffic", "city ambience"]},
+    {"id": "market", "use": "a market, a bazaar, a busy square with traders", "freesound": ["market crowd ambience", "bazaar ambience"]},
+    {"id": "tavern", "use": "a tavern, an inn, a feast hall", "freesound": ["tavern ambience", "pub crowd ambience"]},
+    {"id": "battle", "use": "a battle with swords, spears and horses (before firearms), heard from nearby", "freesound": ["battle ambience swords", "medieval battle crowd"]},
+    {"id": "gunfire", "use": "a battle with guns and cannons: musket volleys, artillery, war of the 18th–20th centuries", "freesound": ["distant artillery war ambience", "distant gunfire battle"]},
+    {"id": "fire", "use": "fire: a campfire, a hearth, a burning city", "freesound": ["campfire crackling", "fire burning crackle"]},
+    {"id": "church", "use": "inside a church, a cathedral, a great stone hall", "freesound": ["cathedral interior ambience", "church interior ambience"]},
+    {"id": "factory", "use": "industry: factories, mills, workshops, railways, engines", "freesound": ["factory machinery ambience", "industrial ambience"]},
+    {"id": "room", "use": "a quiet room: a study, an office, a prison cell, a clock ticking", "freesound": ["clock ticking room ambience", "quiet room tone"]}
+  ]
+}

@@ -6,7 +6,9 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from ..providers.base import HealthStatus, ProviderError, ProviderInfo
+from ..providers.image import secret_name
 from ..providers.settings import ProviderSettings
+from ..providers.tts import ChatterboxProvider, KokoroProvider
 from .app_deps import Ctx
 from .context import EngineContext
 
@@ -27,12 +29,34 @@ class SetKey(BaseModel):
     key: str | None = None
 
 
+def _infos(ctx: EngineContext) -> dict[str, ProviderInfo]:
+    """Providers with settings in the AI providers screen: text, media, music, images, videos,
+    voices and rankers."""
+    infos = {pid: p.info for pid, p in ctx.llm.providers.items()}
+    infos.update({pid: p.info for pid, p in ctx.media.providers.items()})
+    infos.update({pid: p.info for pid, p in ctx.music.providers.items()})
+    infos.update({pid: p.info for pid, p in ctx.images.providers.items()})
+    infos.update({pid: p.info for pid, p in ctx.videos.providers.items()})
+    infos.update({pid: p.info for pid, p in ctx.rankers.providers.items()})
+    infos.update({pid: ctx.tts[pid].info for pid in ctx.tts_servers()})
+    return infos
+
+
+def _secret(ctx: EngineContext, provider_id: str) -> str:
+    info = _infos(ctx).get(provider_id)
+    return secret_name(info) if info is not None else f"{provider_id}.api_key"
+
+
+def _key_for(ctx: EngineContext, provider_id: str) -> str | None:
+    return ctx.secrets.get(_secret(ctx, provider_id))
+
+
 def _state(ctx: EngineContext) -> ProvidersState:
     return ProvidersState(
         settings=ctx.provider_settings(),
         providers=[
-            ProviderStatus(**p.info.model_dump(), has_key=bool(ctx.llm.key_for(pid)))
-            for pid, p in ctx.llm.providers.items()
+            ProviderStatus(**info.model_dump(), has_key=bool(_key_for(ctx, pid)))
+            for pid, info in _infos(ctx).items()
         ],
         keys_persistent=ctx.secrets.persistent,
     )
@@ -46,20 +70,70 @@ async def get_providers(ctx: Ctx) -> ProvidersState:
 @router.put("/providers/settings")
 async def save_settings(body: ProviderSettings, ctx: Ctx) -> ProvidersState:
     ctx.save_provider_settings(body)
+    await ctx.sync_local_servers()
     return _state(ctx)
 
 
 @router.put("/providers/{provider_id}/key")
 async def set_key(provider_id: str, body: SetKey, ctx: Ctx) -> ProvidersState:
-    if provider_id not in ctx.llm.providers:
+    if provider_id not in _infos(ctx):
         raise HTTPException(404, "no such provider")
     key = (body.key or "").strip() or None
-    ctx.secrets.set(f"{provider_id}.api_key", key)
+    ctx.secrets.set(_secret(ctx, provider_id), key)
     return _state(ctx)
 
 
 @router.post("/providers/{provider_id}/test")
 async def test_provider(provider_id: str, ctx: Ctx) -> HealthStatus:
+    status = await _test(provider_id, ctx)
+    server = ctx.local_servers.get(provider_id)
+    if not status.ok and server is not None and server.running:
+        status = HealthStatus(
+            ok=False,
+            message=f"starting: StoryCut started {server.script}; the server is still loading"
+            f" (the first start downloads the models and takes a few minutes). {status.message}",
+        )
+    return status
+
+
+async def _test(provider_id: str, ctx: EngineContext) -> HealthStatus:
+    source = ctx.media.providers.get(provider_id)
+    if source is not None:
+        try:
+            return await source.health(key=_key_for(ctx, provider_id))
+        except ProviderError as exc:
+            return HealthStatus(ok=False, message=f"{exc.kind}: {exc.message}")
+    generator = ctx.music.providers.get(provider_id)
+    if generator is not None:
+        try:
+            return await generator.health(ctx.music.options(provider_id))
+        except ProviderError as exc:
+            return HealthStatus(ok=False, message=f"{exc.kind}: {exc.message}")
+    painter = ctx.images.providers.get(provider_id)
+    if painter is not None:
+        try:
+            return await painter.health(ctx.images.options(provider_id))
+        except ProviderError as exc:
+            return HealthStatus(ok=False, message=f"{exc.kind}: {exc.message}")
+    animator = ctx.videos.providers.get(provider_id)
+    if animator is not None:
+        try:
+            return await animator.health(ctx.videos.options(provider_id))
+        except ProviderError as exc:
+            return HealthStatus(ok=False, message=f"{exc.kind}: {exc.message}")
+    ranker = ctx.rankers.providers.get(provider_id)
+    if ranker is not None:
+        try:
+            return await ranker.health()
+        except ProviderError as exc:
+            return HealthStatus(ok=False, message=f"{exc.kind}: {exc.message}")
+    voice = ctx.tts.get(provider_id) if provider_id in ctx.tts_servers() else None
+    if isinstance(voice, ChatterboxProvider | KokoroProvider):
+        entry = next((e for e in ctx.provider_settings().tts if e.id == provider_id), None)
+        try:
+            return await voice.health({"base_url": entry.base_url} if entry else {})
+        except ProviderError as exc:
+            return HealthStatus(ok=False, message=f"{exc.kind}: {exc.message}")
     provider = ctx.llm.providers.get(provider_id)
     if provider is None:
         raise HTTPException(404, "no such provider")

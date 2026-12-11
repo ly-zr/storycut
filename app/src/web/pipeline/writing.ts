@@ -4,8 +4,9 @@
 
 import type { Concept, ConceptChapter, Narration, Topic } from "../../engine/types";
 import type { JobContext, JobHandler } from "../jobQueue";
+import { scriptLines } from "../../lib/genres";
 import { render } from "../prompts";
-import { generateStructured, type LlmChain, type Message } from "../providers/llm";
+import { generateStructured, manualPromptText, parseManual, type GenerateOptions, type LlmChain, type Message, type Validator } from "../providers/llm";
 
 export const LANGUAGE_NAMES: Record<string, string> = {
   en: "English",
@@ -122,6 +123,7 @@ export function narrationBlock(n: Narration): string {
     `- pace: ${n.pace} (~${wordsPerMinute(n)} words per minute)`,
     `- audience: ${words(n.audience)}`,
     `- duration: ${n.duration_min} minutes (~${targetWords(n)} words)`,
+    ...scriptLines(n.genre),
   ].join("\n");
 }
 
@@ -259,47 +261,104 @@ export function rewritePrompt(params: Params): string {
   });
 }
 
+// -- manual mode (ADR 0070) ------------------------------------------------------------------
+const HEADING = /^\s*(#+\s|\*\*[^*]+\*\*\s*$)/;
+
+/** A chapter pasted as plain text: paragraphs split by blank lines, headings dropped. */
+export function plainParagraphs(text: string): { paragraphs: string[] } {
+  const paragraphs = text
+    .trim()
+    .split(/\n\s*\n/)
+    .map((block) =>
+      block
+        .split("\n")
+        .filter((line) => !HEADING.test(line))
+        .map((line) => line.trim())
+        .join(" "),
+    )
+    .filter((p) => p.trim());
+  return { paragraphs };
+}
+const plainText = (text: string) => ({ text: text.trim() });
+
+/** manual="prompt": the job only returns the text to paste into a web chat. */
+function manualRequest(ctx: JobContext, msgs: Message[]): { manual_prompt: string } | null {
+  return ctx.params.manual === "prompt" ? { manual_prompt: manualPromptText(msgs) } : null;
+}
+
+/** The chain's answer, or the answer the user pasted from a web chat (manual_answer). */
+async function ask<T>(
+  chain: LlmChain,
+  ctx: JobContext,
+  msgs: Message[],
+  validate: Validator<T>,
+  options: GenerateOptions = {},
+  plain?: (text: string) => unknown,
+): Promise<[T, string]> {
+  const pasted = ctx.params.manual_answer;
+  if (typeof pasted === "string") return [parseManual(pasted, validate, plain), "manual"];
+  return generateStructured(chain, msgs, validate, { ...options, signal: ctx.signal });
+}
+
 // -- job handlers ---------------------------------------------------------------------------
 const lang = (ctx: JobContext) => str(ctx.params.language || "en");
 
 export function writingHandlers(chain: LlmChain): Record<string, JobHandler> {
   return {
     "script.topics": async (ctx) => {
+      const msgs = messages(lang(ctx), topicsPrompt(ctx.params));
+      const manual = manualRequest(ctx, msgs);
+      if (manual) return manual;
       ctx.progress(0.05, "asking the text model");
-      const [topics, provider] = await generateStructured(chain, messages(lang(ctx), topicsPrompt(ctx.params)), topicsAnswer, { signal: ctx.signal });
+      const [topics, provider] = await ask(chain, ctx, msgs, topicsAnswer);
       return { topics, provider };
     },
     "script.concepts": async (ctx) => {
+      const msgs = messages(lang(ctx), conceptsPrompt(ctx.params));
+      const manual = manualRequest(ctx, msgs);
+      if (manual) return manual;
       ctx.progress(0.05, "asking the text model");
-      const [concepts, provider] = await generateStructured(chain, messages(lang(ctx), conceptsPrompt(ctx.params)), conceptsAnswer, { maxTokens: 12000, signal: ctx.signal });
+      const [concepts, provider] = await ask(chain, ctx, msgs, conceptsAnswer, { maxTokens: 12000 });
       return { concepts, provider };
     },
     "script.refine_concept": async (ctx) => {
+      const msgs = messages(lang(ctx), refinePrompt(ctx.params));
+      const manual = manualRequest(ctx, msgs);
+      if (manual) return manual;
       ctx.progress(0.05, "asking the text model");
-      const [concept, provider] = await generateStructured(chain, messages(lang(ctx), refinePrompt(ctx.params)), conceptAnswer, { signal: ctx.signal });
+      const [concept, provider] = await ask(chain, ctx, msgs, conceptAnswer);
       return { concept, provider };
     },
     "script.merge_concepts": async (ctx) => {
+      const msgs = messages(lang(ctx), mergePrompt(ctx.params));
+      const manual = manualRequest(ctx, msgs);
+      if (manual) return manual;
       ctx.progress(0.05, "asking the text model");
-      const [concept, provider] = await generateStructured(chain, messages(lang(ctx), mergePrompt(ctx.params)), conceptAnswer, { signal: ctx.signal });
+      const [concept, provider] = await ask(chain, ctx, msgs, conceptAnswer);
       return { concept, provider };
     },
     "script.chapter": async (ctx) => {
       const [prompt, target] = chapterPrompt(ctx.params);
+      const msgs = messages(lang(ctx), prompt);
+      const manual = manualRequest(ctx, msgs);
+      if (manual) return manual;
       ctx.progress(0.05, `writing ~${target} words`);
-      const [paragraphs, provider] = await generateStructured(chain, messages(lang(ctx), prompt), chapterAnswer, {
-        temperature: 0.85,
-        maxTokens: Math.max(4096, target * 4),
-        signal: ctx.signal,
-      });
+      const [paragraphs, provider] = await ask(
+        chain,
+        ctx,
+        msgs,
+        chapterAnswer,
+        { temperature: 0.85, maxTokens: Math.max(4096, target * 4) },
+        plainParagraphs,
+      );
       return { chapter_index: Number(ctx.params.chapter_index), paragraphs, words: countWords(paragraphs), provider };
     },
     "script.rewrite": async (ctx) => {
+      const msgs = messages(lang(ctx), rewritePrompt(ctx.params));
+      const manual = manualRequest(ctx, msgs);
+      if (manual) return manual;
       ctx.progress(0.05, "asking the text model");
-      const [text, provider] = await generateStructured(chain, messages(lang(ctx), rewritePrompt(ctx.params)), rewriteAnswer, {
-        temperature: 0.7,
-        signal: ctx.signal,
-      });
+      const [text, provider] = await ask(chain, ctx, msgs, rewriteAnswer, { temperature: 0.7 }, plainText);
       return { text, provider };
     },
   };

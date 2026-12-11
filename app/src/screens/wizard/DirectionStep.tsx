@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { Topic } from "../../engine/types";
 import { submitProjectJob, useJob } from "../../lib/jobs";
 import { briefOf, withBrief } from "../../lib/wizard";
-import { useProject } from "../../state/projectStore";
+import { snapshotBefore, useProject } from "../../state/projectStore";
 import { JobLine } from "./JobLine";
 
 export function DirectionStep({ onOpenSettings }: { onOpenSettings: () => void }) {
@@ -24,6 +24,7 @@ export function DirectionStep({ onOpenSettings }: { onOpenSettings: () => void }
     const q = query.trim() || similar?.title || "";
     if (!q) return;
     try {
+      if (mode === "new" && topics.length) await snapshotBefore("topics");
       const submitted = await submitProjectJob("script.topics", {
         language: project.language,
         query: q,

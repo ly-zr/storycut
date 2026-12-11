@@ -1,0 +1,200 @@
+// Automatic placement of graphics from the script (ADR 0031). The scenes keep what the text
+// model suggested (lib/overlays.ts); here the suggestions become clips of the graphics track,
+// each at the moment its words are spoken. Rules (docs/motion-design.md): one graphic at a
+// time; apart from captions, graphics start no closer than the project's gap (20 s by default);
+// quotations and dates go first. A placed suggestion stays marked until the user accepts it
+// (or edits its texts); placing again replaces only the suggestions not accepted.
+
+import type { Clip, Project, Scene, Timeline } from "../engine/types";
+import { narrationStartUs } from "../lib/assembly";
+import { clipEnd } from "../lib/compositor";
+import { finish, remove } from "../lib/edit";
+import { narrationLayout, retimeScenes, sceneWords, wordStarts } from "../lib/storyboard";
+import { graphicsTrack, TEMPLATES } from "./graphics";
+import { insertGraphic } from "./edit";
+
+export const DEFAULT_GAP_S = 20;
+export const MIN_GAP_S = 5;
+export const MAX_GAP_S = 120;
+
+/** Name and place captions: they may come closer than the gap. */
+export const CAPTION_TEMPLATES = new Set(["lower_third", "place_caption"]);
+/** Kinds that win a place first. */
+const PRIORITY: Record<string, number> = { quote: 0, date: 1 };
+
+/** The mark of a clip placed from a suggestion. */
+export interface SuggestionMark {
+  id: string;
+  kind: string;
+  anchor: string;
+  /** Not accepted yet: placing again replaces it. */
+  pending: boolean;
+}
+
+export function suggestionOf(clip: Clip): SuggestionMark | null {
+  const mark = clip.params?.suggestion as Partial<SuggestionMark> | undefined;
+  return mark && typeof mark === "object" && typeof mark.id === "string"
+    ? { id: mark.id, kind: String(mark.kind ?? ""), anchor: String(mark.anchor ?? ""), pending: !!mark.pending }
+    : null;
+}
+
+export const isPendingSuggestion = (clip: Clip): boolean => !!suggestionOf(clip)?.pending;
+
+/** Clips of the graphics track still waiting to be accepted. */
+export const pendingSuggestions = (timeline: Timeline): Clip[] => graphicsTrack(timeline)?.clips.filter(isPendingSuggestion) ?? [];
+
+/** The least distance between the starts of two graphics, seconds (graphics track params). */
+export function autoGap(timeline: Timeline): number {
+  const value = Number(graphicsTrack(timeline)?.params?.auto_gap_s);
+  return Number.isFinite(value) && value > 0 ? Math.min(MAX_GAP_S, Math.max(MIN_GAP_S, value)) : DEFAULT_GAP_S;
+}
+
+export function setAutoGap(timeline: Timeline, seconds: number): Timeline | null {
+  const track = graphicsTrack(timeline);
+  if (!track || track.locked || !Number.isFinite(seconds)) return null;
+  const auto_gap_s = Math.round(Math.min(MAX_GAP_S, Math.max(MIN_GAP_S, seconds)));
+  return { ...timeline, tracks: timeline.tracks.map((t) => (t === track ? { ...t, params: { ...t.params, auto_gap_s } } : t)) };
+}
+
+// -- anchors ------------------------------------------------------------------------------------
+
+const token = (word: string): string => word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+/** Two forms of one word: equal, or one begins the other (1453 / 1453-м, Рим / Рима). */
+function sameWord(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  if (short.length >= 3 && long.startsWith(short)) return true;
+  let common = 0;
+  while (common < short.length && short[common] === long[common]) common++;
+  return common >= 4 && common >= short.length * 0.7;
+}
+
+/** Index of the scene word where the anchor begins (the best match), 0 when nothing matches. */
+export function anchorIndex(words: readonly string[], anchor: string): number {
+  const want = anchor.split(/\s+/).map(token).filter(Boolean);
+  const have = words.map(token);
+  let best = 0;
+  let bestScore = 0;
+  for (let i = 0; i < have.length; i++) {
+    let score = 0;
+    let first = -1;
+    for (let j = 0; j < want.length && i + j < have.length; j++) {
+      if (sameWord(want[j]!, have[i + j]!)) {
+        score++;
+        if (first < 0) first = i + j;
+      }
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      best = first;
+    }
+  }
+  return best;
+}
+
+// -- placing ------------------------------------------------------------------------------------
+
+interface Candidate {
+  scene: Scene;
+  suggestion: Scene["overlays"][number];
+  atUs: number;
+  priority: number;
+}
+
+/** The texts of a clip from a suggestion: choices the model does not fill take their first option. */
+function paramsFor(templateId: string, given: Record<string, string>): Record<string, string> {
+  const tpl = TEMPLATES[templateId]!;
+  return Object.fromEntries(tpl.params.map((p) => [p.key, given[p.key] || p.options?.[0] || ""]));
+}
+
+/** Where the suggestions of the scenes would appear on the timeline, in the order they are placed. */
+function candidates(project: Project): Candidate[] {
+  const layout = narrationLayout(project);
+  const starts = wordStarts(layout);
+  const { scenes, stale } = retimeScenes(project, layout);
+  const out: Candidate[] = [];
+  for (const scene of scenes) {
+    if (stale.has(scene.id) || !scene.overlays?.length) continue;
+    const words = sceneWords(scene, layout, starts);
+    if (!words?.length) continue;
+    for (const suggestion of scene.overlays) {
+      if (!TEMPLATES[suggestion.template_id]) continue;
+      const word = words[anchorIndex(words.map((w) => w.text), suggestion.anchor)]!;
+      out.push({ scene, suggestion, atUs: narrationStartUs(project) + word.start_us, priority: PRIORITY[suggestion.kind] ?? 2 });
+    }
+  }
+  return out.sort((a, b) => a.priority - b.priority || a.atUs - b.atUs);
+}
+
+export interface Placement {
+  timeline: Timeline;
+  placed: number;
+  /** Suggestions left out by the rules (too close, or the place is taken). */
+  skipped: number;
+}
+
+/**
+ * Lays the scenes' suggestions on the graphics track; the earlier suggestions not accepted
+ * are replaced. Null when the track is missing or locked.
+ */
+export function placeSuggestions(project: Project, timeline: Timeline, newId: () => string): Placement | null {
+  const track = graphicsTrack(timeline);
+  if (!track || track.locked) return null;
+  const old = new Set(track.clips.filter(isPendingSuggestion).map((c) => c.id));
+  let current = old.size ? (remove(timeline, old, false) ?? timeline) : timeline;
+  const kept = graphicsTrack(current)!.clips;
+  const accepted = new Set(kept.map((c) => suggestionOf(c)?.id).filter(Boolean));
+  const busy = kept.map((c) => [c.start_us, clipEnd(c)] as const);
+  const starts = kept.filter((c) => !CAPTION_TEMPLATES.has(c.template_id ?? "")).map((c) => c.start_us);
+  const gapUs = autoGap(timeline) * 1e6;
+  let placed = 0;
+  let skipped = 0;
+  for (const c of candidates(project)) {
+    if (accepted.has(c.suggestion.id)) continue;
+    const tpl = TEMPLATES[c.suggestion.template_id]!;
+    const from = c.atUs;
+    const to = from + tpl.durationUs;
+    const caption = CAPTION_TEMPLATES.has(tpl.id);
+    const taken = busy.some(([a, b]) => from < b && a < to);
+    const crowded = !caption && starts.some((s) => Math.abs(s - from) < gapUs);
+    if (taken || crowded || (current.duration_us > 0 && from >= current.duration_us)) {
+      skipped++;
+      continue;
+    }
+    const mark: SuggestionMark = { id: c.suggestion.id, kind: c.suggestion.kind, anchor: c.suggestion.anchor, pending: true };
+    const id = newId();
+    const result = insertGraphic(current, tpl.id, from, paramsFor(tpl.id, c.suggestion.params), id, newId(), { suggestion: mark });
+    if (!result) {
+      skipped++;
+      continue;
+    }
+    current = result.timeline;
+    busy.push([from, to]);
+    if (!caption) starts.push(from);
+    placed++;
+  }
+  if (!placed && !old.size) return { timeline, placed, skipped };
+  return { timeline: current, placed, skipped };
+}
+
+/** Accepts suggestions (all pending ones when `ids` is not given). */
+export function acceptSuggestions(timeline: Timeline, ids?: ReadonlySet<string>): Timeline | null {
+  const track = graphicsTrack(timeline);
+  if (!track || track.locked) return null;
+  let changed = false;
+  const clips = track.clips.map((clip) => {
+    const mark = suggestionOf(clip);
+    if (!mark?.pending || (ids && !ids.has(clip.id))) return clip;
+    changed = true;
+    return { ...clip, params: { ...clip.params, suggestion: { ...mark, pending: false } } };
+  });
+  return changed ? finish(timeline, timeline.tracks.map((t) => (t === track ? { ...t, clips } : t))) : null;
+}
+
+/** Removes the suggestions not accepted (with their sounds). */
+export function clearSuggestions(timeline: Timeline): Timeline | null {
+  const ids = new Set(pendingSuggestions(timeline).map((c) => c.id));
+  return ids.size ? remove(timeline, ids, false) : null;
+}

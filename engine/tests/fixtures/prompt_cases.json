@@ -47,7 +47,7 @@
   },
   "expected": [
    "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in German, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
-   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\n\nNarration parameters:\n- genre: top n\n- style: dramatic\n- mood: epic\n- pace: fast (~165 words per minute)\n- audience: general\n- duration: 33 minutes (~5445 words)\n\nSuggest 5 different story concepts for this video. They must differ in the angle\n(e.g. chronological, through one person's eyes, as an investigation, from the ending\nbackwards, myth vs reality). Each concept has between 6 and 8\nchapters; each chapter has 2–5 key beats (concrete events, facts, reveals).\nThe first chapter starts with a hook; chapters end with a mini-climax or an open question.\n\nAnswer in JSON:\n{\"concepts\": [{\"title\": \"working title of the video\",\n               \"logline\": \"one or two sentences: the story\",\n               \"angle\": \"how the story is told and why it works\",\n               \"chapters\": [{\"title\": \"chapter title\", \"beats\": [\"key beat\", \"...\"]}]}]}"
+   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\n\nNarration parameters:\n- genre: top n\n- style: dramatic\n- mood: epic\n- pace: fast (~165 words per minute)\n- audience: general\n- duration: 33 minutes (~5445 words)\n- structure: a countdown list: after a short introduction, each chapter is one item, from the last place to the first; every item has its own mini-story with a striking fact, and its chapter starts with its number\n- opening: open with a promise: what the list is about and a hint at the surprising number one\n- ending: make the first place the strongest item, then close with a short conclusion\n\nSuggest 5 different story concepts for this video. They must differ in the angle\n(e.g. chronological, through one person's eyes, as an investigation, from the ending\nbackwards, myth vs reality). Each concept has between 6 and 8\nchapters; each chapter has 2–5 key beats (concrete events, facts, reveals).\nThe first chapter starts with a hook; chapters end with a mini-climax or an open question.\n\nAnswer in JSON:\n{\"concepts\": [{\"title\": \"working title of the video\",\n               \"logline\": \"one or two sentences: the story\",\n               \"angle\": \"how the story is told and why it works\",\n               \"chapters\": [{\"title\": \"chapter title\", \"beats\": [\"key beat\", \"...\"]}]}]}"
   ]
  },
  {
@@ -87,7 +87,7 @@
   },
   "expected": [
    "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in Russian, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
-   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\n\nNarration parameters:\n- genre: documentary\n- style: dramatic\n- mood: epic\n- pace: medium (~145 words per minute)\n- audience: general\n- duration: 20 minutes (~2900 words)\n\nCurrent concept:\n{\n \"title\": \"Последний день Византии\",\n \"logline\": \"Город держится 53 дня.\",\n \"angle\": \"Глазами защитников\",\n \"chapters\": [\n  {\n   \"title\": \"Цепь\",\n   \"beats\": [\n    \"Цепь через Золотой Рог\",\n    \"Флот Мехмеда\"\n   ]\n  },\n  {\n   \"title\": \"Корабли по суше\",\n   \"beats\": [\n    \"Волок\"\n   ]\n  },\n  {\n   \"title\": \"Штурм\",\n   \"beats\": []\n  }\n ]\n}\n\nChange the concept as the user asks: \"больше интриги\"\nKeep everything the request does not touch. Keep between 3 and\n5 chapters with 2–5 beats each.\n\nAnswer in JSON with the full updated concept:\n{\"concept\": {\"title\": \"...\", \"logline\": \"...\", \"angle\": \"...\",\n             \"chapters\": [{\"title\": \"...\", \"beats\": [\"...\"]}]}}"
+   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\n\nNarration parameters:\n- genre: documentary\n- style: dramatic\n- mood: epic\n- pace: medium (~145 words per minute)\n- audience: general\n- duration: 20 minutes (~2900 words)\n- structure: chronological or thematic chapters that build towards a turning point; each chapter adds context, a key event and its consequence\n- opening: open with the most striking moment or fact of the story, then step back to how it began\n- ending: end with the consequences and why the story still matters today\n\nCurrent concept:\n{\n \"title\": \"Последний день Византии\",\n \"logline\": \"Город держится 53 дня.\",\n \"angle\": \"Глазами защитников\",\n \"chapters\": [\n  {\n   \"title\": \"Цепь\",\n   \"beats\": [\n    \"Цепь через Золотой Рог\",\n    \"Флот Мехмеда\"\n   ]\n  },\n  {\n   \"title\": \"Корабли по суше\",\n   \"beats\": [\n    \"Волок\"\n   ]\n  },\n  {\n   \"title\": \"Штурм\",\n   \"beats\": []\n  }\n ]\n}\n\nChange the concept as the user asks: \"больше интриги\"\nKeep everything the request does not touch. Keep between 3 and\n5 chapters with 2–5 beats each.\n\nAnswer in JSON with the full updated concept:\n{\"concept\": {\"title\": \"...\", \"logline\": \"...\", \"angle\": \"...\",\n             \"chapters\": [{\"title\": \"...\", \"beats\": [\"...\"]}]}}"
   ]
  },
  {
@@ -152,7 +152,25 @@
   },
   "expected": [
    "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in Spanish, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
-   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\n\nNarration parameters:\n- genre: documentary\n- style: dramatic\n- mood: epic\n- pace: medium (~145 words per minute)\n- audience: general\n- duration: 20 minutes (~2900 words)\n\nConcept A:\n{\n \"title\": \"Последний день Византии\",\n \"logline\": \"Город держится 53 дня.\",\n \"angle\": \"Глазами защитников\",\n \"chapters\": [\n  {\n   \"title\": \"Цепь\",\n   \"beats\": [\n    \"Цепь через Золотой Рог\",\n    \"Флот Мехмеда\"\n   ]\n  },\n  {\n   \"title\": \"Корабли по суше\",\n   \"beats\": [\n    \"Волок\"\n   ]\n  },\n  {\n   \"title\": \"Штурм\",\n   \"beats\": []\n  }\n ]\n}\n\nConcept B:\n{\n \"title\": \"Последний день Византии\",\n \"logline\": \"Город держится 53 дня.\",\n \"angle\": \"Глазами защитников\",\n \"chapters\": [\n  {\n   \"title\": \"Цепь\",\n   \"beats\": [\n    \"Цепь через Золотой Рог\",\n    \"Флот Мехмеда\"\n   ]\n  },\n  {\n   \"title\": \"Корабли по суше\",\n   \"beats\": [\n    \"Волок\"\n   ]\n  },\n  {\n   \"title\": \"Штурм\",\n   \"beats\": []\n  }\n ]\n}\n\nCombine the two concepts into one stronger concept: take the angle and structure that work\nbest and the most interesting beats from both. Keep between 3 and\n5 chapters with 2–5 beats each.\n\nAnswer in JSON:\n{\"concept\": {\"title\": \"...\", \"logline\": \"...\", \"angle\": \"...\",\n             \"chapters\": [{\"title\": \"...\", \"beats\": [\"...\"]}]}}"
+   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\n\nNarration parameters:\n- genre: documentary\n- style: dramatic\n- mood: epic\n- pace: medium (~145 words per minute)\n- audience: general\n- duration: 20 minutes (~2900 words)\n- structure: chronological or thematic chapters that build towards a turning point; each chapter adds context, a key event and its consequence\n- opening: open with the most striking moment or fact of the story, then step back to how it began\n- ending: end with the consequences and why the story still matters today\n\nConcept A:\n{\n \"title\": \"Последний день Византии\",\n \"logline\": \"Город держится 53 дня.\",\n \"angle\": \"Глазами защитников\",\n \"chapters\": [\n  {\n   \"title\": \"Цепь\",\n   \"beats\": [\n    \"Цепь через Золотой Рог\",\n    \"Флот Мехмеда\"\n   ]\n  },\n  {\n   \"title\": \"Корабли по суше\",\n   \"beats\": [\n    \"Волок\"\n   ]\n  },\n  {\n   \"title\": \"Штурм\",\n   \"beats\": []\n  }\n ]\n}\n\nConcept B:\n{\n \"title\": \"Последний день Византии\",\n \"logline\": \"Город держится 53 дня.\",\n \"angle\": \"Глазами защитников\",\n \"chapters\": [\n  {\n   \"title\": \"Цепь\",\n   \"beats\": [\n    \"Цепь через Золотой Рог\",\n    \"Флот Мехмеда\"\n   ]\n  },\n  {\n   \"title\": \"Корабли по суше\",\n   \"beats\": [\n    \"Волок\"\n   ]\n  },\n  {\n   \"title\": \"Штурм\",\n   \"beats\": []\n  }\n ]\n}\n\nCombine the two concepts into one stronger concept: take the angle and structure that work\nbest and the most interesting beats from both. Keep between 3 and\n5 chapters with 2–5 beats each.\n\nAnswer in JSON:\n{\"concept\": {\"title\": \"...\", \"logline\": \"...\", \"angle\": \"...\",\n             \"chapters\": [{\"title\": \"...\", \"beats\": [\"...\"]}]}}"
+  ]
+ },
+ {
+  "kind": "concepts",
+  "language": "en",
+  "params": {
+   "topic": {
+    "title": "Падение Константинополя",
+    "summary": "1453",
+    "hook": "Конец империи"
+   },
+   "narration": {
+    "genre": "custom_genre"
+   }
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in English, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\n\nNarration parameters:\n- genre: custom genre\n- style: dramatic\n- mood: epic\n- pace: medium (~145 words per minute)\n- audience: general\n- duration: 20 minutes (~2900 words)\n\nSuggest 5 different story concepts for this video. They must differ in the angle\n(e.g. chronological, through one person's eyes, as an investigation, from the ending\nbackwards, myth vs reality). Each concept has between 3 and 5\nchapters; each chapter has 2–5 key beats (concrete events, facts, reveals).\nThe first chapter starts with a hook; chapters end with a mini-climax or an open question.\n\nAnswer in JSON:\n{\"concepts\": [{\"title\": \"working title of the video\",\n               \"logline\": \"one or two sentences: the story\",\n               \"angle\": \"how the story is told and why it works\",\n               \"chapters\": [{\"title\": \"chapter title\", \"beats\": [\"key beat\", \"...\"]}]}]}"
   ]
  },
  {
@@ -197,7 +215,7 @@
   },
   "expected": [
    "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in Russian, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
-   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\n\nNarration parameters:\n- genre: top n\n- style: dramatic\n- mood: epic\n- pace: fast (~165 words per minute)\n- audience: general\n- duration: 33 minutes (~5445 words)\n\nThe video: \"Последний день Византии\" — Город держится 53 дня.\nAngle: Глазами защитников\n\nOutline of all chapters:\n1. Цепь: Цепь через Золотой Рог; Флот Мехмеда\n2. Корабли по суше: Волок\n3. Штурм: \n\nWrite the narration of chapter 1 of 3: \"Цепь\".\nKey beats of this chapter:\n- Цепь через Золотой Рог\n- Флот Мехмеда\n\nRequirements:\n- About 1815 words (it is read aloud: 165 words per minute).\n- This is the opening: hook the viewer in the first 2-3 sentences (within 30 seconds) with the most intriguing question or moment, then promise what the video will reveal.\n- Spoken language for a voice-over: clear sentences, no headings, lists, stage\n  directions or emojis. Write numbers and dates the way they are read.\n- Do not repeat what earlier chapters already told; continue the story smoothly.\n- Split the text into paragraphs of 2–5 sentences; one paragraph is one thought.\n\nAnswer in JSON:\n{\"paragraphs\": [\"first paragraph\", \"second paragraph\", \"...\"]}"
+   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\n\nNarration parameters:\n- genre: top n\n- style: dramatic\n- mood: epic\n- pace: fast (~165 words per minute)\n- audience: general\n- duration: 33 minutes (~5445 words)\n- structure: a countdown list: after a short introduction, each chapter is one item, from the last place to the first; every item has its own mini-story with a striking fact, and its chapter starts with its number\n- opening: open with a promise: what the list is about and a hint at the surprising number one\n- ending: make the first place the strongest item, then close with a short conclusion\n\nThe video: \"Последний день Византии\" — Город держится 53 дня.\nAngle: Глазами защитников\n\nOutline of all chapters:\n1. Цепь: Цепь через Золотой Рог; Флот Мехмеда\n2. Корабли по суше: Волок\n3. Штурм: \n\nWrite the narration of chapter 1 of 3: \"Цепь\".\nKey beats of this chapter:\n- Цепь через Золотой Рог\n- Флот Мехмеда\n\nRequirements:\n- About 1815 words (it is read aloud: 165 words per minute).\n- This is the opening: hook the viewer in the first 2-3 sentences (within 30 seconds) with the most intriguing question or moment, then promise what the video will reveal.\n- Spoken language for a voice-over: clear sentences, no headings, lists, stage\n  directions or emojis. Write numbers and dates the way they are read.\n- Do not repeat what earlier chapters already told; continue the story smoothly.\n- Split the text into paragraphs of 2–5 sentences; one paragraph is one thought.\n- When a person or a document is quoted word for word, wrap only the quoted words in\n  [[voice:quote]]…[[/voice]]: another voice reads them. Use it for real quotations only.\n\nAnswer in JSON:\n{\"paragraphs\": [\"first paragraph\", \"second paragraph\", \"...\"]}"
   ]
  },
  {
@@ -238,7 +256,7 @@
   },
   "expected": [
    "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in Russian, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
-   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\n\nNarration parameters:\n- genre: documentary\n- style: dramatic\n- mood: epic\n- pace: medium (~145 words per minute)\n- audience: general\n- duration: 20 minutes (~2900 words)\n\nThe video: \"Последний день Византии\" — Город держится 53 дня.\nAngle: Глазами защитников\n\nOutline of all chapters:\n1. Цепь: Цепь через Золотой Рог; Флот Мехмеда\n2. Корабли по суше: Волок\n3. Штурм: \n\nWrite the narration of chapter 3 of 3: \"Штурм\".\nKey beats of this chapter:\n- (free)\n\nRequirements:\n- About 966 words (it is read aloud: 145 words per minute).\n- This is the final chapter: resolve the open questions, give the payoff and a short memorable ending.\n- Spoken language for a voice-over: clear sentences, no headings, lists, stage\n  directions or emojis. Write numbers and dates the way they are read.\n- Do not repeat what earlier chapters already told; continue the story smoothly.\n- Split the text into paragraphs of 2–5 sentences; one paragraph is one thought.\nThe previous chapter ends with:\n\"\"\"\nИ тогда…\n\"\"\"\n\nAnswer in JSON:\n{\"paragraphs\": [\"first paragraph\", \"second paragraph\", \"...\"]}"
+   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\n\nNarration parameters:\n- genre: documentary\n- style: dramatic\n- mood: epic\n- pace: medium (~145 words per minute)\n- audience: general\n- duration: 20 minutes (~2900 words)\n- structure: chronological or thematic chapters that build towards a turning point; each chapter adds context, a key event and its consequence\n- opening: open with the most striking moment or fact of the story, then step back to how it began\n- ending: end with the consequences and why the story still matters today\n\nThe video: \"Последний день Византии\" — Город держится 53 дня.\nAngle: Глазами защитников\n\nOutline of all chapters:\n1. Цепь: Цепь через Золотой Рог; Флот Мехмеда\n2. Корабли по суше: Волок\n3. Штурм: \n\nWrite the narration of chapter 3 of 3: \"Штурм\".\nKey beats of this chapter:\n- (free)\n\nRequirements:\n- About 966 words (it is read aloud: 145 words per minute).\n- This is the final chapter: resolve the open questions, give the payoff and a short memorable ending.\n- Spoken language for a voice-over: clear sentences, no headings, lists, stage\n  directions or emojis. Write numbers and dates the way they are read.\n- Do not repeat what earlier chapters already told; continue the story smoothly.\n- Split the text into paragraphs of 2–5 sentences; one paragraph is one thought.\n- When a person or a document is quoted word for word, wrap only the quoted words in\n  [[voice:quote]]…[[/voice]]: another voice reads them. Use it for real quotations only.\nThe previous chapter ends with:\n\"\"\"\nИ тогда…\n\"\"\"\n\nAnswer in JSON:\n{\"paragraphs\": [\"first paragraph\", \"second paragraph\", \"...\"]}"
   ]
  },
  {
@@ -252,6 +270,472 @@
   "expected": [
    "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in Russian, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
    "This is a fragment of the voice-over script of a documentary video.\nVideo: Фильм\n\nFragment:\n\"\"\"\nТекст.\n\"\"\"\n\nTask: Make the fragment about a third shorter without losing key facts.\nKeep the facts, the language (Russian) and the spoken style for a voice-over.\nDo not add headings, lists or comments.\n\nAnswer in JSON:\n{\"text\": \"the rewritten fragment\"}"
+  ]
+ },
+ {
+  "kind": "storyboard",
+  "language": "de",
+  "params": {
+   "topic": {
+    "title": "Падение Константинополя",
+    "summary": "1453",
+    "hook": "Конец империи"
+   },
+   "title": "Der letzte Tag",
+   "genre": "top_n",
+   "style": "dark",
+   "chapter_title": "Die Kette",
+   "media": "video",
+   "previous": "  Karte des\nBosporus ",
+   "scenes": [
+    {
+     "id": "a",
+     "text": "Im Frühjahr  1453\nwartete die Stadt.",
+     "duration_us": 6449999
+    },
+    {
+     "id": "b",
+     "text": "Die Flotte kam.",
+     "duration_us": 7050000
+    }
+   ]
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in German, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\nThe video: \"Der letzte Tag\" — top n, dark style.\nChapter: \"Die Kette\"\n\nYou plan the visuals of this chapter. The voice-over below is split into 2 scenes;\neach scene is on screen for the given number of seconds. For every scene plan one shot that\nshows what the narrator is talking about at that moment.\n\nScenes:\n1. [6.4 s] Im Frühjahr 1453 wartete die Stadt.\n2. [7.1 s] Die Flotte kam.\nThe shot right before scene 1: Karte des Bosporus\nThe channel prefers moving pictures: choose footage whenever real video of such a scene can exist (nature, landscapes, cities, crowds, objects, work, weather, re-enactments, modern events), and write its search queries for stock video sites: what moves in the frame and the scenery, not names. Keep painting, map and archive_photo for what no camera could film.\n\nFor every scene give:\n- \"visual_description\": what is in the frame, 1–2 concrete sentences (people, objects,\n  place, era, action), in German.\n- \"search_queries\": 2–4 short queries IN ENGLISH (2–5 words each) for photo archives and\n  stock sites (Wikimedia Commons, Pexels, Pixabay). Start with the most specific one (names\n  of people, places, artworks, events), end with a generic one that will surely find a\n  fitting picture.\n- \"image_prompt\": a prompt IN ENGLISH for an image generator: subject, setting, era,\n  lighting, composition, wide 16:9 shot, no text or letters in the image.\n- \"shot_type\": one of archive_photo, painting, footage, map, generated, graphic. Before\n  photography existed prefer painting (paintings, engravings, manuscripts); use footage for\n  modern events, nature and cities; use map when the narration is about places, routes,\n  borders or battles.\n- \"motion\": \"ken_burns\" for photos and paintings, \"static\" for maps and graphics.\n\nVary the shots: alternate wide views, people, objects and documents, and do not repeat the\nsame picture in neighbouring scenes. Show things of the right era, without anachronisms.\n\nAnswer in JSON with exactly 2 scenes, in the same order:\n{\"scenes\": [{\"n\": 1, \"visual_description\": \"...\", \"search_queries\": [\"...\", \"...\"],\n             \"image_prompt\": \"...\", \"shot_type\": \"painting\", \"motion\": \"ken_burns\"}]}"
+  ]
+ },
+ {
+  "kind": "storyboard",
+  "language": "en",
+  "params": {
+   "topic": {
+    "title": "Падение Константинополя",
+    "summary": "1453",
+    "hook": "Конец империи"
+   },
+   "scenes": [
+    {
+     "id": "a",
+     "text": "One.",
+     "duration_us": 0
+    }
+   ]
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in English, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\nThe video: \"(untitled)\" — documentary, dramatic style.\nChapter: \"\"\n\nYou plan the visuals of this chapter. The voice-over below is split into 1 scenes;\neach scene is on screen for the given number of seconds. For every scene plan one shot that\nshows what the narrator is talking about at that moment.\n\nScenes:\n1. [0.0 s] One.\n\nFor every scene give:\n- \"visual_description\": what is in the frame, 1–2 concrete sentences (people, objects,\n  place, era, action), in English.\n- \"search_queries\": 2–4 short queries IN ENGLISH (2–5 words each) for photo archives and\n  stock sites (Wikimedia Commons, Pexels, Pixabay). Start with the most specific one (names\n  of people, places, artworks, events), end with a generic one that will surely find a\n  fitting picture.\n- \"image_prompt\": a prompt IN ENGLISH for an image generator: subject, setting, era,\n  lighting, composition, wide 16:9 shot, no text or letters in the image.\n- \"shot_type\": one of archive_photo, painting, footage, map, generated, graphic. Before\n  photography existed prefer painting (paintings, engravings, manuscripts); use footage for\n  modern events, nature and cities; use map when the narration is about places, routes,\n  borders or battles.\n- \"motion\": \"ken_burns\" for photos and paintings, \"static\" for maps and graphics.\n\nVary the shots: alternate wide views, people, objects and documents, and do not repeat the\nsame picture in neighbouring scenes. Show things of the right era, without anachronisms.\n\nAnswer in JSON with exactly 1 scenes, in the same order:\n{\"scenes\": [{\"n\": 1, \"visual_description\": \"...\", \"search_queries\": [\"...\", \"...\"],\n             \"image_prompt\": \"...\", \"shot_type\": \"painting\", \"motion\": \"ken_burns\"}]}"
+  ]
+ },
+ {
+  "kind": "overlays",
+  "language": "ru",
+  "params": {
+   "topic": {
+    "title": "Падение Константинополя",
+    "summary": "1453",
+    "hook": "Конец империи"
+   },
+   "title": "Последний день",
+   "genre": "documentary",
+   "style": "dark_mood",
+   "chapter_title": "Цепь",
+   "scenes": [
+    {
+     "id": "a",
+     "text": "29 мая  1453 года\nгород пал."
+    },
+    {
+     "id": "b",
+     "text": "Султан привёл 80 000 воинов."
+    }
+   ]
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in Russian, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\nThe video: \"Последний день\" — documentary, dark mood style.\nChapter: \"Цепь\"\n\nYou are the motion designer of this documentary. Read the voice-over below, split into\n2 numbered scenes, and find the moments that deserve an on-screen graphic: dates,\nstriking numbers, places, journeys, comparisons, lists, quotations, terms, people named for\nthe first time, family ties, chains of causes.\n\nScenes:\n1. 29 мая 1453 года город пал.\n2. Султан привёл 80 000 воинов.\n\nGraphics you may use (template id, what it is for, its texts):\n- big_date (date) — an important date of an event. Texts: \"date\": the date as said (29 May 1453, 1812); \"caption\": what happened, up to 8 words\n- years_later (date) — a jump in time (years later, a century before). Texts: \"text\": the jump as said, e.g. Twenty years later; \"caption\": the year it leads to, if known\n- timeline_events (date) — three to six dated events in a row. Texts: \"title\": a short title; \"events\": one event a line: \"date — event\"\n- quote (quote) — words of a real person or a document, quoted by the narrator. Texts: \"quote\": the quotation, up to 30 words; \"author\": who said or wrote it\n- stat_counter (number) — one striking number. Texts: \"value\": the number with its unit (50,000; 70 mln; 40%); \"caption\": what it counts, up to 12 words\n- number_compare (comparison) — two numbers set against each other. Texts: \"title\": a short title; \"label_a\": the first side; \"value_a\": its number; \"label_b\": the second side; \"value_b\": its number\n- army_compare (comparison) — the strengths of two to four armies or fleets. Texts: \"title\": the battle or war and year; \"forces\": one side a line: \"side — strength\" (80,000; 120 ships)\n- bar_chart (list) — three to eight things with numbers to rank. Texts: \"title\": a short title; \"items\": one a line: \"label — number\"; \"unit\": what the numbers count\n- pie_chart (list) — shares of a whole (per cent). Texts: \"title\": a short title; \"items\": one a line: \"label — share\"\n- key_term (term) — a term or a foreign word the viewer may not know. Texts: \"term\": the term; \"definition\": one short sentence\n- lower_third (person) — a person named for the first time. Texts: \"name\": the full name; \"role\": who they are, up to 8 words\n- place_caption (place) — a place where the action now happens. Texts: \"place\": the place name; \"year\": the year, if known\n- map_zoom (place) — a city or country to show on the map. Texts: \"target\": the present-day name of the city or country; \"label\": the name as said in the narration; \"caption\": the year or a short note\n- map_places (place) — two to six places to mark on one map. Texts: \"title\": a short title; \"places\": one a line: \"City\", or \"Old name — present-day name\"\n- map_route (route) — a journey, campaign or voyage through named places. Texts: \"title\": a short title; \"caption\": the years; \"routes\": \"Name: City > City ~ City\": > by land, ~ by sea; a stop may be \"Old name — present-day name\"\n- family_tree (kinship) — family ties of several people. Texts: \"title\": a short title; \"people\": one person a line, children indented by two spaces under their parent, \"Name — years\"\n- cause_effect (cause) — a chain of causes and consequences. Texts: \"title\": a short title; \"steps\": one step a line, three to five steps\n\nRules:\n- Be selective: at most one graphic per scene and only for facts that are really said in\n  the scene. Quotations and dates matter most. Skip vague or minor mentions.\n- Take every fact, name and number from the voice-over; never invent them.\n- \"anchor\": 1–5 words copied exactly from the scene, the words at which the graphic should\n  appear (the date, the number, the name).\n- Write the texts of a graphic in Russian, short, as they will be on screen.\n- Return an empty list when nothing deserves a graphic.\n\nAnswer in JSON:\n{\"overlays\": [{\"scene\": 1, \"kind\": \"date\", \"template\": \"big_date\", \"anchor\": \"...\",\n               \"params\": {\"date\": \"...\", \"caption\": \"...\"}}]}"
+  ]
+ },
+ {
+  "kind": "music",
+  "language": "ru",
+  "params": {
+   "topic": {
+    "title": "Падение Константинополя",
+    "summary": "1453",
+    "hook": "Конец империи"
+   },
+   "title": "Последний день",
+   "genre": "documentary",
+   "style": "dark_mood",
+   "chapters": [
+    {
+     "id": "c1",
+     "title": "Цепь",
+     "text": "Весной  1453 года\nгород ждал."
+    },
+    {
+     "id": "c2",
+     "title": "",
+     "text": "Штурм начался на рассвете."
+    }
+   ]
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in Russian, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\nThe video: \"Последний день\" — documentary, dark mood style.\nMusic for this genre: orchestral score; epic and tense moods at the turning points, calm or somber ones for context and aftermath.\n\nYou are the music editor of this documentary, in the manner of history channels with\norchestral scores. Read the chapters below and choose the background music of each one:\nits mood and its musical style.\n\nChapters:\n1. Цепь: Весной 1453 года город ждал.\n2. (untitled): Штурм начался на рассвете.\n\nMoods (id — when to use):\n- epic — battles, sieges, decisive clashes, great turning points\n- tense — danger approaching, intrigue, conspiracies, a chase, the eve of a catastrophe\n- dark — tragedy, death, massacres, plague, defeat\n- somber — loss, mourning, exile, reflection on what was lost\n- mysterious — legends, secrets, unknown origins, riddles of the past\n- majestic — empires, courts, coronations, great buildings, the height of power\n- heroic — victory, hope, a rise, a hero's deed\n- adventurous — journeys, expeditions, discoveries, campaigns on the move\n- calm — introductions, everyday life, landscapes, explanations\n- light — curious facts, humour, lighter stories\n\nStyles (id — when to use):\n- orchestral — most documentaries and history: strings, brass, piano, choir\n- period — Antiquity, the Middle Ages and the Renaissance: lute, harp, recorder, drums\n- world — stories set in Asia, Africa or the Americas: ethnic instruments and percussion\n- electronic — science, technology, space, the near past and the future\n\nRules:\n- Follow the story: the mood of a chapter is what the viewer should feel during it.\n- Vary the moods; give two chapters in a row the same mood only when the story stays there.\n- Keep one style for the whole video unless a chapter clearly moves to another world.\n- Return every chapter once, by its number.\n\nAnswer in JSON:\n{\"chapters\": [{\"chapter\": 1, \"mood\": \"calm\", \"style\": \"orchestral\"}]}"
+  ]
+ },
+ {
+  "kind": "music",
+  "language": "en",
+  "params": {
+   "topic": {
+    "title": "Падение Константинополя",
+    "summary": "1453",
+    "hook": "Конец империи"
+   },
+   "genre": "custom_genre",
+   "chapters": [
+    {
+     "id": "c1",
+     "title": "One",
+     "text": "Text."
+    }
+   ]
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in English, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\nThe video: \"(untitled)\" — custom genre, dramatic style.\n\nYou are the music editor of this documentary, in the manner of history channels with\norchestral scores. Read the chapters below and choose the background music of each one:\nits mood and its musical style.\n\nChapters:\n1. One: Text.\n\nMoods (id — when to use):\n- epic — battles, sieges, decisive clashes, great turning points\n- tense — danger approaching, intrigue, conspiracies, a chase, the eve of a catastrophe\n- dark — tragedy, death, massacres, plague, defeat\n- somber — loss, mourning, exile, reflection on what was lost\n- mysterious — legends, secrets, unknown origins, riddles of the past\n- majestic — empires, courts, coronations, great buildings, the height of power\n- heroic — victory, hope, a rise, a hero's deed\n- adventurous — journeys, expeditions, discoveries, campaigns on the move\n- calm — introductions, everyday life, landscapes, explanations\n- light — curious facts, humour, lighter stories\n\nStyles (id — when to use):\n- orchestral — most documentaries and history: strings, brass, piano, choir\n- period — Antiquity, the Middle Ages and the Renaissance: lute, harp, recorder, drums\n- world — stories set in Asia, Africa or the Americas: ethnic instruments and percussion\n- electronic — science, technology, space, the near past and the future\n\nRules:\n- Follow the story: the mood of a chapter is what the viewer should feel during it.\n- Vary the moods; give two chapters in a row the same mood only when the story stays there.\n- Keep one style for the whole video unless a chapter clearly moves to another world.\n- Return every chapter once, by its number.\n\nAnswer in JSON:\n{\"chapters\": [{\"chapter\": 1, \"mood\": \"calm\", \"style\": \"orchestral\"}]}"
+  ]
+ },
+ {
+  "kind": "music_moments",
+  "language": "de",
+  "params": {
+   "topic": {
+    "title": "Падение Константинополя",
+    "summary": "1453",
+    "hook": "Конец империи"
+   },
+   "title": "Der letzte Tag",
+   "genre": "documentary",
+   "style": "dark_mood",
+   "chapter_title": "Der Sturm",
+   "scenes": [
+    {
+     "id": "a",
+     "text": "Im Morgengrauen  begann\nder Sturm."
+    },
+    {
+     "id": "b",
+     "text": "Der Kaiser fiel."
+    }
+   ]
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in German, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\nThe video: \"Der letzte Tag\" — documentary, dark mood style.\nChapter: \"Der Sturm\"\n\nYou are the music editor of this documentary, in the manner of history channels with\norchestral scores. Read the voice-over of the chapter below, split into 2 numbered\nscenes, and find the moments where the background music should act:\n- \"swell\": the climax of the chapter, the moment the story has been building up to (the\n  decisive assault, the turn of fortune, the great discovery). The music grows during the\n  seconds before it and peaks on it.\n- \"pause\": the one line that must be heard in silence (a death, a betrayal, a shocking\n  number, a fateful decision). The music stops right before it and returns a few seconds later.\n\nScenes:\n1. Im Morgengrauen begann der Sturm.\n2. Der Kaiser fiel.\n\nRules:\n- At most one swell and at most one pause, in different scenes. Use them only for moments\n  that really are the strongest of the chapter; return an empty list for a calm chapter.\n- \"anchor\": 1–5 words copied exactly from the scene, the words on which the music peaks\n  or falls silent.\n\nAnswer in JSON:\n{\"moments\": [{\"scene\": 7, \"kind\": \"swell\", \"anchor\": \"...\"}]}"
+  ]
+ },
+ {
+  "kind": "ambience",
+  "language": "ru",
+  "params": {
+   "topic": {
+    "title": "Падение Константинополя",
+    "summary": "1453",
+    "hook": "Конец империи"
+   },
+   "title": "Последний день",
+   "genre": "documentary",
+   "style": "dark_mood",
+   "chapter_title": "Штурм",
+   "scenes": [
+    {
+     "id": "a",
+     "text": "Ночью  шёл\nдождь."
+    },
+    {
+     "id": "b",
+     "text": "На рассвете ударили пушки."
+    }
+   ]
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in Russian, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\nThe video: \"Последний день\" — documentary, dark mood style.\nChapter: \"Штурм\"\n\nYou are the sound designer of this documentary. Under the voice-over a quiet background\nambience can place the viewer in the scene: the wind of the steppe, the rain on a camp, the\nnoise of a distant battle. Read the voice-over of the chapter below, split into 2\nnumbered scenes, and choose the stretches of scenes that get an ambience.\n\nScenes:\n1. Ночью шёл дождь.\n2. На рассвете ударили пушки.\n\nAmbiences (id — when to use):\n- wind — open land in the wind: plains, steppe, hills, mountain passes, a lonely outpost\n- rain — rain falling: a rainy march, a wet camp, rain over a town\n- storm — a thunderstorm on land, a tempest\n- sea — a seashore, a coast, a harbour, waves on rocks\n- ship — aboard a wooden ship at sea: a voyage, a fleet under sail\n- river — a river, a stream, a river crossing\n- forest — a forest by day: woods, a hunt, a march through trees\n- countryside — fields and villages by day, farms, a peaceful countryside\n- night — outdoors at night: a night camp, a night march, crickets\n- jungle — a jungle, a tropical forest\n- desert — a desert, dry hot wind, sand\n- snow — winter cold: a blizzard, a frozen retreat, snow\n- crowd — many people gathered: an assembly, a coronation crowd, a speech, a protest\n- town — a pre-industrial town street: horses, carts, footsteps, bells\n- city — a modern city street, 20th century traffic\n- market — a market, a bazaar, a busy square with traders\n- tavern — a tavern, an inn, a feast hall\n- battle — a battle with swords, spears and horses (before firearms), heard from nearby\n- gunfire — a battle with guns and cannons: musket volleys, artillery, war of the 18th–20th centuries\n- fire — fire: a campfire, a hearth, a burning city\n- church — inside a church, a cathedral, a great stone hall\n- factory — industry: factories, mills, workshops, railways, engines\n- room — a quiet room: a study, an office, a prison cell, a clock ticking\n\nRules:\n- Give an ambience only where the narration clearly takes the viewer to a place or an event\n  that can be heard. Analysis, dates, numbers, causes and consequences get none.\n- A stretch is consecutive scenes, from \"from\" to \"to\" (the same number for one scene).\n  Prefer few long stretches to many short ones; at most 6 stretches, not\n  overlapping.\n- Follow the era: no gunfire before firearms, no city traffic before cars.\n- A calm or abstract chapter may get an empty list.\n\nAnswer in JSON:\n{\"beds\": [{\"from\": 3, \"to\": 7, \"kind\": \"rain\"}]}"
+  ]
+ },
+ {
+  "kind": "spots",
+  "language": "es",
+  "params": {
+   "topic": {
+    "title": "Падение Константинополя",
+    "summary": "1453",
+    "hook": "Конец империи"
+   },
+   "title": "El último día",
+   "genre": "documentary",
+   "style": "dark_mood",
+   "chapter_title": "El asalto",
+   "scenes": [
+    {
+     "id": "a",
+     "text": "Al amanecer  sonaron\nlos cañones."
+    },
+    {
+     "id": "b",
+     "text": "El emperador firmó la orden."
+    }
+   ]
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in Spanish, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\nThe video: \"El último día\" — documentary, dark mood style.\nChapter: \"El asalto\"\n\nYou are the sound designer of this documentary. A short sound effect on the right word can\nmake the narration hit harder: a cannon shot when the siege begins, a quill when the treaty is\nsigned, a bell when the city falls. Read the voice-over of the chapter below, split into\n2 numbered scenes, and find the words that deserve a sound effect.\n\nScenes:\n1. Al amanecer sonaron los cañones.\n2. El emperador firmó la orden.\n\nSound effects (id — when to use):\n- impact — a heavy blow, a fall, a decisive turn told with force\n- explosion — an explosion, a mine, a powder magazine blowing up\n- cannon — a cannon or artillery shot, a bombardment, a salute\n- gunshot — a musket, rifle or pistol shot, an execution, a volley\n- sword — swords drawn or clashing, a duel, close combat\n- arrow — arrows flying, a volley of archers, a spear thrown\n- horses — a cavalry charge, a rider arriving, horses galloping\n- march — soldiers marching, an army setting out, a parade\n- drums — war drums, a drum roll before a battle or an execution\n- horn — a horn, trumpet or bugle call: an alarm, a signal to attack, a fanfare\n- bell — a church bell tolling: an alarm, a death, a coronation, a victory\n- cheer — a crowd cheering, a triumph, a victory proclaimed\n- gasp — a crowd's shocked murmur at a terrible news\n- thunder — a single thunderclap: an omen, a sudden blow of fate\n- door — a heavy door or gate slamming, a prison door, a gate opening\n- chains — chains, captivity, prisoners, slaves\n- quill — writing with a quill: a letter, a treaty, an order, a decree signed\n- page — turning the pages of a book, a chronicle, a diary\n- seal — a stamp or wax seal pressed: an order sealed, a treaty ratified\n- coins — coins, money, a bribe, a treasury, a ransom paid\n- glass — glass or a cup breaking, a feast ending badly\n- clock — a clock ticking: time running out, a deadline, waiting\n- heartbeat — a heartbeat: fear, suspense, the last moments\n- typewriter — a typewriter: a telegram, a report, a modern document (from the late 19th century)\n- camera — a camera shutter or flash: a photograph taken (from the 19th century)\n\nRules:\n- An effect only where the narration names a concrete action or event that makes this\n  sound. Analysis, dates, numbers, causes and consequences get none.\n- At most one effect per scene, at most 24 for the chapter. Effects that repeat\n  every few seconds tire the viewer: fewer is better.\n- \"anchor\": 1–5 words copied exactly from the scene, the words on which the sound is heard.\n- \"strength\": 3 — a key moment of the chapter that must be heard; 2 — a clear event;\n  1 — a small detail that only a rich soundtrack needs.\n- Follow the era: no gunshots before firearms, no typewriter before the 1870s.\n- A calm or abstract chapter may get an empty list.\n\nAnswer in JSON:\n{\"spots\": [{\"scene\": 4, \"anchor\": \"...\", \"kind\": \"cannon\", \"strength\": 2}]}"
+  ]
+ },
+ {
+  "kind": "facts_extract",
+  "language": "ru",
+  "params": {
+   "topic": {
+    "title": "Падение Константинополя",
+    "summary": "1453",
+    "hook": "Конец империи"
+   },
+   "title": "Последний день",
+   "chapter_title": "Штурм",
+   "paragraphs": [
+    {
+     "id": "p1",
+     "text": "29 мая  1453 года\nгород пал."
+    },
+    {
+     "id": "p2",
+     "text": "Султану Мехмеду II был 21 год."
+    }
+   ]
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in Russian, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\nThe video: \"Последний день\". Chapter: \"Штурм\"\n\nYou are the fact checker of this documentary. Read the voice-over below, split into\n2 numbered paragraphs, and pick the factual claims that can be checked in an\nencyclopedia: dates, years, numbers, names of people and places, who did what, events.\n\nParagraphs:\n1. 29 мая 1453 года город пал.\n2. Султану Мехмеду II был 21 год.\n\nRules:\n- At most 12 claims, the most important and most checkable first. Skip opinions,\n  emotions, rhetorical questions and vague statements.\n- \"quote\": 2–12 words copied exactly from the paragraph, where the claim is made.\n- \"claim\": the claim as one short self-contained sentence in English, with the names and\n  numbers from the text (e.g. \"Constantinople fell on 29 May 1453.\").\n- \"query\": the title of the Wikipedia article in Russian where the claim is most\n  likely to be checked (a person, a place, an event).\n- \"query_en\": the same article title in English Wikipedia.\n- Return an empty list when there is nothing to check.\n\nAnswer in JSON:\n{\"claims\": [{\"paragraph\": 1, \"quote\": \"...\", \"claim\": \"...\", \"query\": \"...\", \"query_en\": \"...\"}]}"
+  ]
+ },
+ {
+  "kind": "facts_verify",
+  "language": "ru",
+  "params": {
+   "claims": [
+    {
+     "claim": "Constantinople fell on 29 May 1453.",
+     "quote": "29 мая 1453 года город пал",
+     "page": {
+      "wiki": "ru",
+      "title": "Падение Константинополя",
+      "url": "https://ru.wikipedia.org/wiki/Падение_Константинополя",
+      "extract": "Падение Константинополя — захват столицы Византийской империи османскими войсками 29 мая 1453 года.\n\n== Осада ==\nОсада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов.\nМехмед II вступил в город в тот же день.\n\n== Память ==\nО событии писали хронисты.",
+      "entity": {
+       "id": "Q190029",
+       "labels": {
+        "en": {
+         "value": "Fall of Constantinople"
+        }
+       },
+       "claims": {
+        "P585": [
+         {
+          "mainsnak": {
+           "datavalue": {
+            "type": "time",
+            "value": {
+             "time": "+1453-05-29T00:00:00Z",
+             "precision": 11
+            }
+           }
+          }
+         },
+         {
+          "mainsnak": {
+           "datavalue": {
+            "type": "time",
+            "value": {
+             "time": "+1453-00-00T00:00:00Z",
+             "precision": 9
+            }
+           }
+          }
+         }
+        ],
+        "P580": [
+         {
+          "mainsnak": {
+           "datavalue": {
+            "type": "time",
+            "value": {
+             "time": "-0480-00-00T00:00:00Z",
+             "precision": 7
+            }
+           }
+          }
+         }
+        ],
+        "P1120": [
+         {
+          "mainsnak": {
+           "datavalue": {
+            "type": "quantity",
+            "value": {
+             "amount": "+4000",
+             "unit": "1"
+            }
+           }
+          }
+         }
+        ],
+        "P2046": [
+         {
+          "mainsnak": {
+           "datavalue": {
+            "type": "quantity",
+            "value": {
+             "amount": "+12.5",
+             "unit": "http://www.wikidata.org/entity/Q712226"
+            }
+           }
+          }
+         }
+        ],
+        "P31": [
+         {
+          "mainsnak": {
+           "datavalue": {
+            "type": "wikibase-entityid",
+            "value": {
+             "id": "Q178561"
+            }
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    },
+    {
+     "claim": "Mehmed II was 21.",
+     "quote": "был 21 год",
+     "page": null
+    }
+   ]
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in Russian, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "You check the claims of a documentary voice-over against encyclopedia excerpts.\nJudge every claim only by its evidence below, not by your own memory.\n\nClaim 1: Constantinople fell on 29 May 1453.\nSaid in the video: \"29 мая 1453 года город пал\"\nEvidence:\n[1] Wikipedia (ru): Падение Константинополя\nПадение Константинополя — захват столицы Византийской империи османскими войсками 29 мая 1453 года.\nОсада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город\nзащищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов. Осада длилась 53 дня, город защищали около 7000 воинов.\nМехмед II вступил в город в тот же день.\n[2] Wikidata: Fall of Constantinople (Q190029)\n- start time: 5th century BC\n- point in time: 1453-05-29; 1453\n- area: 12.5 km²\n- number of deaths: 4000\n\nClaim 2: Mehmed II was 21.\nSaid in the video: \"был 21 год\"\nEvidence: none found.\n\nFor every claim choose a status:\n- \"confirmed\": the evidence states the same (small rounding and wording differences are fine);\n- \"contradicts\": the evidence clearly states something else (another date, number, name);\n- \"not_found\": the evidence says nothing about it, or there is no evidence.\n\"found\": for \"contradicts\", what the evidence says instead, one short sentence in\nRussian; otherwise \"\".\n\"source\": the number of the evidence item that decides the status (the one confirming or\ncontradicting the claim); 0 when the status is \"not_found\".\n\nAnswer in JSON:\n{\"verdicts\": [{\"claim\": 1, \"status\": \"confirmed\", \"found\": \"\", \"source\": 1}]}"
+  ]
+ },
+ {
+  "kind": "translate",
+  "language": "en",
+  "params": {
+   "source_language": "ru",
+   "context": "Падение Константинополя",
+   "title": "Последний  штурм",
+   "glossary": [
+    {
+     "source": "Мехмед II",
+     "target": "Mehmed II"
+    }
+   ],
+   "items": [
+    {
+     "id": "p1",
+     "parts": [
+      "29 мая 1453 года султан",
+      "отдал приказ «вперёд»."
+     ]
+    },
+    {
+     "id": "p2",
+     "parts": [
+      "[[voice:quote:tense]]Город пал![[/voice]] [[pause:600]]"
+     ]
+    }
+   ]
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in English, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Translate one chapter of the voice-over script of a documentary video from Russian into English.\nVideo: Падение Константинополя\n\nThe narrator reads this chapter aloud. Keep the meaning, the facts, the tone and the length: do not add, drop or explain anything. It must sound natural, not translated.\n\nRules:\n- Every item is split into parts. Translate each part so that the parts of an item, joined\n  with spaces, read as one natural text. Keep every item id and the number of its parts.\n- Keep markup in double square brackets exactly as it is, for example [[voice:quote]],\n  [[/voice]] or [[pause:600]]; translate only the text around it.\n- Names, dates and numbers must stay correct. Write numbers and dates the way\n  English speakers write them.\n- Use these translations of names and terms:\n  - Мехмед II → Mehmed II\n\nChapter title: \"Последний штурм\"\n\nItems:\n[\n {\n  \"id\": \"p1\",\n  \"parts\": [\n   \"29 мая 1453 года султан\",\n   \"отдал приказ «вперёд».\"\n  ]\n },\n {\n  \"id\": \"p2\",\n  \"parts\": [\n   \"[[voice:quote:tense]]Город пал![[/voice]] [[pause:600]]\"\n  ]\n }\n]\n\nAnswer in JSON:\n{\"title\": \"the translated chapter title\",\n \"items\": [{\"id\": \"the item id\", \"parts\": [\"translated part\", \"...\"]}],\n \"terms\": [{\"source\": \"a name or term in Russian\", \"target\": \"its translation\"}]}\nIn \"terms\" list the proper names and special terms of this text (people, places, peoples,\ntitles, institutions) with the translation you used."
+  ]
+ },
+ {
+  "kind": "translate",
+  "language": "de",
+  "params": {
+   "source_language": "en",
+   "kind": "texts",
+   "items": [
+    {
+     "id": "c1.caption",
+     "parts": [
+      "Siege of Constantinople\nApril 1453"
+     ]
+    }
+   ]
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in German, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Translate on-screen texts of motion graphics of a documentary video from English into German.\nVideo: (untitled)\n\nThese are short on-screen texts: dates, captions, labels, list items. Keep them as short as the original; line breaks stay line breaks.\n\nRules:\n- Every item is split into parts. Translate each part so that the parts of an item, joined\n  with spaces, read as one natural text. Keep every item id and the number of its parts.\n- Keep markup in double square brackets exactly as it is, for example [[voice:quote]],\n  [[/voice]] or [[pause:600]]; translate only the text around it.\n- Names, dates and numbers must stay correct. Write numbers and dates the way\n  German speakers write them.\n- Use these translations of names and terms:\n  (none yet)\n\nItems:\n[\n {\n  \"id\": \"c1.caption\",\n  \"parts\": [\n   \"Siege of Constantinople\\nApril 1453\"\n  ]\n }\n]\n\nAnswer in JSON:\n{\"title\": \"\",\n \"items\": [{\"id\": \"the item id\", \"parts\": [\"translated part\", \"...\"]}],\n \"terms\": [{\"source\": \"a name or term in English\", \"target\": \"its translation\"}]}\nIn \"terms\" list the proper names and special terms of this text (people, places, peoples,\ntitles, institutions) with the translation you used."
+  ]
+ },
+ {
+  "kind": "youtube",
+  "language": "ru",
+  "params": {
+   "topic": {
+    "title": "Падение Константинополя",
+    "summary": "1453",
+    "hook": "Конец империи"
+   },
+   "title": "Последний  день Византии",
+   "genre": "documentary",
+   "duration_us": 1984000000,
+   "chapters": [
+    {
+     "title": "Цепь",
+     "text": "Весной  1453 года\nгород ждал."
+    },
+    {
+     "title": "",
+     "text": "Штурм начался на рассвете."
+    }
+   ]
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in Russian, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Prepare the YouTube page of a documentary video, in Russian.\nVideo topic: Падение Константинополя — 1453 — Hook: Конец империи\nThe video: \"Последний день Византии\" — documentary, about 33 minutes long.\n\nChapters:\n1. Цепь: Весной 1453 года город ждал.\n2. (untitled): Штурм начался на рассвете.\n\nWrite:\n- \"titles\": 5 different titles. Each at most 70 characters, specific and\n  intriguing, true to the video: no false promises, no clickbait words, no ALL CAPS, no emoji.\n  Mix kinds: a question, a strong statement, a \"how/why\" title, a title with a name or a date.\n- \"description\": the first part of the video description, 2–3 short paragraphs, at most\n  1000 characters. The first sentence must hook the viewer and say what the\n  video is about: YouTube shows it in search. Then what the viewer will learn. Plain text:\n  no links, no hashtags, no timecodes, no lists of chapters, no \"<\" or \">\" characters.\n- \"tags\": 15 search tags, from the most important: the subject, names, places,\n  periods, and broader topics. Each tag 1–4 words, lowercase except names, no \"#\".\n- \"thumbnail_texts\": 3 short texts for the thumbnail picture, 2–5 words\n  each, readable at a glance, different from the titles and from each other.\nEverything is in Russian.\n\nAnswer in JSON:\n{\"titles\": [\"...\"], \"description\": \"...\", \"tags\": [\"...\"], \"thumbnail_texts\": [\"...\"]}"
+  ]
+ },
+ {
+  "kind": "youtube",
+  "language": "en",
+  "params": {
+   "topic": {
+    "title": "Падение Константинополя",
+    "summary": "1453",
+    "hook": "Конец империи"
+   },
+   "chapters": [
+    {
+     "title": "One",
+     "text": "Text."
+    }
+   ]
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in English, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Prepare the YouTube page of a documentary video, in English.\nVideo topic: Падение Константинополя — 1453 — Hook: Конец империи\nThe video: \"(untitled)\" — documentary, unknown length long.\n\nChapters:\n1. One: Text.\n\nWrite:\n- \"titles\": 5 different titles. Each at most 70 characters, specific and\n  intriguing, true to the video: no false promises, no clickbait words, no ALL CAPS, no emoji.\n  Mix kinds: a question, a strong statement, a \"how/why\" title, a title with a name or a date.\n- \"description\": the first part of the video description, 2–3 short paragraphs, at most\n  1000 characters. The first sentence must hook the viewer and say what the\n  video is about: YouTube shows it in search. Then what the viewer will learn. Plain text:\n  no links, no hashtags, no timecodes, no lists of chapters, no \"<\" or \">\" characters.\n- \"tags\": 15 search tags, from the most important: the subject, names, places,\n  periods, and broader topics. Each tag 1–4 words, lowercase except names, no \"#\".\n- \"thumbnail_texts\": 3 short texts for the thumbnail picture, 2–5 words\n  each, readable at a glance, different from the titles and from each other.\nEverything is in English.\n\nAnswer in JSON:\n{\"titles\": [\"...\"], \"description\": \"...\", \"tags\": [\"...\"], \"thumbnail_texts\": [\"...\"]}"
   ]
  }
 ]

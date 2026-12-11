@@ -14,7 +14,19 @@ from storycut_engine.project import (
     ProjectTooNewError,
     migrate,
 )
+from storycut_engine.project.history import (
+    DAILY_FOR_S,
+    HOURLY_FOR_S,
+    KEEP_RECENT,
+    MAX_AUTO,
+    SnapshotRequest,
+    ThinItem,
+    snapshots_to_delete,
+    summarize,
+)
 from storycut_engine.project.schema import Clip
+
+VERSION_PARITY = Path(__file__).parent / "fixtures" / "version_parity.json"
 
 
 def test_snapshots_restore_and_prune(tmp_path: Path) -> None:
@@ -28,10 +40,80 @@ def test_snapshots_restore_and_prune(tmp_path: Path) -> None:
     restored = store.restore_snapshot(directory, first)
     assert restored.title == "v1"
     # restoring keeps the replaced state as a new snapshot
-    assert len(store.list_snapshots(directory)) == 2
+    listed = store.list_snapshots(directory)
+    assert [(s["kind"], s["summary"]["title"]) for s in listed] == [
+        ("restore", "v2"),
+        ("manual", "v1"),
+    ]
 
     with pytest.raises(ProjectStoreError):
         store.restore_snapshot(directory, "../project.storycut.json")
+    with pytest.raises(ProjectStoreError):
+        store.read_snapshot(directory, "nope.json")
+
+
+def test_snapshots_skip_identical_states_and_keep_labels(tmp_path: Path) -> None:
+    store = ProjectStore(tmp_path / "data")
+    directory = tmp_path / "proj"
+    project = store.create(directory, "same", "ru")
+    store.save(directory, project, SnapshotRequest(kind="auto"))
+    store.save(directory, project, SnapshotRequest(kind="auto"))
+    listed = store.list_snapshots(directory)
+    assert len(listed) == 1 and listed[0]["kept"] is False
+
+    store.save(directory, project, SnapshotRequest(kind="manual", label="  Draft "))
+    listed = store.list_snapshots(directory)
+    assert [(s["kind"], s["label"], s["kept"]) for s in listed] == [("manual", "Draft", True)]
+
+    project.title = "changed"
+    store.save(directory, project, SnapshotRequest(kind="ai", reason="assembly"))
+    newest = store.list_snapshots(directory)[0]
+    assert (newest["kind"], newest["reason"], newest["kept"]) == ("ai", "assembly", False)
+    assert store.label_snapshot(directory, newest["name"], "Keep me")["kept"] is True
+    assert store.read_snapshot(directory, newest["name"]).title == "changed"
+    store.delete_snapshot(directory, newest["name"])
+    assert len(store.list_snapshots(directory)) == 1
+    history = directory / ".storycut" / "history"
+    assert sorted(p.suffix for p in history.iterdir()) == [".json", ".meta"]
+
+
+def test_snapshots_from_before_metadata_are_described(tmp_path: Path) -> None:
+    store = ProjectStore(tmp_path / "data")
+    directory = tmp_path / "proj"
+    store.create(directory, "old", "de")
+    history = directory / ".storycut" / "history"
+    (history / "20250101-120000-000000.json").write_text(
+        (directory / PROJECT_FILE).read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    [old] = store.list_snapshots(directory)
+    assert (old["kind"], old["kept"], old["summary"]["title"]) == ("manual", True, "old")
+    assert (history / "20250101-120000-000000.meta").is_file()
+
+
+def test_old_automatic_snapshots_are_thinned(tmp_path: Path) -> None:
+    store = ProjectStore(tmp_path / "data")
+    directory = tmp_path / "proj"
+    project = store.create(directory, "t", "en")
+    for i in range(KEEP_RECENT + 5):
+        project.title = f"t{i}"
+        store.save(directory, project, SnapshotRequest(kind="auto"))
+    # All made within a second: the newest KEEP_RECENT stay, the rest share their hour.
+    assert len(store.list_snapshots(directory)) == KEEP_RECENT
+
+
+def test_version_summary_and_thinning_match_typescript() -> None:
+    data = json.loads(VERSION_PARITY.read_text("utf-8"))
+    assert data["constants"] == {
+        "KEEP_RECENT": KEEP_RECENT,
+        "HOURLY_FOR_S": HOURLY_FOR_S,
+        "DAILY_FOR_S": DAILY_FOR_S,
+        "MAX_AUTO": MAX_AUTO,
+    }
+    assert summarize(data["summary"]["project"]) == data["summary"]["expected"]
+    assert summarize({"script": {"chapters": "x"}, "timeline": {"tracks": [None]}})["clips"] == 0
+    for case in data["thinning"]:
+        items = [ThinItem(i["name"], i["saved_at"], i["kept"]) for i in case["items"]]
+        assert sorted(snapshots_to_delete(items, case["now"])) == case["delete"]
 
 
 def test_load_accepts_file_path_and_rejects_garbage(tmp_path: Path) -> None:

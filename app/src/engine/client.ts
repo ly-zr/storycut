@@ -1,4 +1,5 @@
-import type { EngineApi, EngineCapabilities, EngineEvents } from "./api";
+import type { GraphicsManifest } from "../motion/bake";
+import type { EngineApi, EngineCapabilities, EngineEvents, ImportSource } from "./api";
 import { EventStream } from "./events";
 import type {
   HealthStatus,
@@ -10,8 +11,14 @@ import type {
   ProjectResponse,
   RecentProject,
   Snapshot,
+  SnapshotRequest,
   SystemInfo,
+  TtsVoice,
+  VoiceCatalog,
+  VoiceSettings,
+  Waveform,
 } from "./types";
+import { decodePeaks } from "../lib/peaks";
 
 export class ApiError extends Error {
   constructor(
@@ -28,7 +35,7 @@ type FetchFn = typeof fetch;
 /** Typed client for the local (Python) engine HTTP API. */
 export class EngineClient implements EngineApi {
   readonly kind = "local";
-  readonly capabilities: EngineCapabilities = { projectFolders: true, localModels: true };
+  readonly capabilities: EngineCapabilities = { projectFolders: true, localModels: true, voice: true, wordTimings: true, mediaSearch: true, render: true, masterCopy: true, proxies: true, exactPreview: true, parallax: true, upscale: true, colorize: true, animate: true };
 
   constructor(
     readonly baseUrl: string,
@@ -48,13 +55,23 @@ export class EngineClient implements EngineApi {
   }
 
   async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const response = await this.send(method, path, body);
+    return (await response.json()) as T;
+  }
+
+  async requestBlob(method: string, path: string, body?: unknown): Promise<Blob> {
+    return (await this.send(method, path, body)).blob();
+  }
+
+  private async send(method: string, path: string, body?: unknown): Promise<Response> {
+    const raw = body instanceof Blob;
     const response = await this.fetchFn(new URL(path, this.baseUrl).toString(), {
       method,
       headers: {
         Authorization: `Bearer ${this.token}`,
-        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...(body === undefined ? {} : { "Content-Type": raw ? body.type || "application/octet-stream" : "application/json" }),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
     });
     if (!response.ok) {
       let detail = response.statusText;
@@ -67,7 +84,7 @@ export class EngineClient implements EngineApi {
       }
       throw new ApiError(response.status, detail);
     }
-    return (await response.json()) as T;
+    return response;
   }
 
   health() {
@@ -88,7 +105,7 @@ export class EngineClient implements EngineApi {
   openProject(path: string) {
     return this.request<ProjectResponse>("POST", "/api/projects/open", { path });
   }
-  saveProject(directory: string, project: Project, snapshot = false) {
+  saveProject(directory: string, project: Project, snapshot: SnapshotRequest | null = null) {
     return this.request<{ updated_at: number }>("PUT", "/api/projects/save", {
       directory,
       project,
@@ -113,6 +130,16 @@ export class EngineClient implements EngineApi {
       name,
     });
   }
+  snapshotProject(directory: string, name: string) {
+    const query = `directory=${encodeURIComponent(directory)}&name=${encodeURIComponent(name)}`;
+    return this.request<Project>("GET", `/api/projects/snapshots/project?${query}`);
+  }
+  labelSnapshot(directory: string, name: string, label: string) {
+    return this.request<Snapshot>("POST", "/api/projects/snapshots/label", { directory, name, label });
+  }
+  deleteSnapshot(directory: string, name: string) {
+    return this.request<{ ok: boolean }>("POST", "/api/projects/snapshots/delete", { directory, name });
+  }
 
   // jobs
   jobs(limit = 200) {
@@ -120,6 +147,22 @@ export class EngineClient implements EngineApi {
   }
   submitJob(kind: string, params: Record<string, unknown> = {}, projectId?: string) {
     return this.request<Job>("POST", "/api/jobs", { kind, params, project_id: projectId });
+  }
+  /**
+   * The desktop engine copies the files itself: it gets their paths. Pictures without a path
+   * (pasted from the clipboard or dropped from a browser, ADR 0045) are sent as bytes first.
+   */
+  async importMedia(directory: string, files: ImportSource[], projectId?: string) {
+    const paths: string[] = [];
+    for (const f of files) {
+      if ("path" in f) paths.push(f.path);
+      else {
+        const query = new URLSearchParams({ directory, name: f.name });
+        paths.push((await this.request<{ path: string }>("PUT", `/api/projects/media/file?${query.toString()}`, f.file)).path);
+      }
+    }
+    if (!paths.length) return Promise.reject(new Error("no files on disk to import"));
+    return this.submitJob("media.import", { directory, files: paths }, projectId);
   }
   cancelJob(id: string) {
     return this.request<Job>("POST", `/api/jobs/${encodeURIComponent(id)}/cancel`);
@@ -144,6 +187,77 @@ export class EngineClient implements EngineApi {
       "POST",
       `/api/providers/${encodeURIComponent(providerId)}/test`,
     );
+  }
+
+  // voice-over
+  ttsVoices(language: Language) {
+    return this.request<VoiceCatalog>("GET", `/api/tts/voices?language=${language}`);
+  }
+  ttsPreview(settings: Omit<VoiceSettings, "split">, text: string, language?: Language) {
+    return this.requestBlob("POST", "/api/tts/preview", {
+      provider: settings.provider,
+      voice: settings.voice,
+      speed: settings.speed,
+      text,
+      language: language ?? null,
+      exaggeration: settings.exaggeration ?? null,
+      cfg_weight: settings.cfg_weight ?? null,
+    });
+  }
+  ttsCloneVoice(path: string, name: string) {
+    return this.request<TtsVoice>("POST", "/api/tts/chatterbox/clone", { path, name });
+  }
+  readMedia(directory: string, path: string) {
+    const query = new URLSearchParams({ directory, path });
+    return this.requestBlob("GET", `/api/projects/media?${query.toString()}`);
+  }
+  thumbnail(directory: string, path: string, kind: "image" | "video", atUs: number, height: number) {
+    const query = new URLSearchParams({ directory, path, kind, at_us: String(Math.round(atUs)), height: String(height) });
+    return this.requestBlob("GET", `/api/projects/thumbnail?${query.toString()}`);
+  }
+  seriesPresets() {
+    return this.request<Record<string, unknown>[]>("GET", "/api/presets");
+  }
+  saveSeriesPreset(directory: string, preset: Record<string, unknown>) {
+    return this.request<Record<string, unknown>>("POST", "/api/presets", { directory, preset });
+  }
+  deleteSeriesPreset(id: string) {
+    return this.request<{ ok: boolean }>("DELETE", `/api/presets/${encodeURIComponent(id)}`);
+  }
+  copySeriesPresetFiles(directory: string, id: string) {
+    return this.request<{ files: string[] }>("POST", `/api/presets/${encodeURIComponent(id)}/files`, { directory });
+  }
+  async putPublishFile(directory: string, folder: string, name: string, data: Blob) {
+    const query = new URLSearchParams({ directory, folder, name });
+    const answer = await this.send("PUT", `/api/projects/publish/file?${query.toString()}`, data);
+    return (await answer.json()) as { path: string; absolute_path: string };
+  }
+  addLut(directory: string, name: string, text: string) {
+    return this.request<{ path: string }>("POST", "/api/projects/lut", { directory, name, text });
+  }
+  async graphicsMissing(directory: string, keys: string[]): Promise<string[]> {
+    const body = await this.request<{ missing: string[] }>("POST", "/api/projects/graphics/missing", { directory, keys });
+    return body.missing;
+  }
+  async putGraphicsFrame(directory: string, key: string, index: number, png: Blob): Promise<void> {
+    const query = new URLSearchParams({ directory, key, index: String(index) });
+    await this.send("PUT", `/api/projects/graphics/frame?${query.toString()}`, png);
+  }
+  async commitGraphics(directory: string, key: string, manifest: GraphicsManifest): Promise<void> {
+    await this.send("POST", "/api/projects/graphics/commit", { directory, key, manifest });
+  }
+  async soundsMissing(directory: string, keys: string[]): Promise<string[]> {
+    const body = await this.request<{ missing: string[] }>("POST", "/api/projects/sounds/missing", { directory, keys });
+    return body.missing;
+  }
+  async putSound(directory: string, key: string, wav: Blob): Promise<void> {
+    const query = new URLSearchParams({ directory, key });
+    await this.send("PUT", `/api/projects/sounds/file?${query.toString()}`, wav);
+  }
+  async waveform(directory: string, path: string): Promise<Waveform> {
+    const query = new URLSearchParams({ directory, path });
+    const body = await this.request<{ rate: number; peaks: string }>("GET", `/api/projects/waveform?${query.toString()}`);
+    return { rate: body.rate, peaks: decodePeaks(body.peaks) };
   }
 
   // diagnostics
