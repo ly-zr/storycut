@@ -7,10 +7,12 @@ body {
   font-size: var(--font-size);
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
-  user-select: none;
+  /* Text can be selected and copied everywhere; controls and drag surfaces opt out. */
+  user-select: text;
   overflow: hidden;
 }
 input, select, textarea { user-select: text; }
+button, canvas, [role="button"], [draggable="true"], .splitter { user-select: none; }
 h1, h2, h3 { margin: 0; font-weight: 600; }
 h1 { font-size: 22px; }
 h2 { font-size: 16px; }

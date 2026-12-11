@@ -148,9 +148,9 @@ async def test_rerank_moves_the_matching_picture_up(tmp_path: Path) -> None:
     scored["c"] = (-1.0, candidate("c", 1))
     scene = SceneQuery(id="s1", queries=["red thing"], describe=["a red thing"])
     await search.rerank(scene, scored)
-    order = [cid for cid, _ in sorted(scored.items(), key=lambda kv: -kv[1][0])]
-    assert order[0] == "b"  # the red picture wins despite rank 5
-    assert scored["c"][0] == -1.0  # no preview: unchanged
+    # Only the red picture stays: "a" does not show the scene, "c" had no preview to judge.
+    assert list(scored) == ["b"]
+    scored["c"] = (-1.0, candidate("c", 1))
     # Vectors are kept: a second ranking fetches nothing again (the broken preview is retried).
     fetched.clear()
     await search.rerank(scene, scored)

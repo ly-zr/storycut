@@ -651,6 +651,9 @@
       "wikimediaBlocked": "Wikimedia Commons refused the request: it wants a contact in the User-Agent (STORYCUT_CONTACT variable). Meanwhile search Pexels and Pixabay."
     },
     "generate": "Generate",
+    "prompt": "Prompt",
+    "promptCopied": "Copied",
+    "promptHint": "Copy the scene's prompt and search queries to find or generate the shot yourself",
     "generateMissing": "Generate missing ({{count}})",
     "generateHint": "Draw a picture for every scene without one, from its image prompt (storyboard). Scenes of the “generated” kind are drawn by “Find missing” too."
   },

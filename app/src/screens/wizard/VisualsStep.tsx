@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, ExternalLink, ImageOff, Images, Search, Settings2, Sparkles, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Copy, ExternalLink, ImageOff, Images, Search, Settings2, Sparkles, X } from "lucide-react";
 import { memo, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Modal } from "../../components/Modal";
@@ -7,6 +7,7 @@ import { CandidateThumb } from "../../components/CandidateThumb";
 import type { MediaCandidate, ProvidersState, Scene } from "../../engine/types";
 import { budgetFor, formatUsd, generatorsOf, isPaid, modelOf, priceOf, projectSpend } from "../../lib/generators";
 import { submitProjectJob, useJob } from "../../lib/jobs";
+import { manualPrompt } from "../../lib/manualAi";
 import { openUrl } from "../../lib/platform";
 import {
   canGenerate,
@@ -301,6 +302,16 @@ const VisualCard = memo(function VisualCard({
   const [query, setQuery] = useState("");
   const chosen = scene.candidates.find((c) => c.id === scene.chosen_candidate);
   const busy = !!scene.media_job_id;
+  const [copied, setCopied] = useState(false);
+  const copyPrompt = async () => {
+    const project = useProject.getState().project;
+    const bible = project ? bibleOf(project) : undefined;
+    const queries = scene.search_queries.filter(Boolean);
+    const text = [manualPrompt(scene, bible), queries.length ? `\n${queries.join("\n")}` : ""].join("");
+    await navigator.clipboard.writeText(text);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1500);
+  };
 
   return (
     <div className="visual-card">
@@ -375,6 +386,10 @@ const VisualCard = memo(function VisualCard({
             {t("visuals.generate")}
           </button>
         )}
+        <button className="btn small" type="button" title={t("visuals.promptHint")} onClick={() => void copyPrompt()}>
+          {copied ? <Check size={13} /> : <Copy size={13} />}
+          {copied ? t("visuals.promptCopied") : t("visuals.prompt")}
+        </button>
       </form>
       {job && <JobLine job={job} />}
       {scene.media_error && !busy && <JobLine error={scene.media_error} onOpenSettings={onOpenSettings} />}
