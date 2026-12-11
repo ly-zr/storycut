@@ -70,6 +70,7 @@ async def get_providers(ctx: Ctx) -> ProvidersState:
 @router.put("/providers/settings")
 async def save_settings(body: ProviderSettings, ctx: Ctx) -> ProvidersState:
     ctx.save_provider_settings(body)
+    await ctx.sync_local_servers()
     return _state(ctx)
 
 

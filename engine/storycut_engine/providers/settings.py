@@ -49,6 +49,7 @@ class ChainEntry(BaseModel):
     enabled: bool = True
     model: str = ""  # empty: the provider's default
     base_url: str = ""  # for local servers (Ollama)
+    server_dir: str = ""  # folder of a local server StoryCut starts itself (ACE-Step)
 
 
 def _default_llm() -> list[ChainEntry]:

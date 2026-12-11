@@ -38,6 +38,8 @@ from ..providers.image import ImageGenerators, build_image_providers, secret_nam
 from ..providers.llm import LlmChain, build_llm_providers
 from ..providers.media import MediaSources, build_media_providers
 from ..providers.music import MusicGenerators, build_music_providers
+from ..providers.music.ace_step import DEFAULT_URL as ACE_STEP_URL
+from ..providers.music.ace_step_server import AceStepServer
 from ..providers.ranking import Rankers, build_rankers
 from ..providers.secrets import SecretStore, open_secret_store
 from ..providers.settings import ProviderSettings, SettingsStore
@@ -69,6 +71,7 @@ class EngineContext:
     images: ImageGenerators = field(init=False)
     rankers: Rankers = field(init=False)
     videos: VideoGenerators = field(init=False)
+    ace_server: AceStepServer = field(init=False)
     _provider_settings: ProviderSettings | None = None
 
     def __post_init__(self) -> None:
@@ -77,6 +80,7 @@ class EngineContext:
             build_media_providers(self.http), self.provider_settings, self.secrets
         )
         self.music = MusicGenerators(build_music_providers(self.http), self.provider_settings)
+        self.ace_server = AceStepServer(self.http, self.settings.data_dir / "logs")
 
         def keys(info: ProviderInfo) -> str | None:
             return self.secrets.get(secret_name(info))
@@ -130,6 +134,14 @@ class EngineContext:
         )
         self.settings_store.save(normalized)
         self._provider_settings = normalized
+
+    async def sync_local_servers(self) -> None:
+        """Starts or stops the ACE-Step server that StoryCut runs itself."""
+        entry = next((e for e in self.provider_settings().music if e.id == "ace_step"), None)
+        if entry is None:
+            self.ace_server.stop()
+            return
+        await self.ace_server.sync(entry.enabled, entry.server_dir, entry.base_url or ACE_STEP_URL)
 
     @classmethod
     def build(

@@ -276,6 +276,8 @@ export interface ChainEntry {
   model: string;
   /** For local servers (Ollama); empty: the default address. */
   base_url: string;
+  /** Folder of a local server StoryCut starts and stops itself (ACE-Step); empty: started by hand. */
+  server_dir?: string;
 }
 
 export interface ProviderSettings {

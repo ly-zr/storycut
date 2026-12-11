@@ -148,8 +148,8 @@ def test_settings_clone_and_voice_job(tmp_path: Path) -> None:
         client.headers["Authorization"] = f"Bearer {TOKEN}"
         state = client.get("/api/providers").json()
         assert state["settings"]["tts"] == [
-            {"id": "chatterbox", "enabled": False, "model": "", "base_url": ""},
-            {"id": "kokoro", "enabled": False, "model": "", "base_url": ""},
+            {"id": "chatterbox", "enabled": False, "model": "", "base_url": "", "server_dir": ""},
+            {"id": "kokoro", "enabled": False, "model": "", "base_url": "", "server_dir": ""},
         ]
         assert "chatterbox" in {p["id"] for p in state["providers"]}
         # Disabled: no voices, no requests to the server.

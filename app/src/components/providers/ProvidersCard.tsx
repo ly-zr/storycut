@@ -158,11 +158,13 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
   const [key, setKey] = useState("");
   const [model, setModel] = useState(entry.model);
   const [baseUrl, setBaseUrl] = useState(entry.base_url);
+  const [serverDir, setServerDir] = useState(entry.server_dir ?? "");
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [testing, setTesting] = useState(false);
 
   useEffect(() => setModel(entry.model), [entry.model]);
   useEffect(() => setBaseUrl(entry.base_url), [entry.base_url]);
+  useEffect(() => setServerDir(entry.server_dir ?? ""), [entry.server_dir]);
 
   const test = async () => {
     setTesting(true);
@@ -284,6 +286,18 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
             </label>
           )}
           {info.id === "ollama" && <p className="muted small">{web ? t("providers.ollamaWeb") : t("providers.ollamaHint")}</p>}
+          {info.id === "ace_step" && !web && (
+            <label className="field">
+              <span>{t("providers.aceStepFolder")}</span>
+              <input
+                className="input"
+                placeholder="D:\\ACE-Step-1.5"
+                value={serverDir}
+                onChange={(e) => setServerDir(e.target.value)}
+                onBlur={() => serverDir !== (entry.server_dir ?? "") && onPatch({ server_dir: serverDir.trim() })}
+              />
+            </label>
+          )}
           {info.id === "ace_step" && <p className="muted small">{t("providers.aceStepHint")}</p>}
           {info.id === "chatterbox" && <p className="muted small">{t("providers.chatterboxHint")}</p>}
           {info.id === "kokoro" && <p className="muted small">{t("providers.kokoroHint")}</p>}

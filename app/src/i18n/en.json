@@ -62,10 +62,23 @@
   },
   "wizard": {
     "title": "Create a video",
-    "assembleFirst": {"title": "Draft assembly first", "hint": "Graphics, music and sounds are placed on the timeline, so a draft edit is needed. You can reassemble it on the last step at any time.", "button": "Assemble a draft"},
-    "motionMore": {"title": "More for the picture", "hint": "Bring still shots to life (video from pictures), add an opening and a closing. Dates, maps and diagrams by hand: the Graphics tab of the editor.", "editor": "Graphics in the editor"},
-    "soundMore": {"editor": "Sound in the editor"},
-    "assemblyExtras": {"title": "Graphics, music and sound", "hint": "Set up on steps 8 and 9; after a reassembly they can be placed again."},
+    "assembleFirst": {
+      "title": "Draft assembly first",
+      "hint": "Graphics, music and sounds are placed on the timeline, so a draft edit is needed. You can reassemble it on the last step at any time.",
+      "button": "Assemble a draft"
+    },
+    "motionMore": {
+      "title": "More for the picture",
+      "hint": "Bring still shots to life (video from pictures), add an opening and a closing. Dates, maps and diagrams by hand: the Graphics tab of the editor.",
+      "editor": "Graphics in the editor"
+    },
+    "soundMore": {
+      "editor": "Sound in the editor"
+    },
+    "assemblyExtras": {
+      "title": "Graphics, music and sound",
+      "hint": "Set up on steps 8 and 9; after a reassembly they can be placed again."
+    },
     "comingSoon": "This step arrives in the next parts of stage 1.",
     "steps": {
       "direction": "Direction",
@@ -288,7 +301,8 @@
     "ttsTitle": "Voices on this computer",
     "ttsHint": "Expressive voices and voice cloning that run as a separate program on this computer's graphics card. Edge TTS and Piper need no setup.",
     "chatterboxHint": "Download Chatterbox-TTS-Server (link above), run start.bat and choose the Multilingual model in its window (model.repo_id: chatterbox-multilingual in config.yaml): only it speaks Russian, Spanish and German. The server listens at http://127.0.0.1:8000. StoryCut frees its own models from the GPU before voicing.",
-    "aceStepHint": "Download the ACE-Step 1.5 package for Windows (link above), unpack it and run start_api_server.bat: the server listens at http://127.0.0.1:8001. On 6 GB of VRAM it uses the 2B turbo model without its language model. StoryCut frees its own models from the GPU before each piece.",
+    "aceStepFolder": "ACE-Step 1.5 folder (auto start)",
+    "aceStepHint": "Download the ACE-Step 1.5 package for Windows (link above) and unpack it. Set its folder above: while the box is ticked, StoryCut runs start_api_server.bat in the background and stops it when the app closes (log: logs/ace-step-server.log in the data folder). Without a folder, run start_api_server.bat yourself: the server listens at http://127.0.0.1:8001. The first start downloads the models and takes a few minutes. On 6 GB of VRAM it uses the 2B turbo model without its language model. StoryCut frees its own models from the GPU before each piece.",
     "ollamaWeb": "For the web version to reach Ollama on your computer, start Ollama with OLLAMA_ORIGINS including this site's address.",
     "vram": "Needs about {{gb}} GB of video memory",
     "mediaTitle": "Archives and stock",
@@ -364,7 +378,11 @@
         "nostalgic": "Nostalgic",
         "inspiring": "Inspiring"
       },
-      "media": {"video": "More video", "mixed": "Video and photos alike", "photo": "More photos and paintings"},
+      "media": {
+        "video": "More video",
+        "mixed": "Video and photos alike",
+        "photo": "More photos and paintings"
+      },
       "shot_length": {
         "short": "5–8 s — dynamic",
         "medium": "8–12 s — calmer",
