@@ -40,7 +40,7 @@ SPECS: dict[str, ServerSpec] = {
         "ace_step", "ACE-Step", "http://127.0.0.1:8001", ("start_api_server.bat",), ("ace*step*",)
     ),
     "chatterbox": ServerSpec(
-        "chatterbox", "Chatterbox", "http://127.0.0.1:8000", ("start.bat",), ("chatterbox*",)
+        "chatterbox", "Chatterbox", "http://127.0.0.1:8004", ("start.bat",), ("chatterbox*",)
     ),
     "kokoro": ServerSpec(
         "kokoro",
@@ -239,6 +239,10 @@ class LocalServer:
             flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
         env = dict(os.environ)
         env.setdefault("PYTHONUNBUFFERED", "1")
+        # The log is a file, not a console: without UTF-8, Python writes it in the ANSI code page
+        # (cp1251 here) and start scripts that print ✓ crash (Chatterbox-TTS-Server's start.py).
+        env.setdefault("PYTHONUTF8", "1")
+        env.setdefault("PYTHONIOENCODING", "utf-8")
         log.info("%s: starting %s", self.spec.name, script)
         self._proc = subprocess.Popen(
             self._command(script),

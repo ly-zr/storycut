@@ -32,7 +32,7 @@ class FakeChatterbox:
         if request.url.host != "127.0.0.1":
             # Other providers (the Piper catalog) are offline in this test.
             raise httpx.ConnectError("offline")
-        assert request.url.port == 8000
+        assert request.url.port == 8004
         path = request.url.path
         if path == "/api/model-info":
             return httpx.Response(

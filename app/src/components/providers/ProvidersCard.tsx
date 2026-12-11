@@ -135,7 +135,7 @@ export function ProvidersCard() {
 /** Default addresses of local servers (the placeholder of the address field). */
 const LOCAL_URLS: Record<string, string> = {
   ace_step: "http://127.0.0.1:8001",
-  chatterbox: "http://127.0.0.1:8000",
+  chatterbox: "http://127.0.0.1:8004",
   kokoro: "http://127.0.0.1:8880",
   comfyui: "http://127.0.0.1:8188",
   comfyui_video: "http://127.0.0.1:8188",

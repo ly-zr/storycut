@@ -14,7 +14,7 @@ PyTorch в движок по-прежнему не ставится ([ADR 0035](
 1. **Chatterbox подключается как локальный сервер**, как ACE-Step и Ollama: пользователь ставит
    Chatterbox-TTS-Server (`devnen/Chatterbox-TTS-Server`, MIT; на Windows — `start.bat`,
    портативный режим со своим Python) и выбирает в нём модель Multilingual. Провайдер
-   `providers/tts/chatterbox.py` говорит с ним по HTTP (адрес по умолчанию `http://127.0.0.1:8000`):
+   `providers/tts/chatterbox.py` говорит с ним по HTTP (адрес по умолчанию `http://127.0.0.1:8004`):
    `POST /tts` → WAV, голоса — `GET /get_predefined_voices` и `GET /get_reference_files`, образец
    для клонирования — `POST /upload_reference`, проверка — `GET /api/model-info`.
 2. **Новая цепочка настроек `tts`** (`settings.tts`, пока только `chatterbox`): выключена по
