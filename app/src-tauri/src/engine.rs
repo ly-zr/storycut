@@ -159,7 +159,8 @@ fn build_command(plan: &LaunchPlan, token: &str) -> Command {
         match signed_system_python() {
             Some(python) => {
                 eprintln!("engine: using system Python {}", python.display());
-                cmd.env("UV_PYTHON", python).env("UV_PYTHON_PREFERENCE", "system");
+                cmd.env("UV_PYTHON", python)
+                    .env("UV_PYTHON_PREFERENCE", "system");
             }
             None => {
                 cmd.env("UV_PYTHON_PREFERENCE", "only-managed");
