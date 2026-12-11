@@ -44,7 +44,7 @@ def create_app(ctx: EngineContext) -> FastAPI:
         try:
             yield
         finally:
-            ctx.ace_server.stop()
+            ctx.stop_local_servers()
             await ctx.jobs.stop()
             await ctx.models.unload_all()
             await ctx.http.aclose()

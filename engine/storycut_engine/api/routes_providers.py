@@ -85,6 +85,18 @@ async def set_key(provider_id: str, body: SetKey, ctx: Ctx) -> ProvidersState:
 
 @router.post("/providers/{provider_id}/test")
 async def test_provider(provider_id: str, ctx: Ctx) -> HealthStatus:
+    status = await _test(provider_id, ctx)
+    server = ctx.local_servers.get(provider_id)
+    if not status.ok and server is not None and server.running:
+        status = HealthStatus(
+            ok=False,
+            message=f"starting: StoryCut started {server.script}; the server is still loading"
+            f" (the first start downloads the models and takes a few minutes). {status.message}",
+        )
+    return status
+
+
+async def _test(provider_id: str, ctx: EngineContext) -> HealthStatus:
     source = ctx.media.providers.get(provider_id)
     if source is not None:
         try:

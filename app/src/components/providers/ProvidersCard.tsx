@@ -141,6 +141,9 @@ const LOCAL_URLS: Record<string, string> = {
   comfyui_video: "http://127.0.0.1:8188",
 };
 
+/** Local servers StoryCut starts in the background while they are enabled (desktop only). */
+const AUTOSTART = new Set(["ace_step", "chatterbox", "kokoro"]);
+
 interface RowProps {
   entry: ChainEntry;
   info: ProviderStatus;
@@ -286,16 +289,17 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
             </label>
           )}
           {info.id === "ollama" && <p className="muted small">{web ? t("providers.ollamaWeb") : t("providers.ollamaHint")}</p>}
-          {info.id === "ace_step" && !web && (
+          {AUTOSTART.has(info.id) && !web && (
             <label className="field">
-              <span>{t("providers.aceStepFolder")}</span>
+              <span>{t("providers.serverFolder")}</span>
               <input
                 className="input"
-                placeholder="D:\\ACE-Step-1.5"
+                placeholder={t("providers.serverFolderAuto")}
                 value={serverDir}
                 onChange={(e) => setServerDir(e.target.value)}
                 onBlur={() => serverDir !== (entry.server_dir ?? "") && onPatch({ server_dir: serverDir.trim() })}
               />
+              <span className="faint small">{t("providers.autostartHint")}</span>
             </label>
           )}
           {info.id === "ace_step" && <p className="muted small">{t("providers.aceStepHint")}</p>}
