@@ -38,8 +38,13 @@ def create_app(ctx: EngineContext) -> FastAPI:
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         await ctx.jobs.start()
         try:
+            await ctx.sync_local_servers()
+        except Exception:  # a broken setting must not stop the engine
+            log.exception("Could not start the local servers")
+        try:
             yield
         finally:
+            ctx.stop_local_servers()
             await ctx.jobs.stop()
             await ctx.models.unload_all()
             await ctx.http.aclose()

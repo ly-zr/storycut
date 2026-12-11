@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 
 import httpx
@@ -36,6 +37,7 @@ from ..providers.colorize import build_colorizers
 from ..providers.depth import build_depth
 from ..providers.image import ImageGenerators, build_image_providers, secret_name
 from ..providers.llm import LlmChain, build_llm_providers
+from ..providers.local_servers import LocalServer, build_local_servers
 from ..providers.media import MediaSources, build_media_providers
 from ..providers.music import MusicGenerators, build_music_providers
 from ..providers.ranking import Rankers, build_rankers
@@ -49,6 +51,8 @@ from ..render.exact import register_exact
 from ..render.export import register_render
 from ..render.preview_media import register_preview_media
 from ..system import detect_gpus, vram_budget_mb
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -69,6 +73,7 @@ class EngineContext:
     images: ImageGenerators = field(init=False)
     rankers: Rankers = field(init=False)
     videos: VideoGenerators = field(init=False)
+    local_servers: dict[str, LocalServer] = field(init=False)
     _provider_settings: ProviderSettings | None = None
 
     def __post_init__(self) -> None:
@@ -77,6 +82,7 @@ class EngineContext:
             build_media_providers(self.http), self.provider_settings, self.secrets
         )
         self.music = MusicGenerators(build_music_providers(self.http), self.provider_settings)
+        self.local_servers = build_local_servers(self.http, self.settings.data_dir / "logs")
 
         def keys(info: ProviderInfo) -> str | None:
             return self.secrets.get(secret_name(info))
@@ -130,6 +136,24 @@ class EngineContext:
         )
         self.settings_store.save(normalized)
         self._provider_settings = normalized
+
+    async def sync_local_servers(self) -> None:
+        """Starts or stops the local servers StoryCut runs itself (ACE-Step, Chatterbox, Kokoro)."""
+        settings = self.provider_settings()
+        entries = {e.id: e for e in [*settings.music, *settings.tts]}
+        for pid, server in self.local_servers.items():
+            entry = entries.get(pid)
+            try:
+                if entry is None:
+                    server.stop()
+                else:
+                    await server.sync(entry.enabled, entry.server_dir, entry.base_url)
+            except Exception:  # one broken server must not stop the others
+                log.exception("Could not start or stop %s", pid)
+
+    def stop_local_servers(self) -> None:
+        for server in self.local_servers.values():
+            server.stop()
 
     @classmethod
     def build(

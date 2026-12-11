@@ -135,11 +135,14 @@ export function ProvidersCard() {
 /** Default addresses of local servers (the placeholder of the address field). */
 const LOCAL_URLS: Record<string, string> = {
   ace_step: "http://127.0.0.1:8001",
-  chatterbox: "http://127.0.0.1:8000",
+  chatterbox: "http://127.0.0.1:8004",
   kokoro: "http://127.0.0.1:8880",
   comfyui: "http://127.0.0.1:8188",
   comfyui_video: "http://127.0.0.1:8188",
 };
+
+/** Local servers StoryCut starts in the background while they are enabled (desktop only). */
+const AUTOSTART = new Set(["ace_step", "chatterbox", "kokoro"]);
 
 interface RowProps {
   entry: ChainEntry;
@@ -158,11 +161,13 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
   const [key, setKey] = useState("");
   const [model, setModel] = useState(entry.model);
   const [baseUrl, setBaseUrl] = useState(entry.base_url);
+  const [serverDir, setServerDir] = useState(entry.server_dir ?? "");
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [testing, setTesting] = useState(false);
 
   useEffect(() => setModel(entry.model), [entry.model]);
   useEffect(() => setBaseUrl(entry.base_url), [entry.base_url]);
+  useEffect(() => setServerDir(entry.server_dir ?? ""), [entry.server_dir]);
 
   const test = async () => {
     setTesting(true);
@@ -284,6 +289,19 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
             </label>
           )}
           {info.id === "ollama" && <p className="muted small">{web ? t("providers.ollamaWeb") : t("providers.ollamaHint")}</p>}
+          {AUTOSTART.has(info.id) && !web && (
+            <label className="field">
+              <span>{t("providers.serverFolder")}</span>
+              <input
+                className="input"
+                placeholder={t("providers.serverFolderAuto")}
+                value={serverDir}
+                onChange={(e) => setServerDir(e.target.value)}
+                onBlur={() => serverDir !== (entry.server_dir ?? "") && onPatch({ server_dir: serverDir.trim() })}
+              />
+              <span className="faint small">{t("providers.autostartHint")}</span>
+            </label>
+          )}
           {info.id === "ace_step" && <p className="muted small">{t("providers.aceStepHint")}</p>}
           {info.id === "chatterbox" && <p className="muted small">{t("providers.chatterboxHint")}</p>}
           {info.id === "kokoro" && <p className="muted small">{t("providers.kokoroHint")}</p>}

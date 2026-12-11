@@ -2,7 +2,7 @@
 
 Chatterbox (Resemble AI, MIT) runs in its own server, like ACE-Step and Ollama: the user installs
 Chatterbox-TTS-Server (https://github.com/devnen/Chatterbox-TTS-Server, MIT; start.bat on
-Windows) and selects the multilingual model in it. The server listens at http://127.0.0.1:8000;
+Windows) and selects the multilingual model in it. The server listens at http://127.0.0.1:8004;
 StoryCut sends text to `POST /tts` and gets WAV back. Voices are the server's predefined voices
 (`voices/`) and the user's samples for cloning (`reference_audio/`, uploaded through
 `POST /upload_reference`).
@@ -24,7 +24,7 @@ from .piper import wav_duration_us
 
 log = logging.getLogger(__name__)
 
-DEFAULT_URL = "http://127.0.0.1:8000"
+DEFAULT_URL = "http://127.0.0.1:8004"
 PROVIDER_ID = "chatterbox"
 # Voice ids: "p:<file>" for a predefined voice, "c:<file>" for a cloned one.
 PREDEFINED = "p:"
