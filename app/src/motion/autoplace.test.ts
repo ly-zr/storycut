@@ -11,6 +11,8 @@ import {
   clearSuggestions,
   DEFAULT_GAP_S,
   listTimes,
+  mapNames,
+  namedTimes,
   nextMapView,
   pendingSuggestions,
   placeSuggestions,
@@ -118,6 +120,22 @@ describe("list items", () => {
     expect(listTimes("Пустая казна\nГражданские войны\n- Потеря Анатолии", words, 10_000_000)).toBe("1.5,2.5,4.0");
     // An item the narrator does not say: the template spreads the items itself.
     expect(listTimes("Пустая казна\nЧума", words, 10_000_000)).toBe("");
+  });
+});
+
+describe("map places and routes", () => {
+  const words = ["Армия", "вышла", "из", "Вильно", "к", "Смоленску,", "а", "потом", "на", "Москву"].map((text, i) => ({ text, atUs: 4_000_000 + i * 500_000 }));
+  it("times places at their names, by label or by lookup", () => {
+    const names = mapNames("map_places", { places: "Вильно — Вильнюс\nСмоленск\n\nМосква" });
+    expect(names).toEqual([["Вильно", "Вильнюс"], ["Смоленск", "Смоленск"], ["Москва", "Москва"]]);
+    expect(namedTimes(names, words, 4_000_000)).toBe("1.5,2.5,4.5");
+    expect(namedTimes([["Париж"]], words, 4_000_000)).toBe("");
+  });
+  it("times a route at its name or at a stop after the first", () => {
+    const names = mapNames("map_route", { routes: "Наполеон: Вильно > Смоленск > Москва" });
+    expect(names[0]).toEqual(["Наполеон", "Смоленск", "Смоленск", "Москва", "Москва"]);
+    // The earliest name the narrator says: Smolensk, not the starting point.
+    expect(namedTimes(names, words, 4_000_000)).toBe("2.5");
   });
 });
 

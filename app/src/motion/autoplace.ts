@@ -3,7 +3,7 @@
 // each at the moment its words are spoken. Rules (docs/motion-design.md): one graphic at a
 // time; no limit on how often by default (ADR 0084: the AI director puts a graphic wherever
 // it fits, even in consecutive scenes), an optional least gap between starts; quotations and
-// dates go first. Items of a list appear when the narrator names them. A placed suggestion stays marked until the user accepts it
+// dates go first. Items of a list, and places and routes of a map, appear when the narrator names them. A placed suggestion stays marked until the user accepts it
 // (or edits its texts); placing again replaces only the suggestions not accepted.
 
 import type { Clip, Project, Scene, Timeline } from "../engine/types";
@@ -13,6 +13,8 @@ import { finish, remove } from "../lib/edit";
 import { narrationLayout, retimeScenes, sceneWords, wordStarts } from "../lib/storyboard";
 import { graphicsTrack, TEMPLATES } from "./graphics";
 import { insertGraphic } from "./edit";
+import { parsePlaceLine } from "./map/data";
+import { parseRoutes } from "./map/route";
 
 /** 0: no limit on how often graphics appear (the user's choice, ADR 0084). */
 export const DEFAULT_GAP_S = 0;
@@ -110,6 +112,9 @@ interface Candidate {
 /** Templates whose items appear one by one when the narrator names them (`times` param). */
 export const TIMED_LIST_TEMPLATES = new Set(["bullet_list"]);
 
+/** Maps whose places or routes come in when the narrator names them (ADR 0086). */
+export const TIMED_MAP_TEMPLATES = new Set(["map_places", "map_route"]);
+
 /** Maps that can be seen from above or tilted: placed ones take turns (ADR 0085). */
 export const TILTABLE_MAPS = new Set(["map_region", "map_places", "map_borders", "map_route"]);
 
@@ -131,19 +136,50 @@ export function listTimes(items: string, words: readonly { text: string; atUs: n
     .split("\n")
     .map((l) => l.trim().replace(/^([-•*–]|\d+[.)])\s+/, ""))
     .filter(Boolean);
+  return namedTimes(
+    lines.map((l) => [l]),
+    words,
+    clipStartUs,
+  );
+}
+
+/**
+ * When each item is named, seconds from the clip start: an item is found by the earliest of its
+ * names (in order, after the item before). Empty when an item is never named.
+ */
+export function namedTimes(items: readonly (readonly string[])[], words: readonly { text: string; atUs: number }[], clipStartUs: number): string {
   const out: number[] = [];
   let from = 0;
-  for (const line of lines) {
-    const head = line.split(/\s+/).slice(0, 3).join(" ");
+  for (const names of items) {
     const rest = words.slice(from);
-    const index = anchorIndex(rest.map((w) => w.text), head);
-    const word = rest[index];
-    const found = word && line.split(/\s+/).map(token).some((t) => sameWord(t, token(word.text)));
-    if (!found) return "";
-    out.push(Math.max(0, (word.atUs - clipStartUs) / 1e6));
-    from += index + 1;
+    let best = -1;
+    for (const name of names) {
+      if (!name.trim()) continue;
+      const head = name.trim().split(/\s+/).slice(0, 3).join(" ");
+      const index = anchorIndex(rest.map((w) => w.text), head);
+      const word = rest[index];
+      const found = word && name.split(/\s+/).map(token).some((t) => t && sameWord(t, token(word.text)));
+      if (found && (best < 0 || index < best)) best = index;
+    }
+    if (best < 0) return "";
+    out.push(Math.max(0, (rest[best]!.atUs - clipStartUs) / 1e6));
+    from += best + 1;
   }
   return out.map((t) => t.toFixed(1)).join(",");
+}
+
+/** The names a map's places or routes are spoken by, one list per place or route (ADR 0086). */
+export function mapNames(templateId: string, params: Record<string, string>): string[][] {
+  if (templateId === "map_places")
+    return (params.places ?? "")
+      .split("\n")
+      .filter((l) => l.trim())
+      .map((l) => {
+        const p = parsePlaceLine(l);
+        return [p.label, p.query];
+      });
+  if (templateId === "map_route") return parseRoutes(params.routes ?? "").map((r) => [r.name, ...r.stops.slice(1).flatMap((s) => [s.label, s.query])]);
+  return [];
 }
 
 /** The texts of a clip from a suggestion: choices the model does not fill take their first option. */
@@ -218,6 +254,7 @@ export function placeSuggestions(project: Project, timeline: Timeline, newId: ()
     const id = newId();
     const params = paramsFor(tpl.id, c.suggestion.params);
     if (TIMED_LIST_TEMPLATES.has(tpl.id) && !params.times) params.times = listTimes(params.items ?? "", c.words, from);
+    if (TIMED_MAP_TEMPLATES.has(tpl.id) && !params.times) params.times = namedTimes(mapNames(tpl.id, params), c.words, from);
     if (TILTABLE_MAPS.has(tpl.id) && !c.suggestion.params.view) params.view = nextMapView(graphicsTrack(current)!.clips, from);
     const result = insertGraphic(current, tpl.id, from, params, id, newId(), { suggestion: mark });
     if (!result) {

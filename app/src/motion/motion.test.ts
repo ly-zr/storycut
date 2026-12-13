@@ -23,7 +23,7 @@ import { fitView, latOf, mercY, toScreen, unwrapLongitudes, viewBounds, zoomBetw
 import { clearScenes, loadGraphicsAssets } from "./graphics";
 import { setBordersSource, type BordersSnapshot } from "./map/history";
 import { bowed, landGrid, MAX_ROUTES, parseRoutes, pointAt, routeLength, routeShapes, seaWay, smoothCurve, unknownStops } from "./map/route";
-import { routeWindows } from "./templates/maps";
+import { givenTimes, routeWindows, spokenWindows } from "./templates/maps";
 import { signsOf, signWorth } from "./templates/armies";
 import { silhouette } from "./army/silhouettes";
 import { taper } from "./themes/shared";
@@ -827,6 +827,16 @@ describe("maps", () => {
     const last = seq[2]!;
     expect(last.start + last.dur).toBeCloseTo(9, 6);
     for (const w of routeWindows([10, 30], 1, 9, true)) expect(w).toEqual({ start: 1, dur: 8 });
+  });
+
+  it("start routes and places when the narrator names them", () => {
+    const w = spokenWindows([10, 10], [1.5, 4], 8);
+    expect(w[0]).toEqual({ start: 1.5, dur: 2.3 });
+    expect(w[1]).toEqual({ start: 4, dur: 4 });
+    expect(givenTimes({ times: "0.1, 3, 2" }, 3, 0.4, 6)).toEqual([0.4, 3, 3.25]);
+    expect(givenTimes({ times: "9" }, 1, 0.4, 6)).toEqual([6]);
+    expect(givenTimes({ times: "1,2" }, 3, 0.4, 6)).toBeNull();
+    expect(givenTimes({ times: "" }, 1, 0.4, 6)).toBeNull();
   });
 
   it("draw the route template in every theme, with either camera", () => {
