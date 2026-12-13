@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  anthropicBody,
+  anthropicText,
   buildLlmProviders,
+  customLlm,
+  normalizeSettings,
+  validCustomLlm,
   defaultProviderSettings,
   extractJson,
   generateStructured,
@@ -8,6 +13,7 @@ import {
   gemini,
   groq,
   NoProviderError,
+  ProviderError,
   pickModel,
 } from "./llm";
 import type { ProviderSettings } from "../../engine/types";
@@ -155,5 +161,52 @@ describe("retired default models", () => {
     expect(await provider.generate([{ role: "user", content: "x" }], "k", {}, { jsonMode: true })).toBe('{"ok":true}');
     expect(bodies.map((b) => Boolean(b.response_format))).toEqual([true, false]);
     expect(bodies[0]!.reasoning_effort).toBe("low");
+  });
+});
+
+describe("anthropic", () => {
+  it("sends system rules apart and no sampling settings", () => {
+    const body = anthropicBody("claude-opus-5-5", [{ role: "system", content: "sys" }, { role: "user", content: "hi" }], 8192, true);
+    expect(body.system).toMatch(/^sys[\s\S]*JSON/);
+    expect(body.messages).toEqual([{ role: "user", content: "hi" }]);
+    expect(body).not.toHaveProperty("temperature");
+    expect(body.max_tokens).toBe(16000);
+  });
+
+  it("reads text blocks and turns a refusal into a provider error", () => {
+    expect(anthropicText({ stop_reason: "end_turn", content: [{ type: "thinking" }, { type: "text", text: "ok" }] })).toBe("ok");
+    expect(() => anthropicText({ stop_reason: "refusal", stop_details: { category: "cyber" }, content: [] })).toThrow(ProviderError);
+  });
+});
+
+describe("custom text services", () => {
+  it("validates like the Python engine and keeps valid ones in the settings", () => {
+    expect(validCustomLlm({ id: "custom_x", name: " X ", base_url: "http://127.0.0.1:1234/v1" })).toEqual({
+      id: "custom_x",
+      name: "X",
+      base_url: "http://127.0.0.1:1234/v1",
+      model: "",
+      needs_key: true,
+    });
+    expect(validCustomLlm({ id: "x", name: "X", base_url: "http://a" })).toBeNull();
+    expect(validCustomLlm({ id: "custom_x", name: "X", base_url: "ftp://a" })).toBeNull();
+    const settings = normalizeSettings(
+      { llm: [], custom_llm: [{ id: "custom_x", name: "X", base_url: "http://a/v1", model: "", needs_key: false }] },
+      ["custom_x"],
+    );
+    expect(settings.custom_llm).toHaveLength(1);
+    expect(settings.llm[0]).toMatchObject({ id: "custom_x", enabled: false });
+  });
+
+  it("calls the service's chat endpoint with its model", async () => {
+    const calls: string[] = [];
+    const fetchFn = (async (url: string, init?: RequestInit) => {
+      calls.push(url);
+      expect(JSON.parse(String(init?.body)).model).toBe("m1");
+      return new Response(JSON.stringify({ choices: [{ message: { content: "hi" } }] }), { status: 200 });
+    }) as typeof fetch;
+    const provider = customLlm(fetchFn, { id: "custom_x", name: "X", base_url: "http://a/v1/", model: "m1", needs_key: false });
+    expect(await provider.generate([{ role: "user", content: "x" }], null, {}, {})).toBe("hi");
+    expect(calls).toEqual(["http://a/v1/chat/completions"]);
   });
 });

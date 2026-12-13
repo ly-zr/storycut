@@ -270,6 +270,20 @@ describe("archives of ADR 0047", () => {
     expect(archiveCandidate({ ...item, metadata: { ...item.metadata, licenseurl: "https://creativecommons.org/licenses/by-nc/4.0/" } }, 0)).toBeNull();
   });
 
+  it("picks the H.264 copy of an archive film with its length", () => {
+    const film = {
+      metadata: { identifier: "Newsreel1936", title: "Newsreel", licenseurl: "http://creativecommons.org/publicdomain/mark/1.0/" },
+      files: [
+        { name: "Newsreel1936.mpeg", source: "original", format: "MPEG2" },
+        { name: "Newsreel1936_512kb.mp4", source: "derivative", format: "512Kb MPEG4" },
+        { name: "Newsreel1936.ia.mp4", source: "derivative", format: "h.264 IA", length: "9:30" },
+      ],
+    };
+    const found = archiveCandidate(film, 0, "video")!;
+    expect([found.kind, found.license, found.duration_us]).toEqual(["video", "PD", 570_000_000]);
+    expect(found.download_url).toMatch(/Newsreel1936\.ia\.mp4$/);
+  });
+
   it("keeps only public-domain Met objects, with an unknown size", () => {
     const obj = { objectID: 1, isPublicDomain: true, primaryImage: "https://images.metmuseum.org/a.jpg", title: "Socrates", objectDate: "1787" };
     const socrates = metCandidate(obj, 0)!;

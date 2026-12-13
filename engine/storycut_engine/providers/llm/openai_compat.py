@@ -8,6 +8,7 @@ from typing import Any
 import httpx
 
 from ..base import HealthStatus, ProviderError, ProviderInfo
+from ..settings import CustomLlm
 from .base import AutoModel, LlmOptions, Message, get_json, post_json, require_key
 
 
@@ -219,4 +220,28 @@ def cerebras(http: httpx.AsyncClient) -> OpenAiCompatibleProvider:
         supports_json_mode=True,
         preferred=CEREBRAS_MODELS,
         prefer=re.compile("gpt-oss|qwen|llama"),
+    )
+
+
+def custom(http: httpx.AsyncClient, service: CustomLlm) -> OpenAiCompatibleProvider:
+    """A service the user added (ADR 0082): LM Studio, vLLM, OpenAI, DeepSeek, xAI and others.
+
+    JSON mode is not asked for: services differ in support, and the prompt asks for JSON anyway.
+    """
+    model = service.model.strip()
+    return OpenAiCompatibleProvider(
+        http,
+        ProviderInfo(
+            id=service.id,
+            category="llm",
+            mode="user_key" if service.needs_key else "local",
+            name=service.name,
+            license="custom",
+            needs_key=service.needs_key,
+            languages=["en", "ru", "es", "de"],
+            default_model=model or None,
+        ),
+        service.base_url.rstrip("/"),
+        supports_json_mode=False,
+        preferred=[model] if model else [],
     )

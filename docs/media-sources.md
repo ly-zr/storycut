@@ -21,7 +21,7 @@
 
 Сейчас подключены Wikimedia Commons, Pexels и Pixabay
 ([ADR 0006](decisions/0006-storyboard-and-media-search.md)), Метрополитен-музей и NASA
-([ADR 0047](decisions/0047-met-and-nasa.md)), Internet Archive ([ADR 0048](decisions/0048-internet-archive.md)), Europeana ([ADR 0049](decisions/0049-europeana.md)), Кливлендский музей искусства ([ADR 0051](decisions/0051-cleveland.md)), Smithsonian ([ADR 0052](decisions/0052-smithsonian.md)) и для музыки — Commons (аудио) и
+([ADR 0047](decisions/0047-met-and-nasa.md)), Internet Archive ([ADR 0048](decisions/0048-internet-archive.md); кинохроника — [ADR 0083](decisions/0083-video-trim-archive-films.md)), Europeana ([ADR 0049](decisions/0049-europeana.md)), Кливлендский музей искусства ([ADR 0051](decisions/0051-cleveland.md)), Smithsonian ([ADR 0052](decisions/0052-smithsonian.md)) и для музыки — Commons (аудио) и
 Incompetech ([ADR 0033](decisions/0033-music-by-chapters.md)), для атмосферы и точечных эффектов —
 Freesound ([ADR 0036](decisions/0036-ambience-beds.md), [ADR 0037](decisions/0037-spot-effects.md)); остальные — этап 4. Порядок и
 ключи — «Настройки → Архивы и стоки»; каждый источник спрашивают только о тех видах медиа, что у

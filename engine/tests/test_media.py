@@ -653,7 +653,41 @@ async def test_internet_archive_search_checks_license_and_picks_original() -> No
     assert (castle.width, castle.height) == (0, 0) and castle.author == "Gibson, Adrian"
     assert castle.title == "Bolton Castle (1965-05-01)"
     assert "via Internet Archive" in castle.attribution
-    assert await provider.search(SearchRequest(query="x", kind="video"), key=None) == []
+    assert await provider.search(SearchRequest(query="x", kind="audio"), key=None) == []
+
+
+async def test_internet_archive_finds_public_domain_films() -> None:
+    pd = "http://creativecommons.org/publicdomain/mark/1.0/"
+    film = archive_item(
+        "Newsreel1936",
+        pd,
+        [
+            {"name": "Newsreel1936.mpeg", "source": "original", "format": "MPEG2"},
+            {"name": "Newsreel1936_512kb.mp4", "source": "derivative", "format": "512Kb MPEG4"},
+            {
+                "name": "Newsreel1936.ia.mp4",
+                "source": "derivative",
+                "format": "h.264 IA",
+                "length": "9:30",
+            },
+        ],
+    )
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.url.path == "/advancedsearch.php":
+            return httpx.Response(
+                200, json={"response": {"docs": [{"identifier": "Newsreel1936"}]}}
+            )
+        return httpx.Response(200, json=film)
+
+    provider = InternetArchiveProvider(mock_http(handler))
+    found = await provider.search(SearchRequest(query="zeppelin", kind="video"), key=None)
+    assert "mediatype:movies" in seen[0].url.params["q"]
+    assert len(found) == 1 and found[0].kind == "video" and found[0].license == "PD"
+    assert found[0].download_url.endswith("/Newsreel1936.ia.mp4")
+    assert found[0].duration_us == 570_000_000
 
 
 async def test_met_search_reads_public_domain_objects() -> None:

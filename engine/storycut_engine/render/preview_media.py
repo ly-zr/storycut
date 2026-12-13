@@ -338,3 +338,99 @@ def register_preview_media(queue: JobQueue, ffmpeg_dir: Path | None) -> None:
         )
 
     queue.register("media.proxy", handler, JobPool.CPU)
+
+
+# -- trimming a long video into a new asset (ADR 0083) --------------------------------------
+# Archive films run for an hour; a scene needs seconds. `media.trim` cuts a fragment into a new
+# file in media/, re-encoded so the cut is frame-exact (stream copy cuts only at keyframes).
+
+MIN_TRIM_US = 200_000
+
+
+class TrimParams(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    directory: str
+    path: str = Field(min_length=1, max_length=500)
+    start_us: int = Field(ge=0)
+    end_us: int = Field(gt=0)
+
+
+def trim_name(path: str, start_us: int, end_us: int) -> str:
+    stem = Path(path).stem[:60]
+    return f"media/{stem}_cut_{start_us // 1000}-{end_us // 1000}.mp4"
+
+
+def trim_command(ffmpeg: Path, source: Path, out: Path, start_us: int, end_us: int) -> list[str]:
+    return [
+        str(ffmpeg), "-hide_banner", "-v", "error", "-nostdin", "-y",
+        "-ss", f"{start_us / 1e6:.3f}", "-i", str(source), "-t", f"{(end_us - start_us) / 1e6:.3f}",
+        "-map", "0:v:0", "-map", "0:a:0?",
+        "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(out),
+    ]  # fmt: skip
+
+
+def trim_video(
+    folder: Path,
+    params: TrimParams,
+    ffmpeg_dir: Path | None,
+    report: Callable[[float, str], None],
+    stop: Callable[[], bool],
+) -> dict[str, Any]:
+    from ..pipeline.library import ImportFailed, probe
+
+    if params.end_us - params.start_us < MIN_TRIM_US:
+        raise MediaError("the fragment is too short")
+    ffmpeg = find_tool("ffmpeg", ffmpeg_dir)
+    if ffmpeg is None:
+        raise MediaError("FFmpeg not found")
+    _, source = project_file(str(folder), params.path)
+    rel = trim_name(params.path, params.start_us, params.end_us)
+    out = folder / rel
+    if not out.is_file():
+        out.parent.mkdir(parents=True, exist_ok=True)
+        tmp = out.with_name(f".{out.stem}.tmp.mp4")
+        report(0.1, Path(params.path).name)
+        proc = subprocess.Popen(
+            trim_command(ffmpeg, source, tmp, params.start_us, params.end_us),
+            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, creationflags=NO_WINDOW,
+        )  # fmt: skip
+        try:
+            while True:
+                try:
+                    _, err = proc.communicate(timeout=0.5)
+                    break
+                except subprocess.TimeoutExpired:
+                    if stop():
+                        proc.kill()
+                        proc.communicate()
+                        tmp.unlink(missing_ok=True)
+                        raise InterruptedError("cancelled") from None
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+        if proc.returncode != 0:
+            tmp.unlink(missing_ok=True)
+            tail = err.decode("utf-8", "replace").strip()[-400:]
+            raise MediaError(f"trim of {params.path} failed: {tail}")
+        os.replace(tmp, out)
+    try:
+        info = probe(out, "video")
+    except ImportFailed as exc:
+        raise MediaError(str(exc)) from exc
+    report(1.0, rel)
+    return {"path": rel, "kind": "video", **info}
+
+
+def register_trim(queue: JobQueue, ffmpeg_dir: Path | None) -> None:
+    from .export import run_in_thread
+
+    async def handler(ctx: JobContext) -> dict[str, Any]:
+        params = TrimParams(**ctx.params)
+        folder = project_folder(params.directory)
+        return await run_in_thread(
+            ctx, lambda report, stop: trim_video(folder, params, ffmpeg_dir, report, stop)
+        )
+
+    queue.register("media.trim", handler, JobPool.CPU)

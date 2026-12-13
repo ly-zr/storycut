@@ -155,3 +155,29 @@ def test_video_proxy(tmp_path: Path) -> None:
         frames = list(container.decode(stream))
         assert stream.height == 240  # never upscaled to 540
         assert all(frame.key_frame for frame in frames)
+
+
+def test_trim_command_cuts_exactly() -> None:
+    cmd = pm.trim_command(Path("ffmpeg"), Path("in.mp4"), Path("out.mp4"), 1_500_000, 4_000_000)
+    assert cmd[cmd.index("-ss") + 1] == "1.500" and cmd[cmd.index("-t") + 1] == "2.500"
+    assert "copy" not in cmd  # re-encoded: a stream copy cuts only at keyframes
+    assert pm.trim_name("media/film.mp4", 1_500_000, 4_000_000) == "media/film_cut_1500-4000.mp4"
+
+
+@pytest.mark.skipif(find_tool("ffmpeg", None) is None, reason="FFmpeg is not installed")
+def test_trim_video(tmp_path: Path) -> None:
+    folder = tmp_path
+    (folder / "project.storycut.json").write_text("{}")
+    (folder / "media").mkdir()
+    _video(folder / "media" / "clip.mp4", frames=30, fps=10)
+    params = pm.TrimParams(
+        directory=str(folder), path="media/clip.mp4", start_us=1_000_000, end_us=2_000_000
+    )
+    result = pm.trim_video(folder, params, None, lambda *_: None, lambda: False)
+    assert result["path"] == "media/clip_cut_1000-2000.mp4" and result["kind"] == "video"
+    assert 800_000 <= result["duration_us"] <= 1_200_000
+    with pytest.raises(pm.MediaError):
+        short = pm.TrimParams(
+            directory=str(folder), path="media/clip.mp4", start_us=0, end_us=100_000
+        )
+        pm.trim_video(folder, short, None, lambda *_: None, lambda: False)

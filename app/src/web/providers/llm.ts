@@ -3,7 +3,7 @@
 // All calls go straight from the browser to the service (they allow CORS); Ollama needs
 // OLLAMA_ORIGINS to include this site.
 
-import type { ChainEntry, HealthStatus, ProviderInfo, ProviderSettings } from "../../engine/types";
+import type { ChainEntry, CustomLlm, HealthStatus, ProviderInfo, ProviderSettings } from "../../engine/types";
 
 export type Role = "system" | "user" | "assistant";
 export interface Message {
@@ -468,12 +468,119 @@ export function ollama(fetchFn: FetchFn): LlmProvider {
   return self;
 }
 
+// -- Anthropic Claude (paid, the user's own key, ADR 0081) ---------------------------------------
+const ANTHROPIC = "https://api.anthropic.com/v1";
+const ANTHROPIC_VERSION = "2026-10-21";
+/** Preferred models, best first (the Python engine has the same list). */
+export const ANTHROPIC_MODELS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"];
+
+export function anthropicBody(model: string, messages: Message[], maxTokens: number, jsonMode: boolean): Record<string, unknown> {
+  let system = messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n");
+  if (jsonMode) system = `${system}\n\nAnswer with JSON only, without any text around it.`.trim();
+  const body: Record<string, unknown> = {
+    model,
+    // Adaptive thinking spends part of the budget: never less than 16k.
+    max_tokens: Math.max(maxTokens, 16000),
+    messages: messages.filter((m) => m.role !== "system").map((m) => ({ role: m.role, content: m.content })),
+    output_config: { effort: "medium" },
+    fallbacks: "default",
+  };
+  if (system) body.system = system;
+  return body;
+}
+
+export function anthropicText(data: Record<string, unknown>): string {
+  if (data.stop_reason === "refusal") {
+    const category = (data.stop_details as { category?: string } | null | undefined)?.category ?? null;
+    throw new ProviderError("anthropic", "bad_response", `refused (${String(category)})`);
+  }
+  const blocks = (data.content as { type?: string; text?: string }[] | undefined) ?? [];
+  const text = blocks.filter((b) => b.type === "text").map((b) => b.text ?? "").join("");
+  if (!text) throw new ProviderError("anthropic", "bad_response", `empty answer (${String(data.stop_reason)})`);
+  return text;
+}
+
+export function anthropic(fetchFn: FetchFn): LlmProvider {
+  const providerInfo = info({
+    id: "anthropic",
+    name: "Claude (Anthropic API, paid)",
+    mode: "user_key",
+    key_url: "https://platform.claude.com/settings/keys",
+    default_model: ANTHROPIC_MODELS[0]!,
+  });
+  // The browser needs the explicit opt-in header for a direct call (the key is the user's own).
+  const headers = (key: string): Record<string, string> => ({
+    "x-api-key": key,
+    "anthropic-version": ANTHROPIC_VERSION,
+    "anthropic-dangerous-direct-browser-access": "true",
+  });
+  const listModels = async (apiKey: string) => {
+    const data = await call(fetchFn, "anthropic", `${ANTHROPIC}/models?limit=100`, { headers: headers(apiKey) });
+    return ((data.data as { id?: string }[] | undefined) ?? []).map((m) => String(m.id));
+  };
+  const auto = new AutoModel(providerInfo, ANTHROPIC_MODELS, listModels, /claude/);
+  const self: LlmProvider = {
+    info: providerInfo,
+    async generate(messages, key, options, gen) {
+      const apiKey = requireKey(providerInfo, key);
+      return auto.run(options, apiKey, async (model) => {
+        const data = await postJson(
+          fetchFn,
+          "anthropic",
+          `${ANTHROPIC}/messages`,
+          anthropicBody(model, messages, gen.maxTokens ?? 8192, gen.jsonMode ?? false),
+          { ...headers(apiKey), "anthropic-beta": "server-side-fallback-2026-07-01" },
+          gen.signal,
+        );
+        return anthropicText(data);
+      });
+    },
+    async health(key, options) {
+      const apiKey = requireKey(providerInfo, key);
+      return auto.health(options, apiKey, await listModels(apiKey));
+    },
+  };
+  return self;
+}
+
+// -- text services the user added (ADR 0082) -------------------------------------------------
+export const CUSTOM_ID = /^custom_[a-z0-9_]{1,40}$/;
+
+/** A valid service the user added, or null (same rules as the Python engine). */
+export function validCustomLlm(value: Partial<CustomLlm>): CustomLlm | null {
+  const name = (value.name ?? "").trim();
+  const baseUrl = (value.base_url ?? "").trim();
+  if (!CUSTOM_ID.test(value.id ?? "") || !name || name.length > 60 || !/^https?:\/\/\S+$/.test(baseUrl)) return null;
+  return { id: value.id!, name, base_url: baseUrl, model: (value.model ?? "").trim(), needs_key: value.needs_key ?? true };
+}
+
+/** The service as a provider: JSON mode is not asked for, the prompt asks for JSON anyway. */
+export function customLlm(fetchFn: FetchFn, service: CustomLlm): LlmProvider {
+  const model = service.model.trim();
+  return openAiCompatible(
+    fetchFn,
+    info({
+      id: service.id,
+      name: service.name,
+      mode: service.needs_key ? "user_key" : "local",
+      license: "custom",
+      needs_key: service.needs_key,
+      default_model: model || null,
+    }),
+    service.base_url.replace(/\/+$/, ""),
+    false,
+    model ? [model] : [],
+  );
+}
+
 export function buildLlmProviders(fetchFn: FetchFn): Map<string, LlmProvider> {
-  return new Map([gemini(fetchFn), groq(fetchFn), mistral(fetchFn), cerebras(fetchFn), openrouter(fetchFn), ollama(fetchFn)].map((p) => [p.info.id, p]));
+  return new Map([gemini(fetchFn), groq(fetchFn), mistral(fetchFn), cerebras(fetchFn), openrouter(fetchFn), ollama(fetchFn), anthropic(fetchFn)].map((p) => [p.info.id, p]));
 }
 
 // -- settings and chain ---------------------------------------------------------------------
-export const DEFAULT_LLM_CHAIN = ["gemini", "groq", "mistral", "cerebras", "openrouter", "ollama"];
+export const DEFAULT_LLM_CHAIN = ["gemini", "groq", "mistral", "cerebras", "openrouter", "ollama", "anthropic"];
+/** Off until the user turns them on: a separate install (Ollama) or a paid key (Claude). */
+const OFF_BY_DEFAULT_LLM = ["ollama", "anthropic"];
 /** Search order of media sources: archives first (docs/pipeline.md, step 7). */
 export const DEFAULT_MEDIA_CHAIN = ["wikimedia", "met", "smithsonian", "europeana", "pexels", "pixabay", "nasa", "internet_archive", "freesound"];
 
@@ -482,7 +589,7 @@ export const DEFAULT_RANKING_CHAIN = ["clip"];
 
 export function defaultProviderSettings(): ProviderSettings {
   return {
-    llm: DEFAULT_LLM_CHAIN.map((id) => ({ id, enabled: id !== "ollama", model: "", base_url: "" })),
+    llm: DEFAULT_LLM_CHAIN.map((id) => ({ id, enabled: !OFF_BY_DEFAULT_LLM.includes(id), model: "", base_url: "" })),
     media: DEFAULT_MEDIA_CHAIN.map((id) => ({ id, enabled: true, model: "", base_url: "" })),
     ranking: DEFAULT_RANKING_CHAIN.map((id) => ({ id, enabled: true, model: "", base_url: "" })),
   };
@@ -515,6 +622,8 @@ export function normalizeSettings(
     llm: normalizeChain(settings.llm, knownLlm, false),
     media: normalizeChain(media, knownMedia, true),
   };
+  const custom = (settings.custom_llm ?? []).map(validCustomLlm).filter((c): c is CustomLlm => c !== null);
+  if (custom.length) normalized.custom_llm = [...new Map(custom.map((c) => [c.id, c])).values()];
   // Image generators send prompts to a service: they start disabled (ADR 0044).
   if (knownImage.length) normalized.image = normalizeChain(settings.image, knownImage, false);
   // Rankers run in the browser and send nothing anywhere: they start enabled.

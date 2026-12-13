@@ -55,6 +55,8 @@ export interface EngineCapabilities {
   upscale?: boolean;
   /** DDColor colorization of a black-and-white picture: image.colorize jobs (ADR 0055). */
   colorize?: boolean;
+  /** Cutting a fragment of a long video into a new asset: media.trim jobs (FFmpeg, ADR 0083). */
+  trim?: boolean;
   /** Image-to-video of a picture clip by a video model: image.animate jobs (ADR 0061, experimental). */
   animate?: boolean;
   /**

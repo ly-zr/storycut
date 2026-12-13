@@ -265,8 +265,21 @@
     "reportHint": "Browser details, the job list and the project structure without your text, in one JSON file (downloaded automatically)."
   },
   "providers": {
+    "custom": {
+      "title": "Your own services",
+      "hint": "Any service with an OpenAI-compatible API: LM Studio on this computer, OpenAI, DeepSeek, xAI and others. A service you add goes first in the list above; set its key in its row.",
+      "hintWeb": "Any service with an OpenAI-compatible API. In the web version the service must allow browser requests (CORS); for LM Studio, turn CORS on in its server settings.",
+      "open": "Add your own service",
+      "name": "Name",
+      "url": "API address (up to /v1)",
+      "model": "Model",
+      "modelHint": "empty: the first one the service lists",
+      "needsKey": "Needs an API key",
+      "add": "Add",
+      "remove": "Remove the service and its key"
+    },
     "title": "Text AI models",
-    "llmHint": "They are used in order: if the first one is unavailable or out of free quota, the next one is used. All keys are free.",
+    "llmHint": "The app asks them in order: if the first is unavailable or out of its free limit, the next one is used. All keys are free except Claude (an optional paid API).",
     "keysSystem": "Keys are kept in the system key storage (Windows Credential Manager) and sent only to the service itself.",
     "keysMemory": "System key storage is unavailable: keys are kept only until the app closes.",
     "keysWeb": "Keys are kept in this browser and sent only to the service itself. On a shared computer, remove them after use.",
@@ -1890,6 +1903,68 @@
     "working": "Recognizing and cutting the voice-over…",
     "replaceConfirm": "Replace the voice-over of the paragraphs with the imported recording? The current one stays in Version history.",
     "withoutScript": "Have a finished recording but no script? Import it: the text is recognized (desktop: faster-whisper; web: Groq Whisper with your Groq key), split into chapters and paragraphs, and you go on from the storyboard."
+  },
+  "check": {
+    "title": "Check everything",
+    "run": "Check everything",
+    "running": "Checking…",
+    "hint": "Checks FFmpeg, the graphics card and memory, and every enabled service: whether the server answers, the key fits and the free limit is not used up. The app also does this by itself shortly after launch.",
+    "summaryOk": "Everything enabled works. Warnings: {{warn}}.",
+    "summaryBad_one": "Found {{count}} problem, warnings: {{warn}}.",
+    "summaryBad_other": "Found {{count}} problems, warnings: {{warn}}.",
+    "banner_one": "The launch check found a problem: {{names}}.",
+    "banner_other": "The launch check found {{count}} problems: {{names}}.",
+    "details": "Details",
+    "later": "Hide until next launch",
+    "groups": {
+      "system": "Computer",
+      "llm": "Text",
+      "media": "Archives and stocks",
+      "ranking": "Picture matching",
+      "music": "Music",
+      "image": "Picture generation",
+      "video": "Video generation",
+      "tts": "Voices"
+    },
+    "items": {
+      "ffmpeg": "FFmpeg",
+      "gpu": "Graphics card",
+      "nvenc": "NVENC hardware encoding",
+      "ram": "Memory",
+      "storage": "Browser storage",
+      "text": "Text model"
+    },
+    "reason": {
+      "ok": "works",
+      "found": "found",
+      "ffmpegMissing": "not found: no proxies and no export without it. Reinstall StoryCut or put FFmpeg into C:\\ffmpeg\\bin.",
+      "noGpu": "not found: local models will be slow or unavailable, use online services.",
+      "gpu": "{{name}}, {{vram}} GB ({{budget}} GB for models)",
+      "lowVram": "{{name}}, only {{vram}} GB: heavy local models may not fit.",
+      "noNvenc": "none: export runs on the CPU, which is slower. Update the NVIDIA driver.",
+      "ram": "{{total}} GB, {{free}} GB free",
+      "lowRam": "only {{total}} GB: long videos and local models may not fit.",
+      "storageNotPersisted": "the browser may delete projects when space runs low: export them or allow persistent storage.",
+      "noKey": "enabled but has no key: the app skips it.",
+      "badKey": "the key does not fit: check it in the settings below.",
+      "quota": "today's free limit is used up; the app takes the next service.",
+      "unavailable": "the server does not answer.",
+      "starting": "the server is still starting.",
+      "failed": "error.",
+      "noText": "none answers. Add a free key (Gemini, Groq) or write the script in Claude by hand."
+    }
+  },
+  "trim": {
+    "open": "Cut a fragment",
+    "title": "Cut a video fragment",
+    "hint": "Move the video to the right place and mark the start and end. The fragment becomes a new file of the library; the original video is not changed.",
+    "setStart": "Start here",
+    "setEnd": "End here",
+    "length": "Length: {{value}}",
+    "license": "The fragment keeps the source, author and license of the original video.",
+    "cut": "Cut",
+    "cutting": "Cutting…",
+    "done": "The fragment was added to the library."
   },
   "update": {
     "title": "Updates",

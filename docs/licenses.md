@@ -15,6 +15,8 @@
 | Mistral API (бесплатный тариф Experiment) | Условия Mistral AI | Бесплатный тариф: запросы могут использоваться для обучения; низкие лимиты в минуту |
 | Cerebras API (бесплатный тариф) | Условия Cerebras + лицензия модели | Лимиты токенов в минуту/день; Llama — Llama Community License |
 | OpenRouter (бесплатные модели `:free`) | Условия OpenRouter + лицензия модели | Дневной лимит запросов; Llama — Llama Community License |
+| Anthropic API (Claude) | Условия Anthropic (коммерческие) | Платно, ключ пользователя, выключен по умолчанию ([ADR 0081](decisions/0081-anthropic-api.md)); текст ответов принадлежит пользователю по условиям Anthropic |
+| Свои сервисы текста (OpenAI-совместимые) | Условия выбранного сервиса | Добавляет пользователь ([ADR 0082](decisions/0082-custom-providers.md)); условия и права на текст проверяет он сам |
 | keyring (Python) | MIT | — |
 | Pillow, numpy | MIT-CMU (HPND) / BSD-3-Clause | Рендер кадров и сведение звука |
 | Хэш lowbias32 (C. Wellons, hash-prospector) | Unlicense (общественное достояние) | Константы хэша зерна плёнки в `lib/filters.ts`, шейдере и `render/filters.py` |
@@ -37,6 +39,7 @@
 | CTranslate2, PyAV | MIT / BSD-3-Clause | Зависимости faster-whisper; PyAV также декодирует миниатюры и волны таймлайна (колёса PyAV содержат FFmpeg под LGPL) |
 | Groq Whisper (whisper-large-v3-turbo) | Условия Groq; модель — MIT | Бесплатный тариф: лимит секунд аудио в час/день |
 | ComfyUI | GPL-3.0 | Ставится пользователем отдельно и работает своим процессом, StoryCut говорит с ним по HTTP и не распространяет его ([ADR 0042](decisions/0042-comfyui-images.md)); узел ComfyUI-GGUF (city96) — Apache 2.0 |
+| Stable Diffusion WebUI (AUTOMATIC1111, Forge) | AGPL-3.0 | Ставится и запускается пользователем отдельно (`--api`), StoryCut говорит с ним по HTTP и не распространяет его ([ADR 0082](decisions/0082-custom-providers.md)); лицензию чекпойнта проверяет пользователь; ~4,5 ГБ VRAM для SDXL |
 | Stable Diffusion 1.5 / SDXL base 1.0 | CreativeML OpenRAIL(-M/++) | Правила допустимого использования; картинки можно использовать коммерчески. Пресет `sdxl` (~5 ГБ VRAM с выгрузкой ComfyUI) |
 | IP-Adapter Plus SDXL (Tencent AI Lab) + CLIP ViT-H-14 (LAION) | Apache 2.0 / MIT | Опорная картинка для SDXL ([ADR 0043](decisions/0043-ip-adapter.md)), ~0,7 ГБ VRAM сверх SDXL; узел ComfyUI_IPAdapter_plus — GPL-3.0, ставится в ComfyUI пользователем |
 | Pollinations (FLUX.1-schnell) | Apache 2.0 (модель); условия сервиса pollinations.ai | Онлайн, без ключа, выключен по умолчанию ([ADR 0044](decisions/0044-online-images.md)). Модель `turbo` (SDXL-Turbo, некоммерческая) отклоняется |

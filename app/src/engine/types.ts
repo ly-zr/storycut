@@ -294,6 +294,20 @@ export interface ProviderSettings {
   ranking?: ChainEntry[];
   /** Video generators (image-to-video in ComfyUI, ADR 0061); the first enabled one animates clips. */
   video?: ChainEntry[];
+  /** Text services the user added (ADR 0082): OpenAI-compatible chat APIs. */
+  custom_llm?: CustomLlm[];
+}
+
+/** A text service the user added: any OpenAI-compatible chat API (LM Studio, OpenAI, DeepSeek…). */
+export interface CustomLlm {
+  /** "custom_" + lowercase letters, digits and "_". */
+  id: string;
+  name: string;
+  /** Address of the API, up to /v1 (…/chat/completions is added). */
+  base_url: string;
+  /** Empty: the first model the service lists. */
+  model: string;
+  needs_key: boolean;
 }
 
 export interface ProvidersState {

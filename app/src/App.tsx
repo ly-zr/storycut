@@ -9,6 +9,7 @@ import { JobsDrawer } from "./components/JobsDrawer";
 import { LanguageVersionsDialog, useTranslationFlow } from "./components/LanguageVersions";
 import { TopBar, type Screen } from "./components/TopBar";
 import { UpdateBanner } from "./components/UpdateBanner";
+import { SystemCheckBanner } from "./components/SystemCheck";
 import { isTauri } from "./lib/platform";
 import { useApplyJobResults, useBordersSource } from "./lib/jobs";
 import { useAutosave } from "./lib/useAutosave";
@@ -75,6 +76,7 @@ export function App() {
       />
       {connected === false && <div className="banner">{t("engine.disconnected")}</div>}
       {isTauri() && <UpdateBanner />}
+      <SystemCheckBanner onOpenSettings={() => setScreen("settings")} />
       <main className="main">
         {current === "home" && <StartScreen onOpened={() => setScreen("wizard")} />}
         {current === "wizard" && <WizardScreen onOpenSettings={() => setScreen("settings")} onOpenEditor={() => setScreen("editor")} />}
