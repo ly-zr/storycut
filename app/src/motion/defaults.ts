@@ -17,6 +17,8 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     },
     quote: { quote: "I came, I saw, I conquered.", author: "Julius Caesar" },
     key_term: { term: "Theme", definition: "A military province of the Byzantine Empire, governed by a general." },
+    bullet_list: { title: "Why the empire fell", items: "An empty treasury\nCivil wars\nThe loss of Anatolia\nA new kind of artillery", style: "bullets", times: "" },
+    versus: { title: "Two ways to win", label_a: "Rome", points_a: "Heavy infantry\nRoads and forts\nCitizen soldiers", label_b: "Carthage", points_b: "Mercenaries\nWar elephants\nA great fleet" },
     lower_third: { name: "Constantine XI Palaiologos", role: "The last Byzantine emperor" },
     bar_chart: {
       title: "Mobilised in the First World War",
@@ -75,6 +77,8 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     },
     quote: { quote: "Пришёл, увидел, победил.", author: "Юлий Цезарь" },
     key_term: { term: "Фема", definition: "Военно-административный округ Византии во главе со стратегом." },
+    bullet_list: { title: "Почему пала империя", items: "Пустая казна\nГражданские войны\nПотеря Анатолии\nНовая артиллерия", style: "bullets", times: "" },
+    versus: { title: "Два способа победить", label_a: "Рим", points_a: "Тяжёлая пехота\nДороги и крепости\nГраждане-солдаты", label_b: "Карфаген", points_b: "Наёмники\nБоевые слоны\nСильный флот" },
     lower_third: { name: "Константин XI Палеолог", role: "Последний император Византии" },
     bar_chart: {
       title: "Мобилизовано в Первую мировую",
@@ -133,6 +137,8 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     },
     quote: { quote: "Llegué, vi, vencí.", author: "Julio César" },
     key_term: { term: "Tema", definition: "Provincia militar del Imperio bizantino, gobernada por un general." },
+    bullet_list: { title: "Por qué cayó el imperio", items: "Un tesoro vacío\nGuerras civiles\nLa pérdida de Anatolia\nUna nueva artillería", style: "bullets", times: "" },
+    versus: { title: "Dos formas de vencer", label_a: "Roma", points_a: "Infantería pesada\nCalzadas y fuertes\nCiudadanos soldados", label_b: "Cartago", points_b: "Mercenarios\nElefantes de guerra\nUna gran flota" },
     lower_third: { name: "Constantino XI Paleólogo", role: "El último emperador bizantino" },
     bar_chart: {
       title: "Movilizados en la Primera Guerra Mundial",
@@ -191,6 +197,8 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     },
     quote: { quote: "Ich kam, ich sah, ich siegte.", author: "Julius Caesar" },
     key_term: { term: "Thema", definition: "Militärprovinz des Byzantinischen Reiches unter einem Strategen." },
+    bullet_list: { title: "Warum das Reich fiel", items: "Eine leere Staatskasse\nBürgerkriege\nDer Verlust Anatoliens\nEine neue Artillerie", style: "bullets", times: "" },
+    versus: { title: "Zwei Wege zum Sieg", label_a: "Rom", points_a: "Schwere Infanterie\nStraßen und Festungen\nBürgersoldaten", label_b: "Karthago", points_b: "Söldner\nKriegselefanten\nEine große Flotte" },
     lower_third: { name: "Konstantin XI. Palaiologos", role: "Der letzte byzantinische Kaiser" },
     bar_chart: {
       title: "Mobilisiert im Ersten Weltkrieg",

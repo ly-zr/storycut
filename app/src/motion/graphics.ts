@@ -13,6 +13,7 @@ import { battleScheme } from "./templates/battle";
 import { detailOutline, documentFrame, magnifier, pointer } from "./templates/accents";
 import { barChart, lineChart, numberCompare, pieChart, statCounter } from "./templates/data";
 import { timelineEvents, yearCounter, yearsLater } from "./templates/dates";
+import { bulletList, versus } from "./templates/lists";
 import { mapBorders, mapPlaces, mapRegion, mapRoute, mapZoom } from "./templates/maps";
 import { causeEffect, familyTree, hierarchy } from "./templates/schemes";
 import { bigDate, chapterTitle, keyTerm, lowerThird, placeCaption, quote } from "./templates/text";
@@ -35,6 +36,8 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
     quote,
     keyTerm,
     lowerThird,
+    bulletList,
+    versus,
     barChart,
     lineChart,
     pieChart,

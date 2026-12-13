@@ -14,7 +14,9 @@ from pydantic import BaseModel, Field, ValidationError
 
 log = logging.getLogger(__name__)
 
-DEFAULT_LLM_CHAIN = ("gemini", "groq", "mistral", "cerebras", "openrouter", "ollama")
+DEFAULT_LLM_CHAIN = ("gemini", "groq", "mistral", "cerebras", "openrouter", "ollama", "anthropic")
+# Off until the user turns them on: a separate install (Ollama) or a paid key (Claude, ADR 0081).
+OFF_BY_DEFAULT_LLM = ("ollama", "anthropic")
 # Search order of media sources: archives first (docs/pipeline.md, step 7). Music sources
 # and sound sources (Freesound) are in the same list; each source is asked only for the kinds
 # of media it has.
@@ -37,7 +39,7 @@ DEFAULT_MUSIC_CHAIN = ("ace_step",)
 # need none.
 DEFAULT_TTS_CHAIN = ("chatterbox", "kokoro")
 # Image generators (ADR 0042, 0071): all disabled at first; cloud ones send the prompt away.
-DEFAULT_IMAGE_CHAIN = ("comfyui", "pollinations", "cloudflare", "kie_image")
+DEFAULT_IMAGE_CHAIN = ("comfyui", "a1111", "pollinations", "cloudflare", "kie_image")
 # Video generators (image-to-video in ComfyUI, ADR 0061): a separate install, disabled at first.
 DEFAULT_VIDEO_CHAIN = ("comfyui_video", "kie_video")
 # Rankers of found pictures (CLIP on the CPU, ADR 0050): on by default.
@@ -52,9 +54,21 @@ class ChainEntry(BaseModel):
     server_dir: str = ""  # folder of a local server StoryCut starts itself (ACE-Step)
 
 
+CUSTOM_PREFIX = "custom_"
+
+
+class CustomLlm(BaseModel):
+    """A text service the user added (ADR 0082): any OpenAI-compatible chat API."""
+
+    id: str = Field(pattern=r"^custom_[a-z0-9_]{1,40}$")
+    name: str = Field(min_length=1, max_length=60)
+    base_url: str = Field(pattern=r"^https?://\S+$")
+    model: str = ""
+    needs_key: bool = True
+
+
 def _default_llm() -> list[ChainEntry]:
-    # Ollama needs a separate install, so it starts disabled.
-    return [ChainEntry(id=pid, enabled=pid != "ollama") for pid in DEFAULT_LLM_CHAIN]
+    return [ChainEntry(id=pid, enabled=pid not in OFF_BY_DEFAULT_LLM) for pid in DEFAULT_LLM_CHAIN]
 
 
 def _default_media() -> list[ChainEntry]:
@@ -97,6 +111,7 @@ class ProviderSettings(BaseModel):
     image: list[ChainEntry] = Field(default_factory=_default_image)
     ranking: list[ChainEntry] = Field(default_factory=_default_ranking)
     video: list[ChainEntry] = Field(default_factory=_default_video)
+    custom_llm: list[CustomLlm] = Field(default_factory=list)
 
     def normalized(
         self,
@@ -153,6 +168,7 @@ class ProviderSettings(BaseModel):
             image=image,
             ranking=ranking,
             video=video,
+            custom_llm=list({c.id: c for c in self.custom_llm}.values()),
         )
 
 

@@ -37,19 +37,20 @@ from ..providers.colorize import build_colorizers
 from ..providers.depth import build_depth
 from ..providers.image import ImageGenerators, build_image_providers, secret_name
 from ..providers.llm import LlmChain, build_llm_providers
+from ..providers.llm.openai_compat import custom as custom_llm
 from ..providers.local_servers import LocalServer, build_local_servers
 from ..providers.media import MediaSources, build_media_providers
 from ..providers.music import MusicGenerators, build_music_providers
 from ..providers.ranking import Rankers, build_rankers
 from ..providers.secrets import SecretStore, open_secret_store
-from ..providers.settings import ProviderSettings, SettingsStore
+from ..providers.settings import CUSTOM_PREFIX, ProviderSettings, SettingsStore
 from ..providers.stt import SttChain, build_stt_chain
 from ..providers.tts import TtsProvider, build_tts_providers
 from ..providers.upscale import build_upscalers
 from ..providers.video import VideoGenerators, build_video_providers
 from ..render.exact import register_exact
 from ..render.export import register_render
-from ..render.preview_media import register_preview_media
+from ..render.preview_media import register_preview_media, register_trim
 from ..system import detect_gpus, vram_budget_mb
 
 log = logging.getLogger(__name__)
@@ -105,10 +106,22 @@ class EngineContext:
         self.stt = build_stt_chain(
             self.models, self.settings.data_dir / "models", self.http, self.secrets
         )
+        self.provider_settings()  # loads the user's own text services into the chain
+
+    def _sync_custom_llm(self, settings: ProviderSettings) -> None:
+        """Puts the user's own text services (ADR 0082) into the text chain's providers."""
+        wanted = {c.id: c for c in settings.custom_llm}
+        for pid in [p for p in self.llm.providers if p.startswith(CUSTOM_PREFIX)]:
+            if pid not in wanted:
+                del self.llm.providers[pid]
+                self.secrets.set(f"{pid}.api_key", None)
+        for pid, service in wanted.items():
+            self.llm.providers[pid] = custom_llm(self.http, service)
 
     def provider_settings(self) -> ProviderSettings:
         if self._provider_settings is None:
             self._provider_settings = self.settings_store.load()
+            self._sync_custom_llm(self._provider_settings)
         return self._provider_settings.normalized(
             list(self.llm.providers),
             list(self.media.providers),
@@ -125,6 +138,7 @@ class EngineContext:
         return [pid for pid, p in tts.items() if p.info.mode == "local" and p.info.vram_mb]
 
     def save_provider_settings(self, value: ProviderSettings) -> None:
+        self._sync_custom_llm(value)
         normalized = value.normalized(
             list(self.llm.providers),
             list(self.media.providers),
@@ -218,4 +232,5 @@ class EngineContext:
         register_render(queue, settings.ffmpeg_dir)
         register_exact(queue, settings.ffmpeg_dir)
         register_preview_media(queue, settings.ffmpeg_dir)
+        register_trim(queue, settings.ffmpeg_dir)
         return ctx

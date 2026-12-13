@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import httpx
 
+from .anthropic import AnthropicProvider
 from .base import LlmOptions, LlmProvider, Message
 from .chain import LlmChain, NoProviderError
 from .gemini import GeminiProvider
@@ -17,6 +18,7 @@ def build_llm_providers(http: httpx.AsyncClient) -> dict[str, LlmProvider]:
         cerebras(http),
         openrouter(http),
         OllamaProvider(http),
+        AnthropicProvider(http),
     ]
     return {p.info.id: p for p in providers}
 

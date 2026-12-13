@@ -275,3 +275,36 @@ export function chooseForScenes(project: Project, clip: Clip, assetId: string, c
   if (!ids.length) return project;
   return patchScenes(project, ids, (scene) => ({ ...scene, chosen: assetId, chosen_candidate: candidateId, media_error: null }));
 }
+
+// -- trimmed fragments (ADR 0083) --------------------------------------------------------------
+
+/** Result of a finished media.trim job. */
+export interface TrimmedItem {
+  path: string;
+  width: number | null;
+  height: number | null;
+  duration_us: number | null;
+}
+
+/**
+ * Adds a fragment cut from a video as a new asset. It keeps the source's origin (provider,
+ * author, license, link): a fragment is the same work, so the attribution stays.
+ */
+export function addTrimmed(project: Project, sourceId: string, item: TrimmedItem, newId: () => string = randomId): { project: Project; assetId: string } {
+  const existing = Object.entries(project.assets).find(([, a]) => (a as { path?: string }).path === item.path);
+  if (existing) return { project, assetId: existing[0] };
+  const source = project.assets[sourceId] as MediaAsset | undefined;
+  if (!source || source.kind !== "video") throw new Error("not a video asset");
+  const id = newId();
+  const asset: MediaAsset = {
+    id,
+    kind: "video",
+    path: item.path,
+    proxy_path: null,
+    width: item.width ?? source.width,
+    height: item.height ?? source.height,
+    duration_us: item.duration_us,
+    origin: { ...source.origin },
+  };
+  return { project: { ...project, assets: { ...project.assets, [id]: asset } }, assetId: id };
+}

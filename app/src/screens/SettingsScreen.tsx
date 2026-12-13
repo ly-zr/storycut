@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ProvidersCard } from "../components/providers/ProvidersCard";
+import { SystemCheckCard } from "../components/SystemCheck";
 import { UpdateSettings } from "../components/UpdateBanner";
 import type { SystemInfo } from "../engine/types";
 import { setUiLanguage, UI_LANGUAGES, type UiLanguage } from "../i18n";
@@ -71,6 +72,8 @@ export function SettingsScreen() {
             </select>
           </label>
         </section>
+
+        <SystemCheckCard />
 
         <ProvidersCard />
 

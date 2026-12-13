@@ -1,8 +1,8 @@
-import { Check, FileUp, Image as ImageIcon, Music, Play, Plus, RefreshCw, Search, Square, Video } from "lucide-react";
+import { Check, FileUp, Image as ImageIcon, Music, Play, Plus, RefreshCw, Scissors, Search, Square, Video } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ImportSource } from "../engine/api";
-import type { LibraryAsset } from "../engine/types";
+import type { LibraryAsset, MediaAsset } from "../engine/types";
 import { startAssetDrag } from "../lib/assetDrag";
 import { cachedUrl, play, stopPlayback, usePlayer } from "../lib/audioPlayer";
 import { fileName, IMPORT_EXTENSIONS, libraryAssets, replaceable, usage, type LibraryFilter } from "../lib/library";
@@ -18,6 +18,7 @@ import { AssetThumb } from "./AssetThumb";
 import { AutoAmbience } from "./AutoAmbience";
 import { AutoSpots } from "./AutoSpots";
 import { AutoMusic } from "./AutoMusic";
+import { TrimDialog } from "./TrimDialog";
 
 const FILTERS: LibraryFilter[] = ["all", "image", "video", "audio"];
 /** The grid's CSS (.library-grid): narrowest column and gap; a row's height before it is measured. */
@@ -36,6 +37,7 @@ export function MediaLibrary() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; warn: boolean } | null>(null);
   const [dropping, setDropping] = useState(false);
+  const [trimming, setTrimming] = useState<MediaAsset | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const grid = useRef<HTMLDivElement>(null);
 
@@ -49,6 +51,8 @@ export function MediaLibrary() {
   // only the items whose props changed.
   const onReplace = useStable((assetId: string) => targetClip && replaceWith(targetClip, assetId));
   const canImport = !!client?.importMedia;
+  const canTrim = !!client?.capabilities.trim;
+  const onTrim = useStable((asset: LibraryAsset) => asset.kind === "video" && setTrimming(asset as MediaAsset));
   const shown = useGridWindow(panel, grid, items.length, ITEM_MIN_PX, ITEM_GAP_PX, ITEM_ROW_PX);
 
   const run = async (files: ImportSource[]) => {
@@ -149,11 +153,22 @@ export function MediaLibrary() {
               uses={used.get(asset.id) ?? 0}
               canReplace={!!targetClip && asset.kind !== "audio" && targetAsset !== asset.id}
               onReplace={onReplace}
+              onTrim={canTrim && asset.kind === "video" && (asset.duration_us ?? 0) > 1_000_000 ? onTrim : undefined}
             />
           ))}
         </div>
       ) : (
         <div className="panel-empty">{query || filter !== "all" ? t("library.nothing") : t(canImport ? "library.empty" : "editor.mediaEmpty")}</div>
+      )}
+      {trimming && (
+        <TrimDialog
+          asset={trimming}
+          onClose={() => setTrimming(null)}
+          onDone={() => {
+            setTrimming(null);
+            setNotice({ text: t("trim.done"), warn: false });
+          }}
+        />
       )}
     </div>
   );
@@ -164,11 +179,13 @@ const LibraryItem = memo(function LibraryItem({
   uses,
   canReplace,
   onReplace,
+  onTrim,
 }: {
   asset: LibraryAsset;
   uses: number;
   canReplace: boolean;
   onReplace: (assetId: string) => void;
+  onTrim?: (asset: LibraryAsset) => void;
 }) {
   const { t } = useTranslation();
   const name = fileName(asset.path);
@@ -233,6 +250,11 @@ const LibraryItem = memo(function LibraryItem({
           {canReplace && (
             <button className="btn icon small" title={t("library.replaceSelected")} onClick={() => onReplace(asset.id)}>
               <RefreshCw size={12} />
+            </button>
+          )}
+          {onTrim && (
+            <button className="btn icon small" title={t("trim.open")} onClick={() => onTrim(asset)}>
+              <Scissors size={12} />
             </button>
           )}
         </span>

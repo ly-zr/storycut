@@ -1,4 +1,5 @@
-"""Internet Archive: uploaded photo collections, scans, posters. API without a key.
+"""Internet Archive: uploaded photo collections, scans, posters, and films (newsreels,
+Prelinger Archives: public domain). API without a key.
 
 The search (advancedsearch) asks only for image items whose licence URL is public domain,
 CC0, CC BY or CC BY-SA; the licence is checked again on every item. Each found item is read
@@ -59,14 +60,54 @@ def _picture(files: list[Any]) -> dict[str, Any] | None:
     return best
 
 
-def archive_candidate(item: dict[str, Any], rank: int) -> MediaCandidate | None:
+# Film files, best first: an original MP4, then the Archive's own H.264 copies.
+VIDEO_FORMATS = ("mpeg4", "h.264", "h.264 ia", "512kb mpeg4")
+
+
+def _seconds(value: Any) -> float | None:
+    """A file length: "754.32" or "12:34" / "1:02:03"."""
+    text = str(value or "").strip()
+    try:
+        if ":" in text:
+            total = 0.0
+            for part in text.split(":"):
+                total = total * 60 + float(part)
+            return total
+        return float(text) if text else None
+    except ValueError:
+        return None
+
+
+def _film(files: list[Any]) -> dict[str, Any] | None:
+    """The best MP4 file of a film item, with its length when the Archive gives one."""
+    best: tuple[int, dict[str, Any]] | None = None
+    for file in files:
+        if not isinstance(file, dict):
+            continue
+        name = str(file.get("name") or "")
+        fmt = str(file.get("format") or "").lower()
+        if name.startswith("__ia_") or not name.lower().endswith(".mp4"):
+            continue
+        rank = VIDEO_FORMATS.index(fmt) if fmt in VIDEO_FORMATS else len(VIDEO_FORMATS)
+        if file.get("source") == "original":
+            rank = -1
+        if best is None or rank < best[0]:
+            seconds = _seconds(file.get("length"))
+            best = (rank, {"name": name, "seconds": seconds})
+    return best[1] if best else None
+
+
+def archive_candidate(
+    item: dict[str, Any], rank: int, kind: MediaKind = "image"
+) -> MediaCandidate | None:
     meta = item.get("metadata")
     if not isinstance(meta, dict):
         return None
     identifier = _text(meta.get("identifier"))
     license_url = _text(meta.get("licenseurl"))
     license_name = license_from_url(license_url)
-    picture = _picture(item.get("files") or [])
+    files = item.get("files") or []
+    picture = _picture(files) if kind == "image" else _film(files)
     if not identifier or picture is None or not license_allowed(license_name):
         return None
     title = (_text(meta.get("title")) or identifier)[:200]
@@ -80,13 +121,14 @@ def archive_candidate(item: dict[str, Any], rank: int) -> MediaCandidate | None:
     return MediaCandidate(
         id=f"internet_archive:{identifier}",
         provider="internet_archive",
-        kind="image",
+        kind=kind,
         title=shown,
         page_url=page_url,
         thumb_url=f"https://archive.org/services/img/{identifier}",
         download_url=f"https://archive.org/download/{identifier}/{quote(picture['name'])}",
         width=0,
         height=0,
+        duration_us=round(picture["seconds"] * 1e6) if picture.get("seconds") else None,
         author=author,
         license=license_name,
         license_url=license_url,
@@ -105,7 +147,7 @@ class InternetArchiveProvider:
         needs_key=False,
         key_url=None,
     )
-    kinds: tuple[MediaKind, ...] = ("image",)
+    kinds: tuple[MediaKind, ...] = ("image", "video")
 
     def __init__(self, http: httpx.AsyncClient) -> None:
         self._http = http
@@ -134,12 +176,13 @@ class InternetArchiveProvider:
         return data if isinstance(data, dict) else None
 
     async def search(self, request: SearchRequest, *, key: str | None) -> list[MediaCandidate]:
-        if request.kind != "image":
+        if request.kind not in ("image", "video"):
             return []
+        mediatype = "image" if request.kind == "image" else "movies"
         found = await self._get(
             SEARCH_API,
             {
-                "q": f"({request.query}) AND mediatype:image AND {LICENSE_QUERY}",
+                "q": f"({request.query}) AND mediatype:{mediatype} AND {LICENSE_QUERY}",
                 "fl[]": "identifier",
                 "rows": str(min(ITEMS, request.limit)),
                 "output": "json",
@@ -150,7 +193,7 @@ class InternetArchiveProvider:
         items = await asyncio.gather(*(self._item(i) for i in ids[:ITEMS]))
         out: list[MediaCandidate] = []
         for item in items:
-            candidate = archive_candidate(item, len(out)) if item else None
+            candidate = archive_candidate(item, len(out), request.kind) if item else None  # type: ignore[arg-type]
             if candidate:
                 out.append(candidate)
         return out

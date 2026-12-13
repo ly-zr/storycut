@@ -163,6 +163,8 @@ describe("graphics clips", () => {
       "quote",
       "key_term",
       "lower_third",
+      "bullet_list",
+      "versus",
       "bar_chart",
       "line_chart",
       "pie_chart",
@@ -197,8 +199,8 @@ describe("graphics clips", () => {
       for (const lang of ["en", "ru", "es", "de"] as const) {
         const params = defaultParams(id, lang);
         expect(Object.keys(params)).toEqual(TEMPLATES[id]!.params.map((p) => p.key));
-        // A map's date is optional: empty means present-day borders.
-        expect(Object.entries(params).every(([k, v]) => v.length > 0 || k === "map_date")).toBe(true);
+        // A map's date is optional (empty means present-day borders); empty item times spread the items evenly.
+        expect(Object.entries(params).every(([k, v]) => v.length > 0 || k === "map_date" || k === "times")).toBe(true);
       }
     }
   });

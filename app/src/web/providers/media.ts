@@ -471,15 +471,21 @@ const pyQuote = (text: string): string =>
 /** Metadata fields may be lists: the first value is used. */
 const firstText = (v: unknown): string => str(Array.isArray(v) ? v[0] : v);
 
-/** An image item of the Internet Archive (mirrors internet_archive.archive_candidate); size unknown (0). */
-export function archiveCandidate(item: Obj, rank: number): MediaCandidate | null {
-  const meta = item.metadata;
-  if (!isObj(meta)) return null;
-  const identifier = firstText(meta.identifier);
-  const licenseUrl = firstText(meta.licenseurl);
-  const license = licenseFromUrl(licenseUrl);
+/** Film files, best first: an original MP4, then the Archive's own H.264 copies (mirrors VIDEO_FORMATS). */
+const ARCHIVE_VIDEO_FORMATS = ["mpeg4", "h.264", "h.264 ia", "512kb mpeg4"];
+
+/** A file length: "754.32" or "12:34" / "1:02:03" (mirrors _seconds). */
+export function archiveSeconds(value: unknown): number | null {
+  const text = str(value).trim();
+  if (!text) return null;
+  const parts = text.split(":").map(Number);
+  if (parts.some((p) => Number.isNaN(p))) return null;
+  return parts.reduce((total, part) => total * 60 + part, 0);
+}
+
+function archivePicture(files: unknown[]): { name: string; seconds: number | null } | null {
   let picture: { name: string; size: number } | null = null;
-  for (const file of Array.isArray(item.files) ? item.files : []) {
+  for (const file of files) {
     if (!isObj(file) || file.source !== "original") continue;
     const name = str(file.name);
     if (name.startsWith("__ia_") || !/\.(jpe?g|png)$/i.test(name)) continue;
@@ -488,6 +494,32 @@ export function archiveCandidate(item: Obj, rank: number): MediaCandidate | null
     if (size < ARCHIVE_MIN_FILE_BYTES) continue;
     if (!picture || size > picture.size) picture = { name, size };
   }
+  return picture ? { name: picture.name, seconds: null } : null;
+}
+
+function archiveFilm(files: unknown[]): { name: string; seconds: number | null } | null {
+  let best: { rank: number; name: string; seconds: number | null } | null = null;
+  for (const file of files) {
+    if (!isObj(file)) continue;
+    const name = str(file.name);
+    const format = str(file.format).toLowerCase();
+    if (name.startsWith("__ia_") || !name.toLowerCase().endsWith(".mp4")) continue;
+    let rank = ARCHIVE_VIDEO_FORMATS.includes(format) ? ARCHIVE_VIDEO_FORMATS.indexOf(format) : ARCHIVE_VIDEO_FORMATS.length;
+    if (file.source === "original") rank = -1;
+    if (!best || rank < best.rank) best = { rank, name, seconds: archiveSeconds(file.length) };
+  }
+  return best ? { name: best.name, seconds: best.seconds } : null;
+}
+
+/** An image or film item of the Internet Archive (mirrors internet_archive.archive_candidate); size unknown (0). */
+export function archiveCandidate(item: Obj, rank: number, kind: "image" | "video" = "image"): MediaCandidate | null {
+  const meta = item.metadata;
+  if (!isObj(meta)) return null;
+  const identifier = firstText(meta.identifier);
+  const licenseUrl = firstText(meta.licenseurl);
+  const license = licenseFromUrl(licenseUrl);
+  const files = Array.isArray(item.files) ? item.files : [];
+  const picture = kind === "image" ? archivePicture(files) : archiveFilm(files);
   if (!identifier || !picture || !licenseAllowed(license)) return null;
   const title = (firstText(meta.title) || identifier).slice(0, 200);
   let date = firstText(meta.date).slice(0, 10);
@@ -499,14 +531,14 @@ export function archiveCandidate(item: Obj, rank: number): MediaCandidate | null
   return {
     id: `internet_archive:${identifier}`,
     provider: "internet_archive",
-    kind: "image",
+    kind,
     title: shown,
     page_url: pageUrl,
     thumb_url: `https://archive.org/services/img/${identifier}`,
     download_url: `https://archive.org/download/${identifier}/${pyQuote(picture.name)}`,
     width: 0,
     height: 0,
-    duration_us: null,
+    duration_us: picture.seconds ? Math.round(picture.seconds * 1e6) : null,
     author,
     license,
     license_url: licenseUrl,
@@ -519,11 +551,12 @@ export function archiveCandidate(item: Obj, rank: number): MediaCandidate | null
 export function internetArchive(fetchFn: FetchFn): MediaProvider {
   const self: MediaProvider = {
     info: info({ id: "internet_archive", name: "Internet Archive", needs_key: false, key_url: null }),
-    kinds: ["image"],
+    kinds: ["image", "video"],
     async search(request, _key, signal) {
-      if (request.kind !== "image") return [];
+      if (request.kind !== "image" && request.kind !== "video") return [];
+      const kind = request.kind;
       const params = {
-        q: `(${request.query}) AND mediatype:image AND ${ARCHIVE_LICENSE_QUERY}`,
+        q: `(${request.query}) AND mediatype:${kind === "image" ? "image" : "movies"} AND ${ARCHIVE_LICENSE_QUERY}`,
         "fl[]": "identifier",
         rows: String(Math.min(ARCHIVE_ITEMS, request.limit)),
         output: "json",
@@ -542,7 +575,7 @@ export function internetArchive(fetchFn: FetchFn): MediaProvider {
       );
       const out: MediaCandidate[] = [];
       for (const item of items) {
-        const candidate = item ? archiveCandidate(item, out.length) : null;
+        const candidate = item ? archiveCandidate(item, out.length, kind) : null;
         if (candidate) out.push(candidate);
       }
       return out;

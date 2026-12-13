@@ -13,7 +13,8 @@ from storycut_engine.api import EngineContext, create_app
 from storycut_engine.config import Settings
 from storycut_engine.pipeline import writing
 from storycut_engine.prompts import render
-from storycut_engine.providers.llm import LlmChain, NoProviderError, build_llm_providers
+from storycut_engine.providers.base import ProviderError
+from storycut_engine.providers.llm import LlmChain, Message, NoProviderError, build_llm_providers
 from storycut_engine.providers.llm.structured import extract_json, generate_structured
 from storycut_engine.providers.secrets import MemorySecretStore
 from storycut_engine.providers.settings import ChainEntry, ProviderSettings
@@ -194,6 +195,7 @@ def test_provider_routes_and_jobs(mocked_client: TestClient) -> None:
             "cerebras",
             "openrouter",
             "ollama",
+            "anthropic",
         ]
         assert not any(p["has_key"] for p in state["providers"])
         # Keys are write-only: the state says whether one is set, never its value.
@@ -211,6 +213,7 @@ def test_provider_routes_and_jobs(mocked_client: TestClient) -> None:
             "cerebras",
             "openrouter",
             "ollama",
+            "anthropic",
         ]
 
         job = client.post(
@@ -335,3 +338,81 @@ async def test_groq_retries_without_strict_json() -> None:
     assert await provider.generate(messages, key="k", options={}, json_mode=True) == '{"ok": true}'
     assert ["response_format" in b for b in bodies] == [True, False]
     assert bodies[0]["reasoning_effort"] == "low"
+
+
+async def test_anthropic_request_and_answer() -> None:
+    from storycut_engine.providers.llm.anthropic import AnthropicProvider
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.host == "api.anthropic.com"
+        assert request.headers["x-api-key"] == "sk-ant-test"
+        assert request.headers["anthropic-version"]
+        body = json.loads(request.content)
+        assert body["model"] == "claude-opus-5-5"
+        assert "temperature" not in body
+        assert body["system"].startswith("sys") and "JSON" in body["system"]
+        assert body["messages"] == [{"role": "user", "content": "hi"}]
+        return httpx.Response(
+            200,
+            json={
+                "stop_reason": "end_turn",
+                "content": [{"type": "thinking", "thinking": ""}, {"type": "text", "text": "{}"}],
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        provider = AnthropicProvider(http)
+        messages: list[Message] = [
+            {"role": "system", "content": "sys"},
+            {"role": "user", "content": "hi"},
+        ]
+        assert (
+            await provider.generate(messages, key="sk-ant-test", options={}, json_mode=True) == "{}"
+        )
+
+
+async def test_anthropic_refusal_is_a_provider_error() -> None:
+    from storycut_engine.providers.llm.anthropic import extract_text
+
+    with pytest.raises(ProviderError) as info:
+        extract_text(
+            {"stop_reason": "refusal", "stop_details": {"category": "cyber"}, "content": []}
+        )
+    assert info.value.kind == "bad_response"
+
+
+def test_custom_text_service(mocked_client: TestClient) -> None:
+    with mocked_client as client:
+        state = client.get("/api/providers").json()
+        settings = state["settings"]
+        settings["custom_llm"] = [
+            {
+                "id": "custom_lm_studio",
+                "name": "LM Studio",
+                "base_url": "http://127.0.0.1:1234/v1",
+                "model": "llama-3.3-70b-versatile",
+                "needs_key": False,
+            }
+        ]
+        settings["llm"] = [{"id": "custom_lm_studio", "enabled": True}] + [
+            {**e, "enabled": False} for e in settings["llm"]
+        ]
+        state = client.put("/api/providers/settings", json=settings).json()
+        assert state["settings"]["llm"][0]["id"] == "custom_lm_studio"
+        info = {p["id"]: p for p in state["providers"]}["custom_lm_studio"]
+        assert info["name"] == "LM Studio" and not info["needs_key"]
+        assert client.post("/api/providers/custom_lm_studio/test").json()["ok"]
+
+        job = client.post(
+            "/api/jobs",
+            json={"kind": "script.topics", "params": {"query": "medieval", "language": "ru"}},
+        ).json()
+        done = wait_job(client, job["id"])
+        assert done["result"]["provider"] == "custom_lm_studio", done
+
+        # Removing the service drops it from the chain.
+        settings["custom_llm"] = []
+        state = client.put("/api/providers/settings", json=settings).json()
+        assert "custom_lm_studio" not in {e["id"] for e in state["settings"]["llm"]}
+        bad = {**settings, "custom_llm": [{"id": "x", "name": "n", "base_url": "ftp://a"}]}
+        assert client.put("/api/providers/settings", json=bad).status_code == 422

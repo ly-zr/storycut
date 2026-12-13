@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
@@ -12,6 +14,7 @@ from ..providers.tts import ChatterboxProvider, KokoroProvider
 from .app_deps import Ctx
 from .context import EngineContext
 
+log = logging.getLogger(__name__)
 router = APIRouter(tags=["providers"])
 
 
@@ -85,7 +88,13 @@ async def set_key(provider_id: str, body: SetKey, ctx: Ctx) -> ProvidersState:
 
 @router.post("/providers/{provider_id}/test")
 async def test_provider(provider_id: str, ctx: Ctx) -> HealthStatus:
-    status = await _test(provider_id, ctx)
+    try:
+        status = await _test(provider_id, ctx)
+    except HTTPException:
+        raise
+    except Exception as exc:  # an unexpected answer must show as a message, not a failed fetch
+        log.exception("provider test %s failed", provider_id)
+        status = HealthStatus(ok=False, message=f"bad_response: {type(exc).__name__}: {exc}")
     server = ctx.local_servers.get(provider_id)
     if not status.ok and server is not None and server.exited:
         status = HealthStatus(

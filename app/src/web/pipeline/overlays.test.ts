@@ -6,11 +6,16 @@ import type { LlmChain } from "../providers/llm";
 describe("overlays.suggest", () => {
   it("suggests only templates that exist, with their texts", () => {
     for (const tpl of Object.values(OVERLAY_CATALOG)) {
-      const keys = TEMPLATES[tpl.id]?.params.map((p) => p.key);
+      const keys = TEMPLATES[tpl.template ?? tpl.id]?.params.map((p) => p.key);
       expect(keys, tpl.id).toBeDefined();
-      for (const key of Object.keys(tpl.params)) expect(keys, `${tpl.id}.${key}`).toContain(key);
+      for (const key of [...Object.keys(tpl.params), ...Object.keys(tpl.fixed ?? {})]) expect(keys, `${tpl.id}.${key}`).toContain(key);
     }
     expect(catalogText().split("\n")).toHaveLength(Object.keys(OVERLAY_CATALOG).length);
+  });
+
+  it("turns an alias entry into its template with the fixed texts", () => {
+    const [step] = cleanSuggestions([{ scene: 1, template: "steps_list", anchor: "first", params: { title: "How", items: "Dig\nPour" } }], ["s1"]);
+    expect(step).toMatchObject({ template_id: "bullet_list", kind: "steps", params: { title: "How", items: "Dig\nPour", style: "numbers" } });
   });
 
   // Same cases as engine/tests/test_overlays.py.

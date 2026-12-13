@@ -43,9 +43,12 @@ import { translateHandlers } from "./pipeline/translate";
 import {
   buildLlmProviders,
   defaultProviderSettings,
+  CUSTOM_ID,
+  customLlm,
   LlmChain,
   normalizeSettings,
   ProviderError,
+  validCustomLlm,
 } from "./providers/llm";
 import { buildMediaProviders, type MediaProvider } from "./providers/media";
 import { buildImageProviders, type ImageOptions, type ImageProvider } from "./providers/image";
@@ -246,6 +249,16 @@ export class BrowserEngine implements EngineApi {
   }
 
   private normalize(settings: ProviderSettings): ProviderSettings {
+    // The user's own text services (ADR 0082) join the chain's providers first.
+    const custom = new Map((settings.custom_llm ?? []).map(validCustomLlm).filter((c) => c !== null).map((c) => [c.id, c]));
+    for (const id of [...this.llm.providers.keys()]) {
+      if (CUSTOM_ID.test(id) && !custom.has(id)) {
+        this.llm.providers.delete(id);
+        this.keys.delete(id);
+        void this.store.delete("settings", `key:${id}`);
+      }
+    }
+    for (const [id, service] of custom) this.llm.providers.set(id, customLlm((...args) => this.env.fetch(...args), service));
     return normalizeSettings(
       settings,
       [...this.llm.providers.keys()],

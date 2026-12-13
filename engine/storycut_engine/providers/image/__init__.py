@@ -9,6 +9,7 @@ import httpx
 
 from ..base import HealthStatus, ProviderInfo
 from ..settings import ProviderSettings
+from .a1111 import A1111Provider
 from .cloudflare import CloudflareImageProvider
 from .comfyui import PRESETS, ComfyUiProvider, GeneratedImage, Progress, preset_for
 from .kie import KieImageProvider
@@ -40,6 +41,7 @@ class ImageProvider(Protocol):
 def build_image_providers(http: httpx.AsyncClient) -> dict[str, ImageProvider]:
     return {
         "comfyui": ComfyUiProvider(http),
+        "a1111": A1111Provider(http),
         "pollinations": PollinationsProvider(http),
         "cloudflare": CloudflareImageProvider(http),
         "kie_image": KieImageProvider(http),
@@ -97,6 +99,7 @@ class ImageGenerators:
 
 __all__ = [
     "PRESETS",
+    "A1111Provider",
     "CloudflareImageProvider",
     "ComfyUiProvider",
     "GeneratedImage",

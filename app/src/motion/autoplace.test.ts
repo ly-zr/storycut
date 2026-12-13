@@ -10,6 +10,8 @@ import {
   autoGap,
   clearSuggestions,
   DEFAULT_GAP_S,
+  listTimes,
+  nextMapView,
   pendingSuggestions,
   placeSuggestions,
   setAutoGap,
@@ -99,6 +101,26 @@ const ids = () => `id${counter++}`;
 const graphics = (tl: Timeline) => graphicsTrack(tl)!.clips;
 const sfx = (tl: Timeline) => tl.tracks.find((t) => t.kind === "sfx")!.clips;
 
+describe("map views", () => {
+  it("takes turns: from above first, then tilted", () => {
+    const map = (start_us: number, view: string) => ({ start_us, template_id: "map_route", params: { view } });
+    expect(nextMapView([], 0)).toBe("flat");
+    expect(nextMapView([map(1, "flat")], 5)).toBe("tilt");
+    expect(nextMapView([map(1, "flat"), map(3, "tilt")], 5)).toBe("flat");
+    // Only maps before the place count, and other graphics do not.
+    expect(nextMapView([map(9, "flat"), { start_us: 2, template_id: "quote", params: {} }], 5)).toBe("flat");
+  });
+});
+
+describe("list items", () => {
+  it("times each item at the words that name it", () => {
+    const words = ["Причин", "было", "три:", "пустая", "казна,", "гражданские", "войны", "и", "потеря", "Анатолии"].map((text, i) => ({ text, atUs: 10_000_000 + i * 500_000 }));
+    expect(listTimes("Пустая казна\nГражданские войны\n- Потеря Анатолии", words, 10_000_000)).toBe("1.5,2.5,4.0");
+    // An item the narrator does not say: the template spreads the items itself.
+    expect(listTimes("Пустая казна\nЧума", words, 10_000_000)).toBe("");
+  });
+});
+
 describe("anchors", () => {
   it("finds the words of the anchor, in any form", () => {
     expect(anchorIndex(["В", "1453-м", "году"], "1453")).toBe(1);
@@ -119,11 +141,11 @@ describe("placing suggestions", () => {
     const result = placeSuggestions(p, p.timeline, ids)!;
     const clips = graphics(result.timeline);
     const at = (word: number) => LEAD_IN_US + word * WORD_US;
-    // The number comes 8.5 s after the date: closer than 20 s, so it is left out.
+    // No gap by default (ADR 0084): the number follows the date, the person comes while the number is still on screen.
     expect(result).toMatchObject({ placed: 3, skipped: 1 });
     expect(clips.map((c) => [c.template_id, c.start_us])).toEqual([
       ["big_date", at(3)],
-      ["lower_third", at(30)],
+      ["stat_counter", at(20)],
       ["quote", at(70)],
     ]);
     expect(clips.every((c) => suggestionOf(c)?.pending)).toBe(true);
@@ -136,13 +158,14 @@ describe("placing suggestions", () => {
     let p = makeProject();
     p = suggest(p, "1453-м", { kind: "number", template_id: "stat_counter", params: { value: "1453" } });
     p = suggest(p, "80", { kind: "quote", template_id: "quote", params: { quote: "Q" } });
-    const result = placeSuggestions(p, p.timeline, ids)!;
+    const gapped = setAutoGap(p.timeline, 20)!;
+    const result = placeSuggestions(p, gapped, ids)!;
     expect(graphics(result.timeline).map((c) => c.template_id)).toEqual(["quote"]);
-    // A shorter gap lets both in.
-    const short = setAutoGap(p.timeline, 5)!;
-    expect(autoGap(short)).toBe(5);
+    // No gap (the default) lets both in.
+    expect(autoGap(gapped)).toBe(20);
     expect(autoGap(p.timeline)).toBe(DEFAULT_GAP_S);
-    expect(placeSuggestions(p, short, ids)!.placed).toBe(2);
+    expect(DEFAULT_GAP_S).toBe(0);
+    expect(placeSuggestions(p, p.timeline, ids)!.placed).toBe(2);
   });
 
   it("fills choices with their first option", () => {

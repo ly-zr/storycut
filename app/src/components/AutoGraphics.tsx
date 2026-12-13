@@ -1,5 +1,5 @@
 import { Check, RefreshCw, Trash2, WandSparkles } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { create } from "zustand";
 import { isAssembled } from "../lib/assembly";
@@ -25,11 +25,12 @@ interface AutoPlaceState {
   /** The script is being read; the graphics are placed when it is done. */
   waiting: boolean;
   report: { placed: number; skipped: number } | null;
-  set: (patch: Partial<Pick<AutoPlaceState, "waiting" | "report">>) => void;
+  error: string | null;
+  set: (patch: Partial<Pick<AutoPlaceState, "waiting" | "report" | "error">>) => void;
 }
 
 /** Outside the panel, so placing goes on when the panel is closed while the script is read. */
-const useAutoPlace = create<AutoPlaceState>((set) => ({ waiting: false, report: null, set: (patch) => set(patch) }));
+const useAutoPlace = create<AutoPlaceState>((set) => ({ waiting: false, report: null, error: null, set: (patch) => set(patch) }));
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -46,6 +47,47 @@ function place(): void {
   useAutoPlace.getState().set({ waiting: false, report: report ?? { placed: 0, skipped: 0 } });
 }
 
+/** Sends the unread scenes to the motion director; the graphics are placed when the last job is done. */
+async function readScript(again: boolean): Promise<void> {
+  const { set } = useAutoPlace.getState();
+  const { update } = useProject.getState();
+  set({ error: null, report: null });
+  if (again) update(forgetSuggestions);
+  const targets = unreadScenes(useProject.getState().project!);
+  try {
+    for (const request of suggestRequests(useProject.getState().project!, targets)) {
+      const job = await submitProjectJob("overlays.suggest", request.params);
+      update((p) => markOverlaysJob(p, request.sceneIds, job.id));
+    }
+  } catch (e) {
+    // What was read already can still be placed.
+    set({ error: message(e) });
+  }
+  set({ waiting: true });
+}
+
+/**
+ * The motion director runs by itself once the video is first assembled in this session (ADR 0084):
+ * graphics appear as suggestions, and the user deletes what they do not want.
+ */
+export function useDirectorAfterAssembly(): void {
+  const projectId = useProject((s) => s.project?.id ?? null);
+  const assembled = useProject((s) => (s.project ? isAssembled(s.project) : false));
+  const seen = useRef<{ id: string | null; assembled: boolean }>({ id: null, assembled: false });
+  useEffect(() => {
+    const before = seen.current;
+    seen.current = { id: projectId, assembled };
+    // Opening a project that is assembled already is not an assembly.
+    if (before.id !== projectId || before.assembled || !assembled) return;
+    const project = useProject.getState().project;
+    if (!project || useAutoPlace.getState().waiting) return;
+    const scenes = scenesOf(project);
+    if (scenes.some((s) => s.overlays_job_id)) return;
+    if (!unreadScenes(project).length) return;
+    void readScript(false);
+  }, [projectId, assembled]);
+}
+
 /** Watches the reading of the script and places the graphics when the last job is done. */
 export function useAutoPlaceWhenRead(): void {
   const waiting = useAutoPlace((s) => s.waiting);
@@ -59,10 +101,8 @@ export function useAutoPlaceWhenRead(): void {
 export function AutoGraphics() {
   const { t } = useTranslation();
   const project = useProject((s) => s.project)!;
-  const update = useProject((s) => s.update);
   const edit = useProject((s) => s.edit);
-  const { waiting, report, set } = useAutoPlace();
-  const [error, setError] = useState<string | null>(null);
+  const { waiting, report, error, set } = useAutoPlace();
 
   const scenes = scenesOf(project);
   const reading = scenes.filter((s) => s.overlays_job_id).length;
@@ -70,23 +110,7 @@ export function AutoGraphics() {
   const pending = pendingSuggestions(project.timeline).length;
   const ready = scenes.length > 0 && isAssembled(project);
 
-  const run = async (again: boolean) => {
-    setError(null);
-    set({ report: null });
-    if (again) update(forgetSuggestions);
-    const targets = unreadScenes(useProject.getState().project!);
-    try {
-      for (const request of suggestRequests(useProject.getState().project!, targets)) {
-        const job = await submitProjectJob("overlays.suggest", request.params);
-        update((p) => markOverlaysJob(p, request.sceneIds, job.id));
-      }
-      set({ waiting: true });
-    } catch (e) {
-      setError(message(e));
-      // What was read already can still be placed.
-      set({ waiting: true });
-    }
-  };
+  const run = (again: boolean) => readScript(again);
 
   const cancel = async () => {
     const ids = new Set(scenes.map((s) => s.overlays_job_id).filter((id): id is string => !!id));

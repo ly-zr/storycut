@@ -115,9 +115,10 @@ def clean_suggestions(items: list[Any], scene_ids: list[str]) -> list[dict[str, 
         by_scene[number] = {
             "scene_id": scene_ids[number - 1],
             "kind": spec["kind"],
-            "template_id": template_id,
+            # An alias entry (steps_list) makes another template, with texts of its own.
+            "template_id": spec.get("template", template_id),
             "anchor": _clean_text(item.get("anchor"))[:MAX_ANCHOR],
-            "params": params,
+            "params": {**params, **spec.get("fixed", {})},
         }
     return [by_scene[n] for n in sorted(by_scene)]
 

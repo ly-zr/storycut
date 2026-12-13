@@ -9,6 +9,7 @@ import { JobsDrawer } from "./components/JobsDrawer";
 import { LanguageVersionsDialog, useTranslationFlow } from "./components/LanguageVersions";
 import { TopBar, type Screen } from "./components/TopBar";
 import { UpdateBanner } from "./components/UpdateBanner";
+import { SystemCheckBanner } from "./components/SystemCheck";
 import { isTauri } from "./lib/platform";
 import { useApplyJobResults, useBordersSource } from "./lib/jobs";
 import { useAutosave } from "./lib/useAutosave";
@@ -16,7 +17,7 @@ import { EditorScreen } from "./screens/EditorScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { StartScreen } from "./screens/StartScreen";
 import { WizardScreen } from "./screens/WizardScreen";
-import { useAutoPlaceWhenRead } from "./components/AutoGraphics";
+import { useAutoPlaceWhenRead, useDirectorAfterAssembly } from "./components/AutoGraphics";
 import { useAutoAmbienceFlow } from "./components/AutoAmbience";
 import { useAutoSpotsFlow } from "./components/AutoSpots";
 import { useAutoMusicFlow } from "./components/AutoMusic";
@@ -51,6 +52,7 @@ export function App() {
   useAutosave(onSnapshot);
   useApplyJobResults();
   useAutoPlaceWhenRead();
+  useDirectorAfterAssembly();
   useAutoMusicFlow();
   useAutoAmbienceFlow();
   useAutoSpotsFlow();
@@ -75,6 +77,7 @@ export function App() {
       />
       {connected === false && <div className="banner">{t("engine.disconnected")}</div>}
       {isTauri() && <UpdateBanner />}
+      <SystemCheckBanner onOpenSettings={() => setScreen("settings")} />
       <main className="main">
         {current === "home" && <StartScreen onOpened={() => setScreen("wizard")} />}
         {current === "wizard" && <WizardScreen onOpenSettings={() => setScreen("settings")} onOpenEditor={() => setScreen("editor")} />}

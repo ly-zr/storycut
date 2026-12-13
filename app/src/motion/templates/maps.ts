@@ -35,6 +35,7 @@ import {
 import { parseRoutes, pointAt, routeLength, routeShapes, routesBounds, type RouteShape } from "../map/route";
 import { ERA_CHOICE, resolveEra } from "../army/era";
 import { silhouette, type Arm } from "../army/silhouettes";
+import { MAP_VIEWS, tiltPoint, tiltedLayer, type MapView } from "../map/tilt";
 import { pathHead, polylineShare } from "../themes/shared";
 import {
   emptyBounds,
@@ -108,9 +109,15 @@ export interface MapStage {
   level(v: View): "coarse" | "fine";
   /** Every region of each level the camera passes over. */
   bounds: Record<"coarse" | "fine", Bounds>;
+  /** Seen from above, or tilted (ADR 0085). */
+  view: MapView;
+  /** Where a point of the map is on screen in a view, the tilt included. */
+  point(v: View, x: number, y: number): [number, number];
+  /** Where a point of the map is on screen at template time t. */
+  screen(t: number, x: number, y: number): [number, number];
 }
 
-export function stage(d: MapData | null, camera: Camera, end: number, lang: string, history?: StageHistory | null): MapStage {
+export function stage(d: MapData | null, camera: Camera, end: number, lang: string, history?: StageHistory | null, mapView: MapView = "flat"): MapStage {
   const bounds = { coarse: emptyBounds(), fine: emptyBounds() };
   const steps = new Set<number>();
   const level = (v: View) => (v.w < FINE_BELOW ? "fine" : "coarse");
@@ -130,9 +137,16 @@ export function stage(d: MapData | null, camera: Camera, end: number, lang: stri
   const all = union(bounds.coarse, bounds.fine);
   const grids = new Map([...steps].map((s) => [s, graticule(s, all)]));
   const past = history ? history.when.map((w) => bordersPath(history.borders, w, all, d?.coarse ?? null)) : [];
+  const point = (v: View, x: number, y: number): [number, number] => {
+    const [sx, sy] = toScreen(v, x, y);
+    return mapView === "tilt" ? tiltPoint(sx, sy) : [sx, sy];
+  };
   return {
     level,
     bounds,
+    view: mapView,
+    point,
+    screen: (t, x, y) => point(camera(t), x, y),
     frameAt(t) {
       const view = camera(t);
       const k = scaleOf(view);
@@ -170,10 +184,24 @@ export function stage(d: MapData | null, camera: Camera, end: number, lang: stri
 }
 
 /** The map layer: it comes in over the picture and leaves with the clip. */
-export const baseLayer = (theme: Theme, st: MapStage, end: number): Layer => ({
-  props: { opacity: inOut(0, end, 0.6, theme.motion.out, 0, 1, "out", "in") },
-  draw: (c, _p, f) => theme.map.base(c, st.frameAt(f.t)),
-});
+export const baseLayer = (theme: Theme, st: MapStage, end: number): Layer =>
+  tiltedLayer(
+    {
+      props: { opacity: inOut(0, end, 0.6, theme.motion.out, 0, 1, "out", "in") },
+      draw: (c, _p, f) => theme.map.base(c, st.frameAt(f.t)),
+    },
+    st.view,
+    0.3,
+  );
+
+/** The view a map is seen from: its parameter, flat by default. */
+export const mapViewOf = (params: TemplateParams): MapView => {
+  const v = (params.view ?? "").trim();
+  return (MAP_VIEWS as readonly string[]).includes(v) ? (v as MapView) : "flat";
+};
+
+/** The view parameter of the maps that can be tilted. */
+const VIEW_PARAM = { key: "view", kind: "choice", max: 10, options: MAP_VIEWS } as const;
 
 /** A camera that pushes in slowly from `factor` times wider to `view` over the clip. */
 const pushIn = (view: View, factor: number, end: number): Camera => {
@@ -192,19 +220,33 @@ interface NextLine {
   t1: number;
 }
 
+/** Where a plate goes: top left (the title) or top right (the date, in large type). */
+interface PlateOptions {
+  right?: boolean;
+  bigLine?: boolean;
+}
+
+/** The date of a map on a plate in the top right corner; with `next`, it changes to another date. */
+export const datePlate = (env: BuildEnv, date: string, end: number, next?: NextLine): Layer[] =>
+  titleLayers(env, "", date, end, next, { right: true, bigLine: true });
+
 /**
  * The title of a map in the top left corner, on the theme's plate: a title and a line under it;
  * with `next`, the line cross-fades to another one.
  */
-export function titleLayers(env: BuildEnv, title: string, sub: string, end: number, next?: NextLine): Layer[] {
+export function titleLayers(env: BuildEnv, title: string, sub: string, end: number, next?: NextLine, o: PlateOptions = {}): Layer[] {
   const { theme, lang, ctx } = env;
   const m = theme.motion;
   if (!title && !sub) return [];
-  const x = 112;
+  const right = !!o.right;
+  const x = right ? DESIGN_W - 112 : 112;
+  const align = right ? "right" : "left";
   const top = 92;
+  const subStyle = o.bigLine ? theme.text.label : theme.text.kicker;
+  const [subPx, subMin] = o.bigLine ? [44, 28] : [26, 20];
   const main = title ? fitText(ctx, title, theme.text.label, lang, 1000, 1, 44, 28) : null;
-  const second = sub ? fitText(ctx, sub, theme.text.kicker, lang, 800, 1, 26, 20) : null;
-  const third = next?.text ? fitText(ctx, next.text, theme.text.kicker, lang, 800, 1, second?.px ?? 26, 20) : null;
+  const second = sub ? fitText(ctx, sub, subStyle, lang, 800, 1, subPx, subMin) : null;
+  const third = next?.text ? fitText(ctx, next.text, subStyle, lang, 800, 1, second?.px ?? subPx, subMin) : null;
   const mainBaseline = top + (main?.px ?? 0);
   const subBaseline = mainBaseline + (second ? second.px * (main ? 1.7 : 1) : 0);
   const width = Math.max(main?.widths[0] ?? 0, second?.widths[0] ?? 0, third?.widths[0] ?? 0);
@@ -212,19 +254,19 @@ export function titleLayers(env: BuildEnv, title: string, sub: string, end: numb
   const layers: Layer[] = [
     {
       props: { reveal: inOut(0.2, end, 0.9, m.out, 0, 1, "out", "in") },
-      draw: (c, p) => theme.plate(c, { x: x - 30, y: top - 8, w: width + 60, h: subBaseline - top + 22 }, p.reveal!),
+      draw: (c, p) => theme.plate(c, { x: (right ? x - width : x) - 30, y: top - 8, w: width + 60, h: subBaseline - top + 22 }, p.reveal!),
     },
   ];
   // How far the line has changed to the next one at time t.
   const change = (t: number) => (next ? easeInOut(clamp01((t - next.t0) / Math.max(0.01, next.t1 - next.t0))) : 0);
   // Two plain years count from one to the other; other dates go out, then the next comes in.
   const years = next && /^-?\d{1,4}$/.test(sub.trim()) && /^-?\d{1,4}$/.test(next.text.trim()) ? [Number(sub), Number(next.text)] : null;
-  if (main) layers.push({ props: appear(m, t0, end), draw: (c) => drawText(c, main.lines[0] ?? "", x, mainBaseline, theme.text.label, main.px) });
+  if (main) layers.push({ props: appear(m, t0, end), draw: (c) => drawText(c, main.lines[0] ?? "", x, mainBaseline, theme.text.label, main.px, { align }) });
   const lineAt = (c: Ctx2D, line: string, fitted: FittedText, alpha: number) => {
     if (alpha <= 0) return;
     c.save();
     c.globalAlpha *= Math.min(1, alpha);
-    drawText(c, line, x, subBaseline, theme.text.kicker, fitted.px);
+    drawText(c, line, x, subBaseline, subStyle, fitted.px, { align });
     c.restore();
   };
   if (second)
@@ -255,7 +297,7 @@ export function placeLayer(env: BuildEnv, st: MapStage, at: [number, number], na
     {
       props: { opacity: m.opacity(start, end), reveal: tween(start, start + 0.6, 0, 1, "backOut") },
       draw: (c, p, f) => {
-        const [x, y] = toScreen(st.frameAt(f.t).view, at[0], at[1]);
+        const [x, y] = st.screen(f.t, at[0], at[1]);
         theme.marker(c, x, y, p.reveal!);
       },
     },
@@ -266,7 +308,7 @@ export function placeLayer(env: BuildEnv, st: MapStage, at: [number, number], na
     layers.push({
       props: { opacity: m.opacity(start + m.stagger * 0.6, end) },
       draw: (c, _p, f) => {
-        const [x, y] = toScreen(st.frameAt(f.t).view, at[0], at[1]);
+        const [x, y] = st.screen(f.t, at[0], at[1]);
         const right = x + 20 + w <= DESIGN_W - MARGIN;
         drawText(c, line, right ? x + 20 : x - 20, y + name.px * 0.34, theme.map.placeLabel, name.px, { align: right ? "left" : "right" });
       },
@@ -350,6 +392,7 @@ export const mapRegion: Template = {
     { key: "caption", kind: "text", max: 60 },
     { key: "regions", kind: "regions", max: 600 },
     { key: "map_date", kind: "text", max: 40 },
+    VIEW_PARAM,
   ],
   build(params: TemplateParams, env: BuildEnv) {
     const { theme, duration: end } = env;
@@ -385,7 +428,7 @@ export const mapRegion: Template = {
       }, emptyBounds());
       if (!isEmpty(historic)) view = fitView(historic, 0.16, 8);
     }
-    const st = stage(d, pushIn(view, 1.22, end), end, env.lang, past && date ? { borders: past, when: [date.when] } : null);
+    const st = stage(d, pushIn(view, 1.22, end), end, env.lang, past && date ? { borders: past, when: [date.when] } : null, mapViewOf(params));
     const layers: Layer[] = [baseLayer(theme, st, end)];
     const lit: Lit[] =
       past && date
@@ -405,13 +448,18 @@ export const mapRegion: Template = {
     const m = theme.motion;
     lit.forEach((r, i) => {
       const start = 0.7 + i * m.stagger * 1.6;
-      layers.push({
-        props: { opacity: inOut(start, end, 0.05, m.out, 0, 1, "linear", "in"), reveal: tween(start, start + 1.0, 0, 1, "inOut") },
-        draw: (c, p, f) => {
-          const frameNow = st.frameAt(f.t);
-          litRegion(c, theme, frameNow, r.shapes[st.level(frameNow.view)], p.reveal!, i, !!past);
-        },
-      });
+      layers.push(
+        tiltedLayer(
+          {
+            props: { opacity: inOut(start, end, 0.05, m.out, 0, 1, "linear", "in"), reveal: tween(start, start + 1.0, 0, 1, "inOut") },
+            draw: (c, p, f) => {
+              const frameNow = st.frameAt(f.t);
+              litRegion(c, theme, frameNow, r.shapes[st.level(frameNow.view)], p.reveal!, i, !!past);
+            },
+          },
+          st.view,
+        ),
+      );
     });
     // Names over the regions come after the regions, in the same order.
     lit.forEach((r, i) => {
@@ -421,12 +469,13 @@ export const mapRegion: Template = {
       layers.push({
         props: appear(m, start, end),
         draw: (c, _p, f) => {
-          const [x, y] = toScreen(st.frameAt(f.t).view, r.at[0], r.at[1]);
+          const [x, y] = st.screen(f.t, r.at[0], r.at[1]);
           drawText(c, line, x, y + name.px * 0.34, theme.map.regionLabel, name.px, { align: "center" });
         },
       });
     });
     layers.push(...titleLayers(env, text(params, "title"), text(params, "caption"), end));
+    layers.push(...datePlate(env, text(params, "map_date"), end));
     return { layers, borders: history ? [history.path] : undefined };
   },
 };
@@ -442,6 +491,7 @@ export const mapPlaces: Template = {
     { key: "title", kind: "text", max: 80 },
     { key: "places", kind: "places", max: 600 },
     { key: "map_date", kind: "text", max: 40 },
+    VIEW_PARAM,
   ],
   build(params, env) {
     const { theme, duration: end } = env;
@@ -460,7 +510,7 @@ export const mapPlaces: Template = {
     const view = isEmpty(b) ? FALLBACK : fitView(b, 0.2, 7);
     const date = mapDate(text(params, "map_date"));
     const history = date ? historyFor(env, widened(view, 1.18), [date]) : null;
-    const st = stage(d, pushIn(view, 1.18, end), end, env.lang, history?.borders && date ? { borders: history.borders, when: [date.when] } : null);
+    const st = stage(d, pushIn(view, 1.18, end), end, env.lang, history?.borders && date ? { borders: history.borders, when: [date.when] } : null, mapViewOf(params));
     const layers: Layer[] = [baseLayer(theme, st, end)];
     const gap = Math.min(0.6, Math.max(0.25, (end - 3) / Math.max(1, found.length)));
     found.forEach((p, i) => {
@@ -468,6 +518,7 @@ export const mapPlaces: Template = {
       layers.push(...placeLayer(env, st, p.at, name, 0.9 + i * gap, end));
     });
     layers.push(...titleLayers(env, text(params, "title"), "", end));
+    layers.push(...datePlate(env, text(params, "map_date"), end));
     return { layers, borders: history ? [history.path] : undefined };
   },
 };
@@ -489,6 +540,7 @@ export const mapBorders: Template = {
     { key: "date_before", kind: "text", max: 40 },
     { key: "date_after", kind: "text", max: 40 },
     { key: "regions", kind: "regions", max: 600 },
+    VIEW_PARAM,
   ],
   build(params, env) {
     const { theme, duration: end } = env;
@@ -534,7 +586,7 @@ export const mapBorders: Template = {
       }, emptyBounds());
       if (!isEmpty(historic)) view = fitView(historic, 0.16, 8);
     }
-    const st = stage(d, pushIn(view, 1.12, end), end, env.lang, past && a && b ? { borders: past, when: [a.when, b.when], mix } : null);
+    const st = stage(d, pushIn(view, 1.12, end), end, env.lang, past && a && b ? { borders: past, when: [a.when, b.when], mix } : null, mapViewOf(params));
     const layers: Layer[] = [baseLayer(theme, st, end)];
     if (past) {
       // Shapes of each state at both dates, over the whole area the camera passes over.
@@ -562,7 +614,7 @@ export const mapBorders: Template = {
           draw();
           c.restore();
         };
-        layers.push({
+        layers.push(tiltedLayer({
           props: { opacity: inOut(start, end, 0.05, m.out, 0, 1, "linear", "in"), reveal: tween(start, start + 1.0, 0, 1, "inOut") },
           draw: (c, p, f) => {
             const frameNow = st.frameAt(f.t);
@@ -579,7 +631,7 @@ export const mapBorders: Template = {
             clipped(c, frameNow, null, () => theme.map.region(c, frameNow, empty, before.outline, reveal * (1 - u), i));
             clipped(c, frameNow, null, () => theme.map.region(c, frameNow, empty, after.outline, reveal * u, i));
           },
-        });
+        }, st.view));
       });
       // Names: those of the first date go out with the change, those of the second come in.
       pairs.forEach((p, i) => {
@@ -592,14 +644,15 @@ export const mapBorders: Template = {
           layers.push({
             props: side === 0 ? appear(m, start, c0 + (c1 - c0) * 0.5) : appear(m, c0 + (c1 - c0) * 0.5, end),
             draw: (c, _p, f) => {
-              const [x, y] = toScreen(st.frameAt(f.t).view, s.label[0], s.label[1]);
+              const [x, y] = st.screen(f.t, s.label[0], s.label[1]);
               drawText(c, line, x, y + name.px * 0.34, theme.map.regionLabel, name.px, { align: "center" });
             },
           });
         });
       });
     }
-    layers.push(...titleLayers(env, text(params, "title"), fromText, end, toText ? { text: toText, t0: c0, t1: c1 } : undefined));
+    layers.push(...titleLayers(env, text(params, "title"), "", end));
+    layers.push(...datePlate(env, fromText, end, toText ? { text: toText, t0: c0, t1: c1 } : undefined));
     return { layers, borders: history ? [history.path] : undefined };
   },
 };
@@ -647,7 +700,7 @@ export const mapZoom: Template = {
         layers.push({
           props: appear(theme.motion, fly1 + theme.motion.stagger, end),
           draw: (c, _p, f) => {
-            const [x, y] = toScreen(st.frameAt(f.t).view, at[0], at[1]);
+            const [x, y] = st.screen(f.t, at[0], at[1]);
             const right = x + 20 + Math.max(nameW, w) <= DESIGN_W - MARGIN;
             drawText(c, caption, right ? x + 20 : x - 20, y + (name?.px ?? 40) * 0.34 + px * 1.5, style, px, {
               align: right ? "left" : "right",
@@ -748,6 +801,7 @@ export const mapRoute: Template = {
     { key: "map_date", kind: "text", max: 40 },
     { key: "unit", kind: "choice", max: 20, options: ROUTE_UNIT },
     { key: "era", kind: "choice", max: 20, options: ERA_CHOICE },
+    VIEW_PARAM,
   ],
   build(params, env) {
     const { theme, duration: end } = env;
@@ -822,7 +876,7 @@ export const mapRoute: Template = {
 
     const date = mapDate(text(params, "map_date"));
     const history = date ? historyFor(env, widened(whole, 1.2), [date]) : null;
-    const st = stage(d, camera, end, env.lang, history?.borders && date ? { borders: history.borders, when: [date.when] } : null);
+    const st = stage(d, camera, end, env.lang, history?.borders && date ? { borders: history.borders, when: [date.when] } : null, mapViewOf(params));
     const layers: Layer[] = [baseLayer(theme, st, end)];
 
     const styleOf = (r: RouteShape) => (units ? { color: unitColor(theme, r.color), bare: true } : undefined);
@@ -835,7 +889,7 @@ export const mapRoute: Template = {
           const view = st.frameAt(f.t).view;
           theme.map.route(
             c,
-            r.pts.map((p) => toScreen(view, p[0], p[1])),
+            r.pts.map((p) => st.point(view, p[0], p[1])),
             shareAt(i, f.t),
             r.color,
             styleOf(r),
@@ -852,7 +906,7 @@ export const mapRoute: Template = {
           props: { opacity: inOut(w.start, end, 0.2, m.out, 0, 1, "out", "in") },
           draw: (c, _p, f) => {
             const view = st.frameAt(f.t).view;
-            const pts = r.pts.map((p) => toScreen(view, p[0], p[1]));
+            const pts = r.pts.map((p) => st.point(view, p[0], p[1]));
             const share = shareAt(i, f.t);
             // The way it faces: along the line just behind the head (the whole first stretch at the start).
             const head = pathHead(polylineShare(pts, Math.max(share, 0.02)).path);
@@ -881,6 +935,7 @@ export const mapRoute: Template = {
       }
     });
     layers.push(...titleLayers(env, text(params, "title"), text(params, "caption"), end));
+    layers.push(...datePlate(env, text(params, "map_date"), end));
     const keys: LegendRow[] = [];
     routes.forEach((r, i) => {
       if (r.name && !keys.some((k) => k.color === r.color)) keys.push({ name: r.name, color: r.color, start: windows[i]!.start });

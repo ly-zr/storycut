@@ -1,7 +1,7 @@
-import { ArrowDown, ArrowUp, CheckCircle2, ExternalLink, KeyRound, XCircle } from "lucide-react";
+import { ArrowDown, ArrowUp, CheckCircle2, ExternalLink, KeyRound, Plus, Trash2, XCircle } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { ChainEntry, HealthStatus, ProvidersState, ProviderStatus } from "../../engine/types";
+import type { ChainEntry, CustomLlm, HealthStatus, ProviderSettings, ProvidersState, ProviderStatus } from "../../engine/types";
 import { openUrl } from "../../lib/platform";
 import { requireClient } from "../../state/engineStore";
 
@@ -85,6 +85,11 @@ export function ProvidersCard() {
         </p>
         {error && <p className="error-text">{error}</p>}
         {chainList("llm")}
+        <CustomServices
+          settings={state.settings}
+          web={web}
+          onSave={(settings) => run(() => requireClient().saveProviderSettings(settings))}
+        />
       </section>
       {hasMedia && (
         <section className="card">
@@ -139,6 +144,7 @@ const LOCAL_URLS: Record<string, string> = {
   kokoro: "http://127.0.0.1:8880",
   comfyui: "http://127.0.0.1:8188",
   comfyui_video: "http://127.0.0.1:8188",
+  a1111: "http://127.0.0.1:7860",
 };
 
 /** Local servers StoryCut starts in the background while they are enabled (desktop only). */
@@ -367,6 +373,117 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
           {info.id === "cloudflare" && <p className="muted small pre">{t(web ? "providers.cloudflareWebHint" : "providers.cloudflareHint")}</p>}
           {info.key_name === "kie" && <p className="muted small pre">{t("providers.kieHint")}</p>}
           {info.vram_mb && <p className="faint small">{t("providers.vram", { gb: (info.vram_mb / 1024).toFixed(1) })}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A free id for a new service from its name: custom_<latin letters and digits>[_N]. */
+export function customId(name: string, taken: string[]): string {
+  const base = `custom_${name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 30) || "service"}`;
+  let id = base;
+  for (let n = 2; taken.includes(id); n++) id = `${base}_${n}`;
+  return id;
+}
+
+/** Ready addresses for popular OpenAI-compatible services (the user can type any other). */
+const SERVICE_PRESETS: { name: string; base_url: string; needs_key: boolean }[] = [
+  { name: "LM Studio", base_url: "http://127.0.0.1:1234/v1", needs_key: false },
+  { name: "OpenAI", base_url: "https://api.openai.com/v1", needs_key: true },
+  { name: "DeepSeek", base_url: "https://api.deepseek.com/v1", needs_key: true },
+  { name: "xAI Grok", base_url: "https://api.x.ai/v1", needs_key: true },
+  { name: "Together AI", base_url: "https://api.together.xyz/v1", needs_key: true },
+];
+
+/** Settings → text: services the user added (ADR 0082); each becomes a row of the chain above. */
+function CustomServices({
+  settings,
+  web,
+  onSave,
+}: {
+  settings: ProviderSettings;
+  web: boolean;
+  onSave: (settings: ProviderSettings) => Promise<void>;
+}) {
+  const { t } = useTranslation();
+  const services = settings.custom_llm ?? [];
+  const [adding, setAdding] = useState(false);
+  const [draft, setDraft] = useState({ name: "", base_url: "", model: "", needs_key: true });
+  const valid = draft.name.trim() !== "" && /^https?:\/\/\S+$/.test(draft.base_url.trim());
+
+  const add = async () => {
+    const id = customId(draft.name, [...services.map((s) => s.id), ...settings.llm.map((e) => e.id)]);
+    const service: CustomLlm = { id, name: draft.name.trim(), base_url: draft.base_url.trim(), model: draft.model.trim(), needs_key: draft.needs_key };
+    await onSave({
+      ...settings,
+      custom_llm: [...services, service],
+      // A service the user just added is meant to be used: first in the chain, enabled.
+      llm: [{ id, enabled: true, model: "", base_url: "" }, ...settings.llm],
+    });
+    setDraft({ name: "", base_url: "", model: "", needs_key: true });
+    setAdding(false);
+  };
+
+  const remove = (id: string) =>
+    void onSave({ ...settings, custom_llm: services.filter((s) => s.id !== id), llm: settings.llm.filter((e) => e.id !== id) });
+
+  return (
+    <div className="custom-services">
+      <h4>{t("providers.custom.title")}</h4>
+      <p className="muted small">{t(web ? "providers.custom.hintWeb" : "providers.custom.hint")}</p>
+      {services.map((service) => (
+        <div key={service.id} className="row">
+          <strong>{service.name}</strong>
+          <span className="faint small mono grow">{service.base_url}</span>
+          <button className="btn small ghost icon" title={t("providers.custom.remove")} onClick={() => remove(service.id)}>
+            <Trash2 size={13} />
+          </button>
+        </div>
+      ))}
+      {adding ? (
+        <div className="card">
+          <div className="row wrap">
+            {SERVICE_PRESETS.map((preset) => (
+              <button key={preset.name} className="btn small" onClick={() => setDraft({ ...draft, ...preset })}>
+                {preset.name}
+              </button>
+            ))}
+          </div>
+          <div className="form-grid">
+            <label className="field">
+              <span>{t("providers.custom.name")}</span>
+              <input className="input" maxLength={60} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+            </label>
+            <label className="field">
+              <span>{t("providers.custom.url")}</span>
+              <input className="input mono" placeholder="https://…/v1" value={draft.base_url} onChange={(e) => setDraft({ ...draft, base_url: e.target.value })} />
+            </label>
+            <label className="field">
+              <span>{t("providers.custom.model")}</span>
+              <input className="input mono" placeholder={t("providers.custom.modelHint")} value={draft.model} onChange={(e) => setDraft({ ...draft, model: e.target.value })} />
+            </label>
+          </div>
+          <label className="check">
+            <input type="checkbox" checked={draft.needs_key} onChange={(e) => setDraft({ ...draft, needs_key: e.target.checked })} />
+            <span>{t("providers.custom.needsKey")}</span>
+          </label>
+          <div className="row">
+            <button className="btn primary" disabled={!valid} onClick={() => void add()}>
+              <Plus size={14} />
+              {t("providers.custom.add")}
+            </button>
+            <button className="btn ghost" onClick={() => setAdding(false)}>
+              {t("common.cancel")}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="row">
+          <button className="btn" onClick={() => setAdding(true)}>
+            <Plus size={14} />
+            {t("providers.custom.open")}
+          </button>
         </div>
       )}
     </div>

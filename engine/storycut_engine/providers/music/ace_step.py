@@ -92,6 +92,32 @@ def parse_result(item: dict[str, Any]) -> list[dict[str, Any]]:
     return [r for r in raw if isinstance(r, dict) and r.get("file")]
 
 
+def parse_models(data: Any) -> tuple[list[str], str | None]:
+    """Model names and the default one from `/v1/models`.
+
+    Versions of the server answer either {"models": [...], "default_model": ...} or a bare
+    list; a model is a name or an object with `name`/`id` (and maybe `is_default`).
+    """
+    items: Any = data
+    default: str | None = None
+    if isinstance(data, dict):
+        items = data.get("models") or data.get("data") or []
+        default = str(data["default_model"]) if data.get("default_model") else None
+    if not isinstance(items, list):
+        items = []
+    models: list[str] = []
+    for m in items:
+        if isinstance(m, str) and m:
+            models.append(m)
+        elif isinstance(m, dict):
+            name = m.get("name") or m.get("id") or m.get("model")
+            if name:
+                models.append(str(name))
+                if default is None and m.get("is_default"):
+                    default = str(name)
+    return models, default or (models[0] if models else None)
+
+
 class AceStepProvider:
     info = ProviderInfo(
         id="ace_step",
@@ -125,13 +151,8 @@ class AceStepProvider:
             data = _unwrap(await self.http.get(f"{base}/v1/models", timeout=10), "models")
         except httpx.HTTPError as exc:
             raise self._unreachable(base, exc) from exc
-        models = [
-            str(m.get("name"))
-            for m in (data or {}).get("models", [])
-            if isinstance(m, dict) and m.get("name")
-        ]
-        default = (data or {}).get("default_model") or (models[0] if models else DEFAULT_MODEL)
-        return HealthStatus(ok=True, message=str(default), models=models)
+        models, default = parse_models(data)
+        return HealthStatus(ok=True, message=default or DEFAULT_MODEL, models=models)
 
     async def generate(
         self,

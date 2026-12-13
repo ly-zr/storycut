@@ -3,6 +3,7 @@ import type { AudioAsset, Clip, MediaAsset, Project, Scene, Timeline, Track, Tra
 import { clipLength } from "./compositor";
 import { isKenBurns } from "./kenBurns";
 import {
+  addTrimmed,
   accepts,
   addImported,
   chooseForScenes,
@@ -248,5 +249,19 @@ describe("replacing a clip's picture", () => {
       { id: "s1", chosen: "new", chosen_candidate: null },
       { id: "s2", chosen: "other", chosen_candidate: "cand2" },
     ]);
+  });
+});
+
+describe("addTrimmed", () => {
+  it("adds the fragment with the source's origin and reuses a cut made before", () => {
+    const base = project(timeline(), [video("film", 3600)]);
+    const item = { path: "media/film_cut_1000-5000.mp4", width: 1920, height: 1080, duration_us: 4 * S };
+    const out = addTrimmed(base, "film", item, () => "cut1");
+    const asset = out.project.assets.cut1 as MediaAsset;
+    expect(out.assetId).toBe("cut1");
+    expect(asset).toMatchObject({ kind: "video", path: item.path, duration_us: 4 * S });
+    expect(asset.origin.license).toBe("PD");
+    expect(addTrimmed(out.project, "film", item, () => "cut2").assetId).toBe("cut1");
+    expect(() => addTrimmed(project(timeline(), [picture("a")]), "a", item)).toThrow();
   });
 });
