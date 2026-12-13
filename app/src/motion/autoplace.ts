@@ -110,6 +110,17 @@ interface Candidate {
 /** Templates whose items appear one by one when the narrator names them (`times` param). */
 export const TIMED_LIST_TEMPLATES = new Set(["bullet_list"]);
 
+/** Maps that can be seen from above or tilted: placed ones take turns (ADR 0085). */
+export const TILTABLE_MAPS = new Set(["map_region", "map_places", "map_borders", "map_route"]);
+
+/** The view of a map placed at `from`: the other one than the map before it, from above first. */
+export function nextMapView(clips: readonly { start_us: number; template_id?: string | null; params?: Record<string, unknown> }[], from: number): string {
+  let last: (typeof clips)[number] | null = null;
+  for (const c of clips) if (TILTABLE_MAPS.has(c.template_id ?? "") && c.start_us < from && (!last || c.start_us > last.start_us)) last = c;
+  if (!last) return "flat";
+  return last.params?.view === "tilt" ? "flat" : "tilt";
+}
+
 /**
  * When each item of a list is spoken, seconds from the clip start ("0.0,1.9,3.4"): the first
  * words of each item are looked up in the words after the anchor, in order. Empty when an
@@ -207,6 +218,7 @@ export function placeSuggestions(project: Project, timeline: Timeline, newId: ()
     const id = newId();
     const params = paramsFor(tpl.id, c.suggestion.params);
     if (TIMED_LIST_TEMPLATES.has(tpl.id) && !params.times) params.times = listTimes(params.items ?? "", c.words, from);
+    if (TILTABLE_MAPS.has(tpl.id) && !c.suggestion.params.view) params.view = nextMapView(graphicsTrack(current)!.clips, from);
     const result = insertGraphic(current, tpl.id, from, params, id, newId(), { suggestion: mark });
     if (!result) {
       skipped++;

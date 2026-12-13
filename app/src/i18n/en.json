@@ -1280,7 +1280,8 @@
       "style": "Look",
       "times": "Moments the items appear, s",
       "points_a": "Points of A",
-      "points_b": "Points of B"
+      "points_b": "Points of B",
+      "view": "Map view"
     },
     "addHint": "Add to the \"Text and graphics\" track at the playhead",
     "libraryHint": "Click a template to put it at the playhead. Edit its texts in the inspector; length and fades work as for any clip.",
@@ -1371,6 +1372,10 @@
       "style": {
         "bullets": "Theme markers",
         "numbers": "Numbers"
+      },
+      "view": {
+        "flat": "From above",
+        "tilt": "Tilted"
       }
     },
     "unitsUnreadable": "These lines cannot be read: {{lines}}. Write \"Side | arm | name | x y > x y\".",

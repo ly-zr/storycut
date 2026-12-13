@@ -11,6 +11,7 @@ import {
   clearSuggestions,
   DEFAULT_GAP_S,
   listTimes,
+  nextMapView,
   pendingSuggestions,
   placeSuggestions,
   setAutoGap,
@@ -99,6 +100,17 @@ let counter = 0;
 const ids = () => `id${counter++}`;
 const graphics = (tl: Timeline) => graphicsTrack(tl)!.clips;
 const sfx = (tl: Timeline) => tl.tracks.find((t) => t.kind === "sfx")!.clips;
+
+describe("map views", () => {
+  it("takes turns: from above first, then tilted", () => {
+    const map = (start_us: number, view: string) => ({ start_us, template_id: "map_route", params: { view } });
+    expect(nextMapView([], 0)).toBe("flat");
+    expect(nextMapView([map(1, "flat")], 5)).toBe("tilt");
+    expect(nextMapView([map(1, "flat"), map(3, "tilt")], 5)).toBe("flat");
+    // Only maps before the place count, and other graphics do not.
+    expect(nextMapView([map(9, "flat"), { start_us: 2, template_id: "quote", params: {} }], 5)).toBe("flat");
+  });
+});
 
 describe("list items", () => {
   it("times each item at the words that name it", () => {
