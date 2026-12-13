@@ -101,6 +101,7 @@ export const cinematicMap: MapLook = {
     ctx.fillStyle = light;
     ctx.fillRect(0, 0, DESIGN_W, DESIGN_H);
     ctx.restore();
+    m.relief(ctx, 0.95);
     fill(ctx, m, m.lakes, C_SEA);
     stroke(ctx, m, m.lakes, 0.8, `rgba(${C_COAST},.3)`);
     stroke(ctx, m, m.rivers, 1, `rgba(${C_COAST},${0.22 * closeness(m, 0.35)})`);
@@ -154,6 +155,7 @@ export const staffMap: MapLook = {
       stroke(ctx, m, m.coast, i * 7 - 2, S_SEA);
     }
     fill(ctx, m, m.land, S_LAND);
+    m.relief(ctx, 0.75);
     fill(ctx, m, m.lakes, S_SEA);
     stroke(ctx, m, m.lakes, 1, "#4a5a62");
     stroke(ctx, m, m.rivers, 1.1, `rgba(74,90,98,${0.8 * closeness(m, 0.3)})`);
@@ -210,6 +212,7 @@ export const analyticMap: MapLook = {
     cover(ctx, A_SEA);
     stroke(ctx, m, m.graticule, 1, "rgba(60,80,100,.1)");
     fill(ctx, m, m.land, "#f3f1ec");
+    m.relief(ctx, 0.4);
     fill(ctx, m, m.lakes, A_SEA);
     stroke(ctx, m, m.lakes, 0.8, "#8ea2b2");
     stroke(ctx, m, m.rivers, 1, `rgba(120,160,190,${0.9 * closeness(m, 0.3)})`);
@@ -281,6 +284,7 @@ export const noirMap: MapLook = {
     m.clip(ctx, m.land);
     tiled(ctx, halftone(), 0.12);
     ctx.restore();
+    m.relief(ctx, 0.85);
     fill(ctx, m, m.lakes, N_SEA);
     stroke(ctx, m, m.rivers, 1, `rgba(${N_PAPER},${0.16 * closeness(m, 0.35)})`);
     borders(ctx, m, (path) => stroke(ctx, m, path, 1.6, `rgba(${N_PAPER},.3)`, [0.5, 5], "round"));
@@ -355,6 +359,7 @@ export const scienceMap: MapLook = {
     m.clip(ctx, m.land);
     tiled(ctx, dotMatrix(), 0.32);
     ctx.restore();
+    m.relief(ctx, 0.6);
     fill(ctx, m, m.lakes, X_SEA);
     stroke(ctx, m, m.lakes, 0.8, `rgba(${X_CYAN},.4)`);
     stroke(ctx, m, m.rivers, 1, `rgba(${X_CYAN},${0.2 * closeness(m, 0.35)})`);
@@ -432,6 +437,7 @@ export const legendMap: MapLook = {
     m.clip(ctx, m.land);
     stroke(ctx, m, m.coast, 22, "rgba(201,150,80,.16)");
     ctx.restore();
+    m.relief(ctx, 0.9);
     fill(ctx, m, m.lakes, L_SEA);
     stroke(ctx, m, m.lakes, 1, `rgba(${L_GOLD},.5)`);
     stroke(ctx, m, m.rivers, 1, `rgba(${L_GOLD},${0.32 * closeness(m, 0.3)})`);

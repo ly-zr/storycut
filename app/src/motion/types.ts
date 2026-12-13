@@ -143,6 +143,11 @@ export interface MapFrame {
   inMap(ctx: Ctx2D, draw: () => void): void;
   /** Clips the context to a path in map units, leaving it in design units (inside save/restore). */
   clip(ctx: Ctx2D, path: Path2D): void;
+  /**
+   * Lays the terrain relief over the land (ADR 0090): hills lit and shaded in the land's own
+   * colour ("soft-light"); `strength` 0..1. Fades in close views, where it would blur.
+   */
+  relief(ctx: Ctx2D, strength: number): void;
 }
 
 /**

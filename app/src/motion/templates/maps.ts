@@ -12,6 +12,7 @@ import {
   findPlace,
   mapData,
   newPath,
+  reliefImage,
   parsePlaceLine,
   regionIn,
   shapesIn,
@@ -35,6 +36,7 @@ import {
 import { parseRoutes, pointAt, routeLength, routeShapes, routesBounds, type RouteShape } from "../map/route";
 import { ERA_CHOICE, resolveEra } from "../army/era";
 import { silhouette, type Arm } from "../army/silhouettes";
+import { drawIcon, type MapIcon } from "../map/icons";
 import { MAP_VIEWS, tiltPoint, tiltedLayer, type MapView } from "../map/tilt";
 import { pathHead, polylineShare } from "../themes/shared";
 import {
@@ -63,6 +65,10 @@ import { appear, text } from "./layout";
 
 /** Views narrower than this (map units ≈ degrees of longitude) are drawn from the fine data. */
 export const FINE_BELOW = 24;
+
+/** Where the relief image lies on the map: from 84° north to 84° south (scripts/build-relief.py). */
+const RELIEF_TOP = mercY(84);
+const RELIEF_H = mercY(-84) - RELIEF_TOP;
 
 /** Where the camera looks at template time t. */
 export type Camera = (t: number) => View;
@@ -179,6 +185,21 @@ export function stage(d: MapData | null, camera: Camera, end: number, lang: stri
           ctx.scale(1 / k, 1 / k);
           ctx.translate(-DESIGN_W / 2, -focusY());
         },
+        relief(ctx, strength) {
+          const img = reliefImage();
+          const alpha = strength * (1 - 0.55 * detailOf(view.w));
+          if (!img || alpha <= 0) return;
+          const b = viewBounds(view);
+          ctx.save();
+          toMap(ctx);
+          ctx.clip(s.land, "evenodd");
+          ctx.globalCompositeOperation = "soft-light";
+          ctx.globalAlpha *= alpha;
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = "high";
+          for (const dx of [-360, 0, 360]) if (b.x1 >= dx - 180 && b.x0 <= dx + 180) ctx.drawImage(img, dx - 180, RELIEF_TOP, 360, RELIEF_H);
+          ctx.restore();
+        },
       };
     },
   };
@@ -294,7 +315,7 @@ export const fitName = (env: BuildEnv, name: string, style: Theme["text"]["label
  * A marked place: the theme's marker at a point of the map and its name beside it, on the side
  * where it fits the frame. Follows the camera.
  */
-export function placeLayer(env: BuildEnv, st: MapStage, at: [number, number], name: FittedText | null, start: number, end: number): Layer[] {
+export function placeLayer(env: BuildEnv, st: MapStage, at: [number, number], name: FittedText | null, start: number, end: number, icon?: MapIcon): Layer[] {
   const { theme } = env;
   const m = theme.motion;
   const layers: Layer[] = [
@@ -306,6 +327,20 @@ export function placeLayer(env: BuildEnv, st: MapStage, at: [number, number], na
       },
     },
   ];
+  // A sign over the marker, on the theme's plate (ADR 0090).
+  if (icon)
+    layers.push({
+      props: { opacity: m.opacity(start + 0.15, end), reveal: tween(start + 0.15, start + 0.75, 0, 1, "backOut") },
+      draw: (c, p, f) => {
+        const [x, y] = st.screen(f.t, at[0], at[1]);
+        const r = p.reveal!;
+        if (r <= 0) return;
+        const size = 56;
+        const cy = y - 30 - size / 2;
+        theme.plate(c, { x: x - size / 2, y: cy - size / 2, w: size, h: size }, Math.min(1, r));
+        drawIcon(c, icon, x, cy, size * 0.62 * Math.min(1.1, r), theme.text.label.color);
+      },
+    });
   if (name?.lines[0]) {
     const line = name.lines[0];
     const w = name.widths[0] ?? 0;
@@ -503,6 +538,45 @@ export const mapRegion: Template = {
   },
 };
 
+/** How the camera of a map of places moves: it shows them all, or flies from one to the next. */
+export const PLACES_CAMERA = ["whole", "fly"] as const;
+
+/** Seconds the camera takes at most to fly from one place to the next. */
+const FLY = 1.5;
+
+/**
+ * When the camera of a fly-over arrives at each place: when the narrator names it (ADR 0086),
+ * else spread evenly over the clip, the last one leaving time to pull back to the whole map.
+ */
+export function flyTimes(spoken: readonly (number | undefined)[], end: number): number[] {
+  const n = spoken.length;
+  const first = Math.min(1.2, end * 0.15);
+  const last = Math.max(first, end - 2.2);
+  return spoken.map((w, i) => w ?? (n > 1 ? first + ((last - first) * i) / (n - 1) : first));
+}
+
+/**
+ * A camera that flies over the places (ADR 0090): from the whole map down to the first place,
+ * on from place to place, arriving at each at its time, and back to the whole map at the end.
+ */
+export function flyOver(whole: View, at: readonly [number, number][], arrive: readonly number[], end: number): Camera {
+  const close = (p: [number, number]): View => keepInside({ x: p[0], y: p[1], w: Math.min(whole.w * 0.55, Math.max(7, whole.w * 0.3)) });
+  const stops = at.map(close);
+  const lastAt = arrive[arrive.length - 1] ?? 0;
+  const back = Math.max(lastAt + 0.6, end - FLY);
+  return (t) => {
+    if (t >= back) return zoomBetween(stops[stops.length - 1]!, whole, easeInOut(clamp01((t - back) / FLY)));
+    // The leg under way: towards the first stop whose arrival is still ahead.
+    const i = arrive.findIndex((a) => t < a);
+    if (i < 0) return stops[stops.length - 1]!;
+    const from = i === 0 ? widened(whole, 1.1) : stops[i - 1]!;
+    const prev = i === 0 ? 0 : arrive[i - 1]!;
+    const dur = Math.min(FLY, Math.max(0.3, (arrive[i]! - prev) * 0.75));
+    const u = clamp01((t - (arrive[i]! - dur)) / dur);
+    return zoomBetween(from, stops[i]!, easeInOut(u));
+  };
+}
+
 export const mapPlaces: Template = {
   id: "map_places",
   version: 2,
@@ -516,6 +590,7 @@ export const mapPlaces: Template = {
     { key: "map_date", kind: "text", max: 40 },
     VIEW_PARAM,
     TIMES_PARAM,
+    { key: "camera", kind: "choice", max: 10, options: PLACES_CAMERA },
   ],
   tall: true,
   build(params, env) {
@@ -526,9 +601,9 @@ export const mapPlaces: Template = {
     const spoken = givenTimes(params, lines.length, 0.4, Math.max(0.4, end - 1.6));
     const found = lines
       .map((line, i) => {
-        const { label, query } = parsePlaceLine(line);
+        const { label, query, icon } = parsePlaceLine(line);
         const at = d ? findPlace(d, query) : null;
-        return at ? { label, at, when: spoken?.[i] } : null;
+        return at ? { label, at, icon, when: spoken?.[i] } : null;
       })
       .filter((p) => p !== null);
     const xs = unwrapLongitudes(found.map((p) => p.at[0]));
@@ -537,13 +612,16 @@ export const mapPlaces: Template = {
     for (const p of found) extend(b, p.at[0], p.at[1]);
     const view = isEmpty(b) ? FALLBACK : fitView(b, 0.2, 7);
     const date = mapDate(text(params, "map_date"));
-    const history = date ? historyFor(env, widened(view, 1.18), [date]) : null;
-    const st = stage(d, pushIn(view, 1.18, end), end, env.lang, history?.borders && date ? { borders: history.borders, when: [date.when] } : null, mapViewOf(params));
-    const layers: Layer[] = [baseLayer(theme, st, end)];
+    const fly = found.length >= 2 && choiceOf(params, "camera", PLACES_CAMERA) === "fly";
     const gap = Math.min(0.6, Math.max(0.25, (end - 3) / Math.max(1, found.length)));
+    const arrivals = fly ? flyTimes(found.map((p) => p.when), end) : found.map((p, i) => p.when ?? 0.9 + i * gap);
+    const camera = fly ? flyOver(view, found.map((p) => p.at), arrivals, end) : pushIn(view, 1.18, end);
+    const history = date ? historyFor(env, widened(view, 1.18), [date]) : null;
+    const st = stage(d, camera, end, env.lang, history?.borders && date ? { borders: history.borders, when: [date.when] } : null, mapViewOf(params));
+    const layers: Layer[] = [baseLayer(theme, st, end)];
     found.forEach((p, i) => {
       const name = p.label ? fitName(env, p.label, theme.map.placeLabel, 30) : null;
-      layers.push(...placeLayer(env, st, p.at, name, p.when ?? 0.9 + i * gap, end));
+      layers.push(...placeLayer(env, st, p.at, name, arrivals[i]!, end, p.icon));
     });
     layers.push(...titleLayers(env, text(params, "title"), "", end));
     layers.push(...datePlate(env, text(params, "map_date"), end));
