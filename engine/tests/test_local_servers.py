@@ -65,3 +65,22 @@ async def test_sync_starts_only_when_enabled_and_not_running(tmp_path: Path) -> 
     busy, busy_started = _server(tmp_path, answers=True)
     await busy.sync(True, str(tmp_path), "http://127.0.0.1:8001")
     assert busy_started == []
+
+
+def test_server_env_drops_storycut_venv() -> None:
+    import os
+
+    from storycut_engine.providers.local_servers import server_env
+
+    venv = os.path.join("C:", os.sep, "sc", "venv")
+    other = os.path.join("C:", os.sep, "tools")
+    env = server_env(
+        {
+            "VIRTUAL_ENV": venv,
+            "PYTHONPATH": "x",
+            "PATH": os.pathsep.join([os.path.join(venv, "Scripts"), other]),
+        }
+    )
+    assert "VIRTUAL_ENV" not in env and "PYTHONPATH" not in env
+    assert env["PATH"] == other
+    assert env["PYTHONUTF8"] == "1"
