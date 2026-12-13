@@ -5,6 +5,7 @@ import { isAssembled } from "../lib/assembly";
 import { encoderLabel, exportStage, formatSize, presetSize, presetsFor, renderOf, withRender, type ExportPreset } from "../lib/exportVideo";
 import { submitProjectJob, useJob } from "../lib/jobs";
 import { isTauri, revealPath } from "../lib/platform";
+import { shortFileName } from "../lib/shortCuts";
 import { formatDuration } from "../lib/time";
 import { bakeGraphics, type BakeProgress, type GraphicsKeys } from "../motion/bake";
 import { JobLine } from "../screens/wizard/JobLine";
@@ -54,7 +55,9 @@ export function ExportPanel() {
         bakeAbort.current = null;
         setBaking(null);
       }
-      const submitted = await submitProjectJob("render.export", { directory, preset, graphics, sounds, stems });
+      // A Short gets its own file next to the long video's (ADR 0088).
+      const name = shortFileName(useProject.getState().project!);
+      const submitted = await submitProjectJob("render.export", { directory, preset, graphics, sounds, stems, ...(name ? { name } : {}) });
       update((p) => withRender(p, (r) => ({ ...r, job_id: submitted.id, preset, stems, error: null })));
     } catch (e) {
       if (!(e instanceof DOMException && e.name === "AbortError")) setSubmitError(e instanceof Error ? e.message : String(e));

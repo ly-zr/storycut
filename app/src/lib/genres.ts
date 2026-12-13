@@ -10,6 +10,8 @@ import { CHAPTER_POOL, SOFT_POOL, TRANSITION_TYPES, type Pool } from "./transiti
 
 export interface GenreTemplate {
   id: string;
+  /** A genre made for Shorts (ADR 0088), offered only when the project is a Short. */
+  format?: "short";
   narration: Partial<Pick<Narration, "style" | "mood" | "pace" | "audience" | "shot_length">>;
   structure: string;
   opening: string;

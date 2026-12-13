@@ -25,6 +25,8 @@ import { clampZoom } from "../lib/timelineView";
 import { useEditor } from "../state/editor";
 import { usePlayhead } from "../state/playhead";
 import { useProject } from "../state/projectStore";
+import { ShortPage } from "../components/ShortsDialog";
+import { openShort } from "../lib/shortCuts";
 
 /** Keys typed into a field or a dialog are not editor hotkeys. */
 function typingTarget(target: EventTarget | null): boolean {
@@ -78,6 +80,7 @@ export function EditorScreen() {
   const closeMenu = useCallback(() => setMenu(null), []);
   const [zoom, setZoom] = useState(8); // pixels per second
   const [exporting, setExporting] = useState(false);
+  const openShortItem = useProject((s) => (s.project ? openShort(s.project) : null));
   const [libraryTab, setLibraryTab] = useState<"media" | "graphics">("media");
   const [keymap, setKeymap] = useState<Keymap>(loadKeymap);
   const [showKeys, setShowKeys] = useState(false);
@@ -295,8 +298,15 @@ export function EditorScreen() {
       {exporting && (
         <Modal title={t("export.title")} onClose={() => setExporting(false)}>
           <ExportPanel />
-          <h3 className="youtube-heading">{t("youtube.heading")}</h3>
-          <YouTubePanel />
+          {/* A Short has its own page text (ADR 0088); the package is the long video's. */}
+          {openShortItem ? (
+            <ShortPage />
+          ) : (
+            <>
+              <h3 className="youtube-heading">{t("youtube.heading")}</h3>
+              <YouTubePanel />
+            </>
+          )}
         </Modal>
       )}
       {menu && (

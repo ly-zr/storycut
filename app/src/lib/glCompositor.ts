@@ -7,6 +7,7 @@
 
 import type { Clip } from "../engine/types";
 import { clipsAt, fadeAt, type FrameSource } from "./compositor";
+import { FIT_BG_DIM, FIT_BG_SIGMA, fitBackgroundWindow, fitBox, fitWindow, flatClip, isBlurFit } from "./fit";
 import { blurSigma, COLOR_GAIN, GRAIN_SPREAD, grainFrame, isIdentity, isPointwiseIdentity, LUMA, lookOf, type Lut } from "./filters";
 import { clipWindow, inversePlacement, isPlacementIdentity, normalizeTransform } from "./transform";
 import { fromClipType, TRANSITION_TYPES, type TransitionType } from "./transitions";
@@ -139,6 +140,51 @@ void main() {
 }
 `;
 
+/**
+ * The clip frame of a picture on a blurred background (fit.ts, ADR 0088): inside the box the
+ * window `u_rect` of the picture; around it the cover window `u_bg`, blurred (Gaussian of sigma
+ * `u_sigma` output pixels, taps from a mip level that already averages the detail away) and
+ * darkened by `u_dim`.
+ */
+const FIT_FRAGMENT = `#version 300 es
+precision highp float;
+uniform sampler2D u_tex;
+uniform vec2 u_src;
+uniform vec2 u_out;
+uniform vec4 u_rect;
+uniform vec4 u_box;
+uniform vec4 u_bg;
+uniform float u_sigma;
+uniform float u_lod;
+uniform float u_dim;
+out vec4 color;
+vec3 bgAt(vec2 p) {
+  p = clamp(p, vec2(0.5), u_out - 0.5);
+  vec2 s = u_bg.xy + p / u_out * u_bg.zw;
+  return textureLod(u_tex, s / u_src, u_lod).rgb;
+}
+void main() {
+  // Rows are written top first, as an uploaded picture's are: the clip program then reads
+  // this frame like any source.
+  vec2 p = gl_FragCoord.xy;
+  if (p.x >= u_box.x && p.y >= u_box.y && p.x <= u_box.x + u_box.z && p.y <= u_box.y + u_box.w) {
+    vec2 s = u_rect.xy + (p - u_box.xy) / u_box.zw * u_rect.zw;
+    color = vec4(texture(u_tex, s / u_src).rgb, 1.0);
+    return;
+  }
+  vec3 sum = vec3(0.0);
+  float total = 0.0;
+  for (int j = -3; j <= 3; j++) {
+    for (int i = -3; i <= 3; i++) {
+      float w = exp(-0.5 * float(i * i + j * j));
+      sum += w * bgAt(p + vec2(float(i), float(j)) * u_sigma);
+      total += w;
+    }
+  }
+  color = vec4(sum / total * u_dim, 1.0);
+}
+`;
+
 /** Transition codes of the mix shader: the index in TRANSITION_TYPES. */
 export const TRANSITION_CODES: Record<TransitionType, number> = Object.fromEntries(
   TRANSITION_TYPES.map((type, i) => [type, i]),
@@ -235,6 +281,9 @@ export class GlCompositor implements PictureCompositor {
   private gl: WebGL2RenderingContext;
   private clipProgram!: Program;
   private mixProgram!: Program;
+  private fitProgram!: Program;
+  private fitLayers: [Layer, Layer] | null = null;
+  private fitSize = "";
   private layers: [Layer, Layer] | null = null;
   private layerSize = "";
   private textures = new Map<CanvasImageSource, Texture>();
@@ -277,6 +326,8 @@ export class GlCompositor implements PictureCompositor {
       this.luts.clear();
       this.layers = null;
       this.layerSize = "";
+      this.fitLayers = null;
+      this.fitSize = "";
       this.setup();
       this.lost = false;
     });
@@ -301,6 +352,7 @@ export class GlCompositor implements PictureCompositor {
       ...["u_placed", "u_place", "u_placeT"],
     ]);
     this.mixProgram = this.program(MIX_FRAGMENT, ["u_a", "u_b", "u_type", "u_t", "u_out"]);
+    this.fitProgram = this.program(FIT_FRAGMENT, ["u_tex", "u_src", "u_out", "u_rect", "u_box", "u_bg", "u_sigma", "u_lod", "u_dim"]);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.disable(gl.BLEND);
@@ -340,30 +392,46 @@ export class GlCompositor implements PictureCompositor {
   }
 
   private layer(i: 0 | 1): Layer {
-    const gl = this.gl;
     const size = `${this.w}x${this.h}`;
     if (!this.layers || this.layerSize !== size) {
-      for (const old of this.layers ?? []) {
-        gl.deleteTexture(old.texture);
-        gl.deleteFramebuffer(old.framebuffer);
-      }
-      const make = (): Layer => {
-        const texture = gl.createTexture()!;
-        gl.bindTexture(gl.TEXTURE_2D, texture);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, this.w, this.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-        const framebuffer = gl.createFramebuffer()!;
-        gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
-        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
-        return { texture, framebuffer };
-      };
-      this.layers = [make(), make()];
+      this.dropLayers(this.layers);
+      this.layers = [this.makeLayer(), this.makeLayer()];
       this.layerSize = size;
     }
     return this.layers[i];
+  }
+
+  /** The frame of a picture on a blurred background, per slot (a transition needs two). */
+  private fitLayer(i: 0 | 1): Layer {
+    const size = `${this.w}x${this.h}`;
+    if (!this.fitLayers || this.fitSize !== size) {
+      this.dropLayers(this.fitLayers);
+      this.fitLayers = [this.makeLayer(), this.makeLayer()];
+      this.fitSize = size;
+    }
+    return this.fitLayers[i];
+  }
+
+  private dropLayers(layers: Layer[] | null): void {
+    for (const old of layers ?? []) {
+      this.gl.deleteTexture(old.texture);
+      this.gl.deleteFramebuffer(old.framebuffer);
+    }
+  }
+
+  private makeLayer(): Layer {
+    const gl = this.gl;
+    const texture = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, this.w, this.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const framebuffer = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    return { texture, framebuffer };
   }
 
   /** The source as a texture: pictures once (with mipmaps for strong down-scaling), videos every frame. */
@@ -427,8 +495,36 @@ export class GlCompositor implements PictureCompositor {
     }
   }
 
+  /** Draws the frame of a picture on a blurred background into the slot's fit layer. */
+  private fitPass(slot: 0 | 1, clip: Clip, t: number, source: FrameSource): WebGLTexture {
+    const gl = this.gl;
+    const texture = this.texture(source);
+    const layer = this.fitLayer(slot);
+    const { w, h } = this;
+    const { uniforms } = this.fitProgram;
+    this.use(this.fitProgram, layer.framebuffer);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.uniform1i(uniforms.u_tex!, 0);
+    gl.uniform2f(uniforms.u_src!, source.width, source.height);
+    gl.uniform2f(uniforms.u_out!, w, h);
+    const win = fitWindow(clip, t, source);
+    gl.uniform4f(uniforms.u_rect!, win.x, win.y, win.w, win.h);
+    const box = fitBox(w, h);
+    gl.uniform4f(uniforms.u_box!, box.x, box.y, box.w, box.h);
+    const bg = fitBackgroundWindow(clip, source, w / h);
+    gl.uniform4f(uniforms.u_bg!, bg.x, bg.y, bg.w, bg.h);
+    const sigma = FIT_BG_SIGMA * h;
+    gl.uniform1f(uniforms.u_sigma!, sigma);
+    // Texels about half a sigma apart: the taps then see an average, not single pixels.
+    gl.uniform1f(uniforms.u_lod!, Math.max(0, Math.log2(((sigma * bg.h) / h) * 0.5)));
+    gl.uniform1f(uniforms.u_dim!, FIT_BG_DIM);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    return layer.texture;
+  }
+
   /** One clip at `t` on black, into `target` (a layer, or the screen). */
-  private drawClip(target: WebGLFramebuffer | null, clip: Clip, t: number, source: FrameSource | null, lutOf?: LutOf): void {
+  private drawClip(target: WebGLFramebuffer | null, clip: Clip, t: number, source: FrameSource | null, lutOf?: LutOf, slot: 0 | 1 = 0): void {
     const gl = this.gl;
     if (!source || source.width <= 0 || source.height <= 0) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, target);
@@ -437,7 +533,14 @@ export class GlCompositor implements PictureCompositor {
       gl.clear(gl.COLOR_BUFFER_BIT);
       return;
     }
-    const texture = this.texture(source);
+    let texture: WebGLTexture;
+    if (isBlurFit(clip)) {
+      texture = this.fitPass(slot, clip, t, source);
+      source = { image: source.image, width: this.w, height: this.h };
+      clip = flatClip(clip);
+    } else {
+      texture = this.texture(source);
+    }
     const rect = clipWindow(clip, t, source, this.w / this.h);
     const { uniforms } = this.clipProgram;
     this.use(this.clipProgram, target);
@@ -501,7 +604,7 @@ export class GlCompositor implements PictureCompositor {
     const la = this.layer(0);
     const lb = this.layer(1);
     this.drawClip(la.framebuffer, a, t, sourceOf(a), lutOf);
-    this.drawClip(lb.framebuffer, b, t, sourceOf(b), lutOf);
+    this.drawClip(lb.framebuffer, b, t, sourceOf(b), lutOf, 1);
     const { uniforms } = this.mixProgram;
     this.use(this.mixProgram, null);
     gl.activeTexture(gl.TEXTURE0);
@@ -523,10 +626,9 @@ export class GlCompositor implements PictureCompositor {
     this.textures.clear();
     for (const texture of this.luts.values()) gl.deleteTexture(texture);
     this.luts.clear();
-    for (const layer of this.layers ?? []) {
-      gl.deleteTexture(layer.texture);
-      gl.deleteFramebuffer(layer.framebuffer);
-    }
+    this.dropLayers(this.layers);
+    this.dropLayers(this.fitLayers);
     this.layers = null;
+    this.fitLayers = null;
   }
 }

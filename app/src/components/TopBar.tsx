@@ -8,11 +8,13 @@ import {
   Library,
   ListChecks,
   Settings,
+  Smartphone,
   Sparkles,
   Videotape,
   Wand2,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { isShortOpen, shortsOf } from "../lib/shortCuts";
 import { requireClient, useEngine } from "../state/engineStore";
 import { useProject } from "../state/projectStore";
 
@@ -27,9 +29,10 @@ interface Props {
   onOpenBookends: () => void;
   onOpenAnimate: () => void;
   onOpenVersions: () => void;
+  onOpenShorts: () => void;
 }
 
-export function TopBar({ screen, onNavigate, onToggleJobs, onOpenHistory, onOpenSeries, onOpenBookends, onOpenAnimate, onOpenVersions }: Props) {
+export function TopBar({ screen, onNavigate, onToggleJobs, onOpenHistory, onOpenSeries, onOpenBookends, onOpenAnimate, onOpenVersions, onOpenShorts }: Props) {
   const { t } = useTranslation();
   const project = useProject((s) => s.project);
   const saveState = useProject((s) => s.saveState);
@@ -89,10 +92,22 @@ export function TopBar({ screen, onNavigate, onToggleJobs, onOpenHistory, onOpen
         )}
       </div>
       {project && (
-        <button className="btn ghost" title={t("langVersions.title")} onClick={onOpenVersions}>
+        <button
+          className="btn ghost"
+          title={isShortOpen(project) ? t("shortCuts.languageBlocked") : t("langVersions.title")}
+          disabled={isShortOpen(project)}
+          onClick={onOpenVersions}
+        >
           <Languages size={16} />
           {project.language.toUpperCase()}
           {Object.keys(project.variants ?? {}).length > 0 && <span className="badge">{Object.keys(project.variants).length + 1}</span>}
+        </button>
+      )}
+      {project && (
+        <button className={`btn ghost${isShortOpen(project) ? " active" : ""}`} title={t("shortCuts.title")} onClick={onOpenShorts}>
+          <Smartphone size={16} />
+          {t("shortCuts.button")}
+          {shortsOf(project).items.length > 0 && <span className="badge">{shortsOf(project).items.length}</span>}
         </button>
       )}
       {project && canExport && (
@@ -100,7 +115,7 @@ export function TopBar({ screen, onNavigate, onToggleJobs, onOpenHistory, onOpen
           <Download size={16} />
         </button>
       )}
-      {project && (
+      {project && !isShortOpen(project) && (
         <button className="btn ghost icon" title={t("bookends.title")} onClick={onOpenBookends}>
           <Videotape size={16} />
         </button>

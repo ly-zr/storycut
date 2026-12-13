@@ -21,6 +21,7 @@ _PRIVATE_SECTIONS = (
     "stress",
     "variants",
     "translation",
+    "shorts",
 )
 
 

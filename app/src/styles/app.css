@@ -640,3 +640,15 @@ body.dragging-asset, body.dragging-asset * { cursor: copy !important; }
 
 /* Storyboard: the image prompt is shown whole and in a readable size. */
 .prompt-textarea { font-size: 13px; line-height: 1.5; color: var(--text-1); width: 100%; min-height: 96px; resize: vertical; field-sizing: content; max-height: 420px; margin-top: 6px; }
+
+/* ---------- Shorts cut from the long video (ADR 0088) ---------- */
+.banner.info {
+  display: flex; align-items: center; gap: 8px;
+  background: #10233f; color: var(--text);
+}
+.wizard-blocked {
+  height: 100%; display: flex; flex-direction: column; gap: 14px;
+  align-items: center; justify-content: center; text-align: center; padding: 24px;
+}
+.wizard-blocked p { max-width: 460px; }
+.card.active { border-color: var(--accent); }

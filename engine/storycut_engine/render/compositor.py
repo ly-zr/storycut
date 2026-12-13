@@ -29,6 +29,7 @@ from PIL import Image, ImageOps
 from ..proc import NO_WINDOW
 from ..project.schema import Asset, Clip
 from .filters import FrameFilter, LutError, LutStore, look_of
+from .fit import FIT_ASPECT, fit_background, fit_frame, is_blur_fit
 from .geometry import (
     KenBurns,
     Placement,
@@ -235,6 +236,8 @@ class MainTrackRenderer:
         self._lock = threading.Lock()
         self.luts = LutStore(folder)
         self._filter: FrameFilter | None = None
+        # Blurred backgrounds of pictures (ADR 0088), by clip and decoded picture.
+        self._backgrounds: OrderedDict[tuple[str, int], Image.Image] = OrderedDict()
 
     # -- sources ------------------------------------------------------------------------------
     def check_sources(self) -> None:
@@ -280,7 +283,9 @@ class MainTrackRenderer:
             # Decoded at the size where the closest window is one output frame wide.
             zoom = (motion.max_zoom if motion else 1.0) * max(1.0, placement.scale)
             kept = _kept(placement)
-            scale = self.w * zoom / _cover_width(src_w * kept[0], src_h * kept[1], self.w / self.h)
+            # A picture on a blurred background is shown in the long video's shape (ADR 0088).
+            aspect = FIT_ASPECT if is_blur_fit(clip) else self.w / self.h
+            scale = self.w * zoom / _cover_width(src_w * kept[0], src_h * kept[1], aspect)
             size = (max(2, round(src_w * scale / 2) * 2), max(2, round(src_h * scale / 2) * 2))
             reader = VideoReader(self.ffmpeg, path, clip, t, self.fps, size)
             self._videos[clip.id] = reader
@@ -300,6 +305,7 @@ class MainTrackRenderer:
             reader.close()
         self._videos.clear()
         self._pictures.clear()
+        self._backgrounds.clear()
 
     def _layer(self, clip: Clip, t: int) -> _Layer:
         asset = self.assets.get(clip.asset_id or "")
@@ -318,14 +324,17 @@ class MainTrackRenderer:
         if image is None:
             return self._black
         clip = layer.clip
-        rect = clip_window(clip, layer.t, image.width, image.height, self.w / self.h)
-        box = (
-            max(0.0, rect.x),
-            max(0.0, rect.y),
-            min(float(image.width), rect.x + rect.w),
-            min(float(image.height), rect.y + rect.h),
-        )
-        frame = image.resize((self.w, self.h), RESAMPLE, box=box)
+        if is_blur_fit(clip):
+            frame = fit_frame(clip, layer.t, image, (self.w, self.h), self._background(clip, image))
+        else:
+            rect = clip_window(clip, layer.t, image.width, image.height, self.w / self.h)
+            box = (
+                max(0.0, rect.x),
+                max(0.0, rect.y),
+                min(float(image.width), rect.x + rect.w),
+                min(float(image.height), rect.y + rect.h),
+            )
+            frame = image.resize((self.w, self.h), RESAMPLE, box=box)
         alpha = fade_at(clip, layer.t)
         look = look_of(clip.filters)
         if not look.identity:
@@ -335,6 +344,23 @@ class MainTrackRenderer:
         if layer.placement.placed:
             frame = self._place(frame, layer.placement)
         return frame
+
+    def _background(self, clip: Clip, image: Image.Image) -> Image.Image:
+        """The blurred background of a clip; a picture's is made once, a video's every frame."""
+        asset = self.assets.get(clip.asset_id or "")
+        if asset is None or asset.kind != "image":
+            return fit_background(clip, image, (self.w, self.h))
+        key = (clip.id, id(image))
+        with self._lock:
+            found = self._backgrounds.get(key)
+        if found is not None:
+            return found
+        made = fit_background(clip, image, (self.w, self.h))
+        with self._lock:
+            self._backgrounds[key] = made
+            while len(self._backgrounds) > MAX_CACHED_PICTURES:
+                self._backgrounds.popitem(last=False)
+        return made
 
     def _place(self, frame: Image.Image, placement: Placement) -> Image.Image:
         """The clip frame scaled, rotated and moved onto black (transform.ts)."""

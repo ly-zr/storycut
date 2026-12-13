@@ -6,6 +6,7 @@ import { ambiencePrompt, spotsPrompt } from "./sfx";
 import { suggestPrompt } from "./overlays";
 import { describePrompt } from "./storyboard";
 import { youtubePrompt } from "./publish";
+import { pickPrompt } from "./shorts";
 import { translatePrompt } from "./translate";
 import {
   chapterPrompt,
@@ -37,6 +38,7 @@ const builders: Record<string, (p: Record<string, unknown>) => string> = {
   facts_verify: (p) => verifyPrompt(String(p.language), p.claims as ExtractedClaim[]),
   translate: translatePrompt,
   youtube: youtubePrompt,
+  shorts_pick: pickPrompt,
 };
 
 describe("prompts", () => {

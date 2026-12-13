@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { LANGUAGES, type Language, type Narration } from "../../engine/types";
 import { genreOf, genreTheme, narrationWithGenre } from "../../lib/genres";
-import { isShort, NARRATION_OPTIONS, narrationOf, narrationWords, SHORT_SECONDS, SHORT_SHOT_LENGTHS, withBrief, WORDS_PER_MINUTE } from "../../lib/wizard";
+import { isShort, NARRATION_OPTIONS, narrationOf, narrationWords, SHORT_GENRES, SHORT_SECONDS, SHORT_SHOT_LENGTHS, withBrief, WORDS_PER_MINUTE } from "../../lib/wizard";
 import { setTheme } from "../../motion/edit";
 import { graphicsTrack } from "../../motion/graphics";
 import { useProject } from "../../state/projectStore";
@@ -17,7 +17,8 @@ export function NarrationStep() {
     update((p) => withBrief(p, (b) => ({ ...b, narration: { ...narration, ...change } })));
   const short = isShort(narration);
   const words = narrationWords(narration);
-  const optionsOf = (field: Choice): readonly string[] => (short && field === "shot_length" ? SHORT_SHOT_LENGTHS : NARRATION_OPTIONS[field]);
+  const optionsOf = (field: Choice): readonly string[] =>
+    short && field === "shot_length" ? SHORT_SHOT_LENGTHS : short && field === "genre" ? [...SHORT_GENRES, ...NARRATION_OPTIONS.genre] : NARRATION_OPTIONS[field];
   const template = genreOf(narration.genre);
 
   // A genre template brings its narration defaults and its theme of graphics; a theme the

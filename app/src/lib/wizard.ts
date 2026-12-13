@@ -51,6 +51,8 @@ export const WORDS_PER_MINUTE = { slow: 120, medium: 145, fast: 165 } as const;
 /** A Short's narration (ADR 0087): 45 s, scenes of 1.5–3 s. */
 export const SHORT_NARRATION: Partial<Narration> = { format: "short", duration_s: 45, shot_length: "flash", pace: "fast" };
 export const SHORT_SECONDS = { min: 20, max: 60, step: 5 } as const;
+/** Genres made for Shorts (ADR 0088): offered first when the project is a Short. */
+export const SHORT_GENRES = ["fact_of_day", "did_you_know", "myth_or_truth", "top_3"] as const;
 /** Scene lengths offered in a Short. */
 export const SHORT_SHOT_LENGTHS = ["flash", "short"] as const;
 

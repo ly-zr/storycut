@@ -97,6 +97,37 @@ export interface Project {
   /** How the open version was translated; null for a version written in its language. */
   translation?: Translation | null;
   publish: Record<string, unknown>;
+  /** Shorts cut from this long video, and the one that is open (ADR 0088). */
+  shorts?: ShortsState;
+}
+
+/** A Short cut from the long video (ADR 0088): its part of the video and its own 9:16 edit. */
+export interface ShortCut {
+  id: string;
+  title: string;
+  /** A line for the Short's description on YouTube. */
+  description: string;
+  hashtags: string[];
+  /** The part of the long video it was cut from, on the long video's timeline. */
+  start_us: number;
+  end_us: number;
+  /** The Short's edit and its export; while it is open they live in the project instead. */
+  timeline: Timeline;
+  publish: Record<string, unknown>;
+  created_at: number;
+}
+
+/** project.shorts. */
+export interface ShortsState {
+  items: ShortCut[];
+  /** The open Short, and the long video's own parts waiting meanwhile. */
+  open: { id: string; timeline: Timeline; resolution: [number, number]; publish: Record<string, unknown> } | null;
+  /** A shorts.pick job finding moments, and its error. */
+  job_id?: string | null;
+  error?: string | null;
+  /** What was asked of the last search: how many Shorts and how long each. */
+  count?: number;
+  max_s?: number;
 }
 
 /** A name or term and its translation, kept the same in every chapter (ADR 0063). */

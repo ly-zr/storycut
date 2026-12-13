@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { NARRATION_OPTIONS, DEFAULT_NARRATION } from "./wizard";
+import { NARRATION_OPTIONS, DEFAULT_NARRATION, SHORT_GENRES } from "./wizard";
 import { GENRES, genreTheme, longShotUs, musicLine, narrationWithGenre, scriptLines, transitionPools } from "./genres";
 import { CHAPTER_POOL, pickTransitions, SOFT_POOL, TRANSITION_TYPES } from "./transitions";
 
 describe("genre templates", () => {
   it("has a template for every genre of the wizard, with known values", () => {
-    expect(Object.keys(GENRES).sort()).toEqual([...NARRATION_OPTIONS.genre].sort());
+    expect(Object.keys(GENRES).sort()).toEqual([...NARRATION_OPTIONS.genre, ...SHORT_GENRES].sort());
+    for (const id of SHORT_GENRES) expect(GENRES[id]!.format).toBe("short");
+    for (const id of NARRATION_OPTIONS.genre) expect(GENRES[id]!.format).toBeUndefined();
     for (const g of Object.values(GENRES)) {
       expect(g.structure && g.opening && g.ending && g.music).toBeTruthy();
       expect(genreTheme(g.id)).toBe(g.theme);
