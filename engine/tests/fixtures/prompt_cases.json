@@ -174,6 +174,63 @@
   ]
  },
  {
+  "kind": "concepts",
+  "language": "ru",
+  "params": {
+   "topic": {
+    "title": "Падение Константинополя",
+    "summary": "1453",
+    "hook": "Конец империи"
+   },
+   "narration": {
+    "genre": "documentary",
+    "pace": "fast",
+    "format": "short",
+    "duration_s": 40
+   }
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in Russian, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\n\nNarration parameters:\n- genre: documentary\n- style: dramatic\n- mood: epic\n- pace: fast (~165 words per minute)\n- audience: general\n- duration: 40 seconds (~110 words)\n- format: YouTube Short, vertical 9:16, one continuous piece without chapters\n- the very first sentence is the hook: a surprising fact or question, no greeting or intro\n- every sentence adds something new; short sentences, no filler\n- the last sentence leads back into the first one, so the video loops\n\nSuggest 5 different story concepts for this video. They must differ in the angle\n(e.g. chronological, through one person's eyes, as an investigation, from the ending\nbackwards, myth vs reality). Each concept has between 1 and 1\nchapters; each chapter has 2–5 key beats (concrete events, facts, reveals).\nThe first chapter starts with a hook; chapters end with a mini-climax or an open question.\n\nAnswer in JSON:\n{\"concepts\": [{\"title\": \"working title of the video\",\n               \"logline\": \"one or two sentences: the story\",\n               \"angle\": \"how the story is told and why it works\",\n               \"chapters\": [{\"title\": \"chapter title\", \"beats\": [\"key beat\", \"...\"]}]}]}"
+  ]
+ },
+ {
+  "kind": "chapter",
+  "language": "en",
+  "params": {
+   "topic": {
+    "title": "Падение Константинополя",
+    "summary": "1453",
+    "hook": "Конец империи"
+   },
+   "narration": {
+    "genre": "documentary",
+    "pace": "fast",
+    "format": "short",
+    "duration_s": 40
+   },
+   "concept": {
+    "title": "Цепь",
+    "logline": "",
+    "angle": "",
+    "chapters": [
+     {
+      "title": "Цепь",
+      "beats": [
+       "Цепь через Золотой Рог",
+       "Флот Мехмеда"
+      ]
+     }
+    ]
+   },
+   "chapter_index": 0
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in English, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\n\nNarration parameters:\n- genre: documentary\n- style: dramatic\n- mood: epic\n- pace: fast (~165 words per minute)\n- audience: general\n- duration: 40 seconds (~110 words)\n- format: YouTube Short, vertical 9:16, one continuous piece without chapters\n- the very first sentence is the hook: a surprising fact or question, no greeting or intro\n- every sentence adds something new; short sentences, no filler\n- the last sentence leads back into the first one, so the video loops\n\nThe video: \"Цепь\" — \nAngle: \n\nOutline of all chapters:\n1. Цепь: Цепь через Золотой Рог; Флот Мехмеда\n\nWrite the narration of chapter 1 of 1: \"Цепь\".\nKey beats of this chapter:\n- Цепь через Золотой Рог\n- Флот Мехмеда\n\nRequirements:\n- About 110 words (it is read aloud: 165 words per minute).\n- This is the whole Short: open with the hook in the first sentence, keep every sentence short and new, and let the last sentence lead back into the first so the video loops.\n- Spoken language for a voice-over: clear sentences, no headings, lists, stage\n  directions or emojis. Write numbers and dates the way they are read.\n- Do not repeat what earlier chapters already told; continue the story smoothly.\n- Split the text into paragraphs of 2–5 sentences; one paragraph is one thought.\n- When a person or a document is quoted word for word, wrap only the quoted words in\n  [[voice:quote]]…[[/voice]]: another voice reads them. Use it for real quotations only.\n\nAnswer in JSON:\n{\"paragraphs\": [\"first paragraph\", \"second paragraph\", \"...\"]}"
+  ]
+ },
+ {
   "kind": "chapter",
   "language": "ru",
   "params": {

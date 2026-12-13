@@ -144,6 +144,87 @@ export const clearScenes = (): void => SCENES.clear();
 // Historical borders arrive later than the scene that asked for them.
 onBordersChange(clearScenes);
 
+/** Where the 16:9 design lies in the band of a tall frame: its centre this far down (ADR 0087). */
+export const BAND_CENTER = 0.42;
+
+/** A part of the design space (design pixels). */
+export interface DesignRect {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+/**
+ * Where the design space (DESIGN_W×DESIGN_H) lies in a W×H frame: stretched over a 16:9 frame.
+ * In a tall frame (a Short) the part the graphic covers (`content`, the whole design when not
+ * known) is fitted to the width, never larger than in a long video, centred a little above the
+ * middle, clear of the captions below.
+ */
+export function designBox(W: number, H: number, content?: DesignRect | null): { x: number; y: number; sx: number; sy: number } {
+  if (H <= W) return { x: 0, y: 0, sx: W / DESIGN_W, sy: H / DESIGN_H };
+  const c = content ?? { x0: 0, y0: 0, x1: DESIGN_W, y1: DESIGN_H };
+  const cw = Math.max(1, c.x1 - c.x0);
+  const ch = Math.max(1, c.y1 - c.y0);
+  // At most the size of a long video's 1080p (one design pixel per pixel of a 1080-wide frame).
+  const s = content ? Math.min(W / 1080, (W * 0.9) / cw, (H * 0.4) / ch) : W / DESIGN_W;
+  const x = Math.round(W / 2 - ((c.x0 + c.x1) / 2) * s);
+  const y = Math.round(H * BAND_CENTER - ((c.y0 + c.y1) / 2) * s);
+  return { x, y, sx: s, sy: s };
+}
+
+const CONTENT = new WeakMap<Scene, DesignRect | null>();
+/** Scale of the canvas the covered part is measured on. */
+const PROBE = 0.25;
+let probe: OffscreenCanvas | null = null;
+
+/**
+ * The part of the design a graphic covers over its clip (sampled at a few moments, with a
+ * margin), or null when it cannot be measured here. Measured once per scene, so the preview
+ * and the baked frames of the render lay it out alike.
+ */
+export function contentOf(scene: Scene, duration: number): DesignRect | null {
+  if (CONTENT.has(scene)) return CONTENT.get(scene)!;
+  let rect: DesignRect | null = null;
+  const w = Math.round(DESIGN_W * PROBE);
+  const h = Math.round(DESIGN_H * PROBE);
+  if (typeof OffscreenCanvas !== "undefined") {
+    probe ??= new OffscreenCanvas(w, h);
+    const ctx = probe.getContext("2d", { willReadFrequently: true }) as OffscreenCanvasRenderingContext2D | null;
+    if (ctx && typeof ctx.getImageData === "function") {
+      let [x0, y0, x1, y1] = [w, h, -1, -1];
+      for (const share of [0.3, 0.5, 0.7, 0.85]) {
+        ctx.clearRect(0, 0, w, h);
+        ctx.save();
+        ctx.scale(PROBE, PROBE);
+        const t = duration * share;
+        drawScene(ctx as unknown as Ctx2D, scene, { t, frame: Math.round(t * 30), duration });
+        ctx.restore();
+        const data = ctx.getImageData(0, 0, w, h).data;
+        for (let y = 0; y < h; y++)
+          for (let x = 0; x < w; x++)
+            if (data[(y * w + x) * 4 + 3]! > 12) {
+              if (x < x0) x0 = x;
+              if (x > x1) x1 = x;
+              if (y < y0) y0 = y;
+              if (y > y1) y1 = y;
+            }
+      }
+      if (x1 >= x0) {
+        const m = 24;
+        rect = {
+          x0: Math.max(0, x0 / PROBE - m),
+          y0: Math.max(0, y0 / PROBE - m),
+          x1: Math.min(DESIGN_W, (x1 + 1) / PROBE + m),
+          y1: Math.min(DESIGN_H, (y1 + 1) / PROBE + m),
+        };
+      }
+    }
+  }
+  CONTENT.set(scene, rect);
+  return rect;
+}
+
 /**
  * Draws template frame `frame` of a clip on a transparent W×H context (cleared by the caller),
  * at full strength: the clip's fade and opacity are applied when it is laid over the picture.
@@ -163,7 +244,15 @@ export function drawTemplateFrame(
   if (!scene) return;
   const tpl = TEMPLATES[clip.template_id!]!;
   ctx.save();
-  ctx.scale(W / DESIGN_W, H / DESIGN_H);
+  // A tall frame shows the part a graphic covers as large as fits; a full-frame one (a map) whole.
+  const box = designBox(W, H, H > W && !tpl.fullFrame ? contentOf(scene, templateDuration(clip)) : null);
+  // In a tall frame (a Short) a full-frame graphic sits on a dark field, not on the picture.
+  if (box.y > 0 && tpl.fullFrame) {
+    ctx.fillStyle = "rgba(6, 8, 12, 0.92)";
+    ctx.fillRect(0, 0, W, H);
+  }
+  ctx.translate(box.x, box.y);
+  ctx.scale(box.sx, box.sy);
   const env = { t: frame / fps, frame, duration: templateDuration(clip) };
   drawScene(ctx, scene, env);
   if (tpl.fullFrame) theme.finish(ctx, env);

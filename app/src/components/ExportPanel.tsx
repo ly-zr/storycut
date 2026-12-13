@@ -2,7 +2,7 @@ import { Clapperboard, Download, FolderOpen, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isAssembled } from "../lib/assembly";
-import { encoderLabel, exportStage, formatSize, PRESET_SIZE, presetsFor, renderOf, withRender, type ExportPreset } from "../lib/exportVideo";
+import { encoderLabel, exportStage, formatSize, presetSize, presetsFor, renderOf, withRender, type ExportPreset } from "../lib/exportVideo";
 import { submitProjectJob, useJob } from "../lib/jobs";
 import { isTauri, revealPath } from "../lib/platform";
 import { formatDuration } from "../lib/time";
@@ -47,7 +47,7 @@ export function ExportPanel() {
       let graphics: GraphicsKeys;
       let sounds: SoundKeys;
       try {
-        graphics = await bakeGraphics(requireClient(), directory, useProject.getState().project!, PRESET_SIZE[preset], setBaking, abort.signal);
+        graphics = await bakeGraphics(requireClient(), directory, useProject.getState().project!, presetSize(preset, useProject.getState().project!), setBaking, abort.signal);
         // Sounds of graphics are synthesized here too and written to the engine's cache (ADR 0030).
         sounds = await bakeSounds(requireClient(), directory, useProject.getState().project!, abort.signal);
       } finally {

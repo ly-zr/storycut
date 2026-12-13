@@ -45,14 +45,18 @@ def split_key(key: str | None) -> tuple[str, str]:
 
 
 def to_frame(data: bytes, width: int, height: int) -> bytes:
-    """The middle band of a square picture, cut to the frame's shape and size, as PNG."""
+    """The middle of a square picture, cut to the frame's shape and size, as PNG.
+
+    A wide frame keeps a band of rows, a tall one (a Short, ADR 0087) a band of columns.
+    """
     picture = Image.open(io.BytesIO(data)).convert("RGB")
     pw, ph = picture.size
     band = min(ph, round(pw * height / width))
     top = (ph - band) // 2
-    framed = picture.crop((0, top, pw, top + band)).resize(
-        (width, height), Image.Resampling.LANCZOS
-    )
+    cols = min(pw, round(ph * width / height))
+    left = (pw - cols) // 2
+    box = (0, top, pw, top + band) if width >= height else (left, 0, left + cols, ph)
+    framed = picture.crop(box).resize((width, height), Image.Resampling.LANCZOS)
     out = io.BytesIO()
     framed.save(out, format="PNG")
     return out.getvalue()

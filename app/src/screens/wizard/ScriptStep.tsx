@@ -18,7 +18,7 @@ import {
   scriptWords,
   spokenSeconds,
   withScript,
-  WORDS_PER_MINUTE,
+  narrationWords,
 } from "../../lib/wizard";
 import { snapshotBefore, useProject } from "../../state/projectStore";
 import { JobLine } from "./JobLine";
@@ -81,7 +81,7 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
   }
   const concept = brief.concept;
   const words = scriptWords(script);
-  const target = narration.duration_min * WORDS_PER_MINUTE[narration.pace];
+  const target = narrationWords(narration);
   const writing = script.chapters.some((c) => c.job_id);
   const claims = factsOf(project);
   const checking = script.chapters.some((c) => c.facts_job_id);

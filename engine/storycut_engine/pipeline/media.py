@@ -126,11 +126,29 @@ def score(
     source_index: int,
     preferred: MediaKind,
     bonus: float = 3.0,
+    vertical: bool = False,
 ) -> float:
-    """Higher is better: relevance first, then 16:9 landscape, resolution and license."""
+    """Higher is better: relevance first, then 16:9 landscape, resolution and license.
+
+    `vertical`: a Short (ADR 0087) wants tall pictures; wide ones are cropped and lose detail.
+    """
     value = -candidate.rank - 3.0 * query_index - 1.5 * source_index
     # Unknown size (museum APIs, ADR 0047): neither a bonus nor a penalty for shape and size.
-    if candidate.width and candidate.height:
+    if candidate.width and candidate.height and vertical:
+        ratio = candidate.width / candidate.height
+        if ratio <= 0.8:
+            value += 4
+        elif ratio <= 1.05:
+            value += 1
+        elif ratio > 2.0:
+            value -= 3
+        if candidate.height >= 1920:
+            value += 3
+        elif candidate.height >= 1280:
+            value += 1
+        elif candidate.height < 1000:
+            value -= 3
+    elif candidate.width and candidate.height:
         ratio = candidate.width / candidate.height
         if 1.3 <= ratio <= 2.0:
             value += 4
@@ -321,6 +339,8 @@ class SearchParams(BaseModel):
     per_scene: int = Field(PER_SCENE, ge=1, le=24)
     # Download the best candidate of every scene (false: only list candidates).
     download: bool = True
+    # A Short (ADR 0087): tall pictures first.
+    vertical: bool = False
 
 
 class DownloadParams(BaseModel):
@@ -449,7 +469,11 @@ class SceneSearch:
         return found
 
     async def find(
-        self, scene: SceneQuery, want: int, avoid: set[str] | frozenset[str] = frozenset()
+        self,
+        scene: SceneQuery,
+        want: int,
+        avoid: set[str] | frozenset[str] = frozenset(),
+        vertical: bool = False,
     ) -> list[MediaCandidate]:
         """Ranked candidates; sources are asked until `want` of them are not in `avoid`."""
         kinds = kinds_for(scene.shot_type, scene.prefer)
@@ -481,6 +505,7 @@ class SceneSearch:
                             source_index=source_index,
                             preferred=kinds[0],
                             bonus=bonus,
+                            vertical=vertical,
                         )
                         scored[candidate.id] = (value, candidate)
                     if enough():
@@ -537,7 +562,7 @@ def make_handlers(
             item: dict[str, Any] = {"id": scene.id, "candidates": [], "chosen": None, "error": None}
             try:
                 avoid = set(scene.avoid) | used
-                found = await finder.find(scene, params.per_scene, avoid)
+                found = await finder.find(scene, params.per_scene, avoid, params.vertical)
                 fresh = [c for c in found if c.id not in avoid]
                 ranked = (fresh + [c for c in found if c.id in avoid])[: params.per_scene]
                 item["candidates"] = [c.model_dump() for c in ranked]

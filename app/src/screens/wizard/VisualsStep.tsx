@@ -27,6 +27,7 @@ import { scriptOf } from "../../lib/wizard";
 import { requireClient, useEngine } from "../../state/engineStore";
 import { useProject } from "../../state/projectStore";
 import { JobLine } from "./JobLine";
+import { isShortProject } from "../../lib/frame";
 import { sceneSeconds } from "./StoryboardStep";
 
 /** Music and sound libraries share the list of sources but give no pictures (ADR 0033, 0036). */
@@ -99,7 +100,7 @@ export function VisualsStep({
   // Stable handlers: a change of one scene renders only its card.
   const pick = useStable((scene: Scene, c: MediaCandidate) => void submit("media.download", [downloadRequest(scene, c, directory)]));
   const generateOne = useStable(
-    (scene: Scene) => void paint(generateRequests([scene], directory, { bible: bibleOf(useProject.getState().project!) })),
+    (scene: Scene) => void paint(generateRequests([scene], directory, { bible: bibleOf(useProject.getState().project!), vertical: isShortProject(useProject.getState().project!) })),
   );
   const searchOne = useStable(
     (scene: Scene, query: string) => void submit("media.search", [customSearchRequest(useProject.getState().project!, scene, query, directory)]),
@@ -123,6 +124,7 @@ export function VisualsStep({
 
   const chapters = scriptOf(project).chapters;
   const bible = bibleOf(project);
+  const vertical = isShortProject(project);
   const withVisual = scenes.filter((s) => hasVisual(project, s)).length;
   const noQueries = scenes.filter((s) => !s.search_queries.length).length;
   // The first enabled image generator (ADR 0042, 0071).
@@ -141,8 +143,8 @@ export function VisualsStep({
 
   const findMissing = async () => {
     const search = () => submit("media.search", searchRequests(project, toSearch, directory));
-    if (price !== null && toGenerate.length) return ask(generateRequests(toGenerate, directory, { bible }), search);
-    await submit("image.generate", generateRequests(toGenerate, directory, { bible }));
+    if (price !== null && toGenerate.length) return ask(generateRequests(toGenerate, directory, { bible, vertical }), search);
+    await submit("image.generate", generateRequests(toGenerate, directory, { bible, vertical }));
     await search();
   };
 
@@ -195,7 +197,7 @@ export function VisualsStep({
               className="btn"
               disabled={!missingGenerable.length}
               title={t("visuals.generateHint")}
-              onClick={() => paint(generateRequests(missingGenerable, directory, { bible }))}
+              onClick={() => paint(generateRequests(missingGenerable, directory, { bible, vertical }))}
             >
               <Sparkles size={15} />
               {t("visuals.generateMissing", { count: missingGenerable.length })}

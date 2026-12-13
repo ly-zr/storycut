@@ -36,6 +36,9 @@ CONCEPT = {
 }
 TOPIC = {"title": "Падение Константинополя", "summary": "1453", "hook": "Конец империи"}
 NARRATION = {"genre": "top_n", "pace": "fast", "duration_min": 33}
+# A Short (ADR 0087): one chapter, counted in seconds.
+SHORT = {"genre": "documentary", "pace": "fast", "format": "short", "duration_s": 40}
+SHORT_CONCEPT = {"title": "Цепь", "logline": "", "angle": "", "chapters": [CONCEPT["chapters"][0]]}
 
 LONG_EXTRACT = (
     "Падение Константинополя — захват столицы Византийской империи османскими войсками"
@@ -69,6 +72,12 @@ CASES: list[tuple[str, str, dict[str, Any]]] = [
     ("refine", "ru", {"topic": TOPIC, "concept": CONCEPT, "instruction": "больше интриги"}),
     ("merge", "es", {"topic": TOPIC, "concepts": [CONCEPT, CONCEPT]}),
     ("concepts", "en", {"topic": TOPIC, "narration": {"genre": "custom_genre"}}),
+    ("concepts", "ru", {"topic": TOPIC, "narration": SHORT}),
+    (
+        "chapter",
+        "en",
+        {"topic": TOPIC, "narration": SHORT, "concept": SHORT_CONCEPT, "chapter_index": 0},
+    ),
     (
         "chapter",
         "ru",

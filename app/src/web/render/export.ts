@@ -21,6 +21,7 @@ import { mediaKey } from "../pipeline/media";
 import type { KeyValueStore } from "../storage";
 import { integratedLoudness, LoudnessMeter } from "./loudness";
 import { wavHeader } from "./wav";
+import { oriented } from "../../lib/frame";
 
 export const RENDERS_DIR = "renders";
 const RATE = 48_000;
@@ -369,9 +370,12 @@ export function exportHandler(
       throw new Error("this browser has no WebCodecs: export works in Chrome or Edge");
     }
     const projectId = projectIdOf(String(ctx.params.directory ?? ""));
-    const preset = PRESETS[String(ctx.params.preset ?? "youtube_1080p")];
-    if (!preset) throw new Error(`unknown preset: ${String(ctx.params.preset)}`);
+    const named = PRESETS[String(ctx.params.preset ?? "youtube_1080p")];
+    if (!named) throw new Error(`unknown preset: ${String(ctx.params.preset)}`);
     const project = await loadProject(projectId);
+    // A Short renders a tall frame (ADR 0087).
+    const [width, height] = oriented([named.width, named.height], project.settings.resolution);
+    const preset: Preset = { ...named, width, height };
     const fps = project.settings.fps;
     const duration = timelineDuration(project);
     const clips = mainClips(project);

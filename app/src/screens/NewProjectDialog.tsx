@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Modal } from "../components/Modal";
 import { PresetSummary } from "../components/SeriesPresetDialog";
-import { LANGUAGES, type Language } from "../engine/types";
+import { LANGUAGES, type Language, type VideoFormat } from "../engine/types";
 import { isTauri, joinPath, pickFolder, safeFolderName } from "../lib/platform";
 import { parsePreset, type SeriesPreset } from "../lib/seriesPreset";
 import { requireClient, useEngine } from "../state/engineStore";
@@ -14,6 +14,8 @@ export function NewProjectDialog({ onClose, onCreated }: { onClose: () => void; 
   const { t } = useTranslation();
   const [title, setTitle] = useState("");
   const [language, setLanguage] = useState<Language>("ru");
+  // A long video (16:9) or a Short (9:16), chosen once (ADR 0087).
+  const [format, setFormat] = useState<VideoFormat>("long");
   const [parent, setParent] = useState(() => localStorage.getItem(PARENT_KEY) ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -71,7 +73,7 @@ export function NewProjectDialog({ onClose, onCreated }: { onClose: () => void; 
     setBusy(true);
     setError(null);
     try {
-      await useProject.getState().createProject(target, title.trim(), language, preset);
+      await useProject.getState().createProject(target, title.trim(), language, preset, format);
       if (needsFolder) localStorage.setItem(PARENT_KEY, parent.trim());
       onCreated();
     } catch (e) {
@@ -95,6 +97,23 @@ export function NewProjectDialog({ onClose, onCreated }: { onClose: () => void; 
             onChange={(e) => setTitle(e.target.value)}
           />
         </label>
+        <div className="field">
+          <span>{t("newProject.format")}</span>
+          <div className="row">
+            {(["long", "short"] as const).map((f) => (
+              <button
+                key={f}
+                type="button"
+                className={`btn grow${format === f ? " primary" : ""}`}
+                aria-pressed={format === f}
+                onClick={() => setFormat(f)}
+              >
+                {t(`newProject.formats.${f}`)}
+              </button>
+            ))}
+          </div>
+          <p className="faint">{t(`newProject.formatNote.${format}`)}</p>
+        </div>
         {presets.length > 0 && (
           <div className="field">
             <span>{t("series.label")}</span>

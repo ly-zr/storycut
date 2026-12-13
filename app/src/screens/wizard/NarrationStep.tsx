@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { LANGUAGES, type Language, type Narration } from "../../engine/types";
 import { genreOf, genreTheme, narrationWithGenre } from "../../lib/genres";
-import { NARRATION_OPTIONS, narrationOf, withBrief, WORDS_PER_MINUTE } from "../../lib/wizard";
+import { isShort, NARRATION_OPTIONS, narrationOf, narrationWords, SHORT_SECONDS, SHORT_SHOT_LENGTHS, withBrief, WORDS_PER_MINUTE } from "../../lib/wizard";
 import { setTheme } from "../../motion/edit";
 import { graphicsTrack } from "../../motion/graphics";
 import { useProject } from "../../state/projectStore";
@@ -15,7 +15,9 @@ export function NarrationStep() {
   const narration = narrationOf(project);
   const set = (change: Partial<Narration>) =>
     update((p) => withBrief(p, (b) => ({ ...b, narration: { ...narration, ...change } })));
-  const words = narration.duration_min * WORDS_PER_MINUTE[narration.pace];
+  const short = isShort(narration);
+  const words = narrationWords(narration);
+  const optionsOf = (field: Choice): readonly string[] => (short && field === "shot_length" ? SHORT_SHOT_LENGTHS : NARRATION_OPTIONS[field]);
   const template = genreOf(narration.genre);
 
   // A genre template brings its narration defaults and its theme of graphics; a theme the
@@ -39,12 +41,12 @@ export function NarrationStep() {
             <span>{t(`narration.${field}`)}</span>
             <select
               className="select"
-              value={narration[field] ?? NARRATION_OPTIONS[field][0]}
+              value={narration[field] ?? optionsOf(field)[0]}
               onChange={(e) =>
                 field === "genre" ? chooseGenre(e.target.value) : set({ [field]: e.target.value } as Partial<Narration>)
               }
             >
-              {NARRATION_OPTIONS[field].map((value) => (
+              {optionsOf(field).map((value) => (
                 <option key={value} value={value}>
                   {t(`narration.options.${field}.${value}`)}
                 </option>
@@ -67,20 +69,37 @@ export function NarrationStep() {
           </select>
         </label>
       </div>
-      <label className="field">
-        <span>
-          {t("narration.duration")}: <strong>{t("narration.minutes", { count: narration.duration_min })}</strong>
-        </span>
-        <input
-          type="range"
-          min={10}
-          max={60}
-          step={1}
-          value={narration.duration_min}
-          onChange={(e) => set({ duration_min: Number(e.target.value) })}
-        />
-      </label>
-      {template && (
+      {short ? (
+        <label className="field">
+          <span>
+            {t("narration.duration")}: <strong>{t("narration.seconds", { count: narration.duration_s ?? 45 })}</strong>
+          </span>
+          <input
+            type="range"
+            min={SHORT_SECONDS.min}
+            max={SHORT_SECONDS.max}
+            step={SHORT_SECONDS.step}
+            value={narration.duration_s ?? 45}
+            onChange={(e) => set({ duration_s: Number(e.target.value) })}
+          />
+        </label>
+      ) : (
+        <label className="field">
+          <span>
+            {t("narration.duration")}: <strong>{t("narration.minutes", { count: narration.duration_min })}</strong>
+          </span>
+          <input
+            type="range"
+            min={10}
+            max={60}
+            step={1}
+            value={narration.duration_min}
+            onChange={(e) => set({ duration_min: Number(e.target.value) })}
+          />
+        </label>
+      )}
+      {short && <p className="note">{t("narration.shortInfo")}</p>}
+      {template && !short && (
         <p className="note">
           {t(`narration.genreInfo.${template.id}`)}{" "}
           {t("narration.genreTheme", { theme: t(`motion.themes.${template.theme}`) })}

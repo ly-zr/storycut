@@ -1,8 +1,8 @@
 """Pictures from kie.ai (paid, the user's key; ADR 0071).
 
-Each model takes its own input fields; the ones below make a 16:9 landscape picture. The
-prices are approximate (kie.ai's price list, 2026-12) and only shown before a job: the
-balance on kie.ai is the real measure.
+Each model takes its own input fields; the ones below make a 16:9 landscape picture (9:16 for
+a Short, ADR 0087). The prices are approximate (kie.ai's price list, 2026-12) and only shown
+before a job: the balance on kie.ai is the real measure.
 """
 
 from __future__ import annotations
@@ -21,26 +21,27 @@ MAX_BYTES = 30 * 1024 * 1024
 TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 
 
-def _nano_banana(prompt: str, seed: int) -> dict[str, Any]:
-    return {"prompt": prompt, "output_format": "png", "image_size": "16:9"}
+def _nano_banana(prompt: str, seed: int, tall: bool = False) -> dict[str, Any]:
+    return {"prompt": prompt, "output_format": "png", "image_size": "9:16" if tall else "16:9"}
 
 
-def _seedream(prompt: str, seed: int) -> dict[str, Any]:
+def _seedream(prompt: str, seed: int, tall: bool = False) -> dict[str, Any]:
     return {
         "prompt": prompt,
-        "image_size": "landscape_16_9",
+        "image_size": "portrait_16_9" if tall else "landscape_16_9",
         "image_resolution": "1K",
         "max_images": 1,
         "seed": seed,
     }
 
 
-def _ideogram(prompt: str, seed: int) -> dict[str, Any]:
-    return {"prompt": prompt, "rendering_speed": "TURBO", "image_size": "landscape_16_9"}
+def _ideogram(prompt: str, seed: int, tall: bool = False) -> dict[str, Any]:
+    size = "portrait_16_9" if tall else "landscape_16_9"
+    return {"prompt": prompt, "rendering_speed": "TURBO", "image_size": size}
 
 
-def _generic(prompt: str, seed: int) -> dict[str, Any]:
-    return {"prompt": prompt, "aspect_ratio": "16:9"}
+def _generic(prompt: str, seed: int, tall: bool = False) -> dict[str, Any]:
+    return {"prompt": prompt, "aspect_ratio": "9:16" if tall else "16:9"}
 
 
 # Model id → (input builder, approximate USD per picture). The first is the default.
@@ -106,7 +107,7 @@ class KieImageProvider:
         model = self.model(options)
         build = MODELS.get(model, (_generic, 0.0))[0]
         urls = await self.kie.run(
-            key, model, build(prompt, seed), timeout_s=TIMEOUT_S, progress=progress
+            key, model, build(prompt, seed, height > width), timeout_s=TIMEOUT_S, progress=progress
         )
         try:
             response = await self.http.get(urls[0], timeout=120, follow_redirects=True)

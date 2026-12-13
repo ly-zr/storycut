@@ -38,7 +38,16 @@ from ..project.store import PROJECT_FILE
 from . import audio, ducking
 from . import sounds as graphic_sounds
 from .compositor import MainTrackRenderer, RenderError, asset_path, frame_count, frame_time
-from .encode import CPU, PRESETS, Encoder, Preset, is_nvenc, pick_encoder, video_args
+from .encode import (
+    CPU,
+    PRESETS,
+    Encoder,
+    Preset,
+    is_nvenc,
+    oriented,
+    pick_encoder,
+    video_args,
+)
 from .filters import look_of
 from .geometry import clip_end
 from .graphics import GraphicsError, GraphicsRenderer, keep_only
@@ -310,7 +319,7 @@ def export(
         raise RenderError("FFmpeg was not found")
     ffprobe = find_tool("ffprobe", ffmpeg_dir)
     project = load_project(folder)
-    preset = PRESETS[params.preset]
+    preset = oriented(PRESETS[params.preset], project.settings.resolution)
     fps = project.settings.fps
     duration = timeline_duration(project)
     clips = main_clips(project)

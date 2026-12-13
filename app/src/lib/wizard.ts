@@ -48,6 +48,18 @@ export const NARRATION_OPTIONS = {
 
 export const WORDS_PER_MINUTE = { slow: 120, medium: 145, fast: 165 } as const;
 
+/** A Short's narration (ADR 0087): 45 s, scenes of 1.5–3 s. */
+export const SHORT_NARRATION: Partial<Narration> = { format: "short", duration_s: 45, shot_length: "flash", pace: "fast" };
+export const SHORT_SECONDS = { min: 20, max: 60, step: 5 } as const;
+/** Scene lengths offered in a Short. */
+export const SHORT_SHOT_LENGTHS = ["flash", "short"] as const;
+
+export const isShort = (n: Narration): boolean => n.format === "short";
+
+/** How many words the script aims at (same numbers as the engines' `target_words`). */
+export const narrationWords = (n: Narration): number =>
+  isShort(n) ? Math.floor(((n.duration_s ?? 45) * WORDS_PER_MINUTE[n.pace]) / 60) : n.duration_min * WORDS_PER_MINUTE[n.pace];
+
 export const newId = (): string => crypto.randomUUID().replace(/-/g, "");
 
 export const briefOf = (project: Project): Brief => project.brief as Brief;

@@ -20,6 +20,7 @@ import { SHOT_TYPES } from "../engine/types";
 import { audioDurationUs, paragraphVoiceKey, stripMarkup, voiceStatus } from "./voice";
 import { shotLengthOf, SHOT_LENGTHS, type ShotLengthSpec } from "./shotLength";
 import { briefOf, narrationOf, newId, scriptOf, WORDS_PER_MINUTE } from "./wizard";
+import { isShortProject } from "./frame";
 
 /** Silence between paragraphs and between chapters on the narration timeline. */
 export const PARAGRAPH_GAP_US = 300_000;
@@ -450,6 +451,7 @@ export function searchRequests(project: Project, targets: Scene[], directory: st
       sceneIds: batch.map((s) => s.id),
       params: {
         directory,
+        ...(isShortProject(project) ? { vertical: true } : {}),
         download: true,
         scenes: batch.map((s) => ({
           id: s.id,
@@ -472,6 +474,7 @@ export function customSearchRequest(project: Project, scene: Scene, query: strin
     sceneIds: [scene.id],
     params: {
       directory,
+      ...(isShortProject(project) ? { vertical: true } : {}),
       download: false,
       per_scene: 12,
       scenes: [{ id: scene.id, queries: [query], shot_type: scene.shot_type, prefer: narrationOf(project).media ?? "video", avoid: nearbyChosen(scenesOf(project), scene) }],
@@ -493,12 +496,12 @@ export const canGenerate = (scene: Scene): boolean => !!scene.image_prompt.trim(
  * image.generate requests: batches of consecutive scenes with prompts; a new seed each time.
  * `reference`: a picture of the project the new ones look like (IP-Adapter, ADR 0043).
  * `bible`: the project's style bible (ADR 0046): its look, its rules and the characters of each
- * scene (their appearance, reference picture and fixed seed).
+ * scene (their appearance, reference picture and fixed seed). `vertical`: a Short's 9:16 pictures.
  */
 export function generateRequests(
   targets: Scene[],
   directory: string,
-  { reference, bible }: { reference?: string; bible?: StyleBible } = {},
+  { reference, bible, vertical }: { reference?: string; bible?: StyleBible; vertical?: boolean } = {},
 ): SceneJobRequest[] {
   const usable = targets.filter(canGenerate);
   const style = bible ? bibleStyle(bible) : "";
@@ -512,6 +515,8 @@ export function generateRequests(
         directory,
         ...(style ? { style } : {}),
         ...(negative ? { negative } : {}),
+        // A Short's pictures are made 9:16 (ADR 0087).
+        ...(vertical ? { vertical: true } : {}),
         scenes: batch.map((s) => {
           const paint = bible ? scenePaint(s, bible) : { prompt: s.image_prompt.trim(), reference: null, seed: null };
           const ref = reference ?? paint.reference;

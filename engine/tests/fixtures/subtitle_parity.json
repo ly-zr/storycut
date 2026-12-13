@@ -293,6 +293,42 @@
     "uppercase": true,
     "max_chars": 32
    }
+  },
+  {
+   "raw": {
+    "preset": "shorts",
+    "font": "sans",
+    "size": 0.042,
+    "color": "#ffffff",
+    "outline": 0.13,
+    "outline_color": "#000000",
+    "box": false,
+    "box_color": "#000000",
+    "box_opacity": 0.6,
+    "position": "bottom",
+    "margin": 0.27,
+    "highlight": true,
+    "highlight_color": "#ffd23f",
+    "uppercase": true,
+    "max_chars": 16
+   },
+   "style": {
+    "preset": "shorts",
+    "font": "sans",
+    "size": 0.042,
+    "color": "#ffffff",
+    "outline": 0.13,
+    "outline_color": "#000000",
+    "box": false,
+    "box_color": "#000000",
+    "box_opacity": 0.6,
+    "position": "bottom",
+    "margin": 0.27,
+    "highlight": true,
+    "highlight_color": "#ffd23f",
+    "uppercase": true,
+    "max_chars": 16
+   }
   }
  ],
  "layouts": [

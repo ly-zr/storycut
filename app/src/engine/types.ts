@@ -334,8 +334,11 @@ export interface Topic {
 }
 
 export type Pace = "slow" | "medium" | "fast";
-/** How long the storyboard's scenes are: 5–8 s, 8–12 s or 10–15 s (lib/storyboard.ts). */
-export type ShotLength = "short" | "medium" | "long";
+/** How long the storyboard's scenes are: 5–8 s, 8–12 s, 10–15 s, or 1.5–3 s in a Short (lib/storyboard.ts). */
+export type ShotLength = "short" | "medium" | "long" | "flash";
+
+/** A long video (16:9) or a YouTube Short (9:16), chosen when the project is made (ADR 0087). */
+export type VideoFormat = "long" | "short";
 
 export interface Narration {
   genre: string;
@@ -344,6 +347,10 @@ export interface Narration {
   pace: Pace;
   audience: string;
   duration_min: number;
+  /** A Short (ADR 0087); none = a long video. */
+  format?: VideoFormat;
+  /** A Short's length in seconds (15–90). */
+  duration_s?: number;
   /** Length of scenes; older projects have none and keep 5–8 s ("short"). */
   shot_length?: ShotLength;
   /** Moving or still pictures first when the visuals are searched; none = "video". */

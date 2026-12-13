@@ -2,6 +2,7 @@
 // the running job and the last result in publish.render, so the panel survives a restart.
 
 import type { Job, Project } from "../engine/types";
+import { oriented } from "./frame";
 
 export type ExportPreset = "youtube_1080p" | "youtube_1440p" | "youtube_4k" | "master" | "draft_720p";
 export const EXPORT_PRESETS: ExportPreset[] = ["youtube_1080p", "youtube_1440p", "youtube_4k", "master", "draft_720p"];
@@ -13,6 +14,9 @@ export const PRESET_SIZE: Record<ExportPreset, [number, number]> = {
   master: [1920, 1080],
   draft_720p: [1280, 720],
 };
+
+/** The frame a preset renders for a project: turned to 9:16 for a Short (ADR 0087). */
+export const presetSize = (preset: ExportPreset, project: Project): [number, number] => oriented(PRESET_SIZE[preset], project.settings.resolution);
 
 /** Presets the engine can render: the master copy (ProRes, PCM) needs FFmpeg (ADR 0067). */
 export const presetsFor = (masterCopy: boolean): ExportPreset[] => EXPORT_PRESETS.filter((id) => masterCopy || id !== "master");
