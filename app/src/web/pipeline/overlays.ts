@@ -62,6 +62,10 @@ function toScenes(value: unknown): SceneText[] {
   });
 }
 
+/** A Short wants graphics in nearly every scene, big and simple (ADR 0089). */
+export const SHORT_RULE =
+  "\n- This is a vertical Short of under a minute: scenes last 1.5 to 3 seconds and the viewer must be held every second. Give a graphic to nearly every scene, as big and simple as possible: one number, one date, one place, one short term, or a list of at most 3 short items. Keep every text to a few words.";
+
 export function suggestPrompt(params: Obj): string {
   const scenes = toScenes(params.scenes);
   return render("overlays", {
@@ -74,6 +78,7 @@ export function suggestPrompt(params: Obj): string {
     scenes: scenes.map((s, i) => `${i + 1}. ${clean(s.text)}`).join("\n"),
     catalog: catalogText(),
     language_name: languageName(str(params.language || "en")),
+    format_rule: params.format === "short" ? SHORT_RULE : "",
   });
 }
 

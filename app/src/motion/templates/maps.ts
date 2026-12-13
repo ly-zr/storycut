@@ -41,6 +41,7 @@ import {
   emptyBounds,
   extend,
   fitView,
+  focusY,
   graticuleStep,
   isEmpty,
   keepInside,
@@ -56,7 +57,7 @@ import {
   type Bounds,
   type View,
 } from "../map/geo";
-import { DESIGN_H, DESIGN_W, drawText, fitText, measure, type Ctx2D, type FittedText, type Layer } from "../scene";
+import { DESIGN_H, DESIGN_W, drawText, fitText, isTallDesign, measure, safeBottom, safeTop, type Ctx2D, type FittedText, type Layer } from "../scene";
 import type { BuildEnv, MapFrame, Template, TemplateParams, Theme } from "../types";
 import { appear, text } from "./layout";
 
@@ -152,7 +153,7 @@ export function stage(d: MapData | null, camera: Camera, end: number, lang: stri
       const k = scaleOf(view);
       const s = shapes[level(view)];
       const toMap = (ctx: Ctx2D) => {
-        ctx.translate(DESIGN_W / 2, DESIGN_H / 2);
+        ctx.translate(DESIGN_W / 2, focusY());
         ctx.scale(k, k);
         ctx.translate(-view.x, -view.y);
       };
@@ -176,7 +177,7 @@ export function stage(d: MapData | null, camera: Camera, end: number, lang: stri
           ctx.clip(path, "evenodd");
           ctx.translate(view.x, view.y);
           ctx.scale(1 / k, 1 / k);
-          ctx.translate(-DESIGN_W / 2, -DESIGN_H / 2);
+          ctx.translate(-DESIGN_W / 2, -focusY());
         },
       };
     },
@@ -238,15 +239,18 @@ export function titleLayers(env: BuildEnv, title: string, sub: string, end: numb
   const { theme, lang, ctx } = env;
   const m = theme.motion;
   if (!title && !sub) return [];
-  const right = !!o.right;
+  // A tall frame (a Short) has no room for two plates side by side: the date goes under the title.
+  const tall = isTallDesign();
+  const right = !!o.right && !tall;
   const x = right ? DESIGN_W - 112 : 112;
   const align = right ? "right" : "left";
-  const top = 92;
+  const top = 92 + safeTop() + (o.right && tall ? 140 : 0);
   const subStyle = o.bigLine ? theme.text.label : theme.text.kicker;
   const [subPx, subMin] = o.bigLine ? [44, 28] : [26, 20];
-  const main = title ? fitText(ctx, title, theme.text.label, lang, 1000, 1, 44, 28) : null;
-  const second = sub ? fitText(ctx, sub, subStyle, lang, 800, 1, subPx, subMin) : null;
-  const third = next?.text ? fitText(ctx, next.text, subStyle, lang, 800, 1, second?.px ?? subPx, subMin) : null;
+  const room = Math.min(1000, DESIGN_W - 2 * 112);
+  const main = title ? fitText(ctx, title, theme.text.label, lang, room, 1, 44, 28) : null;
+  const second = sub ? fitText(ctx, sub, subStyle, lang, Math.min(800, room), 1, subPx, subMin) : null;
+  const third = next?.text ? fitText(ctx, next.text, subStyle, lang, Math.min(800, room), 1, second?.px ?? subPx, subMin) : null;
   const mainBaseline = top + (main?.px ?? 0);
   const subBaseline = mainBaseline + (second ? second.px * (main ? 1.7 : 1) : 0);
   const width = Math.max(main?.widths[0] ?? 0, second?.widths[0] ?? 0, third?.widths[0] ?? 0);
@@ -412,6 +416,7 @@ export const mapRegion: Template = {
     { key: "map_date", kind: "text", max: 40 },
     VIEW_PARAM,
   ],
+  tall: true,
   build(params: TemplateParams, env: BuildEnv) {
     const { theme, duration: end } = env;
     const d = mapData();
@@ -512,6 +517,7 @@ export const mapPlaces: Template = {
     VIEW_PARAM,
     TIMES_PARAM,
   ],
+  tall: true,
   build(params, env) {
     const { theme, duration: end } = env;
     const d = mapData();
@@ -564,6 +570,7 @@ export const mapBorders: Template = {
     { key: "regions", kind: "regions", max: 600 },
     VIEW_PARAM,
   ],
+  tall: true,
   build(params, env) {
     const { theme, duration: end } = env;
     const m = theme.motion;
@@ -691,6 +698,7 @@ export const mapZoom: Template = {
     { key: "label", kind: "text", max: 80 },
     { key: "caption", kind: "text", max: 80 },
   ],
+  tall: true,
   build(params, env) {
     const { theme, ctx, duration: end } = env;
     const d = mapData();
@@ -839,6 +847,7 @@ export const mapRoute: Template = {
     VIEW_PARAM,
     TIMES_PARAM,
   ],
+  tall: true,
   build(params, env) {
     const { theme, duration: end } = env;
     const m = theme.motion;
@@ -1002,7 +1011,7 @@ export function legendLayers(env: BuildEnv, keys: readonly LegendRow[], end: num
   const rowH = 50;
   const x = 112;
   const keyW = 72;
-  const bottom = DESIGN_H - 92;
+  const bottom = Math.min(DESIGN_H - 92, safeBottom());
   const top = bottom - rows.length * rowH;
   const width = keyW + 24 + Math.max(...rows.map((r) => r.name.widths[0] ?? 0));
   const layers: Layer[] = [

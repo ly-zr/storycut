@@ -15,6 +15,7 @@ import { clipEnd } from "./compositor";
 import { finish } from "./edit";
 import { narrationLayout, retimeScenes, sceneWords, scenesOf, wordStarts } from "./storyboard";
 import { fromClipType, type TransitionType } from "./transitions";
+import { isShortProject } from "./frame";
 import { scriptOf, withScript } from "./wizard";
 
 /** Kind ids of engine/storycut_engine/prompts/spots.json; "whoosh" is for transitions only. */
@@ -37,6 +38,21 @@ export const DENSITY_RULES: Record<SfxDensity, DensityRule> = {
   moderate: { minStrength: 2, gapUs: 15_000_000, whoosh: "motion" },
   cinematic: { minStrength: 1, gapUs: 6_000_000, whoosh: "all" },
 };
+
+/** Effects in a Short come closer (ADR 0089): the gap is a sixth, never under this. */
+export const SHORT_MIN_GAP_US = 2_500_000;
+
+/** The rule laid by: the chosen density, livelier in a Short (any strength, whooshes on every moving transition). */
+export function ruleOf(project: Project): DensityRule {
+  const density = densityOf(project);
+  const base = DENSITY_RULES[density];
+  if (!isShortProject(project)) return base;
+  return {
+    minStrength: Math.max(1, base.minStrength - 1),
+    gapUs: Math.max(SHORT_MIN_GAP_US, Math.round(base.gapUs / 6)),
+    whoosh: density === "minimal" ? "motion" : "all",
+  };
+}
 
 /** The level of an effect of strength 2 (LUFS): heard, yet under the voice (−16). */
 export const SPOT_LUFS = -30;
@@ -232,7 +248,7 @@ export function whooshPoints(project: Project, rule: DensityRule): SpotAt[] {
 
 /** Every effect the density would lay, before the spacing rules. */
 export function spotCandidates(project: Project): SpotAt[] {
-  const rule = DENSITY_RULES[densityOf(project)];
+  const rule = ruleOf(project);
   const chapters = scriptOf(project).chapters.filter((c) => spotsOf(c).cues.length);
   const out: SpotAt[] = [];
   if (chapters.length) {
@@ -277,7 +293,7 @@ export interface SpotPlacement {
  * graphic sound. Null when the spot track is locked.
  */
 export function placeSpots(project: Project, timeline: Timeline, newId: () => string): SpotPlacement | null {
-  const rule = DENSITY_RULES[densityOf(project)];
+  const rule = ruleOf(project);
   const wanted = spotCandidates({ ...project, timeline });
   const existing = spotsTrackOf(timeline);
   if (existing?.locked) return null;

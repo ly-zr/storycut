@@ -91,6 +91,8 @@ export function seededRandom(seed: string): () => number {
 
 /** Zoom change of a clip: noticeable but calm, about 3% a second, 10–22% in all. */
 export const zoomAmount = (durationUs: number): number => clamp((durationUs / 1e6) * 0.03, 0.1, 0.22);
+/** A Short keeps moving (ADR 0089): about 8% a second, 14–28% in all. */
+export const livelyZoomAmount = (durationUs: number): number => clamp((durationUs / 1e6) * 0.08, 0.14, 0.28);
 
 /** Points worth moving towards when nothing better is known: the thirds of the frame. */
 const FOCUS = [
@@ -106,6 +108,8 @@ export interface MotionContext {
   previous: KenBurnsPattern | null;
   /** The last zoom direction used ("zoom_in" or "zoom_out"), to alternate them. */
   lastZoom: "zoom_in" | "zoom_out" | null;
+  /** A Short: stronger motion. */
+  lively?: boolean;
 }
 
 /**
@@ -129,7 +133,7 @@ export function chooseMotion(
     return { type: "ken_burns", pattern: "drift", from: { zoom: 1, ...centre }, to: { zoom: 1.03, ...centre }, easing: "linear" };
   }
   const aspect = srcW / srcH;
-  const amount = zoomAmount(durationUs);
+  const amount = ctx.lively ? livelyZoomAmount(durationUs) : zoomAmount(durationUs);
   const options: KenBurnsPattern[] = [];
   const zoomNext = ctx.lastZoom === "zoom_in" ? "zoom_out" : "zoom_in";
   if (aspect < outAspect * 0.85) {

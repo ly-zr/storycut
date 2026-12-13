@@ -7,7 +7,7 @@ import type { Clip, Timeline, Track } from "../engine/types";
 import { clipsAt, fadeAt, sourceTime } from "../lib/compositor";
 import { loadMapData, mapData } from "./map/data";
 import { forgetFailedBorders, onBordersChange, settleBorders } from "./map/history";
-import { DESIGN_H, DESIGN_W, drawScene, type Ctx2D, type Scene } from "./scene";
+import { DESIGN_H, DESIGN_W, drawScene, TALL_DESIGN, withDesign, type Ctx2D, type Scene } from "./scene";
 import { armyCompare } from "./templates/armies";
 import { battleScheme } from "./templates/battle";
 import { detailOutline, documentFrame, magnifier, pointer } from "./templates/accents";
@@ -113,16 +113,20 @@ export const templateDuration = (clip: Clip): number => clip.out_us / 1e6;
 const SCENES = new Map<string, Scene>();
 const MAX_SCENES = 48;
 
-export function sceneKey(clip: Clip, theme: Theme, lang: string, thumbnail = false): string {
+export function sceneKey(clip: Clip, theme: Theme, lang: string, thumbnail = false, tall = false): string {
   const tpl = TEMPLATES[clip.template_id ?? ""]!;
-  return JSON.stringify([tpl.id, tpl.version, theme.id, theme.version, lang, templateDuration(clip), paramsOf(clip), thumbnail]);
+  return JSON.stringify([tpl.id, tpl.version, theme.id, theme.version, lang, templateDuration(clip), paramsOf(clip), thumbnail, tall]);
 }
 
-/** The scene of a clip (built once and kept while it is drawn). */
-export function sceneOf(clip: Clip, theme: Theme, lang: string, ctx: Ctx2D, thumbnail = false): Scene | null {
+/** True when a template is laid out tall in a W×H frame (a Short's, ADR 0089). */
+export const tallIn = (tpl: Template | undefined, W: number, H: number): boolean => !!tpl?.tall && H > W;
+
+/** The scene of a clip (built once and kept while it is drawn); `tall` builds its Short's layout. */
+export function sceneOf(clip: Clip, theme: Theme, lang: string, ctx: Ctx2D, thumbnail = false, tall = false): Scene | null {
   const tpl = TEMPLATES[clip.template_id ?? ""];
   if (!tpl) return null;
-  const key = sceneKey(clip, theme, lang, thumbnail);
+  if (tall && !tpl.tall) tall = false;
+  const key = sceneKey(clip, theme, lang, thumbnail, tall);
   let scene = SCENES.get(key);
   if (scene) {
     SCENES.delete(key);
@@ -131,7 +135,8 @@ export function sceneOf(clip: Clip, theme: Theme, lang: string, ctx: Ctx2D, thum
   }
   ctx.save();
   const build = theme.overrides?.[tpl.id] ?? tpl.build;
-  scene = build(paramsOf(clip), { theme, lang, duration: templateDuration(clip), ctx, thumbnail });
+  const env = { theme, lang, duration: templateDuration(clip), ctx, thumbnail, tall };
+  scene = tall ? withDesign(TALL_DESIGN[0], TALL_DESIGN[1], () => build(paramsOf(clip), env)) : build(paramsOf(clip), env);
   ctx.restore();
   SCENES.set(key, scene);
   while (SCENES.size > MAX_SCENES) SCENES.delete(SCENES.keys().next().value!);
@@ -240,9 +245,22 @@ export function drawTemplateFrame(
   H: number,
   thumbnail = false,
 ): void {
-  const scene = sceneOf(clip, theme, lang, ctx, thumbnail);
-  if (!scene) return;
-  const tpl = TEMPLATES[clip.template_id!]!;
+  const tpl = TEMPLATES[clip.template_id ?? ""];
+  const tall = tallIn(tpl, W, H);
+  const scene = sceneOf(clip, theme, lang, ctx, thumbnail, tall);
+  if (!scene || !tpl) return;
+  const env = { t: frame / fps, frame, duration: templateDuration(clip) };
+  if (tall) {
+    // Its own tall layout fills the frame of a Short (ADR 0089).
+    ctx.save();
+    ctx.scale(W / TALL_DESIGN[0], H / TALL_DESIGN[1]);
+    withDesign(TALL_DESIGN[0], TALL_DESIGN[1], () => {
+      drawScene(ctx, scene, env);
+      if (tpl.fullFrame) theme.finish(ctx, env);
+    });
+    ctx.restore();
+    return;
+  }
   ctx.save();
   // A tall frame shows the part a graphic covers as large as fits; a full-frame one (a map) whole.
   const box = designBox(W, H, H > W && !tpl.fullFrame ? contentOf(scene, templateDuration(clip)) : null);
@@ -253,7 +271,6 @@ export function drawTemplateFrame(
   }
   ctx.translate(box.x, box.y);
   ctx.scale(box.sx, box.sy);
-  const env = { t: frame / fps, frame, duration: templateDuration(clip) };
   drawScene(ctx, scene, env);
   if (tpl.fullFrame) theme.finish(ctx, env);
   ctx.restore();

@@ -6,7 +6,7 @@
 
 import type { EngineApi } from "../engine/api";
 import type { Clip, Project } from "../engine/types";
-import { drawTemplateFrame, frameRange, graphicClips, loadGraphicsAssets, paramsOf, TEMPLATES, themeOf } from "./graphics";
+import { drawTemplateFrame, frameRange, graphicClips, loadGraphicsAssets, paramsOf, tallIn, TEMPLATES, themeOf } from "./graphics";
 import type { Ctx2D } from "./scene";
 
 /** Bump when baking itself changes (manifest, cropping). */
@@ -47,6 +47,8 @@ export function bakeDescription(clip: Clip, project: Project, size: [number, num
     range: frameRange(clip, fps),
     fps,
     size,
+    // A Short's own tall layout (ADR 0089) draws other frames than the fitted wide one.
+    ...(tallIn(tpl, size[0], size[1]) ? { tall: true } : {}),
   };
 }
 

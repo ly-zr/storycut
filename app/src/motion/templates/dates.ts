@@ -3,7 +3,7 @@
 // the theme.
 
 import { eased, inOut, progress, tween } from "../keys";
-import { DESIGN_H, DESIGN_W, drawText, fitText, measure, type FittedText, type Layer } from "../scene";
+import { DESIGN_H, DESIGN_W, drawText, fitText, isTallDesign, measure, middleY, roomFor, safeBottom, tallPx, type FittedText, type Layer } from "../scene";
 import type { Template } from "../types";
 import { appear, backdropLayer, shown, text, titleBlock } from "./layout";
 
@@ -16,15 +16,16 @@ export const yearsLater: Template = {
     { key: "text", kind: "multiline", max: 80 },
     { key: "caption", kind: "text", max: 60 },
   ],
+  tall: true,
   build(params, env) {
     const { theme, lang, duration, ctx } = env;
     const m = theme.motion;
-    const title = fitText(ctx, text(params, "text"), theme.text.display, lang, 1500, 2, 104, 56);
+    const title = fitText(ctx, text(params, "text"), theme.text.display, lang, roomFor(1500), isTallDesign() ? 4 : 2, 104, 56);
     const captionText = text(params, "caption");
     const capPx = 30;
     const lineH = title.px * 1.12;
     const blockH = lineH * title.lines.length + (captionText ? 60 + capPx * 1.4 : 40);
-    const firstBaseline = (DESIGN_H - blockH) / 2 + title.px * 0.88;
+    const firstBaseline = middleY() - blockH / 2 + title.px * 0.88;
     const ruleY = firstBaseline + lineH * (title.lines.length - 1) + title.px * 0.42 + 26;
     const end = duration;
     const t0 = 0.2;
@@ -66,6 +67,7 @@ export const yearCounter: Template = {
     { key: "to", kind: "text", max: 12 },
     { key: "caption", kind: "multiline", max: 140 },
   ],
+  tall: true,
   build(params, env) {
     const { theme, lang, duration, ctx } = env;
     const m = theme.motion;
@@ -76,13 +78,13 @@ export const yearCounter: Template = {
     const counting = from !== null && to !== null;
     // The size is fitted to the widest number the counter passes (all digits are about as wide).
     const widest = counting ? String(Math.abs(from) > Math.abs(to) ? from : to) : toText;
-    const num = fitText(ctx, widest || "0", theme.text.number, lang, 1100, 1, 120, 56);
+    const num = fitText(ctx, widest || "0", theme.text.number, lang, roomFor(1100, x), 1, tallPx(120, 1.6), 56);
     const numW = (s: string) => measure(ctx, s, theme.text.number, num.px);
     const width0 = counting ? Math.max(numW(String(from)), numW(String(to))) : numW(toText);
     const captionText = text(params, "caption");
-    const cap = captionText ? fitText(ctx, captionText, theme.text.caption, lang, 900, 2, 26, 20) : null;
+    const cap = captionText ? fitText(ctx, captionText, theme.text.caption, lang, roomFor(900, x), isTallDesign() ? 3 : 2, tallPx(26), 20) : null;
     const capLineH = cap ? cap.px * 1.35 : 0;
-    const bottom = DESIGN_H - 68;
+    const bottom = Math.min(DESIGN_H - 68, safeBottom());
     const capBaseline = cap ? bottom - capLineH * (cap.lines.length - 1) : bottom;
     const numBaseline = cap ? capBaseline - cap.px * 2.1 : bottom;
     const ruleY = numBaseline - num.px * 0.86 - 10;

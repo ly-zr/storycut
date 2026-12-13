@@ -3,7 +3,7 @@
 
 import { clamp01, inOut, progress, type Prop } from "../keys";
 import { drawRevealLine, lineStarts, revealSpan } from "../reveal";
-import { DESIGN_W, drawText, fitText, type FittedText, type Layer, type TextStyle } from "../scene";
+import { DESIGN_W, drawText, fitText, isTallDesign, roomFor, safeTop, type FittedText, type Layer, type TextStyle } from "../scene";
 import type { BuildEnv, TemplateParams, Theme, ThemeMotion } from "../types";
 
 export const text = (params: TemplateParams, key: string): string => (params[key] ?? "").trim();
@@ -92,19 +92,22 @@ export function heading(env: BuildEnv, title: string, sub: string, end: number):
   if (!title && !sub) return { layers: [], done: t0 };
   const layers: Layer[] = [];
   let done = t0;
-  const baseline = 182;
+  const baseline = 182 + safeTop();
+  let last = baseline;
   if (title) {
-    const fit = fitText(ctx, title, theme.text.display, lang, 1560, 1, 62, 32);
+    // A Short's narrow frame lets the title take two lines (ADR 0089).
+    const fit = fitText(ctx, title, theme.text.display, lang, roomFor(1560), isTallDesign() ? 2 : 1, 62, 32);
     const block = titleBlock(theme, fit, theme.text.display, DESIGN_W / 2, baseline, fit.px * 1.1, "center", t0, end);
     layers.push(block.layer);
     done = block.done;
+    last = baseline + fit.px * 1.1 * (fit.lines.length - 1);
   }
   if (sub) {
     const line = shown(sub, theme.text.kicker.uppercase, lang);
     const at = title ? done + m.stagger * 0.5 : t0;
     layers.push({
       props: appear(m, at, end),
-      draw: (c) => drawText(c, line, DESIGN_W / 2, title ? baseline + 58 : baseline, theme.text.kicker, 26, { align: "center" }),
+      draw: (c) => drawText(c, line, DESIGN_W / 2, title ? last + 58 : baseline, theme.text.kicker, 26, { align: "center" }),
     });
     done = at;
   }

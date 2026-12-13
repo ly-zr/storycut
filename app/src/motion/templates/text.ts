@@ -4,7 +4,7 @@
 
 import { clamp01, inOut, tween } from "../keys";
 import { drawRevealLine, lineStarts, revealSpan } from "../reveal";
-import { DESIGN_H, DESIGN_W, drawText, fitText, type Layer } from "../scene";
+import { DESIGN_H, DESIGN_W, drawText, fitText, isTallDesign, middleY, roomFor, safeBottom, safeTop, tallPx, type Layer } from "../scene";
 import type { BuildEnv, Template } from "../types";
 import { appear, backdropLayer, shown, text, typed } from "./layout";
 
@@ -17,15 +17,16 @@ export const chapterTitle: Template = {
     { key: "kicker", kind: "text", max: 80 },
     { key: "title", kind: "multiline", max: 160 },
   ],
+  tall: true,
   build(params, env: BuildEnv) {
     const { theme, lang, duration, ctx } = env;
     const m = theme.motion;
     const kicker = text(params, "kicker");
-    const title = fitText(ctx, text(params, "title"), theme.text.display, lang, 1560, 2, 120, 60);
+    const title = fitText(ctx, text(params, "title"), theme.text.display, lang, roomFor(1560), isTallDesign() ? 4 : 2, 120, 60);
     const kickerPx = 34;
     const lineH = title.px * 1.12;
     const blockH = (kicker ? kickerPx * 2.2 : 0) + lineH * title.lines.length + 70;
-    let y = (DESIGN_H - blockH) / 2;
+    let y = middleY() - blockH / 2;
     const kickerY = y + kickerPx;
     if (kicker) y += kickerPx * 2.2;
     const firstBaseline = y + title.px * 0.88;
@@ -93,15 +94,17 @@ export const bigDate: Template = {
     { key: "date", kind: "text", max: 60 },
     { key: "caption", kind: "multiline", max: 160 },
   ],
+  tall: true,
   build(params, env) {
     const { theme, lang, duration, ctx } = env;
     const m = theme.motion;
     const x = 96;
-    const date = fitText(ctx, text(params, "date"), theme.text.number, lang, 1180, 1, 64, 40);
+    const date = fitText(ctx, text(params, "date"), theme.text.number, lang, roomFor(1180, x), 1, tallPx(64, 1.7), 40);
     const captionText = text(params, "caption");
-    const cap = captionText ? fitText(ctx, captionText, theme.text.caption, lang, 900, 2, 24, 20) : null;
+    const cap = captionText ? fitText(ctx, captionText, theme.text.caption, lang, roomFor(900, x), isTallDesign() ? 3 : 2, tallPx(24), 20) : null;
     const capLineH = cap ? cap.px * 1.35 : 0;
-    const bottom = DESIGN_H - 68;
+    // A Short keeps it above the captions (ADR 0089).
+    const bottom = Math.min(DESIGN_H - 68, safeBottom());
     const capBaseline = cap ? bottom - capLineH * (cap.lines.length - 1) : bottom;
     const dateBaseline = cap ? capBaseline - cap.px * 2.1 : bottom;
     const ruleY = dateBaseline - date.px - 6;
@@ -142,14 +145,15 @@ export const placeCaption: Template = {
     { key: "place", kind: "text", max: 80 },
     { key: "year", kind: "text", max: 40 },
   ],
+  tall: true,
   build(params, env) {
     const { theme, lang, duration, ctx } = env;
     const m = theme.motion;
     const x = 120;
-    const top = 96;
-    const place = fitText(ctx, text(params, "place"), theme.text.label, lang, 1100, 1, 40, 26);
+    const top = 96 + safeTop();
+    const place = fitText(ctx, text(params, "place"), theme.text.label, lang, roomFor(1100, x), 1, tallPx(40), 26);
     const yearText = text(params, "year");
-    const year = yearText ? fitText(ctx, yearText, theme.text.kicker, lang, 700, 1, 28, 20) : null;
+    const year = yearText ? fitText(ctx, yearText, theme.text.kicker, lang, roomFor(700, x), 1, tallPx(28), 20) : null;
     const placeBaseline = top + place.px;
     const yearBaseline = placeBaseline + (year ? year.px * 1.7 : 0);
     const width = Math.max(place.widths[0] ?? 0, year?.widths[0] ?? 0);
@@ -190,10 +194,11 @@ export const quote: Template = {
     { key: "quote", kind: "multiline", max: 320 },
     { key: "author", kind: "text", max: 80 },
   ],
+  tall: true,
   build(params, env) {
     const { theme, lang, duration, ctx } = env;
     const m = theme.motion;
-    const fit = fitText(ctx, text(params, "quote"), theme.text.quote, lang, 1240, 6, 76, 32);
+    const fit = fitText(ctx, text(params, "quote"), theme.text.quote, lang, roomFor(1240, 100), isTallDesign() ? 9 : 6, 76, 32);
     const lineH = fit.px * 1.42;
     const authorText = text(params, "author");
     const authorPx = 26;
@@ -201,7 +206,7 @@ export const quote: Template = {
     const blockH = lineH * fit.lines.length + (author ? authorPx * 2.8 : 0);
     const width = Math.max(...fit.widths);
     const left = (DESIGN_W - width) / 2;
-    const top = (DESIGN_H - blockH) / 2;
+    const top = middleY() - blockH / 2;
     const firstBaseline = top + fit.px * 0.9;
     const authorBaseline = firstBaseline + lineH * (fit.lines.length - 1) + authorPx * 2.8;
     const box = { x: left, y: top, w: width, h: (author ? authorBaseline + 8 : firstBaseline + lineH * (fit.lines.length - 1) + fit.px * 0.3) - top };
@@ -240,18 +245,19 @@ export const keyTerm: Template = {
     { key: "term", kind: "text", max: 60 },
     { key: "definition", kind: "multiline", max: 220 },
   ],
+  tall: true,
   build(params, env) {
     const { theme, lang, duration, ctx } = env;
     const m = theme.motion;
-    const x = 140;
-    const top = 150;
-    const term = fitText(ctx, text(params, "term"), theme.text.label, lang, 960, 2, 92, 40);
+    const x = isTallDesign() ? 90 : 140;
+    const top = 150 + safeTop();
+    const term = fitText(ctx, text(params, "term"), theme.text.label, lang, roomFor(960, x), 2, tallPx(92, 1.3), 40);
     const termLineH = term.px * 1.1;
     const termBaseline = top + term.px * 0.85;
     const lastTerm = termBaseline + termLineH * (term.lines.length - 1);
     const ruleY = lastTerm + term.px * 0.42 + 4;
     const defText = text(params, "definition");
-    const def = defText ? fitText(ctx, defText, theme.text.caption, lang, 780, 4, 34, 22) : null;
+    const def = defText ? fitText(ctx, defText, theme.text.caption, lang, roomFor(780, x), isTallDesign() ? 6 : 4, tallPx(34, 1.4), 22) : null;
     const defLineH = def ? def.px * 1.4 : 0;
     const defBaseline = ruleY + 26 + (def?.px ?? 0);
     const bottom = def ? defBaseline + defLineH * (def.lines.length - 1) + 10 : ruleY + 6;
@@ -291,14 +297,15 @@ export const lowerThird: Template = {
     { key: "name", kind: "text", max: 80 },
     { key: "role", kind: "multiline", max: 140 },
   ],
+  tall: true,
   build(params, env) {
     const { theme, lang, duration, ctx } = env;
     const m = theme.motion;
-    const x = 170;
-    const bottom = DESIGN_H - 120;
-    const name = fitText(ctx, text(params, "name"), theme.text.label, lang, 920, 1, 52, 30);
+    const x = isTallDesign() ? 110 : 170;
+    const bottom = Math.min(DESIGN_H - 120, safeBottom());
+    const name = fitText(ctx, text(params, "name"), theme.text.label, lang, roomFor(920, x), 1, tallPx(52), 30);
     const roleText = text(params, "role");
-    const role = roleText ? fitText(ctx, roleText, theme.text.caption, lang, 920, 2, 30, 20) : null;
+    const role = roleText ? fitText(ctx, roleText, theme.text.caption, lang, roomFor(920, x), isTallDesign() ? 3 : 2, tallPx(30), 20) : null;
     const roleLineH = role ? role.px * 1.35 : 0;
     const roleBaseline = role ? bottom - roleLineH * (role.lines.length - 1) : bottom;
     const nameBaseline = role ? roleBaseline - role.px * 1.9 : bottom;

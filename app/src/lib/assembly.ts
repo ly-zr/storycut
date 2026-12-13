@@ -7,10 +7,12 @@ import type { Clip, Marker, MediaAsset, Project, Scene, Timeline, Track, TrackKi
 import { chooseMotion, isKenBurns, seededRandom, type KenBurnsMotion, type MotionContext } from "./kenBurns";
 import { hasVisual, narrationLayout, retimeScenes, type NarrationLayout } from "./storyboard";
 import { styleOf, subtitleClips } from "./subtitles";
-import { pickTransitions, toClipType } from "./transitions";
+import { pickTransitions, SHORT_POOLS, toClipType } from "./transitions";
 import { assemblyLook, assemblyPools } from "./seriesPreset";
 import { BOOKEND_JOINT_US, bookendClip, bookendsOf, briefWithBookends, introUs, shiftForBookends, type Bookends } from "./bookends";
 import { durationsOf, framedTimes, moveFollowing, sceneTimesOf } from "./retime";
+import { isShortProject } from "./frame";
+import { segmentWindow } from "./voice";
 import { scriptOf } from "./wizard";
 
 /** Silence before the voice starts, and the picture held after it ends. */
@@ -20,8 +22,18 @@ export const TAIL_US = 2_000_000;
 export const FADE_IN_US = 500_000;
 export const FADE_OUT_US = 1_500_000;
 
+/** A Short starts talking at once, ends right after the voice and loops back (ADR 0089). */
+export const SHORT_LEAD_IN_US = 100_000;
+export const SHORT_TAIL_US = 300_000;
+/** The first frame comes back at the end of a Short: dissolve, then held. */
+export const LOOP_JOINT_US = 250_000;
+export const LOOP_HOLD_US = 350_000;
+
+const isShort = (project: Pick<Project, "settings">): boolean => isShortProject(project as Project);
+
 /** Where the voice starts: after the intro (ADR 0060) and a moment of silence. */
-export const narrationStartUs = (project: Pick<Project, "assets" | "brief">): number => introUs(project) + LEAD_IN_US;
+export const narrationStartUs = (project: Pick<Project, "assets" | "brief" | "settings">): number =>
+  introUs(project) + (isShort(project) ? SHORT_LEAD_IN_US : LEAD_IN_US);
 
 const TRACK_KINDS: TrackKind[] = ["graphics", "overlay_video", "main_video", "voice", "music", "sfx", "subtitles"];
 
@@ -100,6 +112,7 @@ function sceneMotion(scene: Scene | undefined): KenBurnsMotion | null {
 }
 
 function mainClips(project: Project, scenes: Scene[], slots: Slot[], bookends: Bookends): Clip[] {
+  const short = isShort(project);
   const byId = new Map(scenes.map((s) => [s.id, s]));
   const [outW, outH] = project.settings.resolution;
   const aspect = outW / outH;
@@ -110,10 +123,10 @@ function mainClips(project: Project, scenes: Scene[], slots: Slot[], bookends: B
       chapterBreak: slot.chapterId !== slots[i]!.chapterId,
     })),
     (index) => seededRandom(`transition:${slots[index + 1]!.sceneIds[0]}`),
-    assemblyPools(project),
+    short ? SHORT_POOLS : assemblyPools(project),
   );
   const look = assemblyLook(project);
-  const ctx: MotionContext = { previous: null, lastZoom: null };
+  const ctx: MotionContext = { previous: null, lastZoom: null, lively: short };
   return slots.map((slot, i) => {
     const inPick = i > 0 ? picks[i - 1] : null;
     const outPick = i < slots.length - 1 ? picks[i] : null;
@@ -133,7 +146,7 @@ function mainClips(project: Project, scenes: Scene[], slots: Slot[], bookends: B
           asset.height || outH,
           aspect,
           ctx,
-          scene?.motion.type === "static" ? "static" : "ken_burns",
+          scene?.motion.type === "static" && !short ? "static" : "ken_burns",
         );
       ctx.previous = motion.pattern;
       if (motion.pattern === "zoom_in" || motion.pattern === "zoom_out") ctx.lastZoom = motion.pattern;
@@ -142,29 +155,52 @@ function mainClips(project: Project, scenes: Scene[], slots: Slot[], bookends: B
     if (inPick) clip.transition_in = { type: toClipType(inPick.type), duration_us: inPick.duration_us };
     // The intro dissolves into the first picture, the last one into the outro.
     if (i === 0 && bookends.intro) clip.transition_in = { type: toClipType("fade"), duration_us: BOOKEND_JOINT_US };
-    else if (i === 0) clip.fade_in_us = FADE_IN_US;
-    if (i === slots.length - 1 && !bookends.outro) clip.fade_out_us = FADE_OUT_US;
+    else if (i === 0 && !short) clip.fade_in_us = FADE_IN_US;
+    if (i === slots.length - 1 && !bookends.outro && !short) clip.fade_out_us = FADE_OUT_US;
     if (look.length) clip.filters = JSON.parse(JSON.stringify(look)) as Clip["filters"];
     clip.params = { scene_ids: slot.sceneIds };
     return clip;
   });
 }
 
+/**
+ * The loop of a Short (ADR 0089): the first frame (its picture, where its motion starts, its
+ * look) dissolves in after the last clip and is held, so a replay goes on without a jump.
+ */
+export function loopClip(first: Clip, at: number): Clip {
+  const clip: Clip = JSON.parse(JSON.stringify(first)) as Clip;
+  const length = LOOP_JOINT_US + LOOP_HOLD_US;
+  clip.id = "main_loop";
+  clip.start_us = at - Math.floor(LOOP_JOINT_US / 2);
+  clip.out_us = clip.in_us + Math.round(length * clip.speed);
+  clip.fade_in_us = 0;
+  clip.fade_out_us = 0;
+  clip.transition_in = { type: toClipType("fade"), duration_us: LOOP_JOINT_US };
+  if (isKenBurns(first.motion)) clip.motion = { ...first.motion, to: { ...first.motion.from } } as unknown as Record<string, unknown>;
+  clip.params = { ...clip.params, scene_ids: [], loop: true };
+  return clip;
+}
+
 function voiceClips(project: Project, layout: NarrationLayout): Clip[] {
   const paragraphs = new Map(scriptOf(project).chapters.flatMap((c) => c.paragraphs.map((p) => [p.id, p] as const)));
   const clips: Clip[] = [];
+  const tight = isShort(project);
   for (const placed of layout.paragraphs) {
     const audio = paragraphs.get(placed.id)?.audio;
     if (!placed.voiced || !audio) continue;
     let at = narrationStartUs(project) + placed.start_us;
     for (const segment of audio.segments) {
+      // A Short hears only the words of each fragment (ADR 0089), as the layout counted them.
+      const win = segmentWindow(segment, tight);
       if (segment.asset_id && segment.duration_us > 0) {
-        const clip = baseClip(`voice_${segment.id}`, segment.asset_id, at, segment.duration_us);
+        const clip = baseClip(`voice_${segment.id}`, segment.asset_id, at, win.out_us - win.in_us);
+        clip.in_us = win.in_us;
+        clip.out_us = win.out_us;
         clip.audio = { volume_db: 0, fade_in_us: 0, fade_out_us: 0, ducking: false };
         clip.params = { paragraph_id: placed.id };
         clips.push(clip);
       }
-      at += segment.duration_us + segment.pause_after_us;
+      at += win.out_us - win.in_us + win.gap_us;
     }
   }
   return clips;
@@ -199,13 +235,25 @@ export function assemble(project: Project, layout = narrationLayout(project)): A
   const timeline = (before && moveFollowing(project.timeline, before, times, narrationStartUs(project), durationsOf(project))) || project.timeline;
   // Bookends come with something to put between them: an empty project stays empty.
   const bookends: Bookends = layout.duration_us > 0 ? bookendsOf(project) : { intro: null, outro: null };
+  const short = isShort(project);
   const narrationEnd = narrationStartUs(project) + layout.duration_us;
-  const bodyEnd = layout.duration_us > 0 ? narrationEnd + TAIL_US : 0;
+  const bodyEnd = layout.duration_us > 0 ? narrationEnd + (short ? SHORT_TAIL_US : TAIL_US) : 0;
   const slots = slotsOf(project, scenes, bookends.intro ? bookends.intro.duration_us - BOOKEND_JOINT_US : 0, bodyEnd);
   const main = mainClips(project, scenes, slots, bookends);
+  // A Short without an outro ends on its first frame, so it loops (ADR 0089).
+  const loops = short && !bookends.outro && main.length > 0;
+  if (loops) {
+    const last = main[main.length - 1]!;
+    last.out_us += Math.round(Math.ceil(LOOP_JOINT_US / 2) * last.speed);
+    main.push(loopClip(main[0]!, bodyEnd));
+  }
   if (bookends.intro) main.unshift(bookendClip(project, "intro", bookends.intro, 0));
   if (bookends.outro) main.push(bookendClip(project, "outro", bookends.outro, bodyEnd - BOOKEND_JOINT_US));
-  const duration = bookends.outro ? bodyEnd - BOOKEND_JOINT_US + bookends.outro.duration_us : bodyEnd;
+  const duration = bookends.outro
+    ? bodyEnd - BOOKEND_JOINT_US + bookends.outro.duration_us
+    : loops
+      ? bodyEnd - Math.floor(LOOP_JOINT_US / 2) + LOOP_JOINT_US + LOOP_HOLD_US
+      : bodyEnd;
   const voice = voiceClips(project, layout);
 
   // The first track of each kind is the one the assembly fills; further tracks of a kind (the

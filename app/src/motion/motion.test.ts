@@ -5,10 +5,10 @@ import type { Clip, Timeline, Track, TrackKind } from "../engine/types";
 import { bakeDescription, scanPixels } from "./bake";
 import { defaultParams } from "./defaults";
 import { freeSlot, insertGraphic, setGraphicParams, setTheme } from "./edit";
-import { drawTemplateFrame, frameRange, graphicClips, paramsOf, templateFrame, TEMPLATE_IDS, TEMPLATES, THEME_IDS, THEMES, themeOf } from "./graphics";
+import { drawTemplateFrame, frameRange, graphicClips, paramsOf, sceneKey, templateFrame, TEMPLATE_IDS, TEMPLATES, THEME_IDS, THEMES, themeOf } from "./graphics";
 import { eased, inOut, rng, tween, valueAt, type Ease } from "./keys";
 import { lineStarts, revealSpan } from "./reveal";
-import { drawScene, fitText, wrapLines, type Ctx2D, type Scene } from "./scene";
+import { DESIGN_H, DESIGN_W, drawScene, fitText, withDesign, wrapLines, type Ctx2D, type Scene } from "./scene";
 import { axisNumber, formatQuantity, formatShare, niceTicks, parseItems, parseQuantity, stepDecimals } from "./templates/data";
 import { parseEvents, yearOf } from "./templates/dates";
 import { parseEntry, parseOutline, parseSteps, placeTree } from "./templates/schemes";
@@ -369,6 +369,56 @@ describe("themes", () => {
     }
     // Draws every frame of every template in every theme: slow when the whole suite runs in parallel.
   }, 30_000);
+
+  it("draw the tall layouts of a Short in every theme, all texts shown (ADR 0089)", () => {
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class {
+        constructor(
+          public width: number,
+          public height: number,
+        ) {}
+        getContext() {
+          return anyCtx();
+        }
+      },
+    );
+    const fps = 10;
+    const tall = TEMPLATE_IDS.filter((id) => TEMPLATES[id]!.tall);
+    expect(tall).toEqual(expect.arrayContaining(["map_region", "map_route", "bullet_list", "versus", "bar_chart", "stat_counter", "big_date", "quote"]));
+    for (const themeId of THEME_IDS) {
+      const theme = THEMES[themeId];
+      for (const id of tall) {
+        const c = clip({ id: `tall_${themeId}_${id}`, template_id: id, out_us: TEMPLATES[id]!.durationUs, params: defaultParams(id, "ru") });
+        const { first, last } = frameRange(c, fps);
+        const shown = new Set<string>();
+        for (let n = first; n <= last; n += 3) {
+          const texts: string[] = [];
+          drawTemplateFrame(anyCtx(texts), c, theme, "ru", n, fps, 1080, 1920);
+          texts.forEach((t) => shown.add(t));
+        }
+        const all = [...shown].join(" ").toLocaleUpperCase("ru");
+        expect(all.length, `${themeId}/${id}`).toBeGreaterThan(0);
+        // The tall layout is built and drawn in its own design space, which is then put back.
+        expect([DESIGN_W, DESIGN_H]).toEqual([1920, 1080]);
+      }
+    }
+    // A wide frame keeps the wide layout: the scene keys differ.
+    const c = clip({ template_id: "bullet_list", params: defaultParams("bullet_list", "ru") });
+    expect(sceneKey(c, THEMES.cinematic, "ru", false, true)).not.toBe(sceneKey(c, THEMES.cinematic, "ru"));
+  }, 30_000);
+
+  it("puts the map's centre in the part of a tall frame graphics use (ADR 0089)", () => {
+    const v = { x: 10, y: 20, w: 40 };
+    expect(toScreen(v, 10, 20)).toEqual([960, 540]);
+    const [x, y] = withDesign(1080, 1920, () => toScreen(v, 10, 20));
+    expect(x).toBe(540);
+    expect(y).toBeGreaterThan(230);
+    expect(y).toBeLessThan(1300);
+    // A box is fitted into that part, so it is narrower than in the wide frame.
+    const box = { x0: 0, y0: 0, x1: 10, y1: 10 };
+    expect(withDesign(1080, 1920, () => fitView(box)).w).toBeGreaterThan(0);
+  });
 
   it("time title lines one after another", () => {
     const lines = ["ONE TWO", "THREE"];

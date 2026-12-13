@@ -22,6 +22,11 @@ import {
 import { themeOf } from "../motion/graphics";
 import { thumbnailFileName, thumbnails } from "../lib/thumbnail";
 import { thumbnailPng } from "../lib/thumbnailDraw";
+import { coverFileName } from "../lib/cover";
+import { bestCoverFrame, coverPng } from "../lib/coverDraw";
+import { frameCandidates } from "../lib/thumbnail";
+import { isShortProject } from "../lib/frame";
+import { ShortCover } from "./ShortCover";
 import { JobLine } from "../screens/wizard/JobLine";
 import { useEditor } from "../state/editor";
 import { requireClient, useEngine } from "../state/engineStore";
@@ -90,9 +95,15 @@ export function YouTubePanel() {
         absolute = saved.absolute_path;
       }
       const theme = themeOf(project.timeline);
-      for (const [i, thumb] of thumbnails(project).entries()) {
-        const png = await thumbnailPng(client, directory, thumb, theme);
-        await client.putPublishFile(directory, folder, thumbnailFileName(i), png);
+      if (isShortProject(project)) {
+        // A Short gets one tall cover from its best frame instead of three 16:9 thumbnails (ADR 0089).
+        const frame = await bestCoverFrame(client, directory, frameCandidates(project));
+        await client.putPublishFile(directory, folder, coverFileName, await coverPng(client, directory, frame, state.title || project.title, theme));
+      } else {
+        for (const [i, thumb] of thumbnails(project).entries()) {
+          const png = await thumbnailPng(client, directory, thumb, theme);
+          await client.putPublishFile(directory, folder, thumbnailFileName(i), png);
+        }
       }
       update((p) => withYoutube(p, (s) => ({ ...s, saved: { folder: `renders/${folder}`, absolute_path: absolute, at: Date.now() / 1000 } })));
     } catch (e) {
@@ -233,7 +244,11 @@ export function YouTubePanel() {
         {tags.dropped.length > 0 && <div className="faint small">{t("youtube.tagsDropped", { tags: tags.dropped.join(", ") })}</div>}
       </div>
 
-      <ThumbnailEditor canSave={canSave} />
+      {isShortProject(project) ? (
+        <ShortCover title={state.title || project.title} folder={packageFolder(project)} fileName={coverFileName} />
+      ) : (
+        <ThumbnailEditor canSave={canSave} />
+      )}
 
       <div className="row">
         {canSave ? (

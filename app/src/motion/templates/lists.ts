@@ -3,7 +3,7 @@
 // font, colour and motion comes from the theme (bullets are the theme's own place marker).
 
 import { inOut } from "../keys";
-import { DESIGN_H, DESIGN_W, drawText, fitText, type Layer } from "../scene";
+import { DESIGN_W, drawText, fitText, isTallDesign, middleY, roomFor, safeTop, tallPx, type Layer } from "../scene";
 import type { Template, TemplateParams } from "../types";
 import { appear, text } from "./layout";
 
@@ -52,23 +52,27 @@ export const bulletList: Template = {
     { key: "style", kind: "choice", max: 20, options: LIST_STYLES },
     { key: "times", kind: "text", max: 120 },
   ],
+  tall: true,
   build(params, env) {
     const { theme, lang, duration, ctx } = env;
     const m = theme.motion;
     const numbered = params.style === "numbers";
     const items = itemsOf(params, "items");
     const titleText = text(params, "title");
-    const x = 150;
-    const textX = x + 64;
-    const title = titleText ? fitText(ctx, titleText, theme.text.label, lang, 1300, 1, 64, 36) : null;
-    const fitted = items.map((item) => fitText(ctx, item, theme.text.caption, lang, 1240, 2, 44, 26));
-    const px = Math.min(44, ...fitted.map((f) => f.px));
+    // A Short's tall frame (ADR 0089): narrower, larger, up to three lines an item.
+    const tall = isTallDesign();
+    const x = tall ? 100 : 150;
+    const textX = x + tallPx(64, 1.3);
+    const title = titleText ? fitText(ctx, titleText, theme.text.label, lang, roomFor(1300, x), tall ? 2 : 1, tallPx(64, 1.2), 36) : null;
+    const itemPx = tallPx(44, 1.35);
+    const fitted = items.map((item) => fitText(ctx, item, theme.text.caption, lang, roomFor(1240 + (textX - x), x) - (textX - x), tall ? 3 : 2, itemPx, 26));
+    const px = Math.min(itemPx, ...fitted.map((f) => f.px));
     const lineH = px * 1.3;
     const gap = px * 0.75;
     const heights = fitted.map((f) => lineH * f.lines.length);
-    const titleH = title ? title.px * 1.9 : 0;
+    const titleH = title ? title.px * 1.9 + title.px * 1.1 * (title.lines.length - 1) : 0;
     const blockH = titleH + heights.reduce((a, b) => a + b, 0) + gap * Math.max(0, items.length - 1);
-    const top = Math.max(110, (DESIGN_H - blockH) / 2);
+    const top = Math.max(110 + safeTop(), middleY() - blockH / 2);
     const end = duration;
     const times = itemTimes(params, items.length, duration);
     const width = Math.max(title ? Math.max(...title.widths) : 0, ...fitted.map((f) => Math.max(...f.widths) + (textX - x)));
@@ -81,7 +85,7 @@ export const bulletList: Template = {
     if (title) {
       layers.push({
         props: appear(m, 0.2, end),
-        draw: (c) => drawText(c, title.lines[0] ?? "", x, top + title.px * 0.85, theme.text.label, title.px),
+        draw: (c) => title.lines.forEach((line, k) => drawText(c, line, x, top + title.px * 0.85 + k * title.px * 1.1, theme.text.label, title.px)),
       });
     }
     let y = top + titleH;
@@ -115,16 +119,19 @@ export const versus: Template = {
     { key: "label_b", kind: "text", max: 60 },
     { key: "points_b", kind: "multiline", max: 240 },
   ],
+  tall: true,
   build(params, env) {
     const { theme, lang, duration, ctx } = env;
     const m = theme.motion;
     const end = duration;
-    const colW = 700;
-    const left = DESIGN_W / 2 - 60 - colW;
-    const right = DESIGN_W / 2 + 60;
+    // A Short's tall frame (ADR 0089) puts one side above the other.
+    const tall = isTallDesign();
+    const colW = tall ? DESIGN_W - 2 * 100 : 700;
+    const left = tall ? 100 : DESIGN_W / 2 - 60 - colW;
+    const right = tall ? 100 : DESIGN_W / 2 + 60;
     const titleText = text(params, "title");
-    const title = titleText ? fitText(ctx, titleText, theme.text.label, lang, 1500, 1, 56, 32) : null;
-    const top = 190;
+    const title = titleText ? fitText(ctx, titleText, theme.text.label, lang, roomFor(1500), 1, tallPx(56, 1.2), 32) : null;
+    const top = 190 + safeTop();
     const layers: Layer[] = [];
     if (title) {
       layers.push({
@@ -132,10 +139,11 @@ export const versus: Template = {
         draw: (c) => drawText(c, title.lines[0] ?? "", DESIGN_W / 2, top - 60, theme.text.label, title.px, { align: "center" }),
       });
     }
-    const side = (x: number, labelKey: string, pointsKey: string, start: number) => {
-      const label = fitText(ctx, text(params, labelKey), theme.text.number, lang, colW, 1, 72, 36);
-      const points = itemsOf(params, pointsKey, 5).map((p) => fitText(ctx, p, theme.text.caption, lang, colW - 40, 2, 36, 22));
-      const px = Math.min(36, ...points.map((p) => p.px));
+    const side = (x: number, top: number, labelKey: string, pointsKey: string, start: number): number => {
+      const label = fitText(ctx, text(params, labelKey), theme.text.number, lang, colW, 1, tallPx(72, 1.2), 36);
+      const pointPx = tallPx(36, 1.3);
+      const points = itemsOf(params, pointsKey, tall ? 3 : 5).map((p) => fitText(ctx, p, theme.text.caption, lang, colW - 40, 2, pointPx, 22));
+      const px = Math.min(pointPx, ...points.map((p) => p.px));
       const lineH = px * 1.3;
       let y = top + label.px * 1.9;
       const bottom = y + points.reduce((h, p) => h + lineH * p.lines.length + px * 0.6, 0);
@@ -155,13 +163,15 @@ export const versus: Template = {
         });
         y += lineH * point.lines.length + px * 0.6;
       });
+      return Math.max(bottom, top + label.px * 2) + 20;
     };
-    side(left, "label_a", "points_a", 0.4);
-    side(right, "label_b", "points_b", 0.4 + m.stagger * 2);
-    // The theme's accent line between the sides.
+    const firstEnd = side(left, top, "label_a", "points_a", 0.4);
+    const gap = 90;
+    side(right, tall ? firstEnd + gap : top, "label_b", "points_b", 0.4 + m.stagger * 2);
+    // The theme's accent line between the sides: across in a tall frame, upright in a wide one.
     layers.push({
       props: { opacity: m.opacity(0.6, end), grow: inOut(0.6, end, 0.9, m.out, 0, 1, "out", "in") },
-      draw: (c, p) => theme.rule(c, DESIGN_W / 2, top - 10, 520, p.grow!, true),
+      draw: (c, p) => (tall ? theme.rule(c, DESIGN_W / 2 - 200, firstEnd + gap / 2, 400, p.grow!) : theme.rule(c, DESIGN_W / 2, top - 10, 520, p.grow!, true)),
     });
     return { layers };
   },

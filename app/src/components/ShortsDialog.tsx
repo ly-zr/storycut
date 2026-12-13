@@ -25,6 +25,7 @@ import { formatDuration } from "../lib/time";
 import { newId } from "../lib/wizard";
 import { snapshotBefore, useProject } from "../state/projectStore";
 import { Modal } from "./Modal";
+import { ShortCover } from "./ShortCover";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -275,6 +276,7 @@ export function ShortPage() {
           {copied ? t("youtube.copied") : t("shortCuts.copy")}
         </button>
       </div>
+      <ShortCover title={item.title || project!.title} folder="shorts" fileName={`short-${shortsOf(project!).items.indexOf(item) + 1}-cover.png`} />
     </div>
   );
 }
