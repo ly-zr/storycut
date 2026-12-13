@@ -489,6 +489,13 @@
       "kokoro": "Kokoro — fast and natural, English and Spanish only",
       "gemini_tts": "Gemini TTS — online, Gemini key (free tier)"
     },
+    "limit": {
+      "label": "Limit",
+      "unlimited": "unlimited",
+      "daily": "≈{{chars}} characters a day",
+      "fits": "The script is {{chars}} characters: it fits the free limit (≈{{limit}} characters a day). The limit is approximate; your key's exact one is in AI Studio.",
+      "exceeds": "The whole script can't be voiced in one day: it has {{chars}} characters, and the free limit is ≈{{limit}} characters a day. It will take about {{days}} days (voicing can go on when the limit resets at midnight Pacific time) or another voice with no limit: Edge TTS, Piper, Chatterbox, Kokoro."
+    },
     "providerHints": {
       "edge": "Microsoft neural voices through unofficial access: high quality, but the service may stop working.",
       "piper": "Runs on the processor without the internet. A voice is downloaded once (20–110 MB).",
