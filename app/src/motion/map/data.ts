@@ -7,6 +7,8 @@
 import coarseUrl from "../../assets/maps/world-coarse.json?url";
 import fineUrl from "../../assets/maps/world-fine.json?url";
 import gazetteerUrl from "../../assets/maps/gazetteer.json?url";
+import reliefUrl from "../../assets/maps/relief.webp?url";
+import { splitIcon, type MapIcon } from "./icons";
 import { emptyBounds, extend, isEmpty, mercY, overlaps, shifted, type Bounds } from "./geo";
 
 // -- TopoJSON (the part the build writes) ---------------------------------------------------------
@@ -158,6 +160,27 @@ let loading: Promise<void> | null = null;
 /** The map data, once it has arrived. */
 export const mapData = (): MapData | null => data;
 
+/** Terrain relief under the land (ADR 0090): grey shading in map Mercator, flat land mid-grey. */
+let relief: ImageBitmap | null = null;
+
+/** The relief image, once it has arrived (never in tests: they have no image decoding). */
+export const reliefImage = (): ImageBitmap | null => relief;
+
+/** Fetches the relief; a map without it is only flatter, so failures are logged and let go. */
+function loadRelief(): Promise<void> {
+  if (relief || typeof createImageBitmap === "undefined") return Promise.resolve();
+  return fetch(reliefUrl)
+    .then((r) => {
+      if (!r.ok) throw new Error(`relief: ${r.status}`);
+      return r.blob();
+    })
+    .then((b) => createImageBitmap(b))
+    .then(
+      (img) => void (relief = img),
+      (e: unknown) => console.error("Map relief did not load", e),
+    );
+}
+
 /** Puts decoded data in place (tests, and the loader below). */
 export function installMapData(d: MapData | null): void {
   data = d;
@@ -172,7 +195,7 @@ export function loadMapData(): Promise<void> {
         if (!r.ok) throw new Error(`map data: ${r.status} ${url}`);
         return r.json() as Promise<T>;
       });
-    loading = Promise.all([get<Topology>(coarseUrl), get<Topology>(fineUrl), get<Gazetteer>(gazetteerUrl)]).then(
+    loading = Promise.all([get<Topology>(coarseUrl), get<Topology>(fineUrl), get<Gazetteer>(gazetteerUrl), loadRelief()]).then(
       ([coarse, fine, gazetteer]) => installMapData(decodeMapData(coarse, fine, gazetteer)),
       (e: unknown) => {
         console.error("Map data did not load", e);
@@ -203,13 +226,17 @@ export interface PlaceLine {
   label: string;
   /** What is looked up: a name, or coordinates. */
   query: string;
+  /** A sign drawn at the place ("[battle] Waterloo", ADR 0090). */
+  icon?: MapIcon;
 }
 
 export function parsePlaceLine(line: string): PlaceLine {
-  const s = line.trim();
+  const { icon, rest } = splitIcon(line);
+  const s = rest.trim();
+  const sign = icon ? { icon } : {};
   const dash = /\s[—–-]\s/.exec(s);
-  if (dash) return { label: s.slice(0, dash.index).trim(), query: s.slice(dash.index + dash[0].length).trim() };
-  return { label: parseCoords(s) ? "" : s, query: s };
+  if (dash) return { label: s.slice(0, dash.index).trim(), query: s.slice(dash.index + dash[0].length).trim(), ...sign };
+  return { label: parseCoords(s) ? "" : s, query: s, ...sign };
 }
 
 /** Where a place lies on the map (map units), or null when it is not known. */

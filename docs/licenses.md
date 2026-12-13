@@ -56,6 +56,7 @@
 | Real-ESRGAN General x4v3 (ONNX, Qualcomm AI Hub `v0.68.0`) | BSD-3 | Апскейл фото на CPU ([ADR 0054](decisions/0054-upscale.md)) |
 | DDColor (ONNX, Qualcomm AI Hub `v0.68.0`) | Apache 2.0 | Колоризация ч/б фото на CPU ([ADR 0055](decisions/0055-colorize.md)) |
 | Natural Earth (страны, озёра, реки 1:50m и 1:10m, населённые пункты) | Public Domain | Данные карт графики; собираются `app/scripts/build-maps.mjs` в `app/src/assets/maps/` ([ADR 0024](decisions/0024-maps-base.md)); атрибуция не требуется |
+| Natural Earth Shaded Relief (SR_50M) | Public Domain | Рельеф под сушей карт; собирается `app/scripts/build-relief.py` в `app/src/assets/maps/relief.webp` ([ADR 0090](decisions/0090-map-relief-icons-flyover.md)); атрибуция не требуется |
 | topojson-server, topojson-simplify, topojson-client | ISC | Только для сборки данных карт (devDependencies), в приложение не входят |
 | OpenHistoricalMap (границы государств на дату, через Overpass API OHM) | CC0 1.0 | Исторические границы карт; снимки хранятся в проекте (`maps/`) ([ADR 0025](decisions/0025-historical-borders.md)); атрибуция не требуется, монетизация разрешена |
 | OpenStreetMap | ODbL | Атрибуция обязательна |
