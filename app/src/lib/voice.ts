@@ -305,6 +305,43 @@ export const respokenSegments = (paragraph: Paragraph, ctx: Pick<VoiceContext, "
 export const audioDurationUs = (audio: ParagraphAudio | null | undefined): number =>
   (audio?.segments ?? []).reduce((sum, s) => sum + s.duration_us + s.pause_after_us, 0);
 
+/** A Short's fragments are cut to their words (ADR 0089): this much air before and after. */
+export const TIGHT_PAD_IN_US = 40_000;
+export const TIGHT_PAD_OUT_US = 90_000;
+/** Between two cut fragments of a Short. */
+export const TIGHT_JOIN_US = 60_000;
+
+/** The part of a fragment's audio that is played, and the silence after it. */
+export interface SegmentWindow {
+  in_us: number;
+  out_us: number;
+  gap_us: number;
+}
+
+/**
+ * Which part of a fragment is heard. Normally all of it; in a Short (`tight`) the silence the
+ * voice left around the words goes (the words' timings say where they are). A [[pause]] the
+ * author wrote stays in both.
+ */
+export function segmentWindow(segment: Pick<VoiceSegment, "text" | "duration_us" | "pause_after_us" | "words">, tight: boolean): SegmentWindow {
+  const full = { in_us: 0, out_us: segment.duration_us, gap_us: segment.pause_after_us };
+  const words = segment.words;
+  if (!tight || !words?.length || segment.duration_us <= 0) return full;
+  const first = words[0]!;
+  const last = words[words.length - 1]!;
+  const inUs = Math.max(0, Math.min(first.start_us - TIGHT_PAD_IN_US, segment.duration_us));
+  const outUs = Math.min(segment.duration_us, Math.max(last.end_us + TIGHT_PAD_OUT_US, inUs + 1));
+  if (outUs - inUs < 100_000) return full;
+  return { in_us: Math.round(inUs), out_us: Math.round(outUs), gap_us: segment.pause_after_us + TIGHT_JOIN_US };
+}
+
+/** How long a paragraph's voice-over lasts on the timeline. */
+export const paragraphSpanUs = (audio: ParagraphAudio | null | undefined, tight: boolean): number =>
+  (audio?.segments ?? []).reduce((sum, s) => {
+    const w = segmentWindow(s, tight);
+    return sum + (w.out_us - w.in_us) + w.gap_us;
+  }, 0);
+
 export interface VoiceJobRequest {
   params: Record<string, unknown>;
   segments: VoiceSegment[];

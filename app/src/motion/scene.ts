@@ -1,12 +1,52 @@
 // Scenes of motion graphics (ADR 0018). A template builds a scene once per clip: layers with
 // animated properties (keys.ts). Drawing a frame evaluates the properties at the template's
 // time and lets each layer draw itself with the theme's shapes. Coordinates are in design
-// units of a 1920×1080 frame; the caller scales the context to the output size.
+// units of a 1920×1080 frame (1080×1920 for the tall layout of a Short, ADR 0089); the caller
+// scales the context to the output size.
 
 import { valueAt, type Prop } from "./keys";
 
-export const DESIGN_W = 1920;
-export const DESIGN_H = 1080;
+/**
+ * The design space a scene is built and drawn in. Live bindings: `withDesign` sets them while a
+ * tall scene is built or drawn, so the templates read the size of the layout they are in.
+ */
+export let DESIGN_W = 1920;
+export let DESIGN_H = 1080;
+
+export const WIDE_DESIGN: readonly [number, number] = [1920, 1080];
+export const TALL_DESIGN: readonly [number, number] = [1080, 1920];
+
+/** Runs `fn` with the design space w×h (restored after, even on a throw). */
+export function withDesign<T>(w: number, h: number, fn: () => T): T {
+  const before = [DESIGN_W, DESIGN_H] as const;
+  DESIGN_W = w;
+  DESIGN_H = h;
+  try {
+    return fn();
+  } finally {
+    DESIGN_W = before[0];
+    DESIGN_H = before[1];
+  }
+}
+
+/** True while a tall layout (a Short's, 1080×1920) is built or drawn. */
+export const isTallDesign = (): boolean => DESIGN_H > DESIGN_W;
+
+/**
+ * The part of the frame a Short leaves to graphics (ADR 0089): below YouTube's top bar, above
+ * the captions (27% from the bottom) and the title YouTube writes over the video.
+ */
+export const safeTop = (): number => (isTallDesign() ? 230 : 0);
+export const safeBottom = (): number => (isTallDesign() ? 1300 : DESIGN_H);
+
+/** The middle of the part of the frame graphics use. */
+export const middleY = (): number => (safeTop() + safeBottom()) / 2;
+
+/** A width a wide layout gives: the same in a tall one, but within its margins. */
+export const roomFor = (w: number, margin = 70): number => Math.min(w, DESIGN_W - 2 * margin);
+
+/** A size `k` times larger in a tall layout: a phone shows a Short's frame small. */
+export const tallPx = (px: number, k = 1.5): number => (isTallDesign() ? Math.round(px * k) : px);
 
 export type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 

@@ -57,6 +57,26 @@ export const CHAPTER_POOL: Pool = {
 
 export const SOFT_US: [number, number] = [300_000, 600_000];
 export const CHAPTER_US: [number, number] = [800_000, 1_500_000];
+/** A transition shorter than this becomes a cut. */
+export const MIN_US = 200_000;
+
+/** The transition sets of an assembly, and (when not the usual ones) their lengths. */
+export interface Pools {
+  soft: Pool;
+  chapter: Pool;
+  softUs?: [number, number];
+  chapterUs?: [number, number];
+  minUs?: number;
+}
+
+/** A Short (ADR 0089): mostly cuts, the rest quick pushes and wipes. */
+export const SHORT_POOLS: Pools = {
+  soft: { cut: 6, slideleft: 1, slideright: 1, smoothleft: 1, smoothright: 1, wipeleft: 0.5, circleopen: 0.5 },
+  chapter: { cut: 2, slideleft: 1, slideright: 1, fadewhite: 1 },
+  softUs: [150_000, 250_000],
+  chapterUs: [200_000, 300_000],
+  minUs: 120_000,
+};
 /** One transition type does not come back within this many joints. */
 export const NO_REPEAT_JOINTS = 3;
 /** A transition takes at most this share of the shorter of its two clips. */
@@ -82,7 +102,7 @@ export interface Pick {
 export function pickTransitions(
   joints: Joint[],
   random: (index: number) => () => number,
-  pools: { soft: Pool; chapter: Pool } = { soft: SOFT_POOL, chapter: CHAPTER_POOL },
+  pools: Pools = { soft: SOFT_POOL, chapter: CHAPTER_POOL },
 ): (Pick | null)[] {
   const recent: (TransitionType | null)[] = [];
   return joints.map((joint, index) => {
@@ -109,12 +129,12 @@ export function pickTransitions(
       recent.push(null);
       return null;
     }
-    const [lo, hi] = joint.chapterBreak ? CHAPTER_US : SOFT_US;
+    const [lo, hi] = joint.chapterBreak ? (pools.chapterUs ?? CHAPTER_US) : (pools.softUs ?? SOFT_US);
     const fraction = next();
     const wanted = Math.round((lo + (hi - lo) * fraction) / 50_000) * 50_000;
     const limit = Math.floor((Math.min(joint.beforeUs, joint.afterUs) * MAX_SHARE) / 10_000) * 10_000;
     const duration = Math.min(wanted, limit);
-    if (duration < 200_000) {
+    if (duration < (pools.minUs ?? MIN_US)) {
       recent.push(null);
       return null;
     }

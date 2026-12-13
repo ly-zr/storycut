@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 from functools import cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -37,6 +37,15 @@ def catalog() -> dict[str, dict[str, Any]]:
     return {item["id"]: item for item in data["templates"]}
 
 
+# A Short wants graphics in nearly every scene, big and simple (ADR 0089).
+SHORT_RULE = (
+    "\n- This is a vertical Short of under a minute: scenes last 1.5 to 3 seconds and the viewer "
+    "must be held every second. Give a graphic to nearly every scene, as big and simple as "
+    "possible: one number, one date, one place, one short term, or a list of at most 3 short "
+    "items. Keep every text to a few words."
+)
+
+
 def catalog_text() -> str:
     lines = []
     for tpl in catalog().values():
@@ -54,6 +63,7 @@ class SuggestParams(BaseModel):
     genre: str = "documentary"
     style: str = "dramatic"
     chapter_title: str = ""
+    format: Literal["long", "short"] = "long"
     scenes: list[SceneText] = Field(min_length=1, max_length=MAX_SCENES_PER_JOB)
 
 
@@ -137,6 +147,7 @@ def suggest_prompt(params: dict[str, Any]) -> str:
         scenes=scenes,
         catalog=catalog_text(),
         language_name=language_name(p.language),
+        format_rule=SHORT_RULE if p.format == "short" else "",
     )
 
 

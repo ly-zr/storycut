@@ -7,7 +7,7 @@
 // `display`, labels and ticks in `quote` (the plate styles of some themes are dark on light).
 
 import { eased, tween, type Ease } from "../keys";
-import { DESIGN_H, DESIGN_W, drawText, fitText, measure, shownText, type Ctx2D, type Layer } from "../scene";
+import { DESIGN_W, drawText, fitText, isTallDesign, measure, middleY, roomFor, safeBottom, safeTop, shownText, tallPx, type Ctx2D, type Layer } from "../scene";
 import type { BuildEnv, Template, TemplateParams, Theme, ThemeMotion } from "../types";
 import { appear, backdropLayer, heading, text } from "./layout";
 
@@ -184,6 +184,7 @@ export const barChart: Template = {
     { key: "items", kind: "multiline", max: 400 },
     { key: "unit", kind: "text", max: 40 },
   ],
+  tall: true,
   build(params, env) {
     const { theme, lang, duration, ctx } = env;
     const m = theme.motion;
@@ -191,22 +192,24 @@ export const barChart: Template = {
     const head = header(params, env);
     const items = parseItems(text(params, "items"), MAX_BARS);
     const n = Math.max(1, items.length);
-    const areaTop = 300;
-    const areaBottom = 960;
-    const rowH = Math.min(100, (areaBottom - areaTop) / n);
+    // A Short's tall frame (ADR 0089): each label over its bar, the bars across the width.
+    const tall = isTallDesign();
+    const areaTop = tall ? safeTop() + 330 : 300;
+    const areaBottom = tall ? safeBottom() - 20 : 960;
+    const rowH = Math.min(tall ? 150 : 100, (areaBottom - areaTop) / n);
     const top = (areaTop + areaBottom) / 2 - (rowH * n) / 2;
-    const thick = Math.round(rowH * 0.54);
+    const thick = Math.round(rowH * (tall ? 0.36 : 0.54));
     const label = theme.text.quote;
     const value = theme.text.display;
-    const labelMax = Math.min(36, rowH * 0.4);
-    const labelPx = Math.min(labelMax, ...items.map((it) => fitText(ctx, it.label || "·", label, lang, 470, 1, labelMax, 16).px));
-    const valuePx = Math.min(44, rowH * 0.46);
+    const labelMax = tall ? Math.min(40, rowH * 0.3) : Math.min(36, rowH * 0.4);
+    const labelPx = Math.min(labelMax, ...items.map((it) => fitText(ctx, it.label || "·", label, lang, tall ? DESIGN_W - 180 : 470, 1, labelMax, 16).px));
+    const valuePx = tall ? Math.min(48, rowH * 0.34) : Math.min(44, rowH * 0.46);
     const values = items.map((it) => Math.max(0, it.q.value));
     const max = Math.max(0, ...values) || 1;
     const emphasis = values.indexOf(Math.max(...values));
     const finals = items.map((it) => formatQuantity(it.q, it.q.value, lang));
     const valueW = Math.max(0, ...finals.map((s) => measure(ctx, shownText(s, value, lang), value, valuePx)));
-    const barX = 640;
+    const barX = tall ? 90 : 640;
     const barMax = Math.max(200, DESIGN_W - 150 - valueW - 28 - barX);
     const start = head.done + 0.15;
     const step = Math.min(0.3, 2.4 / n);
@@ -218,13 +221,16 @@ export const barChart: Template = {
     });
     items.forEach((it, i) => {
       const s = start + i * step;
-      const y = top + rowH * (i + 0.5);
+      const y = top + rowH * (i + 0.5) + (tall ? labelPx * 0.55 : 0);
       const len = (barMax * values[i]!) / max;
       const name = labelOf(theme, it.label, lang);
       const growth = tween(s, s + grow, 0, 1, "out");
       layers.push({
         props: appear(m, s, end),
-        draw: (c) => drawText(c, name, barX - 30, y + labelPx * 0.35, label, labelPx, { align: "right" }),
+        draw: (c) =>
+          tall
+            ? drawText(c, name, barX, y - thick / 2 - labelPx * 0.45, label, labelPx)
+            : drawText(c, name, barX - 30, y + labelPx * 0.35, label, labelPx, { align: "right" }),
       });
       layers.push({
         props: { opacity: m.opacity(s, end), grow: growth },
@@ -425,6 +431,7 @@ export const numberCompare: Template = {
     { key: "label_b", kind: "text", max: 60 },
     { key: "value_b", kind: "text", max: 30 },
   ],
+  tall: true,
   build(params, env) {
     const { theme, lang, duration, ctx } = env;
     const m = theme.motion;
@@ -438,18 +445,22 @@ export const numberCompare: Template = {
     const value = theme.text.display;
     const label = theme.text.quote;
     const finals = sides.map((s, i) => (qs[i] ? formatQuantity(qs[i]!, qs[i]!.value, lang) : s.raw) || "·");
-    const valuePx = Math.min(...finals.map((f) => fitText(ctx, f, value, lang, 600, 1, 104, 40).px));
-    const labelPx = Math.min(...sides.map((s) => fitText(ctx, s.label || "·", label, lang, 600, 2, 36, 20).px));
-    const centers = [620, 1300];
-    const baseline = 800;
-    const maxH = 300;
-    const barW = 160;
+    // A Short's tall frame (ADR 0089): narrower columns, taller bars, above the captions.
+    const tall = isTallDesign();
+    const colW = tall ? 440 : 600;
+    const valuePx = Math.min(...finals.map((f) => fitText(ctx, f, value, lang, colW, 1, tallPx(104, 1.15), 40).px));
+    const labelPx = Math.min(...sides.map((s) => fitText(ctx, s.label || "·", label, lang, colW, tall ? 3 : 2, tallPx(36, 1.25), 20).px));
+    const centers = tall ? [DESIGN_W * 0.29, DESIGN_W * 0.71] : [620, 1300];
+    const baseline = tall ? safeBottom() - 190 : 800;
+    // Room between the heading and the base for the tallest bar and its number.
+    const maxH = tall ? Math.max(200, baseline - (safeTop() + 360) - valuePx) : 300;
+    const barW = tall ? 190 : 160;
     const grow = growSpan(m) * 1.3;
     const start = head.done + 0.2;
     const layers: Layer[] = [backdropLayer(theme, end), ...head.layers];
     layers.push({
       props: { opacity: m.opacity(start - 0.2, end), reveal: tween(start - 0.2, start + 0.6, 0, 1, "out") },
-      draw: (c, p) => theme.chart.grid(c, 380, baseline, 1160, p.reveal!, true),
+      draw: (c, p) => (tall ? theme.chart.grid(c, 80, baseline, DESIGN_W - 160, p.reveal!, true) : theme.chart.grid(c, 380, baseline, 1160, p.reveal!, true)),
     });
     sides.forEach((side, i) => {
       const s = start + i * (m.stagger + 0.35);
@@ -457,7 +468,7 @@ export const numberCompare: Template = {
       const h = (maxH * values[i]!) / max;
       const q = qs[i];
       const growth = tween(s, s + grow, 0, 1, "out");
-      const fitted = fitText(ctx, side.label || "·", label, lang, 600, 2, labelPx, labelPx);
+      const fitted = fitText(ctx, side.label || "·", label, lang, colW, tall ? 3 : 2, labelPx, labelPx);
       layers.push({
         props: { opacity: m.opacity(s, end), grow: growth },
         draw: (c, p) => inBarFrame(c, cx, baseline - 2, true, () => theme.chart.bar(c, h * p.grow!, barW, i, i === emphasis)),
@@ -491,6 +502,7 @@ export const statCounter: Template = {
     { key: "value", kind: "text", max: 30 },
     { key: "caption", kind: "multiline", max: 140 },
   ],
+  tall: true,
   build(params, env) {
     const { theme, lang, duration, ctx } = env;
     const m = theme.motion;
@@ -499,13 +511,13 @@ export const statCounter: Template = {
     const q = parseQuantity(raw);
     const final = q ? formatQuantity(q, q.value, lang) : raw;
     const style = theme.text.display;
-    const num = fitText(ctx, final || "·", style, lang, 1600, 1, 190, 64);
+    const num = fitText(ctx, final || "·", style, lang, roomFor(1600, 60), 1, 190, 64);
     const finalW = num.widths[0] ?? 0;
     const captionText = text(params, "caption");
-    const cap = captionText ? fitText(ctx, captionText, theme.text.quote, lang, 1300, 2, 42, 24) : null;
+    const cap = captionText ? fitText(ctx, captionText, theme.text.quote, lang, roomFor(1300, 90), isTallDesign() ? 4 : 2, tallPx(42, 1.25), 24) : null;
     const capLineH = cap ? cap.px * 1.35 : 0;
     const blockH = num.px * 0.8 + 70 + (cap ? capLineH * cap.lines.length : 0);
-    const numBaseline = (DESIGN_H - blockH) / 2 + num.px * 0.8;
+    const numBaseline = middleY() - blockH / 2 + num.px * 0.8;
     const ruleY = numBaseline + 44;
     // The count grows leftwards from a fixed right edge, as on a counter.
     const right = DESIGN_W / 2 + finalW / 2;

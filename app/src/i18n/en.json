@@ -175,6 +175,7 @@
     }
   },
   "history": {
+    "beatCuts": "Cuts on the beat",
     "assembly": "Auto assembly",
     "split": "Split",
     "delete": "Delete",
@@ -1487,6 +1488,10 @@
     }
   },
   "music": {
+    "beatsReport": "Joints moved onto the beat: {{moved}} of {{joints}}.",
+    "beatsNone": "No steady beat heard in the music, or the joints are already on it: nothing moved.",
+    "beatsHint": "Moves the joints between pictures to the nearest beats of the music (at most 0.2 s). The voice and the graphics stay in place. A Short does it by itself after the music is laid.",
+    "beats": "Cuts on the beat",
     "title": "Music by chapters",
     "hint": "AI chooses the mood of every chapter; pieces are found in free libraries (public-domain classical recordings on Wikimedia Commons first, then Incompetech under CC BY) and laid on the Music track with crossfades between chapters. The level is evened out and the music goes down under the voice. Click a music clip to pick another piece.",
     "needAssembly": "Assemble the video first: the music follows the chapters on the timeline.",
@@ -2021,6 +2026,15 @@
     "current": "Installed version {{version}}. New versions are checked on every launch and installed only when you click.",
     "check": "Check for updates",
     "upToDate": "You have the latest version."
+  },
+  "shortCover": {
+    "heading": "Short cover",
+    "hint": "The best of the first frames (sharpness, colour, exposure, closer to the start) with the title large in the upper part, clear of YouTube's buttons. 1080×1920.",
+    "best": "Best frame",
+    "picking": "Picking a frame…",
+    "save": "Save cover",
+    "download": "Download cover",
+    "saved": "Saved: {{path}}"
   },
   "shortCuts": {
     "title": "Shorts from the video",

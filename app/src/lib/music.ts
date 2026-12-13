@@ -19,6 +19,7 @@ import { envelopeGain, SILENT_DB, type EnvelopeCorner, type EnvelopePoint } from
 import { assetFor, narrationLayout, retimeScenes, sceneWords, scenesOf, wordStarts, type Downloaded } from "./storyboard";
 import { toClipType } from "./transitions";
 import { briefOf, narrationOf, scriptOf, withScript } from "./wizard";
+import { isShortProject } from "./frame";
 
 /** Chapters read by one music.plan job (the engine takes up to 40). */
 export const PLAN_BATCH = 40;
@@ -31,6 +32,8 @@ export const CROSSFADE_US = 3_000_000;
 /** The music comes in at the start of the video and goes out at its end. */
 export const FADE_IN_US = 2_000_000;
 export const FADE_OUT_US = 4_000_000;
+/** A Short's music starts at once and leaves quickly, before the loop (ADR 0089). */
+export const SHORT_FADE_OUT_US = 600_000;
 /** The level of the music between phrases (LUFS); under the voice it ducks further (ADR 0032). */
 export const MUSIC_LUFS = -25;
 /** Gain of a piece whose loudness is unknown. */
@@ -541,6 +544,7 @@ export function placeMusic(project: Project, timeline: Timeline, newId: () => st
   const clips: Clip[] = [...manual];
   let placed = 0;
   let skipped = 0;
+  const short = isShortProject(project);
   /** The last clip laid, while it meets the next chapter (for a crossfade). */
   let previous: Clip | null = null;
 
@@ -581,7 +585,7 @@ export function placeMusic(project: Project, timeline: Timeline, newId: () => st
         fade_out_us: 0,
         filters: [],
         transition_in: crossfade ? { type: toClipType("fade"), duration_us: CROSSFADE_US } : null,
-        audio: { volume_db: gainFor(piece.loudness_lufs), fade_in_us: crossfade ? CROSSFADE_US : FADE_IN_US, fade_out_us: 0, ducking: true },
+        audio: { volume_db: gainFor(piece.loudness_lufs), fade_in_us: crossfade ? CROSSFADE_US : short ? 0 : FADE_IN_US, fade_out_us: 0, ducking: true },
         params: { music: { chapter_id: span.chapterId, auto: true } satisfies MusicMark },
       };
       clips.push(clip);
@@ -591,7 +595,7 @@ export function placeMusic(project: Project, timeline: Timeline, newId: () => st
     }
     placed++;
   }
-  if (previous) previous.audio = { ...previous.audio!, fade_out_us: FADE_OUT_US };
+  if (previous) previous.audio = { ...previous.audio!, fade_out_us: short ? SHORT_FADE_OUT_US : FADE_OUT_US };
   // Swells to the climaxes and silences for the key lines (ADR 0034).
   const corners = accentsOn(track) ? accentCorners(momentTimes(project)) : [];
   if (corners.length) {

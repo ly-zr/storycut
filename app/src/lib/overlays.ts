@@ -5,6 +5,7 @@
 import type { Job, OverlaySuggestion, Project, Scene } from "../engine/types";
 import { patchScenes, scenesOf, type SceneJobRequest } from "./storyboard";
 import { briefOf, narrationOf, scriptOf } from "./wizard";
+import { isShortProject } from "./frame";
 
 /** Scenes read by one overlays.suggest job (the engine takes up to 40). */
 export const SUGGEST_BATCH = 30;
@@ -31,6 +32,7 @@ export function suggestRequests(project: Project, targets: Scene[]): SceneJobReq
         genre: narration.genre,
         style: narration.style,
         chapter_title: chapters.get(batch[0]!.chapter_id) ?? "",
+        format: isShortProject(project) ? "short" : "long",
         scenes: batch.map((s) => ({ id: s.id, text: s.text })),
       },
     });

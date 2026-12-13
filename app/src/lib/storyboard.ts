@@ -17,7 +17,7 @@ import type {
   WordTiming,
 } from "../engine/types";
 import { SHOT_TYPES } from "../engine/types";
-import { audioDurationUs, paragraphVoiceKey, stripMarkup, voiceStatus } from "./voice";
+import { paragraphVoiceKey, segmentWindow, stripMarkup, voiceStatus } from "./voice";
 import { shotLengthOf, SHOT_LENGTHS, type ShotLengthSpec } from "./shotLength";
 import { briefOf, narrationOf, newId, scriptOf, WORDS_PER_MINUTE } from "./wizard";
 import { isShortProject } from "./frame";
@@ -25,6 +25,8 @@ import { isShortProject } from "./frame";
 /** Silence between paragraphs and between chapters on the narration timeline. */
 export const PARAGRAPH_GAP_US = 300_000;
 export const CHAPTER_GAP_US = 1_000_000;
+/** In a Short the paragraphs follow each other closely (ADR 0089). */
+export const SHORT_PARAGRAPH_GAP_US = 80_000;
 
 export const SCENE_MIN_US = SHOT_LENGTHS.short.min_us;
 export const SCENE_MAX_US = SHOT_LENGTHS.short.max_us;
@@ -103,7 +105,12 @@ interface TimedWord {
 }
 
 /** Word times of a paragraph from its start, and the paragraph's spoken length. */
-function paragraphTimes(paragraph: Paragraph, key: string, wpm: number): { words: TimedWord[]; duration: number; kind: "timed" | "untimed" | "estimated" } {
+function paragraphTimes(
+  paragraph: Paragraph,
+  key: string,
+  wpm: number,
+  tight = false,
+): { words: TimedWord[]; duration: number; kind: "timed" | "untimed" | "estimated" } {
   const audio = paragraph.audio;
   if (audio && voiceStatus(paragraph, key) === "ready") {
     const words: TimedWord[] = [];
@@ -116,10 +123,16 @@ function paragraphTimes(paragraph: Paragraph, key: string, wpm: number): { words
           ? segment.words
           : spread(own, 0, segment.duration_us).map(([s, e], i) => ({ text: own[i]!, start_us: s, end_us: e }));
       if (!segment.words) untimed = true;
-      for (const w of timings) words.push({ text: w.text, start_us: offset + w.start_us, end_us: offset + w.end_us });
-      offset += segment.duration_us + segment.pause_after_us;
+      // In a Short only the part around the words is heard (ADR 0089); the same window cuts the voice clips.
+      const win = segmentWindow(segment, tight);
+      const length = win.out_us - win.in_us;
+      for (const w of timings) {
+        const start = Math.min(length, Math.max(0, w.start_us - win.in_us));
+        words.push({ text: w.text, start_us: offset + start, end_us: offset + Math.min(length, Math.max(start, w.end_us - win.in_us)) });
+      }
+      offset += length + win.gap_us;
     }
-    return { words, duration: audioDurationUs(audio), kind: untimed ? "untimed" : "timed" };
+    return { words, duration: offset, kind: untimed ? "untimed" : "timed" };
   }
   const own = paragraphWords(paragraph.text);
   // ~60/wpm seconds a word on average, spread by word length.
@@ -131,6 +144,7 @@ function paragraphTimes(paragraph: Paragraph, key: string, wpm: number): { words
 /** Lays the whole voice-over out on one timeline: paragraphs and chapters one after another. */
 export function narrationLayout(project: Project): NarrationLayout {
   const wpm = WORDS_PER_MINUTE[narrationOf(project).pace];
+  const tight = isShortProject(project);
   const words: LayoutWord[] = [];
   let at = 0;
   let estimated = 0;
@@ -140,7 +154,7 @@ export function narrationLayout(project: Project): NarrationLayout {
   chapters.forEach((chapter, ci) => {
     const paragraphs = chapter.paragraphs.filter((p) => paragraphWords(p.text).length);
     paragraphs.forEach((paragraph, pi) => {
-      const timed = paragraphTimes(paragraph, paragraphVoiceKey(project, paragraph), wpm);
+      const timed = paragraphTimes(paragraph, paragraphVoiceKey(project, paragraph), wpm, tight);
       if (timed.kind === "estimated") estimated += 1;
       if (timed.kind === "untimed") untimed += 1;
       placed.push({ id: paragraph.id, chapter_id: chapter.id, start_us: at, duration_us: timed.duration, voiced: timed.kind !== "estimated" });
@@ -162,7 +176,7 @@ export function narrationLayout(project: Project): NarrationLayout {
         });
       });
       at += timed.duration;
-      if (pi < paragraphs.length - 1) at += PARAGRAPH_GAP_US;
+      if (pi < paragraphs.length - 1) at += tight ? SHORT_PARAGRAPH_GAP_US : PARAGRAPH_GAP_US;
     });
     if (ci < chapters.length - 1) at += CHAPTER_GAP_US;
   });

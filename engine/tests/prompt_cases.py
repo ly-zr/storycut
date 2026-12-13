@@ -135,6 +135,16 @@ CASES: list[tuple[str, str, dict[str, Any]]] = [
         },
     ),
     (
+        "overlays",
+        "en",
+        {
+            "topic": TOPIC,
+            "title": "The last day",
+            "format": "short",
+            "scenes": [{"id": "a", "text": "In 1453 the city fell."}],
+        },
+    ),
+    (
         "music",
         "ru",
         {

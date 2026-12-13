@@ -98,6 +98,7 @@ export const battleScheme: Template = {
     { key: "units", kind: "battle", max: 1200 },
     { key: "era", kind: "choice", max: 20, options: ERA_CHOICE },
   ],
+  tall: true,
   build(params, env) {
     const { theme, duration: end } = env;
     const m = theme.motion;

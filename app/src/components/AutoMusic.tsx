@@ -1,9 +1,11 @@
-import { Music, RefreshCw, Sparkles, Trash2 } from "lucide-react";
+import { AudioLines, Music, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { create } from "zustand";
 import type { Project, ScriptChapter } from "../engine/types";
 import { isAssembled } from "../lib/assembly";
+import { beatGrid, musicAssets, snapToBeats, timelineBeats, type BeatGrid } from "../lib/beats";
+import { isShortProject } from "../lib/frame";
 import { newId } from "../lib/editorActions";
 import { submitProjectJob } from "../lib/jobs";
 import {
@@ -43,6 +45,8 @@ interface AutoMusicState {
   /** Jobs are being submitted (so the flow does not submit them twice). */
   submitting: boolean;
   report: { placed: number; skipped: number } | null;
+  /** The last "cuts on the beat": joints moved, or null when no beat was heard. */
+  beats: { moved: number; joints: number } | "none" | null;
   error: string | null;
   set: (patch: Partial<Omit<AutoMusicState, "set">>) => void;
 }
@@ -52,6 +56,7 @@ export const useAutoMusic = create<AutoMusicState>((set) => ({
   waiting: false,
   submitting: false,
   report: null,
+  beats: null,
   error: null,
   set: (patch) => set(patch),
 }));
@@ -69,6 +74,41 @@ function place(): void {
     return result?.timeline ?? null;
   });
   useAutoMusic.getState().set({ waiting: false, report: report ?? { placed: 0, skipped: 0 } });
+  // A Short cuts on the beat of its music (ADR 0089).
+  if (isShortProject(project) && report && (report as { placed: number }).placed > 0) void cutOnBeats();
+}
+
+/** Beats of the music pieces already looked at, by asset path. */
+const grids = new Map<string, BeatGrid | null>();
+
+/** Moves the joints of the main video onto the beats of the music, as one undo step (ADR 0089). */
+export async function cutOnBeats(): Promise<void> {
+  const { project, directory } = useProject.getState();
+  const client = requireClient();
+  if (!project || !directory || !client.waveform) return;
+  const state = useAutoMusic.getState();
+  state.set({ beats: null, error: null });
+  try {
+    const byAsset = new Map<string, BeatGrid>();
+    for (const asset of musicAssets(project)) {
+      const key = `${directory}|${asset.path}`;
+      if (!grids.has(key)) {
+        const wave = await client.waveform(directory, asset.path!);
+        grids.set(key, beatGrid(wave.peaks, wave.rate));
+      }
+      const grid = grids.get(key);
+      if (grid) byAsset.set(asset.id, grid);
+    }
+    let result: { moved: number; joints: number } | "none" = "none";
+    useProject.getState().edit("history.beatCuts", (tl) => {
+      const done = snapToBeats(useProject.getState().project!, tl, timelineBeats(tl, byAsset));
+      if (done) result = done.report;
+      return done?.timeline ?? null;
+    });
+    state.set({ beats: result });
+  } catch (e) {
+    state.set({ error: message(e) });
+  }
 }
 
 /** Submits music.plan for the chapters without a mood. */
@@ -161,7 +201,7 @@ export function AutoMusic() {
   const project = useProject((s) => s.project)!;
   const update = useProject((s) => s.update);
   const edit = useProject((s) => s.edit);
-  const { waiting, submitting, report, error, set } = useAutoMusic();
+  const { waiting, submitting, report, beats, error, set } = useAutoMusic();
   const [open, setOpen] = useState(false);
 
   const chapters = scriptOf(project).chapters;
@@ -214,6 +254,12 @@ export function AutoMusic() {
           {t("music.again")}
         </button>
         {laid && (
+          <button className="btn small" disabled={busy} title={t("music.beatsHint")} onClick={() => void cutOnBeats()}>
+            <AudioLines size={13} />
+            {t("music.beats")}
+          </button>
+        )}
+        {laid && (
           <button className="btn small" disabled={busy} onClick={() => edit("history.clearMusic", (tl) => clearMusic(tl))}>
             <Trash2 size={13} />
             {t("music.clear")}
@@ -245,6 +291,7 @@ export function AutoMusic() {
       )}
       {waiting && !busy && <p className="faint small">{t("music.placing")}</p>}
       {report && <p className="faint small">{t("music.report", report)}</p>}
+      {beats && <p className="faint small">{beats === "none" ? t("music.beatsNone") : t("music.beatsReport", beats)}</p>}
       {failed > 0 && !busy && <p className="note warn small">{t("music.failed", { count: failed })}</p>}
       {error && <p className="note warn small">{error}</p>}
       {chapters.some((c) => musicOf(c).mood) && (

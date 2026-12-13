@@ -4,7 +4,7 @@
 // Map units: x is the longitude in degrees; y is the Mercator ordinate in degrees, growing
 // southwards (y = -mercator(lat)), so it runs the same way as the frame's y.
 
-import { DESIGN_H, DESIGN_W } from "../scene";
+import { DESIGN_H, DESIGN_W, isTallDesign, safeBottom, safeTop } from "../scene";
 
 export const MAX_LAT = 84;
 
@@ -61,20 +61,30 @@ export interface View {
 export const MIN_VIEW = 1.5;
 export const MAX_VIEW = 340;
 
-const ASPECT = DESIGN_H / DESIGN_W;
+/** Height over width of the frame the map fills (the design space can be tall, ADR 0089). */
+const aspect = (): number => DESIGN_H / DESIGN_W;
+
+/**
+ * Where the centre of a view lands on the frame (design units, from the top). In a Short's
+ * tall frame it is the middle of the part graphics may use, above the captions (ADR 0089).
+ */
+export const focusY = (): number => (isTallDesign() ? (safeTop() + safeBottom()) / 2 : DESIGN_H / 2);
+
+/** Height over width of the part a view is fitted into: the safe part of a tall frame. */
+const fitAspect = (): number => (isTallDesign() ? (safeBottom() - safeTop()) / DESIGN_W : aspect());
 
 /** Screen pixels (design units) per map unit. */
 export const scaleOf = (v: View): number => DESIGN_W / v.w;
 
 export function viewBounds(v: View): Bounds {
-  const h = v.w * ASPECT;
-  return { x0: v.x - v.w / 2, y0: v.y - h / 2, x1: v.x + v.w / 2, y1: v.y + h / 2 };
+  const k = DESIGN_W / v.w;
+  return { x0: v.x - v.w / 2, y0: v.y - focusY() / k, x1: v.x + v.w / 2, y1: v.y + (DESIGN_H - focusY()) / k };
 }
 
 /** Where a point of the map lands on the frame. */
 export function toScreen(v: View, x: number, y: number): [number, number] {
   const k = scaleOf(v);
-  return [DESIGN_W / 2 + (x - v.x) * k, DESIGN_H / 2 + (y - v.y) * k];
+  return [DESIGN_W / 2 + (x - v.x) * k, focusY() + (y - v.y) * k];
 }
 
 /**
@@ -84,7 +94,7 @@ export function toScreen(v: View, x: number, y: number): [number, number] {
 export function fitView(b: Bounds, pad = 0.12, minW = 6): View {
   if (isEmpty(b)) return { x: 0, y: mercY(20), w: MAX_VIEW };
   const usable = 1 - 2 * pad;
-  const w = Math.max((b.x1 - b.x0) / usable, (b.y1 - b.y0) / ASPECT / usable, minW);
+  const w = Math.max((b.x1 - b.x0) / usable, (b.y1 - b.y0) / fitAspect() / usable, minW);
   return keepInside({ x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, w: Math.min(MAX_VIEW, w) }, Math.min(MIN_VIEW, minW));
 }
 
@@ -94,7 +104,7 @@ export function fitView(b: Bounds, pad = 0.12, minW = 6): View {
  */
 export function keepInside(v: View, narrowest = MIN_VIEW): View {
   const w = Math.max(narrowest, Math.min(MAX_VIEW, v.w));
-  const half = (w * ASPECT) / 2;
+  const half = (w * aspect()) / 2;
   const top = mercY(MAX_LAT);
   const bottom = mercY(-MAX_LAT + 20); // Antarctica's coast is of no use to a story
   const y = half * 2 >= bottom - top ? (top + bottom) / 2 : Math.max(top + half, Math.min(bottom - half, v.y));

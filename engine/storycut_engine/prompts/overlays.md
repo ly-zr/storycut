@@ -27,7 +27,7 @@ Rules:
 - For lists and steps, write the items in the order the narrator says them, using the
   narrator's own key words, so each item can appear the moment it is spoken.
 - Write the texts of a graphic in {{language_name}}, short, as they will be on screen.
-- Return an empty list when nothing deserves a graphic.
+- Return an empty list when nothing deserves a graphic.{{format_rule}}
 
 Answer in JSON:
 {"overlays": [{"scene": 1, "kind": "date", "template": "big_date", "anchor": "...",

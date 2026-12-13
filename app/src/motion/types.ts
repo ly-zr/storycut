@@ -299,6 +299,8 @@ export interface BuildEnv {
   ctx: Ctx2D;
   /** A library card: nothing is fetched (maps keep present-day borders). */
   thumbnail?: boolean;
+  /** Built in the tall layout of a Short (1080×1920). */
+  tall?: boolean;
 }
 
 export interface Template {
@@ -311,6 +313,8 @@ export interface Template {
   params: ParamSpec[];
   /** Covers the whole frame (the theme's texture is drawn over it). */
   fullFrame?: boolean;
+  /** Has a layout of its own for a tall frame (a Short): built in 1080×1920 there (ADR 0089). */
+  tall?: boolean;
   /** Template time shown on the library card (default 2.6 s). */
   thumbAt?: number;
   /** Values of a new clip; texts come from i18n (`motion.defaults.<id>.<key>`). */
