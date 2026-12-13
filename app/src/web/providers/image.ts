@@ -22,7 +22,12 @@ export interface ImageOptions {
   base_url?: string;
   /** The provider's key: for Cloudflare, the StoryCut Worker's secret. */
   key?: string;
+  /** A Short's tall 9:16 picture instead of a 16:9 one (ADR 0087). */
+  tall?: boolean;
 }
+
+/** The size of a picture: 16:9, or 9:16 for a Short. */
+export const frameOf = (options: ImageOptions): [number, number] => (options.tall ? [HEIGHT, WIDTH] : [WIDTH, HEIGHT]);
 
 export interface GeneratedPicture {
   blob: Blob;
@@ -62,10 +67,10 @@ function modelOf(options: ImageOptions): string {
   return model;
 }
 
-export function pictureUrl(base: string, prompt: string, seed: number, model: string): string {
+export function pictureUrl(base: string, prompt: string, seed: number, model: string, [width, height]: [number, number] = [WIDTH, HEIGHT]): string {
   const query = new URLSearchParams({
-    width: String(WIDTH),
-    height: String(HEIGHT),
+    width: String(width),
+    height: String(height),
     seed: String(seed),
     model,
     nologo: "true",
@@ -122,7 +127,7 @@ export class PollinationsProvider implements ImageProvider {
     progress?: (message: string) => void,
   ): Promise<GeneratedPicture> {
     const model = modelOf(options);
-    const url = pictureUrl(this.base(options), prompt, seed, model);
+    const url = pictureUrl(this.base(options), prompt, seed, model, frameOf(options));
     for (let attempt = 0; attempt <= RETRIES; attempt++) {
       progress?.(`Pollinations ${model}`);
       let response: Response;
@@ -148,7 +153,7 @@ export class PollinationsProvider implements ImageProvider {
       const blob = await response.blob();
       if (!extension || blob.size === 0) throw new ProviderError("pollinations", "bad_response", `not a picture: ${mediaType}`);
       if (blob.size > MAX_BYTES) throw new ProviderError("pollinations", "bad_response", "picture too large");
-      return { blob: new Blob([blob], { type: mediaType }), extension, url, width: WIDTH, height: HEIGHT, seed, model, prompt };
+      return { blob: new Blob([blob], { type: mediaType }), extension, url, width: frameOf(options)[0], height: frameOf(options)[1], seed, model, prompt };
     }
     throw new ProviderError("pollinations", "quota", "the service stays busy");
   }
@@ -166,11 +171,15 @@ export const cutToFrame: FrameCutter = async (blob, width, height) => {
   const picture = await createImageBitmap(blob);
   const band = Math.min(picture.height, Math.round((picture.width * height) / width));
   const top = Math.floor((picture.height - band) / 2);
+  // A tall frame (a Short) keeps the middle columns instead of the middle rows.
+  const cols = Math.min(picture.width, Math.round((picture.height * width) / height));
+  const left = Math.floor((picture.width - cols) / 2);
   const canvas = new OffscreenCanvas(width, height);
   const context = canvas.getContext("2d");
   if (!context) throw new Error("no 2D canvas");
   context.imageSmoothingQuality = "high";
-  context.drawImage(picture, 0, top, picture.width, band, 0, 0, width, height);
+  if (width >= height) context.drawImage(picture, 0, top, picture.width, band, 0, 0, width, height);
+  else context.drawImage(picture, left, 0, cols, picture.height, 0, 0, width, height);
   picture.close();
   return canvas.convertToBlob({ type: "image/png" });
 };
@@ -252,17 +261,18 @@ export class CloudflareWorkerProvider implements ImageProvider {
     const model = this.model(options);
     const short = model.split("/").pop() ?? model;
     progress?.(`Cloudflare ${short}`);
-    const body = JSON.stringify({ prompt: prompt.slice(0, 2048), model, width: WIDTH, height: HEIGHT, seed });
+    const [width, height] = frameOf(options);
+    const body = JSON.stringify({ prompt: prompt.slice(0, 2048), model, width, height, seed });
     const response = await this.call(options, "/image", { method: "POST", body, signal });
     const raw = await response.blob();
     if (!raw.size || raw.size > MAX_BYTES) throw new ProviderError("cloudflare", "bad_response", "not a picture");
     let blob: Blob;
     try {
-      blob = await this.cut(raw, WIDTH, HEIGHT);
+      blob = await this.cut(raw, width, height);
     } catch (error) {
       throw new ProviderError("cloudflare", "bad_response", `not a picture (${String(error)})`);
     }
-    return { blob, extension: "png", url: "", width: WIDTH, height: HEIGHT, seed, model: short, prompt };
+    return { blob, extension: "png", url: "", width, height, seed, model: short, prompt };
   }
 }
 
@@ -272,15 +282,15 @@ export class CloudflareWorkerProvider implements ImageProvider {
 export const KIE_USD_PER_CREDIT = 0.005;
 const KIE_POLL_MS = 4_000;
 const KIE_TIMEOUT_MS = 300_000;
-type KieInput = (prompt: string, seed: number) => Record<string, unknown>;
+type KieInput = (prompt: string, seed: number, tall?: boolean) => Record<string, unknown>;
 /** Model id → input builder and approximate USD per picture; the first is the default. */
 export const KIE_MODELS: Record<string, [KieInput, number]> = {
-  "google/nano-banana": [(prompt) => ({ prompt, output_format: "png", image_size: "16:9" }), 0.02],
+  "google/nano-banana": [(prompt, _seed, tall) => ({ prompt, output_format: "png", image_size: tall ? "9:16" : "16:9" }), 0.02],
   "bytedance/seedream-v4-text-to-image": [
-    (prompt, seed) => ({ prompt, image_size: "landscape_16_9", image_resolution: "1K", max_images: 1, seed }),
+    (prompt, seed, tall) => ({ prompt, image_size: tall ? "portrait_16_9" : "landscape_16_9", image_resolution: "1K", max_images: 1, seed }),
     0.025,
   ],
-  "ideogram/v3-text-to-image": [(prompt) => ({ prompt, rendering_speed: "TURBO", image_size: "landscape_16_9" }), 0.0175],
+  "ideogram/v3-text-to-image": [(prompt, _seed, tall) => ({ prompt, rendering_speed: "TURBO", image_size: tall ? "portrait_16_9" : "landscape_16_9" }), 0.0175],
 };
 const KIE_DEFAULT = Object.keys(KIE_MODELS)[0]!;
 
@@ -344,8 +354,8 @@ export class KieWorkerProvider implements ImageProvider {
     progress?: (message: string) => void,
   ): Promise<GeneratedPicture> {
     const model = this.model(options);
-    const build = KIE_MODELS[model]?.[0] ?? ((p: string) => ({ prompt: p, aspect_ratio: "16:9" }));
-    const body = JSON.stringify({ model, input: build(prompt, seed) });
+    const build: KieInput = KIE_MODELS[model]?.[0] ?? ((p, _s, tall) => ({ prompt: p, aspect_ratio: tall ? "9:16" : "16:9" }));
+    const body = JSON.stringify({ model, input: build(prompt, seed, !!options.tall) });
     const created = (await (await this.call(options, "/kie/task", { method: "POST", body, signal })).json()) as { taskId?: unknown };
     const taskId = String(created.taskId ?? "");
     if (!taskId) throw new ProviderError("kie_image", "bad_response", "no task id");
@@ -373,7 +383,7 @@ export class KieWorkerProvider implements ImageProvider {
     const extension = IMAGE_TYPES[mediaType];
     const blob = await file.blob();
     if (!extension || !blob.size || blob.size > MAX_BYTES) throw new ProviderError("kie_image", "bad_response", `not a picture: ${mediaType}`);
-    return { blob: new Blob([blob], { type: mediaType }), extension, url: urls[0], width: WIDTH, height: HEIGHT, seed, model, prompt };
+    return { blob: new Blob([blob], { type: mediaType }), extension, url: urls[0], width: frameOf(options)[0], height: frameOf(options)[1], seed, model, prompt };
   }
 }
 

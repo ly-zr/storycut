@@ -104,11 +104,20 @@ export class SearchCache {
 /** Higher is better: relevance first, then 16:9 landscape, resolution and license. */
 export function score(
   candidate: MediaCandidate,
-  { queryIndex, sourceIndex, preferred, bonus = 3 }: { queryIndex: number; sourceIndex: number; preferred: MediaKind; bonus?: number },
+  { queryIndex, sourceIndex, preferred, bonus = 3, vertical = false }: { queryIndex: number; sourceIndex: number; preferred: MediaKind; bonus?: number; vertical?: boolean },
 ): number {
   let value = -candidate.rank - 3 * queryIndex - 1.5 * sourceIndex;
   // Unknown size (museum APIs, ADR 0047): neither a bonus nor a penalty for shape and size.
-  if (candidate.width && candidate.height) {
+  if (candidate.width && candidate.height && vertical) {
+    // A Short (ADR 0087) wants tall pictures; wide ones are cropped and lose detail.
+    const ratio = candidate.width / candidate.height;
+    if (ratio <= 0.8) value += 4;
+    else if (ratio <= 1.05) value += 1;
+    else if (ratio > 2.0) value -= 3;
+    if (candidate.height >= 1920) value += 3;
+    else if (candidate.height >= 1280) value += 1;
+    else if (candidate.height < 1000) value -= 3;
+  } else if (candidate.width && candidate.height) {
     const ratio = candidate.width / candidate.height;
     if (ratio >= 1.3 && ratio <= 2.0) value += 4;
     else if (ratio >= 1.0) value += 1;
@@ -432,7 +441,7 @@ export class SceneSearch {
   }
 
   /** Ranked candidates; sources are asked until `want` of them are not in `avoid`. */
-  async find(scene: SceneQuery, want: number, avoid: Set<string> = new Set()): Promise<MediaCandidate[]> {
+  async find(scene: SceneQuery, want: number, avoid: Set<string> = new Set(), vertical = false): Promise<MediaCandidate[]> {
     const kinds = kindsFor(scene.shot_type, scene.prefer);
     const bonus = scene.prefer === "video" && kinds[0] === "video" ? VIDEO_BONUS : 3;
     const scored = new Map<string, [number, MediaCandidate]>();
@@ -456,7 +465,7 @@ export class SceneSearch {
           }
           for (const candidate of found) {
             if (!usable(candidate) || scored.has(candidate.id)) continue;
-            scored.set(candidate.id, [score(candidate, { queryIndex, sourceIndex, preferred: kinds[0]!, bonus }), candidate]);
+            scored.set(candidate.id, [score(candidate, { queryIndex, sourceIndex, preferred: kinds[0]!, bonus, vertical }), candidate]);
           }
           if (enough()) break;
         }
@@ -539,7 +548,7 @@ export function mediaHandlers(
       const item: SceneResult = { id: scene.id, candidates: [], chosen: null, error: null };
       try {
         const avoid = new Set([...scene.avoid, ...used]);
-        const found = await finder.find(scene, perScene, avoid);
+        const found = await finder.find(scene, perScene, avoid, ctx.params.vertical === true);
         const fresh = found.filter((c) => !avoid.has(c.id));
         const ranked = [...fresh, ...found.filter((c) => avoid.has(c.id))].slice(0, perScene);
         item.candidates = ranked;

@@ -48,6 +48,9 @@ class Narration(BaseModel):
     pace: Literal["slow", "medium", "fast"] = "medium"
     audience: str = "general"
     duration_min: int = Field(20, ge=1, le=120)
+    # A YouTube Short (ADR 0087): its length is counted in seconds.
+    format: Literal["long", "short"] = "long"
+    duration_s: int = Field(45, ge=15, le=90)
 
 
 class ConceptChapter(BaseModel):
@@ -105,13 +108,37 @@ def words_per_minute(narration: Narration) -> int:
 
 
 def target_words(narration: Narration) -> int:
+    if narration.format == "short":
+        return narration.duration_s * words_per_minute(narration) // 60
     return narration.duration_min * words_per_minute(narration)
 
 
+SHORT_LINES = [
+    "- format: YouTube Short, vertical 9:16, one continuous piece without chapters",
+    "- the very first sentence is the hook: a surprising fact or question, no greeting or intro",
+    "- every sentence adds something new; short sentences, no filler",
+    "- the last sentence leads back into the first one, so the video loops",
+]
+
+SHORT_POSITION = (
+    "This is the whole Short: open with the hook in the first sentence, keep every sentence "
+    "short and new, and let the last sentence lead back into the first so the video loops."
+)
+
+
 def chapter_range(narration: Narration) -> tuple[int, int]:
+    if narration.format == "short":
+        return 1, 1
     # Integer math only, so the web engine gets the same numbers (no rounding differences).
     n = min(12, max(3, (narration.duration_min + 2) // 5))
     return max(3, n - 1), min(12, n + 1)
+
+
+def duration_line(narration: Narration) -> str:
+    words = target_words(narration)
+    if narration.format == "short":
+        return f"- duration: {narration.duration_s} seconds (~{words} words)"
+    return f"- duration: {narration.duration_min} minutes (~{words} words)"
 
 
 def narration_block(narration: Narration) -> str:
@@ -122,8 +149,8 @@ def narration_block(narration: Narration) -> str:
             f"- mood: {narration.mood.replace('_', ' ')}",
             f"- pace: {narration.pace} (~{words_per_minute(narration)} words per minute)",
             f"- audience: {narration.audience.replace('_', ' ')}",
-            f"- duration: {narration.duration_min} minutes (~{target_words(narration)} words)",
-            *script_lines(narration.genre),
+            duration_line(narration),
+            *(SHORT_LINES if narration.format == "short" else script_lines(narration.genre)),
         ]
     )
 
@@ -234,7 +261,10 @@ def chapter_prompt(params: dict[str, Any]) -> tuple[str, int]:
     chapter = concept.chapters[index]
     total = len(concept.chapters)
     words = max(80, target_words(narration) // total)
-    if index == 0:
+    if narration.format == "short":
+        words = max(30, target_words(narration))
+        position = SHORT_POSITION
+    elif index == 0:
         position = (
             "This is the opening: hook the viewer in the first 2-3 sentences (within 30 seconds) "
             "with the most intriguing question or moment, then promise what the video will reveal."

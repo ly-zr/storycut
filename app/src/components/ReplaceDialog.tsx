@@ -18,6 +18,7 @@ import { AssetThumb } from "./AssetThumb";
 import { CandidateThumb } from "./CandidateThumb";
 import { GeneratorPicker } from "./GeneratorPicker";
 import { Modal } from "./Modal";
+import { isShortProject } from "../lib/frame";
 
 export type Tab = "generate" | "manual" | "candidates" | "search" | "library" | "file";
 
@@ -120,7 +121,7 @@ export function ReplaceDialog({ clipId }: { clipId: string }) {
   const like = likeChoice(generators, choice);
   const generate = (reference?: string) =>
     attempt(reference ? "generateLike" : "generate", async () => {
-      const request = generateRequests([paintScene!], directory, { reference, bible: bibleOf(project) })[0]!;
+      const request = generateRequests([paintScene!], directory, { reference, bible: bibleOf(project), vertical: isShortProject(project) })[0]!;
       const use = reference ? like! : choice!;
       const job = await submitProjectJob("image.generate", {
         ...request.params,

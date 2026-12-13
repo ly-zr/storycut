@@ -1,5 +1,6 @@
 import { create } from "zustand";
-import type { Language, Project, SnapshotRequest, Timeline } from "../engine/types";
+import type { Language, Project, SnapshotRequest, Timeline, VideoFormat } from "../engine/types";
+import { asShort } from "../lib/shorts";
 import { requireClient } from "./engineStore";
 import { applyPreset, type SeriesPreset } from "../lib/seriesPreset";
 
@@ -27,7 +28,7 @@ interface ProjectState {
   snapshotAt: number;
 
   /** With a series preset the new project starts from its settings (ADR 0059). */
-  createProject: (directory: string, title: string, language: Language, preset?: SeriesPreset | null) => Promise<void>;
+  createProject: (directory: string, title: string, language: Language, preset?: SeriesPreset | null, format?: VideoFormat) => Promise<void>;
   openProject: (path: string) => Promise<void>;
   /** Web version: opens a project from the text of a project.storycut.json file. */
   importProject: (text: string) => Promise<void>;
@@ -63,13 +64,17 @@ export const useProject = create<ProjectState>((set, get) => ({
   future: [],
   gestureBase: null,
 
-  createProject: async (directory, title, language, preset = null) => {
+  createProject: async (directory, title, language, preset = null, format = "long") => {
     const client = requireClient();
     const result = await client.createProject(directory, title, language);
     let project = result.project;
     if (preset) {
       const copied = (await client.copySeriesPresetFiles?.(result.directory, preset.id))?.files ?? [];
       project = applyPreset(project, preset, copied);
+    }
+    // A Short (ADR 0087): a 9:16 frame and its narration, chosen once.
+    if (format === "short") project = asShort(project);
+    if (preset || format === "short") {
       const { updated_at } = await client.saveProject(result.directory, project);
       project = { ...project, updated_at };
     }

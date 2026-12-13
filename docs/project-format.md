@@ -15,7 +15,7 @@
   "title": "Падение Константинополя",
   "language": "ru",
   "settings": {
-    "resolution": [1920, 1080],
+    "resolution": [1920, 1080],   // шортс: [1080, 1920] (ADR 0087)
     "fps": 30,
     "sample_rate": 48000
   },

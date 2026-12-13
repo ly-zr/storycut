@@ -75,6 +75,8 @@ export const SUBTITLE_PRESETS: Record<string, Partial<SubtitleStyle>> = {
   karaoke: { size: 0.06, outline: 0.1, highlight: true, highlight_color: "#ffd23f" },
   documentary: { font: "serif", size: 0.05, outline: 0.06, margin: 0.08 },
   bold: { size: 0.065, outline: 0.12, uppercase: true, highlight: true, highlight_color: "#4fc3ff", max_chars: 32 },
+  // Shorts (ADR 0087): 1–3 big words above the bottom, clear of YouTube's buttons.
+  shorts: { size: 0.042, outline: 0.13, uppercase: true, highlight: true, highlight_color: "#ffd23f", max_chars: 16, margin: 0.27 },
 };
 export const PRESET_NAMES = Object.keys(SUBTITLE_PRESETS);
 

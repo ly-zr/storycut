@@ -52,7 +52,13 @@
     "browse": "Browse…",
     "willCreate": "A folder will be created: {{path}}",
     "create": "Create",
-    "folderRequired": "Choose a folder"
+    "folderRequired": "Choose a folder",
+    "format": "Format",
+    "formats": { "long": "Long video · 16:9", "short": "Short · 9:16" },
+    "formatNote": {
+      "long": "A 10–60 minute video in chapters.",
+      "short": "A vertical 20–60 second video: a hook in the first sentence, 1.5–3 s scenes, big captions. The format cannot be changed later."
+    }
   },
   "languages": {
     "en": "English",
@@ -369,6 +375,8 @@
     "duration": "Duration",
     "minutes_one": "{{count}} minute",
     "minutes_other": "{{count}} minutes",
+    "seconds": "{{count}} s",
+    "shortInfo": "A Short: one piece without chapters, the first sentence is the hook, the last leads back to the first so the video loops. The genre sets the style, mood and graphics theme.",
     "summary": "Target: about {{words}} words of script ({{wpm}} words per minute).",
     "genreTheme": "Graphics theme: “{{theme}}”. Choosing a genre fills in its style, mood, pace and audience.",
     "genreInfo": {
@@ -409,7 +417,8 @@
       "shot_length": {
         "short": "5–8 s — dynamic",
         "medium": "8–12 s — calmer",
-        "long": "10–15 s — slow story"
+        "long": "10–15 s — slow story",
+        "flash": "1.5–3 s — Short"
       },
       "pace": {
         "slow": "Slow (~120 words/min)",
@@ -1084,6 +1093,7 @@
       "karaoke": "Karaoke",
       "documentary": "Documentary",
       "bold": "Bold",
+      "shorts": "Short",
       "custom": "Custom"
     },
     "positions": {

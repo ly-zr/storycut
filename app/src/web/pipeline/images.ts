@@ -13,6 +13,7 @@ const MAX_PROMPT = 1500;
 const MAX_SCENES = 50;
 /** The look every generated scene shares when the project's style bible gives none (ADR 0046). */
 export const STYLE_TAIL = "documentary film still, highly detailed, natural light, wide 16:9 composition";
+export const STYLE_TAIL_TALL = "documentary film still, highly detailed, natural light, tall 9:16 composition";
 export const LICENSE = "Generated";
 
 /** The usable image generator of the user's settings: the first enabled one. */
@@ -149,13 +150,16 @@ export function imageHandlers(
     const raw = Array.isArray(ctx.params.scenes) ? ctx.params.scenes : [];
     if (raw.length < 1 || raw.length > MAX_SCENES) throw new Error(`scenes: 1–${MAX_SCENES} expected`);
     const scenes = raw.map(toScene);
-    const style = typeof ctx.params.style === "string" ? ctx.params.style.slice(0, 500) : "";
+    const vertical = ctx.params.vertical === true;
+    // A Short's pictures are made 9:16 (ADR 0087).
+    const style = (typeof ctx.params.style === "string" ? ctx.params.style.slice(0, 500) : "") || (vertical ? STYLE_TAIL_TALL : "");
     const negative = typeof ctx.params.negative === "string" ? ctx.params.negative.slice(0, 500) : "";
     const providerId = typeof ctx.params.provider === "string" ? ctx.params.provider : "";
     const model = typeof ctx.params.model === "string" ? ctx.params.model.slice(0, 200) : "";
     const active = generators.pick ? generators.pick(providerId, model) : generators.active();
     if (!active) throw new Error("no image generator is enabled — open Settings → AI providers → Image generation");
-    const [provider, options] = active;
+    const [provider, chosen] = active;
+    const options = vertical ? { ...chosen, tall: true } : chosen;
     const budget = typeof ctx.params.budget_usd === "number" && ctx.params.budget_usd >= 0 ? Math.min(1000, ctx.params.budget_usd) : null;
     const meter = new SpendMeter(provider, options, budget);
     await meter.start(ctx.signal);

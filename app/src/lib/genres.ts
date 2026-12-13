@@ -73,6 +73,7 @@ export const DEFAULT_LONG_SHOT_S = 10;
 export function longShotUs(id: string, shotLength: ShotLength = "short"): number {
   const s = genreOf(id)?.long_shot_s;
   const genre = Math.round((typeof s === "number" && s >= 4 && s <= 30 ? s : DEFAULT_LONG_SHOT_S) * 1e6);
+  if (shotLength === "flash") return SHOT_LENGTHS.flash.max_us + 1_000_000;
   return shotLength === "short" ? genre : Math.max(genre, SHOT_LENGTHS[shotLength].max_us + 2_000_000);
 }
 
@@ -94,6 +95,7 @@ export function narrationWithGenre(narration: Narration, id: string): Narration 
   if (typeof defaults.mood === "string") out.mood = defaults.mood;
   if (typeof defaults.audience === "string") out.audience = defaults.audience;
   if (defaults.pace && PACES.includes(defaults.pace)) out.pace = defaults.pace;
-  if (defaults.shot_length && LENGTHS.includes(defaults.shot_length)) out.shot_length = defaults.shot_length;
+  // A Short keeps its quick scenes (ADR 0087).
+  if (defaults.shot_length && LENGTHS.includes(defaults.shot_length) && narration.format !== "short") out.shot_length = defaults.shot_length;
   return out;
 }

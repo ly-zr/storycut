@@ -6,6 +6,7 @@ quality), ProRes 422 HQ with PCM sound in .mov for the master copy (ADR 0067).
 
 from __future__ import annotations
 
+import dataclasses
 import functools
 import logging
 import subprocess
@@ -68,6 +69,16 @@ PRESETS: dict[str, Preset] = {
         "draft_720p", 1280, 720, 4_000, 6_000, 192, "p2", "veryfast", 24, suffix="_draft"
     ),
 }
+
+
+def oriented(preset: Preset, resolution: tuple[int, int]) -> Preset:
+    """The preset turned to the project's frame: a Short (9:16) gets a tall frame (ADR 0087)."""
+    width, height = resolution
+    if height <= width:
+        return preset
+    return dataclasses.replace(
+        preset, width=min(preset.width, preset.height), height=max(preset.width, preset.height)
+    )
 
 
 @functools.cache

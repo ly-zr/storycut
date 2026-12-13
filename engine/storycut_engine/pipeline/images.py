@@ -25,6 +25,7 @@ from ..jobs.queue import JobContext, JobQueue
 from ..models import ModelManager
 from ..providers.base import ProviderError
 from ..providers.image import GeneratedImage, ImageGenerators
+from ..providers.image.comfyui import HEIGHT, WIDTH
 from ..providers.media import MediaCandidate
 from .media import MEDIA_DIR, download, file_stem
 from .voice import project_folder
@@ -64,6 +65,11 @@ class GenerateParams(BaseModel):
     model: str = Field("", max_length=200)
     # The most a paid generator may spend in this job, in USD: the job stops before it.
     budget_usd: float | None = Field(None, ge=0, le=1000)
+    # A Short's tall frame (ADR 0087): pictures are made 9:16.
+    vertical: bool = False
+
+
+STYLE_TAIL_TALL = "documentary film still, highly detailed, natural light, tall 9:16 composition"
 
 
 def full_prompt(prompt: str, style: str, negative: str = "") -> str:
@@ -239,8 +245,14 @@ def make_handlers(
                 try:
                     reference = read_reference(folder, scene.reference) if scene.reference else None
                     image = await provider.generate(
-                        full_prompt(scene.prompt, params.style, negative),
+                        full_prompt(
+                            scene.prompt,
+                            params.style or (STYLE_TAIL_TALL if params.vertical else ""),
+                            negative,
+                        ),
                         seed=seed,
+                        width=HEIGHT if params.vertical else WIDTH,
+                        height=WIDTH if params.vertical else HEIGHT,
                         options=options,
                         progress=progress,
                         reference=reference,

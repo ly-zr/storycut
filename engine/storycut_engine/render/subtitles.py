@@ -62,7 +62,7 @@ class SubtitleStyle:
 
 
 DEFAULT_STYLE = SubtitleStyle()
-PRESETS = ("classic", "boxed", "yellow", "karaoke", "documentary", "bold")
+PRESETS = ("classic", "boxed", "yellow", "karaoke", "documentary", "bold", "shorts")
 LIMITS: dict[str, tuple[float, float]] = {
     "size": (0.02, 0.12),
     "outline": (0.0, 0.25),

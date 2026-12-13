@@ -19,14 +19,13 @@ import { usePlayhead } from "../state/playhead";
 import { useProject } from "../state/projectStore";
 import { ExactPreview } from "./ExactPreview";
 import { TransformFrame } from "./TransformFrame";
+import { isVertical, oriented } from "../lib/frame";
 import { isSoundPath, soundFile } from "../motion/sound/sound";
 
-/** Preview size: a quarter of 1080p keeps 60 fps on a laptop. */
-const PREVIEW_W = 960;
-const PREVIEW_H = 540;
+/** Preview size: a quarter of 1080p keeps 60 fps on a laptop (turned for a Short, ADR 0087). */
+const PREVIEW_SIZE: [number, number] = [960, 540];
 /** Graphics and subtitles are drawn over the picture at the render's size, so letters stay sharp. */
-const SUBS_W = 1920;
-const SUBS_H = 1080;
+const SUBS_SIZE: [number, number] = [1920, 1080];
 /** Media loaded ahead of the playhead, and how many decoded pictures are kept. */
 const LOOKAHEAD_US = 20_000_000;
 const KEEP_IMAGES = 40;
@@ -136,7 +135,17 @@ const previewPath = (asset: MediaAsset): string => asset.proxy_path ?? asset.pat
 const trackOf = (project: Project, kind: string) => project.timeline.tracks.find((t) => t.kind === kind);
 
 /** Canvas preview of the assembled timeline: main video track and voice-over. */
+/** The player, made anew when the frame turns (a Short is 9:16): its canvases keep their size. */
 export function PreviewPlayer({ inline = false }: { inline?: boolean }) {
+  const resolution = useProject((s) => s.project!.settings.resolution);
+  const vertical = isVertical(resolution);
+  return <Player key={vertical ? "v" : "h"} inline={inline} vertical={vertical} />;
+}
+
+function Player({ inline, vertical }: { inline: boolean; vertical: boolean }) {
+  const res: [number, number] = vertical ? [9, 16] : [16, 9];
+  const [PREVIEW_W, PREVIEW_H] = oriented(PREVIEW_SIZE, res);
+  const [SUBS_W, SUBS_H] = oriented(SUBS_SIZE, res);
   const { t } = useTranslation();
   const client = useEngine((s) => s.client);
   const project = useProject((s) => s.project)!;
@@ -340,7 +349,7 @@ export function PreviewPlayer({ inline = false }: { inline?: boolean }) {
   return (
     <div className={`player ${inline ? "inline" : ""}`}>
       <div className="player-stage">
-        <div className="player-frame">
+        <div className={`player-frame${vertical ? " vertical" : ""}`}>
           <canvas ref={canvasRef} width={PREVIEW_W} height={PREVIEW_H} className="player-canvas" />
           <canvas ref={subsRef} width={SUBS_W} height={SUBS_H} className="player-subtitles" />
           {!inline && <TransformFrame w={PREVIEW_W} h={PREVIEW_H} />}

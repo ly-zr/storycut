@@ -60,7 +60,10 @@ export function toNarration(value: unknown): Narration {
   const pace = v.pace === "slow" || v.pace === "fast" || v.pace === "medium" ? v.pace : "medium";
   const duration = Number(v.duration_min ?? DEFAULT_NARRATION.duration_min);
   if (!Number.isInteger(duration) || duration < 1 || duration > 120) throw new Error("duration_min: 1–120");
+  const seconds = Number(v.duration_s ?? 45);
+  if (!Number.isInteger(seconds) || seconds < 15 || seconds > 90) throw new Error("duration_s: 15–90");
   return {
+    ...(v.format === "short" ? { format: "short" as const, duration_s: seconds } : {}),
     genre: str(v.genre ?? DEFAULT_NARRATION.genre),
     style: str(v.style ?? DEFAULT_NARRATION.style),
     mood: str(v.mood ?? DEFAULT_NARRATION.mood),
@@ -105,10 +108,25 @@ function rewriteAnswer(v: unknown): string {
 
 // -- shared helpers -------------------------------------------------------------------------
 export const wordsPerMinute = (n: Narration): number => WORDS_PER_MINUTE[n.pace];
-export const targetWords = (n: Narration): number => n.duration_min * wordsPerMinute(n);
+export const isShort = (n: Narration): boolean => n.format === "short";
+export const targetWords = (n: Narration): number =>
+  isShort(n) ? Math.floor(((n.duration_s ?? 45) * wordsPerMinute(n)) / 60) : n.duration_min * wordsPerMinute(n);
+
+/** What a Short's script is told instead of the genre's structure (ADR 0087). */
+const SHORT_LINES = [
+  "- format: YouTube Short, vertical 9:16, one continuous piece without chapters",
+  "- the very first sentence is the hook: a surprising fact or question, no greeting or intro",
+  "- every sentence adds something new; short sentences, no filler",
+  "- the last sentence leads back into the first one, so the video loops",
+];
+
+const SHORT_POSITION =
+  "This is the whole Short: open with the hook in the first sentence, keep every sentence " +
+  "short and new, and let the last sentence lead back into the first so the video loops.";
 
 /** Integer math only, so both engines get the same numbers. */
 export function chapterRange(n: Narration): [number, number] {
+  if (isShort(n)) return [1, 1];
   const count = Math.min(12, Math.max(3, Math.floor((n.duration_min + 2) / 5)));
   return [Math.max(3, count - 1), Math.min(12, count + 1)];
 }
@@ -122,8 +140,8 @@ export function narrationBlock(n: Narration): string {
     `- mood: ${words(n.mood)}`,
     `- pace: ${n.pace} (~${wordsPerMinute(n)} words per minute)`,
     `- audience: ${words(n.audience)}`,
-    `- duration: ${n.duration_min} minutes (~${targetWords(n)} words)`,
-    ...scriptLines(n.genre),
+    isShort(n) ? `- duration: ${n.duration_s ?? 45} seconds (~${targetWords(n)} words)` : `- duration: ${n.duration_min} minutes (~${targetWords(n)} words)`,
+    ...(isShort(n) ? SHORT_LINES : scriptLines(n.genre)),
   ].join("\n");
 }
 
@@ -216,9 +234,10 @@ export function chapterPrompt(params: Params): [string, number] {
   const chapter = concept.chapters[index];
   if (!Number.isInteger(index) || !chapter) throw new Error(`chapter_index ${index} is out of range`);
   const total = concept.chapters.length;
-  const target = Math.max(80, Math.floor(targetWords(narration) / total));
-  const position =
-    index === 0
+  const target = isShort(narration) ? Math.max(30, targetWords(narration)) : Math.max(80, Math.floor(targetWords(narration) / total));
+  const position = isShort(narration)
+    ? SHORT_POSITION
+    : index === 0
       ? "This is the opening: hook the viewer in the first 2-3 sentences (within 30 seconds) " +
         "with the most intriguing question or moment, then promise what the video will reveal."
       : index === total - 1
