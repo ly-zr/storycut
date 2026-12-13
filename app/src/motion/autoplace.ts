@@ -1,8 +1,9 @@
 // Automatic placement of graphics from the script (ADR 0031). The scenes keep what the text
 // model suggested (lib/overlays.ts); here the suggestions become clips of the graphics track,
 // each at the moment its words are spoken. Rules (docs/motion-design.md): one graphic at a
-// time; apart from captions, graphics start no closer than the project's gap (20 s by default);
-// quotations and dates go first. A placed suggestion stays marked until the user accepts it
+// time; no limit on how often by default (ADR 0084: the AI director puts a graphic wherever
+// it fits, even in consecutive scenes), an optional least gap between starts; quotations and
+// dates go first. Items of a list appear when the narrator names them. A placed suggestion stays marked until the user accepts it
 // (or edits its texts); placing again replaces only the suggestions not accepted.
 
 import type { Clip, Project, Scene, Timeline } from "../engine/types";
@@ -13,8 +14,9 @@ import { narrationLayout, retimeScenes, sceneWords, wordStarts } from "../lib/st
 import { graphicsTrack, TEMPLATES } from "./graphics";
 import { insertGraphic } from "./edit";
 
-export const DEFAULT_GAP_S = 20;
-export const MIN_GAP_S = 5;
+/** 0: no limit on how often graphics appear (the user's choice, ADR 0084). */
+export const DEFAULT_GAP_S = 0;
+export const MIN_GAP_S = 0;
 export const MAX_GAP_S = 120;
 
 /** Name and place captions: they may come closer than the gap. */
@@ -46,7 +48,7 @@ export const pendingSuggestions = (timeline: Timeline): Clip[] => graphicsTrack(
 /** The least distance between the starts of two graphics, seconds (graphics track params). */
 export function autoGap(timeline: Timeline): number {
   const value = Number(graphicsTrack(timeline)?.params?.auto_gap_s);
-  return Number.isFinite(value) && value > 0 ? Math.min(MAX_GAP_S, Math.max(MIN_GAP_S, value)) : DEFAULT_GAP_S;
+  return Number.isFinite(value) && value >= 0 ? Math.min(MAX_GAP_S, Math.max(MIN_GAP_S, value)) : DEFAULT_GAP_S;
 }
 
 export function setAutoGap(timeline: Timeline, seconds: number): Timeline | null {
@@ -101,6 +103,36 @@ interface Candidate {
   suggestion: Scene["overlays"][number];
   atUs: number;
   priority: number;
+  /** Words of the scene from the anchor on, timeline time (to time the items of a list). */
+  words: { text: string; atUs: number }[];
+}
+
+/** Templates whose items appear one by one when the narrator names them (`times` param). */
+export const TIMED_LIST_TEMPLATES = new Set(["bullet_list"]);
+
+/**
+ * When each item of a list is spoken, seconds from the clip start ("0.0,1.9,3.4"): the first
+ * words of each item are looked up in the words after the anchor, in order. Empty when an
+ * item is not found (the template then spreads the items evenly).
+ */
+export function listTimes(items: string, words: readonly { text: string; atUs: number }[], clipStartUs: number): string {
+  const lines = items
+    .split("\n")
+    .map((l) => l.trim().replace(/^([-•*–]|\d+[.)])\s+/, ""))
+    .filter(Boolean);
+  const out: number[] = [];
+  let from = 0;
+  for (const line of lines) {
+    const head = line.split(/\s+/).slice(0, 3).join(" ");
+    const rest = words.slice(from);
+    const index = anchorIndex(rest.map((w) => w.text), head);
+    const word = rest[index];
+    const found = word && line.split(/\s+/).map(token).some((t) => sameWord(t, token(word.text)));
+    if (!found) return "";
+    out.push(Math.max(0, (word.atUs - clipStartUs) / 1e6));
+    from += index + 1;
+  }
+  return out.map((t) => t.toFixed(1)).join(",");
 }
 
 /** The texts of a clip from a suggestion: choices the model does not fill take their first option. */
@@ -121,8 +153,16 @@ function candidates(project: Project): Candidate[] {
     if (!words?.length) continue;
     for (const suggestion of scene.overlays) {
       if (!TEMPLATES[suggestion.template_id]) continue;
-      const word = words[anchorIndex(words.map((w) => w.text), suggestion.anchor)]!;
-      out.push({ scene, suggestion, atUs: narrationStartUs(project) + word.start_us, priority: PRIORITY[suggestion.kind] ?? 2 });
+      const at = anchorIndex(words.map((w) => w.text), suggestion.anchor);
+      const word = words[at]!;
+      const base = narrationStartUs(project);
+      out.push({
+        scene,
+        suggestion,
+        atUs: base + word.start_us,
+        priority: PRIORITY[suggestion.kind] ?? 2,
+        words: words.slice(at).map((w) => ({ text: w.text, atUs: base + w.start_us })),
+      });
     }
   }
   return out.sort((a, b) => a.priority - b.priority || a.atUs - b.atUs);
@@ -165,7 +205,9 @@ export function placeSuggestions(project: Project, timeline: Timeline, newId: ()
     }
     const mark: SuggestionMark = { id: c.suggestion.id, kind: c.suggestion.kind, anchor: c.suggestion.anchor, pending: true };
     const id = newId();
-    const result = insertGraphic(current, tpl.id, from, paramsFor(tpl.id, c.suggestion.params), id, newId(), { suggestion: mark });
+    const params = paramsFor(tpl.id, c.suggestion.params);
+    if (TIMED_LIST_TEMPLATES.has(tpl.id) && !params.times) params.times = listTimes(params.items ?? "", c.words, from);
+    const result = insertGraphic(current, tpl.id, from, params, id, newId(), { suggestion: mark });
     if (!result) {
       skipped++;
       continue;

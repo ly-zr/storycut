@@ -17,7 +17,7 @@ import { EditorScreen } from "./screens/EditorScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { StartScreen } from "./screens/StartScreen";
 import { WizardScreen } from "./screens/WizardScreen";
-import { useAutoPlaceWhenRead } from "./components/AutoGraphics";
+import { useAutoPlaceWhenRead, useDirectorAfterAssembly } from "./components/AutoGraphics";
 import { useAutoAmbienceFlow } from "./components/AutoAmbience";
 import { useAutoSpotsFlow } from "./components/AutoSpots";
 import { useAutoMusicFlow } from "./components/AutoMusic";
@@ -52,6 +52,7 @@ export function App() {
   useAutosave(onSnapshot);
   useApplyJobResults();
   useAutoPlaceWhenRead();
+  useDirectorAfterAssembly();
   useAutoMusicFlow();
   useAutoAmbienceFlow();
   useAutoSpotsFlow();

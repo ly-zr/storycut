@@ -1,5 +1,5 @@
 {
-  "kinds": ["date", "quote", "number", "comparison", "list", "term", "person", "place", "route", "kinship", "cause"],
+  "kinds": ["date", "quote", "number", "comparison", "list", "term", "person", "place", "route", "kinship", "cause", "steps", "versus", "chapter"],
   "templates": [
     {"id": "big_date", "kind": "date", "use": "an important date of an event", "params": {"date": "the date as said (29 May 1453, 1812)", "caption": "what happened, up to 8 words"}},
     {"id": "years_later", "kind": "date", "use": "a jump in time (years later, a century before)", "params": {"text": "the jump as said, e.g. Twenty years later", "caption": "the year it leads to, if known"}},
@@ -17,6 +17,13 @@
     {"id": "map_places", "kind": "place", "use": "two to six places to mark on one map", "params": {"title": "a short title", "places": "one a line: \"City\", or \"Old name — present-day name\""}},
     {"id": "map_route", "kind": "route", "use": "a journey, campaign or voyage through named places", "params": {"title": "a short title", "caption": "the years", "routes": "\"Name: City > City ~ City\": > by land, ~ by sea; a stop may be \"Old name — present-day name\""}},
     {"id": "family_tree", "kind": "kinship", "use": "family ties of several people", "params": {"title": "a short title", "people": "one person a line, children indented by two spaces under their parent, \"Name — years\""}},
-    {"id": "cause_effect", "kind": "cause", "use": "a chain of causes and consequences", "params": {"title": "a short title", "steps": "one step a line, three to five steps"}}
+    {"id": "cause_effect", "kind": "cause", "use": "a chain of causes and consequences", "params": {"title": "a short title", "steps": "one step a line, three to five steps"}},
+    {"id": "bullet_list", "kind": "list", "use": "an enumeration the narrator lists: reasons, features, consequences, ingredients, rules (2–6 items)", "params": {"title": "a short title", "items": "one item a line, 1–6 words each, in the order they are said"}, "fixed": {"style": "bullets"}},
+    {"id": "steps_list", "kind": "steps", "use": "steps of a process or a plan in their order (2–6 steps)", "params": {"title": "a short title", "items": "one step a line, 1–6 words each, in the order they are said"}, "template": "bullet_list", "fixed": {"style": "numbers"}},
+    {"id": "versus", "kind": "versus", "use": "two sides, ideas, eras or options set against each other in words (not numbers)", "params": {"title": "a short title or empty", "label_a": "the first side", "points_a": "one to four short points, one a line", "label_b": "the second side", "points_b": "one to four short points, one a line"}},
+    {"id": "chapter_title", "kind": "chapter", "use": "the very start of a new part of the story (only in the first scene of a chapter)", "params": {"kicker": "e.g. Chapter 2, or empty", "title": "the chapter title"}},
+    {"id": "year_counter", "kind": "date", "use": "a long span of years counted on screen (from one year to another)", "params": {"from": "the first year", "to": "the last year", "caption": "what the span was, up to 6 words"}},
+    {"id": "line_chart", "kind": "number", "use": "a number that grows or falls over time (three to eight dated values)", "params": {"title": "a short title", "points": "one a line: \"year — number\"", "unit": "what the numbers count"}},
+    {"id": "hierarchy", "kind": "kinship", "use": "who stands above whom: a chain of command, an organisation, a classification", "params": {"title": "a short title", "outline": "one a line; indent by two spaces under the one above"}}
   ]
 }

@@ -131,3 +131,10 @@ async def test_suggest_job() -> None:
     ]
     assert "2. The sultan brought 80,000 men." in chain.prompts[0]
     assert "- army_compare (comparison)" in chain.prompts[0]
+
+
+def test_alias_entry_makes_its_template_with_fixed_texts() -> None:
+    items = [{"scene": 1, "template": "steps_list", "anchor": "first", "params": {"items": "A\nB"}}]
+    [step] = overlays.clean_suggestions(items, ["s1"])
+    assert step["template_id"] == "bullet_list" and step["kind"] == "steps"
+    assert step["params"] == {"title": "", "items": "A\nB", "style": "numbers"}

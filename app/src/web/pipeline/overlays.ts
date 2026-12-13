@@ -16,6 +16,10 @@ export interface CatalogTemplate {
   kind: string;
   use: string;
   params: Record<string, string>;
+  /** The graphics template it makes, when the entry is an alias (steps_list → bullet_list). */
+  template?: string;
+  /** Texts set by the entry itself, not by the model (the style of a list). */
+  fixed?: Record<string, string>;
 }
 
 /** Templates the model may suggest, by id: their kind and texts. */
@@ -116,9 +120,9 @@ export function cleanSuggestions(items: unknown[], sceneIds: string[]): Suggesti
     byScene.set(n, {
       scene_id: sceneIds[n - 1]!,
       kind: spec.kind,
-      template_id: templateId,
+      template_id: spec.template ?? templateId,
       anchor: clean(item.anchor).slice(0, MAX_ANCHOR),
-      params,
+      params: { ...params, ...spec.fixed },
     });
   }
   return [...byScene.keys()].sort((a, b) => a - b).map((n) => byScene.get(n)!);

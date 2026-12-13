@@ -1227,7 +1227,9 @@
       "map_zoom": "Zoom to a place",
       "map_borders": "Border changes",
       "map_route": "Route",
-      "battle_scheme": "Battle scheme"
+      "battle_scheme": "Battle scheme",
+      "bullet_list": "List / steps",
+      "versus": "A versus B"
     },
     "params": {
       "kicker": "Line above the title",
@@ -1274,7 +1276,11 @@
       "forces": "Sides",
       "arm": "Arm of service",
       "battlefield": "Battlefield",
-      "units": "Units"
+      "units": "Units",
+      "style": "Look",
+      "times": "Moments the items appear, s",
+      "points_a": "Points of A",
+      "points_b": "Points of B"
     },
     "addHint": "Add to the \"Text and graphics\" track at the playhead",
     "libraryHint": "Click a template to put it at the playhead. Edit its texts in the inspector; length and fades work as for any clip.",
@@ -1311,7 +1317,10 @@
       "arm": "What the signs show; from the First World War cavalry becomes armour.",
       "era": "Auto: by the date of the borders, else by a year in the caption or title (1202–1204 is the Middle Ages). Without a date: the 18th century and Napoleonic wars.",
       "battlefield": "A place or \"Label — latitude, longitude\": unit positions are counted from it. A label marks it on the map.",
-      "units": "Up to twelve, one unit a line: \"Side | arm | name | x y > x y > . > x y\". x y are km east and north of the battlefield: first where it stands, then where it goes in each phase; . holds it for a phase, × at the end routs it. The first side is ours, the second the enemy. Arms: infantry, cavalry (armour), artillery, fleet, aviation."
+      "units": "Up to twelve, one unit a line: \"Side | arm | name | x y > x y > . > x y\". x y are km east and north of the battlefield: first where it stands, then where it goes in each phase; . holds it for a phase, × at the end routs it. The first side is ours, the second the enemy. Arms: infantry, cavalry (armour), artillery, fleet, aviation.",
+      "times": "Comma-separated seconds from the clip start, when the narrator names each item. The AI director fills them; empty spreads the items evenly.",
+      "points_a": "One point a line",
+      "points_b": "One point a line"
     },
     "position": {
       "x": "Left, %",
@@ -1358,14 +1367,18 @@
         "ww1": "First World War",
         "ww2": "Second World War",
         "modern": "Present day"
+      },
+      "style": {
+        "bullets": "Theme markers",
+        "numbers": "Numbers"
       }
     },
     "unitsUnreadable": "These lines cannot be read: {{lines}}. Write \"Side | arm | name | x y > x y\".",
     "mapUnknown": "Not found on the map: {{names}}. Give coordinates: \"Label — latitude, longitude\".",
     "auto": {
       "title": "From the script",
-      "hint": "AI reads the script, finds dates, numbers, places, quotes, comparisons and family ties, and puts graphics at the moment these words are spoken. Suggestions have a dashed outline: accept, change or delete them.",
-      "gap": "At most once every",
+      "hint": "After the video is assembled, the AI motion director reads the script by itself: dates, numbers, places, lists, steps, A vs B, quotes, sides, people — and puts graphics at the moment these words are spoken, even in every scene. Suggestions have a dashed outline: accept, change or delete what you don't want.",
+      "gap": "At most once every (0 — no limit)",
       "seconds": "s",
       "needAssembly": "Assemble the video first: graphics follow the voice-over and the storyboard.",
       "place": "Place graphics",
@@ -1394,7 +1407,10 @@
         "place": "place",
         "route": "route",
         "kinship": "kinship",
-        "cause": "causes and effects"
+        "cause": "causes and effects",
+        "steps": "steps",
+        "versus": "A versus B",
+        "chapter": "chapter"
       }
     }
   },
