@@ -1,4 +1,4 @@
-"""Starts local AI servers (ACE-Step, Chatterbox, Kokoro) in the background with StoryCut.
+"""Starts local AI servers (ACE-Step, Chatterbox, Kokoro, ComfyUI) in the background with StoryCut.
 
 When such a provider is enabled, the engine runs the server's start script from its folder
 without a window: the folder set in the provider settings, or one found in the usual places
@@ -9,12 +9,14 @@ stops it itself. A server that already answers at its address is left alone.
 
 from __future__ import annotations
 
+import asyncio
 import fnmatch
 import logging
 import os
 import string
 import subprocess
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Any
@@ -49,7 +51,50 @@ SPECS: dict[str, ServerSpec] = {
         ("start-gpu.ps1", "start-cpu.ps1"),
         ("kokoro*",),
     ),
+    "comfyui": ServerSpec(
+        "comfyui",
+        "ComfyUI",
+        "http://127.0.0.1:8188",
+        ("run_nvidia_gpu.bat", "run_cpu.bat"),
+        ("comfyui*",),
+    ),
 }
+
+# A server that exits on its own is started again only after this pause, so a broken install
+# is not restarted in a loop (its log says why it stopped).
+RESTART_PAUSE_S = 120.0
+
+
+def server_env(base: dict[str, str] | None = None) -> dict[str, str]:
+    """The environment for a server: StoryCut's own Python venv taken out of it.
+
+    The engine runs in a venv; a server inheriting VIRTUAL_ENV and the venv's Scripts folder on
+    PATH makes `uv run` (Kokoro-FastAPI, ACE-Step) use StoryCut's venv instead of its own, and
+    the server fails with "No module named 'torch'".
+    """
+    env = dict(os.environ if base is None else base)
+    venv = env.pop("VIRTUAL_ENV", None)
+    for name in ("VIRTUAL_ENV_PROMPT", "PYTHONHOME", "PYTHONPATH", "__PYVENV_LAUNCHER__"):
+        env.pop(name, None)
+    drop = set()
+    for root in {venv, sys.prefix if sys.prefix != sys.base_prefix else None}:
+        if root:
+            for sub in ("Scripts", "bin"):
+                drop.add(os.path.normcase(os.path.normpath(os.path.join(root, sub))))
+    path_key = next((k for k in env if k.upper() == "PATH"), None)
+    if path_key is not None and drop:
+        parts = [
+            p
+            for p in env[path_key].split(os.pathsep)
+            if p and os.path.normcase(os.path.normpath(p)) not in drop
+        ]
+        env[path_key] = os.pathsep.join(parts)
+    env.setdefault("PYTHONUNBUFFERED", "1")
+    # The log is a file, not a console: without UTF-8, Python writes it in the ANSI code page
+    # (cp1251 here) and start scripts that print ✓ crash (Chatterbox-TTS-Server's start.py).
+    env.setdefault("PYTHONUTF8", "1")
+    env.setdefault("PYTHONIOENCODING", "utf-8")
+    return env
 
 
 def _script_in(folder: Path, scripts: tuple[str, ...]) -> Path | None:
@@ -176,6 +221,18 @@ class LocalServer:
         self._script: Path | None = None
         self._discovered: Path | None = None
         self._searched = False
+        self._lock = asyncio.Lock()
+        self._started_at = 0.0
+        self._exit_logged = False
+
+    @property
+    def exited(self) -> bool:
+        """The server StoryCut started has stopped on its own."""
+        return self._proc is not None and self._proc.poll() is not None
+
+    @property
+    def log_path(self) -> Path:
+        return self.log_dir / f"{self.spec.id}-server.log"
 
     @property
     def running(self) -> bool:
@@ -203,14 +260,31 @@ class LocalServer:
 
     async def sync(self, enabled: bool, folder: str, base: str) -> None:
         """Starts the server if it should run and is not running; stops it otherwise."""
+        # Settings saves come in quick bursts: without the lock each one starts its own copy
+        # and the copies fight over the port.
+        async with self._lock:
+            await self._sync(enabled, folder, base)
+
+    async def _sync(self, enabled: bool, folder: str, base: str) -> None:
         script = self.resolve(folder) if enabled else None
         if script is None:
             if enabled:
                 log.info("%s: no install found (folder %r)", self.spec.name, folder)
             self.stop()
             return
-        if self.running and self._script == script:
-            return
+        if self._proc is not None and self._script == script:
+            if self._proc.poll() is None:
+                return
+            if time.monotonic() - self._started_at < RESTART_PAUSE_S:
+                if not self._exit_logged:
+                    log.warning(
+                        "%s: the server exited (code %s); see %s",
+                        self.spec.name,
+                        self._proc.returncode,
+                        self.log_path,
+                    )
+                    self._exit_logged = True
+                return
         self.stop()
         if await self._answers(base or self.spec.default_url):
             log.info("%s: a server already answers at %s", self.spec.name, base)
@@ -233,16 +307,11 @@ class LocalServer:
 
     def _start(self, script: Path) -> None:
         self.log_dir.mkdir(parents=True, exist_ok=True)
-        self._log = open(self.log_dir / f"{self.spec.id}-server.log", "ab")  # noqa: SIM115
+        self._log = open(self.log_path, "ab")  # noqa: SIM115
         flags = 0
         if sys.platform == "win32":
             flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
-        env = dict(os.environ)
-        env.setdefault("PYTHONUNBUFFERED", "1")
-        # The log is a file, not a console: without UTF-8, Python writes it in the ANSI code page
-        # (cp1251 here) and start scripts that print ✓ crash (Chatterbox-TTS-Server's start.py).
-        env.setdefault("PYTHONUTF8", "1")
-        env.setdefault("PYTHONIOENCODING", "utf-8")
+        env = server_env()
         log.info("%s: starting %s", self.spec.name, script)
         self._proc = subprocess.Popen(
             self._command(script),
@@ -254,6 +323,8 @@ class LocalServer:
             env=env,
         )
         self._script = script
+        self._started_at = time.monotonic()
+        self._exit_logged = False
         if sys.platform == "win32":
             try:
                 if self._job is None:

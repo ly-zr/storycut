@@ -138,9 +138,9 @@ class EngineContext:
         self._provider_settings = normalized
 
     async def sync_local_servers(self) -> None:
-        """Starts or stops the local servers StoryCut runs itself (ACE-Step, Chatterbox, Kokoro)."""
+        """Starts or stops the local servers StoryCut runs itself (ACE-Step, Kokoro, ComfyUI…)."""
         settings = self.provider_settings()
-        entries = {e.id: e for e in [*settings.music, *settings.tts]}
+        entries = {e.id: e for e in [*settings.music, *settings.tts, *settings.image]}
         for pid, server in self.local_servers.items():
             entry = entries.get(pid)
             try:

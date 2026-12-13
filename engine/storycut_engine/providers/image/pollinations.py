@@ -105,7 +105,10 @@ class PollinationsProvider:
             listed = []
         models = [m for m in listed if isinstance(m, str) and m not in REFUSED_MODELS]
         if models and model not in models:
-            return HealthStatus(ok=False, message=f"no model {model}", models=models)
+            # The public /models list lags behind: it has named only "sana" while flux still
+            # draws, so a missing name is a note, not a failure.
+            log.info("Pollinations does not list %s (lists %s)", model, models)
+            models = [model, *models]
         return HealthStatus(ok=True, message=model, models=models)
 
     async def free(self, options: dict[str, str] | None = None) -> None:

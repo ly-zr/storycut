@@ -87,7 +87,13 @@ async def set_key(provider_id: str, body: SetKey, ctx: Ctx) -> ProvidersState:
 async def test_provider(provider_id: str, ctx: Ctx) -> HealthStatus:
     status = await _test(provider_id, ctx)
     server = ctx.local_servers.get(provider_id)
-    if not status.ok and server is not None and server.running:
+    if not status.ok and server is not None and server.exited:
+        status = HealthStatus(
+            ok=False,
+            message=f"StoryCut started {server.script}, but the server stopped; see its log"
+            f" {server.log_path}. {status.message}",
+        )
+    elif not status.ok and server is not None and server.running:
         status = HealthStatus(
             ok=False,
             message=f"starting: StoryCut started {server.script}; the server is still loading"

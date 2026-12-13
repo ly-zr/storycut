@@ -142,7 +142,7 @@ const LOCAL_URLS: Record<string, string> = {
 };
 
 /** Local servers StoryCut starts in the background while they are enabled (desktop only). */
-const AUTOSTART = new Set(["ace_step", "chatterbox", "kokoro"]);
+const AUTOSTART = new Set(["ace_step", "chatterbox", "kokoro", "comfyui"]);
 
 interface RowProps {
   entry: ChainEntry;
