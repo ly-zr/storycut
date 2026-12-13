@@ -4,7 +4,7 @@
 
 import type { Concept, ConceptChapter, Narration, Topic } from "../../engine/types";
 import type { JobContext, JobHandler } from "../jobQueue";
-import { scriptLines } from "../../lib/genres";
+import { genreOf, scriptLines } from "../../lib/genres";
 import { render } from "../prompts";
 import { generateStructured, manualPromptText, parseManual, type GenerateOptions, type LlmChain, type Message, type Validator } from "../providers/llm";
 
@@ -133,6 +133,9 @@ export function chapterRange(n: Narration): [number, number] {
 
 const words = (s: string) => s.replace(/_/g, " ");
 
+/** A Short's rules, then the structure of a Shorts genre (ADR 0088); long genres add nothing. */
+const shortLines = (n: Narration): string[] => [...SHORT_LINES, ...(genreOf(n.genre)?.format === "short" ? scriptLines(n.genre) : [])];
+
 export function narrationBlock(n: Narration): string {
   return [
     `- genre: ${words(n.genre)}`,
@@ -141,7 +144,7 @@ export function narrationBlock(n: Narration): string {
     `- pace: ${n.pace} (~${wordsPerMinute(n)} words per minute)`,
     `- audience: ${words(n.audience)}`,
     isShort(n) ? `- duration: ${n.duration_s ?? 45} seconds (~${targetWords(n)} words)` : `- duration: ${n.duration_min} minutes (~${targetWords(n)} words)`,
-    ...(isShort(n) ? SHORT_LINES : scriptLines(n.genre)),
+    ...(isShort(n) ? shortLines(n) : scriptLines(n.genre)),
   ].join("\n");
 }
 

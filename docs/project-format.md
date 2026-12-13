@@ -46,7 +46,8 @@
                    "graphics_job_id": null, "graphics_ids": [],  // перевод текстов графики
                    "graphics_error": null } | null,                // (ADR 0064)
   "publish": { "render": RenderState,       // последний экспорт (ADR 0008; stems — ADR 0067)
-               "youtube": YoutubePackage }   // пакет для YouTube (ADR 0065)
+               "youtube": YoutubePackage },  // пакет для YouTube (ADR 0065)
+  "shorts": ShortsState                     // шортсы из этого видео (ADR 0088)
 }
 ```
 
@@ -61,6 +62,24 @@ YoutubePackage {                    // своё у каждой языковой
   "saved": { "folder": "renders/youtube-ru", "absolute_path", "at" } | null
 }
 ```
+
+## Шортсы из длинного видео
+
+```jsonc
+ShortsState {                     // ADR 0088
+  "items": [ { "id", "title", "description", "hashtags": ["история"],
+               "start_us", "end_us",          // кусок таймлайна длинного видео
+               "timeline": Timeline,          // свой монтаж 9:16 (у открытого — в проекте)
+               "publish": { "render": RenderState }, "created_at" } ],
+  "open": { "id", "timeline", "resolution", "publish" } | null,  // части длинного видео,
+                                                                // пока открыт шортс
+  "job_id": null, "error": null,  // задача shorts.pick
+  "count": 3, "max_s": 60         // что спросили в последний раз
+}
+```
+
+Клип с `params.fit = "blur"` показывает картинку целиком во всю ширину кадра на её же
+размытом и затемнённом фоне (шортсы из длинного видео).
 
 ## Языковые версии
 

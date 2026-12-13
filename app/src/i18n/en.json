@@ -54,7 +54,10 @@
     "create": "Create",
     "folderRequired": "Choose a folder",
     "format": "Format",
-    "formats": { "long": "Long video · 16:9", "short": "Short · 9:16" },
+    "formats": {
+      "long": "Long video · 16:9",
+      "short": "Short · 9:16"
+    },
     "formatNote": {
       "long": "A 10–60 minute video in chapters.",
       "short": "A vertical 20–60 second video: a hook in the first sentence, 1.5–3 s scenes, big captions. The format cannot be changed later."
@@ -385,7 +388,11 @@
       "explainer": "Question and answer: each chapter answers one sub-question, from simple to complex, with analogies. Wipes and slides between chapters, light unobtrusive music.",
       "biography": "The stages of one life: origins, formation, the main work, late years, legacy; it opens with a defining moment. Fades between chapters, music that follows the life.",
       "top_n": "A countdown: each chapter is one numbered item, number one is the strongest. Fast pace, dynamic transitions, energetic music, a new shot at least every 8 s.",
-      "investigation": "The mystery, the evidence step by step, versions and contradictions, the most likely answer; facts kept apart from hypotheses. Fades to black, tense music."
+      "investigation": "The mystery, the evidence step by step, versions and contradictions, the most likely answer; facts kept apart from hypotheses. Fades to black, tense music.",
+      "fact_of_day": "Short: the fact itself in the first sentence, then two or three vivid details and why it matters. \"Science\" graphics.",
+      "did_you_know": "Short: \"Did you know…\" with a little-known fact at once, explained in a few short steps. \"Analytic\" graphics.",
+      "myth_or_truth": "Short: a popular belief asked as \"myth or truth?\", a pause to guess, the verdict with its proof. \"Noir\" graphics.",
+      "top_3": "Short: a countdown — number three, two, one, a sentence or two each, every item starts with its number."
     },
     "options": {
       "genre": {
@@ -394,7 +401,11 @@
         "explainer": "Explainer",
         "biography": "Biography",
         "top_n": "Top N",
-        "investigation": "Investigation"
+        "investigation": "Investigation",
+        "fact_of_day": "Fact of the day",
+        "did_you_know": "Did you know?",
+        "myth_or_truth": "Myth or truth",
+        "top_3": "Top 3"
       },
       "style": {
         "academic": "Academic",
@@ -1147,7 +1158,8 @@
       "storyboard": "Before a new storyboard",
       "assembly": "Before reassembly",
       "subtitles": "Before remaking subtitles",
-      "translate": "Before translating"
+      "translate": "Before translating",
+      "shorts": "Before changing Shorts"
     },
     "summary": {
       "chapters_one": "{{count}} chapter",
@@ -2009,5 +2021,39 @@
     "current": "Installed version {{version}}. New versions are checked on every launch and installed only when you click.",
     "check": "Check for updates",
     "upToDate": "You have the latest version."
+  },
+  "shortCuts": {
+    "title": "Shorts from the video",
+    "hint": "The AI finds complete moments with a strong start in the long video and makes them into vertical 9:16 Shorts: whole pictures on a blurred background, big captions, the film's own voice and music. Each Short is a separate version inside the project.",
+    "alreadyShort": "This project was made as a Short. Shorts are cut from a long 16:9 video.",
+    "count": "How many",
+    "length": "Length",
+    "upTo": "up to {{seconds}} s",
+    "find": "Find moments",
+    "finding": "Finding moments…",
+    "noScenes": "The long video needs a voiced storyboard first",
+    "backFirst": "Go back to the long video first",
+    "noneFound": "The AI found no suitable moments: try again or pick another length.",
+    "failed": "Could not find moments: {{error}}",
+    "empty": "No Shorts yet.",
+    "openNow": "A Short is open: the wizard, editor and export work on it.",
+    "back": "Back to the video",
+    "opened": "Open",
+    "open": "Open",
+    "copy": "Copy the title, description and hashtags",
+    "recut": "Cut again from the video (manual edits of the Short are lost)",
+    "recutConfirm": "Cut this Short again from the long video? Your edits in this Short will be lost.",
+    "delete": "Delete the Short",
+    "deleteConfirm": "Delete this Short? The long video stays as it is.",
+    "busy": "Wait until the open version's jobs finish.",
+    "titlePlaceholder": "Title of the Short",
+    "seconds": "s",
+    "exportHint": "A Short is exported apart from the video: open it and press \"Export\" in the editor — the file goes next to the video under its own name.",
+    "banner": "Short {{index}} is open: \"{{title}}\". Whatever you do changes only it.",
+    "wizardBlocked": "The wizard works on the long video. A Short is open now — go back to the video to continue in the wizard.",
+    "languageBlocked": "Language versions are switched on the long video: go back to it first.",
+    "button": "Shorts",
+    "page": "The Short's YouTube page",
+    "descriptionPlaceholder": "Description of the Short"
   }
 }

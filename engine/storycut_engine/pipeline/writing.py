@@ -19,7 +19,7 @@ from ..jobs.queue import JobContext, JobQueue
 from ..prompts import render
 from ..providers.llm import LlmChain, Message
 from ..providers.llm.structured import generate_structured, manual_prompt_text, parse_manual
-from .genres import script_lines
+from .genres import genre, script_lines
 
 LANGUAGE_NAMES = {"en": "English", "ru": "Russian", "es": "Spanish", "de": "German"}
 WORDS_PER_MINUTE = {"slow": 120, "medium": 145, "fast": 165}
@@ -141,6 +141,13 @@ def duration_line(narration: Narration) -> str:
     return f"- duration: {narration.duration_min} minutes (~{words} words)"
 
 
+def short_lines(narration: Narration) -> list[str]:
+    """A Short's rules, then the structure of a Shorts genre (ADR 0088); long genres add nothing."""
+    template = genre(narration.genre)
+    extra = script_lines(narration.genre) if template and template.get("format") == "short" else []
+    return [*SHORT_LINES, *extra]
+
+
 def narration_block(narration: Narration) -> str:
     return "\n".join(
         [
@@ -150,7 +157,11 @@ def narration_block(narration: Narration) -> str:
             f"- pace: {narration.pace} (~{words_per_minute(narration)} words per minute)",
             f"- audience: {narration.audience.replace('_', ' ')}",
             duration_line(narration),
-            *(SHORT_LINES if narration.format == "short" else script_lines(narration.genre)),
+            *(
+                short_lines(narration)
+                if narration.format == "short"
+                else script_lines(narration.genre)
+            ),
         ]
     )
 

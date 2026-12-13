@@ -17,6 +17,7 @@ from storycut_engine.pipeline import (
     overlays,
     publish,
     sfx,
+    shorts,
     storyboard,
     translate,
     writing,
@@ -38,6 +39,8 @@ TOPIC = {"title": "Падение Константинополя", "summary": "1
 NARRATION = {"genre": "top_n", "pace": "fast", "duration_min": 33}
 # A Short (ADR 0087): one chapter, counted in seconds.
 SHORT = {"genre": "documentary", "pace": "fast", "format": "short", "duration_s": 40}
+# A Shorts genre adds its structure to the Short's rules (ADR 0088).
+SHORT_MYTH = {**SHORT, "genre": "myth_or_truth"}
 SHORT_CONCEPT = {"title": "Цепь", "logline": "", "angle": "", "chapters": [CONCEPT["chapters"][0]]}
 
 LONG_EXTRACT = (
@@ -73,6 +76,7 @@ CASES: list[tuple[str, str, dict[str, Any]]] = [
     ("merge", "es", {"topic": TOPIC, "concepts": [CONCEPT, CONCEPT]}),
     ("concepts", "en", {"topic": TOPIC, "narration": {"genre": "custom_genre"}}),
     ("concepts", "ru", {"topic": TOPIC, "narration": SHORT}),
+    ("concepts", "en", {"topic": TOPIC, "narration": SHORT_MYTH}),
     (
         "chapter",
         "en",
@@ -273,6 +277,33 @@ CASES: list[tuple[str, str, dict[str, Any]]] = [
         },
     ),
     ("youtube", "en", {"topic": TOPIC, "chapters": [{"title": "One", "text": "Text."}]}),
+    # Moments for Shorts (ADR 0088).
+    (
+        "shorts_pick",
+        "ru",
+        {
+            "topic": TOPIC,
+            "title": "Последний  день Византии",
+            "genre": "top_n",
+            "count": 3,
+            "max_s": 60,
+            "scenes": [
+                {
+                    "text": "Весной  1453 года\nгород ждал.",
+                    "start_us": 650_000,
+                    "end_us": 7_349_999,
+                },
+                {"text": "Цепь перекрыла залив.", "start_us": 7_350_000, "end_us": 14_050_000},
+                {"text": "И флот встал.", "start_us": 59_950_000, "end_us": 3_725_000_000},
+            ],
+            "taken": [{"start_us": 61_000_000, "end_us": 95_400_000}],
+        },
+    ),
+    (
+        "shorts_pick",
+        "en",
+        {"scenes": [{"text": "One.", "start_us": 0, "end_us": 1_000_000}], "max_s": 30},
+    ),
 ]
 
 
@@ -308,6 +339,8 @@ def render_case(kind: str, language: str, params: dict[str, Any]) -> list[str]:
         prompt = translate.translate_prompt(params)
     elif kind == "youtube":
         prompt = publish.youtube_prompt(params)
+    elif kind == "shorts_pick":
+        prompt = shorts.pick_prompt(params)
     else:
         prompt = writing.rewrite_prompt(params)
     return [m["content"] for m in writing.messages(language, prompt)]

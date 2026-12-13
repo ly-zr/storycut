@@ -1,0 +1,14 @@
+{
+  "format": "short",
+  "narration": { "style": "dramatic", "mood": "tense", "pace": "fast", "audience": "general" },
+  "structure": "myth or truth: state a popular belief, let the viewer guess, then reveal whether it is a myth or the truth with the evidence",
+  "opening": "state the belief as a question: myth or truth?",
+  "ending": "give the verdict with its strongest proof, then ask the question again so the video loops",
+  "music": "tense, suspenseful music that resolves at the reveal",
+  "theme": "noir",
+  "transitions": {
+    "soft": { "cut": 6, "smoothleft": 1, "smoothright": 1, "fadeblack": 1 },
+    "chapter": { "circleclose": 2, "slideleft": 2, "slideright": 2, "fadeblack": 1, "wipeleft": 1 }
+  },
+  "long_shot_s": 3
+}

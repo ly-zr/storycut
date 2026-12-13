@@ -184,3 +184,5 @@ class Project(_Model):
     variants: dict[str, dict[str, Any]] = Field(default_factory=dict)
     translation: dict[str, Any] | None = None
     publish: dict[str, Any] = Field(default_factory=dict)
+    # Shorts cut from the long video and the open one (ADR 0088).
+    shorts: dict[str, Any] = Field(default_factory=dict)

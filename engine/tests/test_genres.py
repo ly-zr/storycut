@@ -4,10 +4,14 @@ from storycut_engine.pipeline import genres, music, writing
 def test_every_genre_has_the_parts_the_llm_reads():
     assert sorted(genres.genres()) == [
         "biography",
+        "did_you_know",
         "documentary",
         "explainer",
+        "fact_of_day",
         "investigation",
+        "myth_or_truth",
         "story",
+        "top_3",
         "top_n",
     ]
     for genre_id, g in genres.genres().items():
@@ -30,3 +34,16 @@ def test_music_prompt_names_the_genre_music():
     prompt = music.plan_prompt(params)
     assert "Music for this genre: atmospheric, intimate music" in prompt
     assert "Music for this genre" not in music.plan_prompt({**params, "genre": "custom"})
+
+
+def test_shorts_genres_add_their_structure_to_a_short_only():
+    short = writing.Narration(genre="myth_or_truth", format="short", duration_s=40)
+    block = writing.narration_block(short)
+    assert "- format: YouTube Short" in block
+    assert "- structure: myth or truth" in block
+    # A long genre in a Short keeps only the Short's rules.
+    assert "- structure:" not in writing.narration_block(
+        writing.Narration(genre="top_n", format="short")
+    )
+    assert genres.genre("fact_of_day")["format"] == "short"
+    assert "format" not in genres.genre("top_n")

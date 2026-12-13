@@ -7,6 +7,7 @@ import { HistoryDialog } from "./components/HistoryDialog";
 import { SeriesPresetDialog } from "./components/SeriesPresetDialog";
 import { JobsDrawer } from "./components/JobsDrawer";
 import { LanguageVersionsDialog, useTranslationFlow } from "./components/LanguageVersions";
+import { OpenShortBanner, ShortsDialog, useShortsFlow } from "./components/ShortsDialog";
 import { TopBar, type Screen } from "./components/TopBar";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { SystemCheckBanner } from "./components/SystemCheck";
@@ -36,6 +37,7 @@ export function App() {
   const [bookendsOpen, setBookendsOpen] = useState(false);
   const [animateOpen, setAnimateOpen] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
+  const [shortsOpen, setShortsOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -58,6 +60,7 @@ export function App() {
   useAutoSpotsFlow();
   useBordersSource();
   useTranslationFlow();
+  useShortsFlow();
 
   if (phase !== "ready") return <EngineGate />;
 
@@ -74,7 +77,9 @@ export function App() {
         onOpenBookends={() => setBookendsOpen(true)}
         onOpenAnimate={() => setAnimateOpen(true)}
         onOpenVersions={() => setVersionsOpen(true)}
+        onOpenShorts={() => setShortsOpen(true)}
       />
+      <OpenShortBanner />
       {connected === false && <div className="banner">{t("engine.disconnected")}</div>}
       {isTauri() && <UpdateBanner />}
       <SystemCheckBanner onOpenSettings={() => setScreen("settings")} />
@@ -90,6 +95,7 @@ export function App() {
       {bookendsOpen && <BookendsDialog onClose={() => setBookendsOpen(false)} />}
       {animateOpen && <AnimateScenesDialog onClose={() => setAnimateOpen(false)} />}
       {versionsOpen && <LanguageVersionsDialog onClose={() => setVersionsOpen(false)} />}
+      {shortsOpen && <ShortsDialog onClose={() => setShortsOpen(false)} />}
       {toast && <div className="toast">{toast}</div>}
     </div>
   );

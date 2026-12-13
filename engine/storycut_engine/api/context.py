@@ -25,6 +25,7 @@ from ..pipeline.parallax import register_parallax
 from ..pipeline.publish import register_publish
 from ..pipeline.restore import register_restore
 from ..pipeline.sfx import register_sfx
+from ..pipeline.shorts import register_shorts
 from ..pipeline.storyboard import register_storyboard
 from ..pipeline.stress import register_stress
 from ..pipeline.translate import register_translate
@@ -195,6 +196,7 @@ class EngineContext:
         register_facts(queue, ctx.llm, ctx.http)
         register_translate(queue, ctx.llm)
         register_publish(queue, ctx.llm)
+        register_shorts(queue, ctx.llm)
         register_voice(queue, ctx.tts, ctx.models)
         register_align(queue, ctx.stt)
         register_voice_import(queue, ctx.stt, settings.ffmpeg_dir)

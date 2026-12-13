@@ -4,6 +4,7 @@
 // preview and the web export draw with glCompositor.ts (WebGL 2) and fall back to this one.
 
 import type { Clip } from "../engine/types";
+import { FIT_BG_DIM, FIT_BG_SCALE, FIT_BG_SIGMA, fitBackgroundSize, fitBackgroundWindow, fitBox, fitWindow, flatClip, isBlurFit } from "./fit";
 import { applyToImageData, blurSigma, grainFrame, isPointwiseIdentity, lookOf, type Lut } from "./filters";
 import { clipWindow, forwardPlacement, isPlacementIdentity, normalizeTransform } from "./transform";
 import { fromClipType, maskShape, mixAt, slideOffsets, type TransitionType } from "./transitions";
@@ -87,8 +88,58 @@ export class Compositor {
     return this.pad.getContext("2d")!;
   }
 
+  private fitLayers: [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement] | null = null;
+
+  /**
+   * The clip frame of a picture on a blurred background (fit.ts, ADR 0088): the background
+   * blurred small and scaled up, darkened, then the picture across the width.
+   */
+  private fitFrame(clip: Clip, t: number, source: FrameSource): FrameSource {
+    const { w, h } = this;
+    const [sw, sh] = fitBackgroundSize(w, h);
+    const sigma = FIT_BG_SIGMA * h * FIT_BG_SCALE;
+    const m = Math.ceil(sigma * 3);
+    if (!this.fitLayers || this.fitLayers[0].width !== w || this.fitLayers[0].height !== h || this.fitLayers[2].width !== sw) {
+      this.fitLayers = [makeCanvas(w, h), makeCanvas(sw + 2 * m, sh + 2 * m), makeCanvas(sw, sh)];
+    }
+    const [frameCanvas, padCanvas, blurCanvas] = this.fitLayers;
+    // The background small, its edges repeated outward so the blur does not fade them to black.
+    const pad = padCanvas.getContext("2d")!;
+    pad.imageSmoothingQuality = "high";
+    pad.fillStyle = "#000";
+    pad.fillRect(0, 0, padCanvas.width, padCanvas.height);
+    const bg = fitBackgroundWindow(clip, source, w / h);
+    pad.drawImage(source.image, bg.x, bg.y, bg.w, bg.h, m, m, sw, sh);
+    if (m > 0) {
+      pad.drawImage(padCanvas, m, m, 1, sh, 0, m, m, sh);
+      pad.drawImage(padCanvas, m + sw - 1, m, 1, sh, m + sw, m, m, sh);
+      pad.drawImage(padCanvas, 0, m, sw + 2 * m, 1, 0, 0, sw + 2 * m, m);
+      pad.drawImage(padCanvas, 0, m + sh - 1, sw + 2 * m, 1, 0, m + sh, sw + 2 * m, m);
+    }
+    const blurred = blurCanvas.getContext("2d")!;
+    blurred.filter = `blur(${sigma.toFixed(2)}px)`;
+    blurred.drawImage(padCanvas, -m, -m);
+    blurred.filter = "none";
+    const ctx = frameCanvas.getContext("2d")!;
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 1;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(blurCanvas, 0, 0, sw, sh, 0, 0, w, h);
+    ctx.fillStyle = `rgba(0,0,0,${(1 - FIT_BG_DIM).toFixed(4)})`;
+    ctx.fillRect(0, 0, w, h);
+    const win = fitWindow(clip, t, source);
+    const box = fitBox(w, h);
+    ctx.drawImage(source.image, win.x, win.y, win.w, win.h, box.x, box.y, box.w, box.h);
+    return { image: frameCanvas, width: w, height: h };
+  }
+
   /** One clip at `t` on black: motion, filters (blur by the canvas, the rest per pixel), then its fade. */
   private drawClip(ctx: Ctx, clip: Clip, t: number, source: FrameSource | null, lutOf?: (path: string) => Lut | null): void {
+    if (source && isBlurFit(clip)) {
+      source = this.fitFrame(clip, t, source);
+      clip = flatClip(clip);
+    }
     ctx.globalCompositeOperation = "source-over";
     ctx.globalAlpha = 1;
     ctx.fillStyle = "#000";
