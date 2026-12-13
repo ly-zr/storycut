@@ -2,7 +2,8 @@
 
 When such a provider is enabled, the engine runs the server's start script from its folder
 without a window: the folder set in the provider settings, or one found in the usual places
-(drive roots, the user's home and Downloads). On Windows the server is put in a job object that
+(StoryCut's folder and the one around it, drive roots, the user's home and Downloads).
+On Windows the server is put in a job object that
 kills it when the engine exits, even if the engine is killed; on a normal exit the engine also
 stops it itself. A server that already answers at its address is left alone.
 """
@@ -76,6 +77,10 @@ def server_env(base: dict[str, str] | None = None) -> dict[str, str]:
     venv = env.pop("VIRTUAL_ENV", None)
     for name in ("VIRTUAL_ENV_PROMPT", "PYTHONHOME", "PYTHONPATH", "__PYVENV_LAUNCHER__"):
         env.pop(name, None)
+    # The desktop shell gives the engine uv settings for StoryCut's own venv
+    # (UV_PROJECT_ENVIRONMENT, UV_PYTHON…): a server's `uv run` would use that venv too.
+    for name in [k for k in env if k.upper().startswith(("UV_", "STORYCUT_"))]:
+        env.pop(name)
     drop = set()
     for root in {venv, sys.prefix if sys.prefix != sys.base_prefix else None}:
         if root:
@@ -124,13 +129,18 @@ def find_script(folder: str, scripts: tuple[str, ...]) -> Path | None:
 
 
 def search_places() -> list[Path]:
-    """Where installs usually are: drive roots, the home folder, Downloads and Desktop."""
+    """Where installs usually are: StoryCut's own folder and the one around it, drive roots,
+    the home folder, Downloads, Desktop and Documents."""
     home = Path.home()
-    places = [home, home / "Downloads", home / "Desktop", home / "Documents"]
+    # engine/storycut_engine/providers/local_servers.py → the app folder (D:/Programs/StoryCut).
+    app_dir = Path(__file__).resolve().parents[3]
+    places = [app_dir, app_dir.parent]
     if sys.platform == "win32":
         drives = [Path(f"{d}:/") for d in string.ascii_uppercase]
-        places = [d for d in drives if d.exists()] + places
-    return places
+        places += [d for d in drives if d.exists()]
+    places += [home, home / "Downloads", home / "Desktop", home / "Documents"]
+    seen: set[Path] = set()
+    return [p for p in places if not (p in seen or seen.add(p))]
 
 
 def discover(spec: ServerSpec, places: list[Path] | None = None) -> Path | None:

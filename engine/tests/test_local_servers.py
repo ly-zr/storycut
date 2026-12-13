@@ -78,9 +78,13 @@ def test_server_env_drops_storycut_venv() -> None:
         {
             "VIRTUAL_ENV": venv,
             "PYTHONPATH": "x",
+            "UV_PROJECT_ENVIRONMENT": venv,
+            "UV_PYTHON": "py",
+            "STORYCUT_TOKEN": "t",
             "PATH": os.pathsep.join([os.path.join(venv, "Scripts"), other]),
         }
     )
     assert "VIRTUAL_ENV" not in env and "PYTHONPATH" not in env
+    assert not [k for k in env if k.startswith(("UV_", "STORYCUT_"))]
     assert env["PATH"] == other
     assert env["PYTHONUTF8"] == "1"

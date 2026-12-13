@@ -300,7 +300,7 @@
     "musicHint": "Local models that make background music for the chapters. They run as a separate program on this computer; the music may be used commercially.",
     "ttsTitle": "Voices on this computer",
     "ttsHint": "Expressive voices and voice cloning that run as a separate program on this computer's graphics card. Edge TTS and Piper need no setup.",
-    "chatterboxHint": "Download Chatterbox-TTS-Server (link above), run start.bat and choose the Multilingual model in its window (model.repo_id: chatterbox-multilingual in config.yaml): only it speaks Russian, Spanish and German. The server listens at http://127.0.0.1:8000. StoryCut frees its own models from the GPU before voicing.",
+    "chatterboxHint": "Choose the Multilingual model in the server window (or model.repo_id: chatterbox-multilingual in config.yaml): only it speaks Russian, Spanish and German. The server listens at http://127.0.0.1:8004. StoryCut frees its own models from the GPU before voicing.",
     "serverFolder": "Server folder (auto start)",
     "serverFolderAuto": "Empty: StoryCut finds the install itself (drive roots, home, Downloads)",
     "autostartHint": "While the box is ticked, StoryCut starts the server in the background and stops it when the app closes. Its log is in the logs folder of StoryCut's data.",
@@ -322,7 +322,15 @@
     "cloudflareWebHint": "Free: 10,000 “neurons” a day (~250 FLUX.1-schnell pictures). The browser cannot call Cloudflare directly, so you need your own StoryCut Worker (5 minutes, free): fill in the Worker address above and save its STORYCUT_TOKEN as the key. Guide: docs/cloudflare-worker.md in the StoryCut repository.",
     "workerUrl": "StoryCut Worker address (optional)",
     "kieHint": "A paid service: one key for pictures and videos. Prices are approximate (kie.ai/pricing); real spending is measured by the balance. Tip: set spending caps on the key itself at kie.ai.",
-    "kokoroHint": "Install Kokoro-FastAPI (link above): start-gpu.ps1 (NVIDIA) or start-cpu.ps1 in its folder, or Docker. The server listens at http://127.0.0.1:8880. Kokoro speaks only English and Spanish; for Russian and German the voice step offers Chatterbox, Edge TTS or Piper."
+    "setupTitle": "How to start it:",
+    "setupDownload": "Download the archive and unpack it, for example to D:\\ —",
+    "setupArchive": "download the archive",
+    "setupUv": "Install uv (the start script needs it):",
+    "setupRun": "Run {{script}} in the unpacked folder (double-click). The first start installs everything and downloads the model, which takes 10–20 minutes:",
+    "setupRunPs1": "Run {{script}} in the unpacked folder (right-click → Run with PowerShell). The first start installs everything and downloads the model, which takes 10–20 minutes:",
+    "setupDesktop": "After that StoryCut starts the server in the background on launch while the box is ticked. Press Check.",
+    "setupWeb": "Keep the server window open, tick the box and press Check. The browser may ask for access to devices on your local network: allow it. This works only on the computer running the server.",
+    "kokoroHint": "The server listens at http://127.0.0.1:8880. Kokoro speaks only English and Spanish; for Russian and German the voice step offers Chatterbox, Edge TTS or Piper."
   },
   "direction": {
     "placeholder": "For example: something about the Middle Ages",

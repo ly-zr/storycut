@@ -13,6 +13,7 @@ import ortWasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.wasm?url";
 import { secMsGecV2 } from "./edgeToken";
 import { ProviderError } from "./llm";
 import { geminiTts } from "./geminiTts";
+import { chatterbox, kokoro, type LocalOptions } from "./localTts";
 
 export const TTS_LANGUAGES: Language[] = ["en", "ru", "es", "de"];
 
@@ -24,13 +25,20 @@ export interface Audio {
 
 export type Progress = (fraction: number, message: string) => void;
 
+/** What some providers use besides the text: the language and Chatterbox's style. */
+export interface SynthOptions {
+  language?: Language;
+  exaggeration?: number;
+  cfg_weight?: number;
+}
+
 export interface TtsProvider {
   info: ProviderInfo;
   voices(language: Language): Promise<TtsVoice[]>;
   /** True when the voice model has to be downloaded before synthesis. */
   needsDownload(voice: string): Promise<boolean>;
   download(voice: string, progress: Progress): Promise<void>;
-  synthesize(text: string, voice: string, speed: number, signal?: AbortSignal): Promise<Audio>;
+  synthesize(text: string, voice: string, speed: number, signal?: AbortSignal, options?: SynthOptions): Promise<Audio>;
   health(): Promise<HealthStatus>;
 }
 
@@ -497,10 +505,20 @@ export function buildTtsProviders(
   fetchFn: typeof fetch,
   socket: SocketFactory,
   geminiKey: () => string | null = () => null,
+  localOptions: (id: string) => ReturnType<LocalOptions> = () => null,
 ): Map<VoiceProviderId, TtsProvider> {
   return new Map<VoiceProviderId, TtsProvider>([
     ["edge", edge(fetchFn, socket)],
     ["piper", piper()],
     ["gemini_tts", geminiTts(fetchFn, geminiKey)],
+    ["chatterbox", chatterbox(fetchFn, () => localOptions("chatterbox"))],
+    ["kokoro", kokoro(fetchFn, () => localOptions("kokoro"))],
   ]);
+}
+
+/** The voice servers on the user's computer, configured in Settings (start disabled). */
+export const LOCAL_TTS: VoiceProviderId[] = ["chatterbox", "kokoro"];
+
+export function isLocalTts(id: string): boolean {
+  return (LOCAL_TTS as string[]).includes(id);
 }

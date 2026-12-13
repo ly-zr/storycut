@@ -144,6 +144,61 @@ const LOCAL_URLS: Record<string, string> = {
 /** Local servers StoryCut starts in the background while they are enabled (desktop only). */
 const AUTOSTART = new Set(["ace_step", "chatterbox", "kokoro", "comfyui"]);
 
+/** How to get a local voice server running: the archive to download and the script to start. */
+interface ServerSetupInfo {
+  archive: string;
+  script: string;
+  scriptUrl: string;
+  /** i18n key of an extra step (a tool the script needs). */
+  extra?: string;
+  extraUrl?: string;
+}
+
+const SERVER_SETUP: Record<string, ServerSetupInfo> = {
+  chatterbox: {
+    archive: "https://github.com/devnen/Chatterbox-TTS-Server/archive/refs/heads/main.zip",
+    script: "start.bat",
+    scriptUrl: "https://github.com/devnen/Chatterbox-TTS-Server/blob/main/start.bat",
+  },
+  kokoro: {
+    archive: "https://github.com/remsky/Kokoro-FastAPI/archive/refs/heads/master.zip",
+    script: "start-gpu.ps1",
+    scriptUrl: "https://github.com/remsky/Kokoro-FastAPI/blob/master/start-gpu.ps1",
+    extra: "providers.setupUv",
+    extraUrl: "https://docs.astral.sh/uv/getting-started/installation/",
+  },
+};
+
+function ServerSetup({ setup, web }: { setup: ServerSetupInfo; web: boolean }) {
+  const { t } = useTranslation();
+  const link = (url: string, text: string) => (
+    <button className="btn ghost link" onClick={() => void openUrl(url)}>
+      <ExternalLink size={13} />
+      {text}
+    </button>
+  );
+  return (
+    <div className="muted small">
+      <p>{t("providers.setupTitle")}</p>
+      <ol>
+        <li>
+          {t("providers.setupDownload")} {link(setup.archive, t("providers.setupArchive"))}
+        </li>
+        {setup.extra && setup.extraUrl && (
+          <li>
+            {t(setup.extra)} {link(setup.extraUrl, "uv")}
+          </li>
+        )}
+        <li>
+          {t(setup.script.endsWith(".ps1") ? "providers.setupRunPs1" : "providers.setupRun", { script: setup.script })}{" "}
+          {link(setup.scriptUrl, setup.script)}
+        </li>
+        <li>{t(web ? "providers.setupWeb" : "providers.setupDesktop")}</li>
+      </ol>
+    </div>
+  );
+}
+
 interface RowProps {
   entry: ChainEntry;
   info: ProviderStatus;
@@ -303,6 +358,7 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
             </label>
           )}
           {info.id === "ace_step" && <p className="muted small">{t("providers.aceStepHint")}</p>}
+          {SERVER_SETUP[info.id] && <ServerSetup setup={SERVER_SETUP[info.id]!} web={web} />}
           {info.id === "chatterbox" && <p className="muted small">{t("providers.chatterboxHint")}</p>}
           {info.id === "kokoro" && <p className="muted small">{t("providers.kokoroHint")}</p>}
           {info.id === "comfyui" && <p className="muted small pre">{t("providers.comfyuiHint")}</p>}

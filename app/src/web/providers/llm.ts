@@ -508,6 +508,7 @@ export function normalizeSettings(
   knownMedia: string[] = DEFAULT_MEDIA_CHAIN,
   knownImage: string[] = [],
   knownRanking: string[] = [],
+  knownTts: string[] = [],
 ): ProviderSettings {
   const media = settings.media ?? DEFAULT_MEDIA_CHAIN.map((id) => ({ id, enabled: true, model: "", base_url: "" }));
   const normalized: ProviderSettings = {
@@ -518,6 +519,8 @@ export function normalizeSettings(
   if (knownImage.length) normalized.image = normalizeChain(settings.image, knownImage, false);
   // Rankers run in the browser and send nothing anywhere: they start enabled.
   if (knownRanking.length) normalized.ranking = normalizeChain(settings.ranking, knownRanking, true);
+  // Local voice servers need a program the user starts: they start disabled, like the desktop.
+  if (knownTts.length) normalized.tts = normalizeChain(settings.tts, knownTts, false);
   return normalized;
 }
 
