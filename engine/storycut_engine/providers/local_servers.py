@@ -61,6 +61,9 @@ SPECS: dict[str, ServerSpec] = {
     ),
 }
 
+# The folder next to the app where the local servers live (D:/Programs/StoryCut AI).
+SERVERS_FOLDER = "StoryCut AI"
+
 # A server that exits on its own is started again only after this pause, so a broken install
 # is not restarted in a loop (its log says why it stopped).
 RESTART_PAUSE_S = 120.0
@@ -129,12 +132,15 @@ def find_script(folder: str, scripts: tuple[str, ...]) -> Path | None:
 
 
 def search_places() -> list[Path]:
-    """Where installs usually are: StoryCut's own folder and the one around it, drive roots,
-    the home folder, Downloads, Desktop and Documents."""
+    """Where installs usually are: the "StoryCut AI" folder next to the app, StoryCut's own
+    folder and the one around it, drive roots, the home folder, Downloads, Desktop and Documents.
+    """
     home = Path.home()
     # engine/storycut_engine/providers/local_servers.py → the app folder (D:/Programs/StoryCut).
     app_dir = Path(__file__).resolve().parents[3]
-    places = [app_dir, app_dir.parent]
+    # Next to the app, not inside it: uninstalling or reinstalling the app may wipe its folder,
+    # and the servers with their models are tens of gigabytes.
+    places = [app_dir.parent / SERVERS_FOLDER, app_dir, app_dir.parent]
     if sys.platform == "win32":
         drives = [Path(f"{d}:/") for d in string.ascii_uppercase]
         places += [d for d in drives if d.exists()]

@@ -37,7 +37,7 @@ from storycut_engine.providers.media import (
     license_allowed,
     normalize_license,
 )
-from storycut_engine.providers.media.base import plain_text, user_agent
+from storycut_engine.providers.media.base import PROJECT_URL, plain_text, user_agent
 from storycut_engine.providers.media.europeana import EuropeanaProvider
 from storycut_engine.providers.media.internet_archive import license_from_url
 from storycut_engine.providers.secrets import MemorySecretStore
@@ -100,7 +100,9 @@ def test_licenses() -> None:
     assert plain_text('<a href="x">Gentile&nbsp;<b>Bellini</b></a>\n') == "Gentile Bellini"
     assert file_stem("wikimedia:123") == "wikimedia_123"
     assert file_stem("../../etc") == "etc"
-    assert user_agent("") == f"StoryCut/{__version__} (desktop documentary video editor) httpx"
+    assert user_agent("") == (
+        f"StoryCut/{__version__} (desktop documentary video editor; {PROJECT_URL}) httpx"
+    )
     assert "; https://x.org)" in user_agent("https://x.org")
 
 

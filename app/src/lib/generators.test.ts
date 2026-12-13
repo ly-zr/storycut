@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProvidersState } from "../engine/types";
-import { billedSeconds, budgetFor, choiceParams, defaultChoice, generatorsOf, isPaid, priceOf } from "./generators";
+import { billedSeconds, budgetFor, choiceParams, defaultChoice, generatorsOf, isPaid, likeChoice, priceOf } from "./generators";
 
 const info = (id: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -66,5 +66,19 @@ describe("generators (ADR 0071)", () => {
   it("bills video by 5 or 10 seconds", () => {
     expect(billedSeconds(4_000_000)).toBe(5);
     expect(billedSeconds(7_000_000)).toBe(10);
+  });
+});
+
+describe("likeChoice", () => {
+  const gens = generatorsOf(state as unknown as ProvidersState, "image");
+
+  it("uses ComfyUI with SDXL whatever generator is picked", () => {
+    expect(likeChoice(gens, { provider: "pollinations", model: "flux" })).toEqual({ provider: "comfyui", model: "sdxl-lightning" });
+    expect(likeChoice(gens, { provider: "comfyui", model: "sdxl" })).toEqual({ provider: "comfyui", model: "sdxl" });
+    expect(likeChoice(gens, { provider: "comfyui", model: "flux-schnell" })).toEqual({ provider: "comfyui", model: "sdxl-lightning" });
+  });
+
+  it("is null without ComfyUI", () => {
+    expect(likeChoice(gens.filter((g) => g.info.id !== "comfyui"), null)).toBeNull();
   });
 });

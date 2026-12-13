@@ -6,7 +6,14 @@ from pathlib import Path
 
 import httpx
 
-from storycut_engine.providers.local_servers import SPECS, LocalServer, discover, find_script
+from storycut_engine.providers.local_servers import (
+    SERVERS_FOLDER,
+    SPECS,
+    LocalServer,
+    discover,
+    find_script,
+    search_places,
+)
 
 ACE = SPECS["ace_step"].scripts
 KOKORO = SPECS["kokoro"].scripts
@@ -88,3 +95,9 @@ def test_server_env_drops_storycut_venv() -> None:
     assert not [k for k in env if k.startswith(("UV_", "STORYCUT_"))]
     assert env["PATH"] == other
     assert env["PYTHONUTF8"] == "1"
+
+
+def test_search_starts_with_the_servers_folder_next_to_the_app() -> None:
+    places = search_places()
+    assert places[0].name == SERVERS_FOLDER
+    assert places[0].parent == places[1].parent
