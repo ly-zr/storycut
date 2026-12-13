@@ -194,3 +194,12 @@ def test_generate_job(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         assert candidate["duration_us"] == 126_000_000
         assert file["candidate_id"] == candidate["id"] and file["loudness_lufs"] == -18.5
         assert (project_dir / file["path"]).read_bytes() == MP3
+
+
+def test_parse_models_accepts_list_and_dict() -> None:
+    from storycut_engine.providers.music.ace_step import parse_models
+
+    assert parse_models([{"name": "a"}, {"name": "b", "is_default": True}]) == (["a", "b"], "b")
+    assert parse_models(["x"]) == (["x"], "x")
+    assert parse_models({"models": [{"name": "m"}], "default_model": "m"}) == (["m"], "m")
+    assert parse_models(None) == ([], None)
