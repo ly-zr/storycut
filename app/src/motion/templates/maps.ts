@@ -324,6 +324,24 @@ const linesOf = (s: string): string[] =>
     .map((l) => l.trim())
     .filter(Boolean);
 
+/**
+ * The moments given in `times` ("0.4, 2.1"), seconds from the clip start: the narrator names
+ * each place or route then (ADR 0086). Null unless there is one for each of `count`; kept in
+ * order and inside the clip.
+ */
+export function givenTimes(params: TemplateParams, count: number, first: number, last: number): number[] | null {
+  const given = text(params, "times")
+    .split(/[,;\s]+/)
+    .filter(Boolean)
+    .map(Number);
+  if (!count || given.length !== count || given.some((n) => !Number.isFinite(n) || n < 0)) return null;
+  const out: number[] = [];
+  for (let i = 0; i < count; i++) out.push(Math.min(last, Math.max(i ? out[i - 1]! + 0.25 : first, given[i]!)));
+  return out;
+}
+
+const TIMES_PARAM = { key: "times", kind: "text", max: 120 } as const;
+
 /** A view over Europe and the Mediterranean, for maps whose places are not known. */
 export const FALLBACK: View = keepInside({ x: 18, y: mercY(46), w: 64 });
 
@@ -492,15 +510,19 @@ export const mapPlaces: Template = {
     { key: "places", kind: "places", max: 600 },
     { key: "map_date", kind: "text", max: 40 },
     VIEW_PARAM,
+    TIMES_PARAM,
   ],
   build(params, env) {
     const { theme, duration: end } = env;
     const d = mapData();
-    const found = linesOf(text(params, "places"))
-      .map((line) => {
+    const lines = linesOf(text(params, "places"));
+    // Spoken places come in when the narrator names them; the others one after another.
+    const spoken = givenTimes(params, lines.length, 0.4, Math.max(0.4, end - 1.6));
+    const found = lines
+      .map((line, i) => {
         const { label, query } = parsePlaceLine(line);
         const at = d ? findPlace(d, query) : null;
-        return at ? { label, at } : null;
+        return at ? { label, at, when: spoken?.[i] } : null;
       })
       .filter((p) => p !== null);
     const xs = unwrapLongitudes(found.map((p) => p.at[0]));
@@ -515,7 +537,7 @@ export const mapPlaces: Template = {
     const gap = Math.min(0.6, Math.max(0.25, (end - 3) / Math.max(1, found.length)));
     found.forEach((p, i) => {
       const name = p.label ? fitName(env, p.label, theme.map.placeLabel, 30) : null;
-      layers.push(...placeLayer(env, st, p.at, name, 0.9 + i * gap, end));
+      layers.push(...placeLayer(env, st, p.at, name, p.when ?? 0.9 + i * gap, end));
     });
     layers.push(...titleLayers(env, text(params, "title"), "", end));
     layers.push(...datePlate(env, text(params, "map_date"), end));
@@ -781,6 +803,19 @@ export function routeWindows(lengths: readonly number[], t0: number, t1: number,
 }
 
 /**
+ * Windows of routes that start when the narrator names them (ADR 0086): each is drawn until the
+ * next one starts (a short pause before it), the last one until t1; never shorter than 0.6 s.
+ */
+export function spokenWindows(lengths: readonly number[], starts: readonly number[], t1: number): DrawWindow[] {
+  const gap = 0.2;
+  return lengths.map((_, i) => {
+    const start = starts[i]!;
+    const until = i + 1 < starts.length ? starts[i + 1]! - gap : t1;
+    return { start, dur: Math.max(0.6, until - start) };
+  });
+}
+
+/**
  * One or more routes across a map (ADR 0026): each line of the list is a route through its
  * stops, drawn as the theme's route; named stops are marked as the head reaches them. The
  * camera shows the whole way, or follows the head and pulls back to the whole way at the end.
@@ -802,6 +837,7 @@ export const mapRoute: Template = {
     { key: "unit", kind: "choice", max: 20, options: ROUTE_UNIT },
     { key: "era", kind: "choice", max: 20, options: ERA_CHOICE },
     VIEW_PARAM,
+    TIMES_PARAM,
   ],
   build(params, env) {
     const { theme, duration: end } = env;
@@ -828,7 +864,9 @@ export const mapRoute: Template = {
     const t0 = 1.0;
     // The whole way stays on screen a while after it is drawn (and after the camera pulls back).
     const t1 = Math.max(t0 + 1.5, end - (follow ? 2.8 : 2.0));
-    const windows = routeWindows(routes.map(routeLength), t0, t1, together);
+    // Routes the narrator names start then (only when every line became a route).
+    const spoken = routes.length === lines.length ? givenTimes(params, routes.length, 0.3, t1 - 0.6) : null;
+    const windows = spoken ? spokenWindows(routes.map(routeLength), spoken, t1) : routeWindows(routes.map(routeLength), t0, t1, together);
     const progress = (i: number, t: number) => clamp01((t - windows[i]!.start) / Math.max(0.01, windows[i]!.dur));
     const shareAt = (i: number, t: number) => ease(progress(i, t));
     const timeAt = (i: number, share: number) => windows[i]!.start + windows[i]!.dur * easeInverse(share, ease);
