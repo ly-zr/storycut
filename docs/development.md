@@ -33,8 +33,8 @@ cp "$(which uv)" "app/src-tauri/binaries/uv-$(rustc -vV | sed -n 's/host: //p')"
 
 В режиме разработки оболочка запускает движок из `engine/` репозитория (путь можно
 переопределить переменной `STORYCUT_ENGINE_DIR`). Если движок запущен без `STORYCUT_TOKEN`,
-он печатает временный токен в лог. `STORYCUT_CONTACT` (URL или e-mail) добавляется в
-User-Agent запросов к архивам: Wikimedia Commons без контакта может отвечать 403
+он печатает временный токен в лог. `STORYCUT_CONTACT` (URL или e-mail) заменяет в User-Agent
+запросов к архивам контакт по умолчанию — страницу проекта на GitHub: Wikimedia Commons без контакта отвечает 403
 ([ADR 0006](decisions/0006-storyboard-and-media-search.md)).
 
 ## Проверки

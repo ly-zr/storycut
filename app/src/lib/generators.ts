@@ -101,3 +101,15 @@ export function choiceParams(generators: Generator[], choice: GeneratorChoice | 
   const price = found ? priceOf(found.info, choice.model) : null;
   return { provider: choice.provider, model: choice.model, ...(price !== null ? { budget_usd: budgetFor(price * units) } : {}) };
 }
+
+/**
+ * The generator for "a picture like this one" (IP-Adapter, ADR 0043): ComfyUI with an SDXL
+ * preset, whatever generator is picked for ordinary pictures. FLUX presets skip the reference,
+ * so they give way to SDXL-Lightning. Null when ComfyUI is not set up.
+ */
+export function likeChoice(generators: Generator[], choice: GeneratorChoice | null): GeneratorChoice | null {
+  const comfy = generators.find((g) => g.info.id === "comfyui" && g.ready);
+  if (!comfy) return null;
+  const model = choice?.provider === "comfyui" ? choice.model || modelOf(comfy) : modelOf(comfy);
+  return { provider: "comfyui", model: model && !model.startsWith("flux") ? model : "sdxl-lightning" };
+}

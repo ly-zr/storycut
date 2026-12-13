@@ -35,6 +35,7 @@ import {
   type VoiceStatus,
 } from "../../lib/voice";
 import { scriptOf } from "../../lib/wizard";
+import { checkLimit, scriptChars, voiceLimit, type VoiceLimit } from "../../lib/voiceLimits";
 import { requireClient, useEngine } from "../../state/engineStore";
 import { usePronunciation } from "../../state/pronunciationStore";
 import { useProject } from "../../state/projectStore";
@@ -306,6 +307,12 @@ function VoiceSettingsCard({
   const voices = (catalog?.voices ?? []).filter((v) => v.provider === settings.provider);
   const voice = voices.find((v) => v.id === settings.voice);
   const providerError = catalog?.errors[settings.provider];
+  // The free limit of the chosen voice against the whole script (Gemini TTS: a few requests a day).
+  const limit = voiceLimit(settings.provider);
+  const chars = scriptChars(project);
+  const fit = checkLimit(limit, chars);
+  const limitLabel = (l: VoiceLimit) =>
+    l.kind === "unlimited" ? t("voice.limit.unlimited") : t("voice.limit.daily", { chars: l.chars.toLocaleString() });
 
   useEffect(() => {
     if (download?.status === "done") {
@@ -353,7 +360,7 @@ function VoiceSettingsCard({
               .filter((p) => !p.languages || p.languages.includes(project.language) || p.id === settings.provider)
               .map((p) => (
               <option key={p.id} value={p.id}>
-                {t(`voice.providers.${p.id}`, { defaultValue: p.name })}
+                {t(`voice.providers.${p.id}`, { defaultValue: p.name })} · {limitLabel(voiceLimit(p.id))}
               </option>
             ))}
           </select>
@@ -419,13 +426,22 @@ function VoiceSettingsCard({
             {t("voice.browse", { count: voices.length })}
           </button>
         )}
-        <span className="faint small grow">{t(`voice.providerHints.${settings.provider}`)}</span>
+        <span className="faint small grow">
+          {t(`voice.providerHints.${settings.provider}`)} {t("voice.limit.label")}: {limitLabel(limit)}.
+        </span>
         {voice?.license_url && (
           <a className="small accent" href={voice.license_url} target="_blank" rel="noreferrer">
             {t("voice.license")}
           </a>
         )}
       </div>
+      {limit.kind === "daily" && chars > 0 && (
+        <p className={`note small ${fit.fits ? "" : "warn"}`}>
+          {fit.fits
+            ? t("voice.limit.fits", { chars: chars.toLocaleString(), limit: limit.chars.toLocaleString() })
+            : t("voice.limit.exceeds", { chars: chars.toLocaleString(), limit: limit.chars.toLocaleString(), days: fit.days })}
+        </p>
+      )}
       {browsing && (
         <div className="voice-browser">
           {voices.map((v) => {

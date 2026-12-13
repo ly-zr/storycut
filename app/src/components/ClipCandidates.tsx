@@ -1,7 +1,7 @@
-import { ClipboardPaste, FileUp, FolderOpen, Search, Sparkles } from "lucide-react";
+import { ClipboardPaste, Copy, FileUp, FolderOpen, Search, Sparkles } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { Clip, MediaCandidate } from "../engine/types";
+import type { Clip, MediaAsset, MediaCandidate } from "../engine/types";
 import { clipScenes } from "../lib/library";
 import { downloadCandidate, replaceWith } from "../lib/libraryActions";
 import { useEngine } from "../state/engineStore";
@@ -42,13 +42,17 @@ export function ClipCandidates({ clip }: { clip: Clip }) {
     }
   };
 
-  const open = (tab: Tab) => useEditor.getState().setReplacing(clip.id, tab);
-  const ways: { tab: Tab; icon: ReactNode; show: boolean }[] = [
-    { tab: "generate", icon: <Sparkles size={13} />, show: !!client?.capabilities.mediaSearch && scenes.length > 0 },
-    { tab: "manual", icon: <ClipboardPaste size={13} />, show: !!client?.importMedia && scenes.length > 0 },
-    { tab: "search", icon: <Search size={13} />, show: !!client?.capabilities.mediaSearch },
-    { tab: "library", icon: <FolderOpen size={13} />, show: true },
-    { tab: "file", icon: <FileUp size={13} />, show: !!client?.importMedia },
+  const open = (tab: Tab | "like") => useEditor.getState().setReplacing(clip.id, tab);
+  const asset = clip.asset_id ? (project.assets[clip.asset_id] as MediaAsset | undefined) : undefined;
+  const generates = !!client?.capabilities.mediaSearch && scenes.length > 0;
+  const ways: { tab: Tab | "like"; label: string; icon: ReactNode; show: boolean }[] = [
+    // A new picture that keeps this one's faces, costumes and place (IP-Adapter, ADR 0043).
+    { tab: "like", label: "replace.generateLike", icon: <Copy size={13} />, show: generates && asset?.kind === "image" },
+    { tab: "generate", label: "replace.tabs.generate", icon: <Sparkles size={13} />, show: generates },
+    { tab: "manual", label: "replace.tabs.manual", icon: <ClipboardPaste size={13} />, show: !!client?.importMedia && scenes.length > 0 },
+    { tab: "search", label: "replace.tabs.search", icon: <Search size={13} />, show: !!client?.capabilities.mediaSearch },
+    { tab: "library", label: "replace.tabs.library", icon: <FolderOpen size={13} />, show: true },
+    { tab: "file", label: "replace.tabs.file", icon: <FileUp size={13} />, show: !!client?.importMedia },
   ];
 
   return (
@@ -67,9 +71,14 @@ export function ClipCandidates({ clip }: { clip: Clip }) {
         {ways
           .filter((w) => w.show)
           .map((w) => (
-            <button key={w.tab} className="btn small" onClick={() => open(w.tab)}>
+            <button
+              key={w.tab}
+              className="btn small"
+              title={w.tab === "like" ? t("replace.generateLikeHint") : undefined}
+              onClick={() => open(w.tab)}
+            >
               {w.icon}
-              {t(`replace.tabs.${w.tab}`)}
+              {t(w.label)}
             </button>
           ))}
       </div>

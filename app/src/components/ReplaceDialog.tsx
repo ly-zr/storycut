@@ -7,7 +7,7 @@ import { clipScenes, fileName, IMPORT_TYPES, libraryAssets, replaceable } from "
 import { bibleOf } from "../lib/styleBible";
 import { assetFor, canGenerate, generateRequests, patchScenes, withGenerated } from "../lib/storyboard";
 import { downloadCandidate, importFiles, replaceWith } from "../lib/libraryActions";
-import { budgetFor, defaultChoice, formatUsd, generatorsOf, priceOf, type GeneratorChoice } from "../lib/generators";
+import { budgetFor, defaultChoice, formatUsd, generatorsOf, likeChoice, priceOf, type GeneratorChoice } from "../lib/generators";
 import { MANUAL_SERVICES, manualPrompt, manualService, markManual, pastedPicture } from "../lib/manualAi";
 import { openUrl, pickMediaFiles } from "../lib/platform";
 import { formatDuration } from "../lib/time";
@@ -37,7 +37,12 @@ export function ReplaceDialog({ clipId }: { clipId: string }) {
     return scenes.flatMap((s) => s.candidates).filter((c) => !seen.has(c.id) && !!seen.add(c.id));
   }, [scenes]);
   const searchable = !!client?.capabilities.mediaSearch;
-  const [tab, setTab] = useState<Tab | null>(() => useEditor.getState().replaceTab as Tab | null);
+  // "like" (the inspector's "Generate a similar one") opens the generate tab and starts at once.
+  const [tab, setTab] = useState<Tab | null>(() => {
+    const asked = useEditor.getState().replaceTab;
+    return (asked === "like" ? "generate" : asked) as Tab | null;
+  });
+  const wantLike = useRef(useEditor.getState().replaceTab === "like");
   const [query, setQuery] = useState(scenes[0]?.search_queries[0] ?? "");
   const [found, setFound] = useState<MediaCandidate[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -72,6 +77,14 @@ export function ReplaceDialog({ clipId }: { clipId: string }) {
     return () => window.removeEventListener("paste", onPaste);
   }, [tab]);
 
+  // Started from the inspector: run "like this one" once the generators are known.
+  const autoLike = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (!providers || !wantLike.current) return;
+    wantLike.current = false;
+    autoLike.current();
+  }, [providers]);
+
   if (!target) return null;
   const current = target.clip.asset_id;
   const chosenCandidate = scenes.find((s) => s.chosen === current)?.chosen_candidate ?? null;
@@ -103,15 +116,18 @@ export function ReplaceDialog({ clipId }: { clipId: string }) {
   const canPaint = !!choice && generators.some((g) => g.ready);
   const chosen = generators.find((g) => g.info.id === choice?.provider);
   const price = chosen && choice ? priceOf(chosen.info, choice.model) : null;
-  const generate = (like?: string) =>
-    attempt(like ? "generateLike" : "generate", async () => {
-      const request = generateRequests([paintScene!], directory, { reference: like, bible: bibleOf(project) })[0]!;
+  // "Like this one" always goes to ComfyUI with SDXL: only it follows a reference picture.
+  const like = likeChoice(generators, choice);
+  const generate = (reference?: string) =>
+    attempt(reference ? "generateLike" : "generate", async () => {
+      const request = generateRequests([paintScene!], directory, { reference, bible: bibleOf(project) })[0]!;
+      const use = reference ? like! : choice!;
       const job = await submitProjectJob("image.generate", {
         ...request.params,
-        provider: choice!.provider,
-        model: choice!.model,
+        provider: use.provider,
+        model: use.model,
         // A paid generator gets a limit just above one picture (ADR 0071).
-        ...(price !== null ? { budget_usd: budgetFor(price) } : {}),
+        ...(!reference && price !== null ? { budget_usd: budgetFor(price) } : {}),
       });
       const done = await waitForJob(job.id);
       if (done.status !== "done") throw new Error(done.error || done.status);
@@ -127,6 +143,10 @@ export function ReplaceDialog({ clipId }: { clipId: string }) {
       });
       put(assetId, made.id);
     });
+  autoLike.current = () => {
+    if (paintScene && reference && like) void generate(reference);
+    else setError(t("replace.generateLikeNeedsComfy"));
+  };
 
   const search = () =>
     attempt("search", async () => {
@@ -209,13 +229,14 @@ export function ReplaceDialog({ clipId }: { clipId: string }) {
                 {t("replace.generate")}
                 {price !== null && ` · ≈${formatUsd(price)}`}
               </button>
-              {reference && choice.provider === "comfyui" && (
+              {reference && like && (
                 <button className="btn" disabled={!!busy} title={t("replace.generateLikeHint")} onClick={() => void generate(reference)}>
                   {busy === "generateLike" ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />}
                   {t("replace.generateLike")}
                 </button>
               )}
             </div>
+            {reference && !like && <p className="faint small">{t("replace.generateLikeNeedsComfy")}</p>}
             <textarea className="input" readOnly rows={3} value={paintScene.image_prompt} />
             <p className="faint small">{t("replace.generateHint")}</p>
           </div>

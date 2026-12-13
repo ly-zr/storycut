@@ -18,20 +18,22 @@ MediaKind = Literal["image", "video", "audio"]
 SearchKind = Literal["image", "video", "audio", "sound"]
 
 
+# The project's public page: the contact Wikimedia asks for in the User-Agent.
+PROJECT_URL = "https://github.com/ly-zr/storycut"
+
+
 def user_agent(contact: str | None = None) -> str:
     """The User-Agent of media requests.
 
     Wikimedia's robot policy wants contact information (a URL or an e-mail) in it and refuses
-    some clients without one (HTTP 403). Nothing personal is added by default: the contact comes
-    from STORYCUT_CONTACT, set by whoever runs the program.
+    clients without one (HTTP 403 "Please respect our robot policy"). The contact is the
+    project's public page, nothing personal; STORYCUT_CONTACT, set by whoever runs the program,
+    replaces it.
     """
     contact = (contact if contact is not None else os.environ.get("STORYCUT_CONTACT", "")).strip()
-    details = (
-        f"desktop documentary video editor; {contact}"
-        if contact
-        else "desktop documentary video editor"
+    return (
+        f"StoryCut/{__version__} (desktop documentary video editor; {contact or PROJECT_URL}) httpx"
     )
-    return f"StoryCut/{__version__} ({details}) httpx"
 
 
 USER_AGENT = user_agent()
