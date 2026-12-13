@@ -51,7 +51,7 @@ import { buildMediaProviders, type MediaProvider } from "./providers/media";
 import { buildImageProviders, type ImageOptions, type ImageProvider } from "./providers/image";
 import { imageHandlers, type ImageGeneratorList } from "./pipeline/images";
 import { ClipRanker, type Ranker, type RankerList } from "./providers/ranking";
-import { buildTtsProviders, isEdgeBrowser, TTS_LANGUAGES, type SocketFactory, type TtsProvider } from "./providers/tts";
+import { buildTtsProviders, isEdgeBrowser, LOCAL_TTS, TTS_LANGUAGES, type SocketFactory, type TtsProvider } from "./providers/tts";
 import { newProject, nowSeconds, parseProject, redactProject } from "./project";
 import type { KeyValueStore } from "./storage";
 import { LUT_DIR, lutFileName, parseCube } from "../lib/filters";
@@ -184,6 +184,10 @@ export class BrowserEngine implements EngineApi {
       (...args) => env.fetch(...args),
       env.socket ?? ((url) => new WebSocket(url)),
       () => this.keys.get("gemini") ?? null,
+      (id) => {
+        const entry = (this.providerSettings.tts ?? []).find((e) => e.id === id);
+        return entry?.enabled ? { base_url: entry.base_url } : null;
+      },
     );
     const handlers = {
       ...writingHandlers(this.llm),
@@ -248,6 +252,7 @@ export class BrowserEngine implements EngineApi {
       [...this.media.keys()],
       [...this.images.keys()],
       [...this.rankers.keys()],
+      LOCAL_TTS,
     );
   }
 
@@ -509,13 +514,14 @@ export class BrowserEngine implements EngineApi {
     return result;
   }
 
-  async ttsPreview(settings: Omit<VoiceSettings, "split">, text: string): Promise<Blob> {
+  async ttsPreview(settings: Omit<VoiceSettings, "split">, text: string, language?: Language): Promise<Blob> {
     const provider = this.tts.get(settings.provider);
     if (!provider) throw new Error("no such voice provider");
     if (await provider.needsDownload(settings.voice)) throw new Error("voice is not downloaded");
     if (!text || text.length > 500) throw new Error("text: 1–500 characters");
     try {
-      return (await provider.synthesize(text, settings.voice, settings.speed)).blob;
+      const style = { language, exaggeration: settings.exaggeration, cfg_weight: settings.cfg_weight };
+      return (await provider.synthesize(text, settings.voice, settings.speed, undefined, style)).blob;
     } catch (error) {
       if (error instanceof ProviderError) throw new Error(`${error.provider}: ${error.kind}: ${error.detail}`);
       throw error;
@@ -622,6 +628,7 @@ export class BrowserEngine implements EngineApi {
         ...this.media.values(),
         ...this.images.values(),
         ...this.rankers.values(),
+        ...LOCAL_TTS.map((id) => this.tts.get(id)!),
       ].map((p) => ({
         ...p.info,
         has_key: this.keys.has(p.info.id) || (p.info.id === "kie_image" && this.keys.has("cloudflare")),
@@ -687,6 +694,15 @@ export class BrowserEngine implements EngineApi {
   }
 
   async testProvider(providerId: string): Promise<HealthStatus> {
+    const voice = (LOCAL_TTS as string[]).includes(providerId) ? this.tts.get(providerId as VoiceProviderId) : undefined;
+    if (voice) {
+      try {
+        return await voice.health();
+      } catch (error) {
+        if (error instanceof ProviderError) return { ok: false, message: `${error.kind}: ${error.detail}`, models: [] };
+        return { ok: false, message: error instanceof Error ? error.message : String(error), models: [] };
+      }
+    }
     const ranker = this.rankers.get(providerId);
     if (ranker) {
       try {

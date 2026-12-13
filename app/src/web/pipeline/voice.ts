@@ -3,7 +3,7 @@
 // and results. Audio files go into the "media" collection under the project id, at the same
 // paths as on disk (generated/voice/...). Recognition uses Groq Whisper (the Groq key).
 
-import type { VoiceProviderId } from "../../engine/types";
+import type { Language, VoiceProviderId } from "../../engine/types";
 import { CancelledError, type JobHandler } from "../jobQueue";
 import { classify, ProviderError } from "../providers/llm";
 import { pyRound } from "../providers/media";
@@ -45,6 +45,8 @@ interface ItemVoice {
   provider: string;
   voice: string;
   speed: number;
+  exaggeration?: number;
+  cfg_weight?: number;
 }
 
 function voiceOf(value: unknown): ItemVoice {
@@ -53,7 +55,8 @@ function voiceOf(value: unknown): ItemVoice {
   if (!voice) throw new Error("voice: required");
   const speed = Number(settings.speed ?? 1);
   if (!(speed >= 0.5 && speed <= 2)) throw new Error("speed: 0.5–2");
-  return { provider: String(settings.provider ?? ""), voice, speed };
+  const style = (key: string) => (typeof settings[key] === "number" ? (settings[key] as number) : undefined);
+  return { provider: String(settings.provider ?? ""), voice, speed, exaggeration: style("exaggeration"), cfg_weight: style("cfg_weight") };
 }
 
 interface Written extends Obj {
@@ -72,6 +75,7 @@ export function voiceHandlers(
     const params = ctx.params;
     const projectId = projectIdOf(String(params.directory ?? ""));
     const items = toItems(params.items, []);
+    const language = /^(en|ru|es|de)$/.test(String(params.language ?? "")) ? String(params.language) : undefined;
     // A fragment may carry its own voice: a role from [[voice:…]] markup (ADR 0039).
     const settingsOf = new Map(items.map((i) => [String(i.id), voiceOf(isObj(i.voice) ? i.voice : params.voice)]));
     const used = new Map<string, { provider: TtsProvider; voice: string }>();
@@ -95,7 +99,11 @@ export function voiceHandlers(
       const { provider } = used.get(`${settings.provider}|${settings.voice}`)!;
       let audio;
       try {
-        audio = await provider.synthesize(String(item.text), settings.voice, settings.speed, ctx.signal);
+        audio = await provider.synthesize(String(item.text), settings.voice, settings.speed, ctx.signal, {
+          language: language as Language | undefined,
+          exaggeration: settings.exaggeration,
+          cfg_weight: settings.cfg_weight,
+        });
       } catch (error) {
         rethrowIfCancelled(ctx.signal);
         throw error;
