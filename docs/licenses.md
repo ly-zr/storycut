@@ -55,7 +55,7 @@
 | Depth Anything V2 Small (ONNX fp16, onnx-community, ревизия `4472b73`) | Apache 2.0 | Карта глубины параллакса на CPU ([ADR 0053](decisions/0053-parallax.md)); Base/Large — CC-BY-NC, не используются |
 | Real-ESRGAN General x4v3 (ONNX, Qualcomm AI Hub `v0.68.0`) | BSD-3 | Апскейл фото на CPU ([ADR 0054](decisions/0054-upscale.md)) |
 | DDColor (ONNX, Qualcomm AI Hub `v0.68.0`) | Apache 2.0 | Колоризация ч/б фото на CPU ([ADR 0055](decisions/0055-colorize.md)) |
-| Natural Earth (страны, озёра, реки 1:50m и 1:10m, населённые пункты) | Public Domain | Данные карт графики; собираются `app/scripts/build-maps.mjs` в `app/src/assets/maps/` ([ADR 0024](decisions/0024-maps-base.md)); атрибуция не требуется |
+| Natural Earth (страны, озёра, реки 1:50m и 1:10m, населённые пункты; штаты и провинции, регионы, моря — ADR 0091) | Public Domain | Данные карт графики; собираются `app/scripts/build-maps.mjs` в `app/src/assets/maps/` ([ADR 0024](decisions/0024-maps-base.md)); атрибуция не требуется |
 | Natural Earth Shaded Relief (SR_50M) | Public Domain | Рельеф под сушей карт; собирается `app/scripts/build-relief.py` в `app/src/assets/maps/relief.webp` ([ADR 0090](decisions/0090-map-relief-icons-flyover.md)); атрибуция не требуется |
 | topojson-server, topojson-simplify, topojson-client | ISC | Только для сборки данных карт (devDependencies), в приложение не входят |
 | OpenHistoricalMap (границы государств на дату, через Overpass API OHM) | CC0 1.0 | Исторические границы карт; снимки хранятся в проекте (`maps/`) ([ADR 0025](decisions/0025-historical-borders.md)); атрибуция не требуется, монетизация разрешена |
@@ -72,6 +72,7 @@
 | Europeana Search API (бесплатный ключ) | Лицензия каждого элемента (`rights`) | Берутся только PD, CC0, CC BY, CC BY-SA (`reusability=open` и проверка ссылки); JPEG/PNG больше ≈1 Мп; атрибуция с учреждением-владельцем ([ADR 0049](decisions/0049-europeana.md)) |
 | Internet Archive (advancedsearch и metadata API) | Лицензия каждого элемента (`licenseurl`) | Берутся только PD, CC0, CC BY, CC BY-SA по ссылке на лицензию; скачивается самый большой оригинальный JPEG/PNG, размер измеряется после загрузки ([ADR 0048](decisions/0048-internet-archive.md)) |
 | Pexels / Pixabay | Собственные лицензии; API — бесплатный ключ | Нельзя продавать файлы как есть; Pexels — 200 запросов в час, Pixabay — кэш на 24 ч |
+| Пак звуковых эффектов StoryCut (релиз `sfx-pack-v1`) | CC0 (каждый звук) | Собирается `tools/sfx_pack/build.py` только из CC0-звуков (Freesound и др.), манифест хранит источник и автора каждого звука; атрибуция не требуется ([ADR 0091](decisions/0091-feedback-2026-12-15.md)) |
 | Freesound API | Условия API (бесплатный ключ); лицензия каждого звука | Берутся только CC0 и CC BY (без NC, SA и Sampling+), скачивается MP3-превью высокого качества; атрибуция CC BY попадает в описание ([ADR 0036](decisions/0036-ambience-beds.md), [ADR 0037](decisions/0037-spot-effects.md)) |
 
 Медиаассеты проекта учитываются отдельно (см. [media-sources.md](media-sources.md#лицензии-и-атрибуция)).
