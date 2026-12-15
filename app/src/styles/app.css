@@ -662,3 +662,6 @@ body.dragging-asset, body.dragging-asset * { cursor: copy !important; }
 .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-2); color: var(--text-2); font-size: 12px; cursor: pointer; }
 .chip:hover:not(:disabled) { border-color: var(--accent); color: var(--text-1); }
 .chip:disabled { opacity: 0.6; cursor: default; }
+
+/* Suggested graphics of the AI director, one by one (ADR 0091). */
+.suggestion-list { display: flex; flex-direction: column; gap: 2px; max-height: 280px; overflow-y: auto; }

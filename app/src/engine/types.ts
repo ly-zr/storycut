@@ -389,6 +389,8 @@ export interface Narration {
    * is counted from it. Older projects have none and use the rate of `pace`.
    */
   words_per_minute?: number;
+  /** False: "No graphics needed" (ADR 0091), the AI director does not run in the background. */
+  graphics?: boolean;
   /** Length of scenes; older projects have none and keep 5–8 s ("short"). */
   shot_length?: ShotLength;
   /** Moving or still pictures first when the visuals are searched; none = "video". */

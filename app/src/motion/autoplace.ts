@@ -285,7 +285,7 @@ export function acceptSuggestions(timeline: Timeline, ids?: ReadonlySet<string>)
 }
 
 /** Removes the suggestions not accepted (with their sounds). */
-export function clearSuggestions(timeline: Timeline): Timeline | null {
-  const ids = new Set(pendingSuggestions(timeline).map((c) => c.id));
+export function clearSuggestions(timeline: Timeline, only?: ReadonlySet<string>): Timeline | null {
+  const ids = new Set(pendingSuggestions(timeline).map((c) => c.id).filter((id) => !only || only.has(id)));
   return ids.size ? remove(timeline, ids, false) : null;
 }

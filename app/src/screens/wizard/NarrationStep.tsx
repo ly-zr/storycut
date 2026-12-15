@@ -102,6 +102,10 @@ export function NarrationStep() {
           />
         </label>
       )}
+      <label className="row" title={t("narration.noGraphicsHint")}>
+        <input type="checkbox" checked={narration.graphics === false} onChange={(e) => set({ graphics: e.target.checked ? false : undefined })} />
+        <span>{t("narration.noGraphics")}</span>
+      </label>
       {short && <p className="note">{t("narration.shortInfo")}</p>}
       {template && !short && (
         <p className="note">

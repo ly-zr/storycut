@@ -524,7 +524,9 @@
       "voiceover": "The rate is measured from your voice-over.",
       "voice": "The rate comes from the chosen voice and its voice-over speed.",
       "language": "A typical narrator rate for this language; it gets exact after a voice preview or voice-over."
-    }
+    },
+    "noGraphics": "No graphics needed",
+    "noGraphicsHint": "The AI director will not suggest maps, dates and captions. Unticked, it works in the background as soon as scenes are described and voiced"
   },
   "plot": {
     "needTopic": "Choose a topic in the “Direction” step first.",
@@ -1537,7 +1539,12 @@
         "steps": "steps",
         "versus": "A versus B",
         "chapter": "chapter"
-      }
+      },
+      "off": "“No graphics needed” is ticked (Narration step): the AI director does not run in the background, but the button can still suggest graphics.",
+      "suggested_one": "{{count}} graphic suggested",
+      "suggested_other": "{{count}} graphics suggested",
+      "acceptOne": "Accept",
+      "deleteOne": "Delete"
     }
   },
   "ambience": {
