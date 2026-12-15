@@ -496,6 +496,37 @@ export function customSearchRequest(project: Project, scene: Scene, query: strin
   };
 }
 
+/**
+ * "More" (ADR 0091): every query of the scene, the next page of every source; candidates the
+ * scene already has are left out and the new ones are added to them.
+ */
+export function moreSearchRequest(project: Project, scene: Scene, directory: string): SceneJobRequest {
+  const queries = scene.search_queries.filter((q) => q.trim()).slice(0, 6);
+  return {
+    sceneIds: [scene.id],
+    params: {
+      directory,
+      ...(isShortProject(project) ? { vertical: true } : {}),
+      download: false,
+      per_scene: 24,
+      more: Math.min(10, (scene.search_page ?? 0) + 1),
+      scenes: [
+        {
+          id: scene.id,
+          queries: queries.length ? queries : [scene.visual_description.slice(0, 80) || scene.text.slice(0, 80)],
+          shot_type: scene.shot_type,
+          prefer: narrationOf(project).media ?? "video",
+          avoid: nearbyChosen(scenesOf(project), scene),
+          exclude: scene.candidates.map((c) => c.id).slice(-1000),
+        },
+      ],
+    },
+  };
+}
+
+/** Candidates of the scene at most: older ones beyond it drop off (the chosen one stays). */
+export const MAX_CANDIDATES = 120;
+
 export const downloadRequest = (scene: Scene, candidate: MediaCandidate, directory: string): SceneJobRequest => ({
   sceneIds: [scene.id],
   params: { directory, candidate, scene_id: scene.id },
@@ -649,6 +680,22 @@ export function applyMediaJob(project: Project, job: Job): Project | null {
     (scene) => {
       const item = items.get(scene.id);
       if (!ok || !item) return { ...scene, media_job_id: null, media_error: ok ? "no answer for the scene" : failure(job) };
+      const page = Number(job.params.more ?? 0);
+      if (page > 0) {
+        // "More": new candidates go after the ones the scene has.
+        const known = new Set(scene.candidates.map((c) => c.id));
+        const added = item.candidates.filter((c) => !known.has(c.id));
+        const merged = [...scene.candidates, ...added];
+        const kept = merged.length > MAX_CANDIDATES ? merged.filter((c, i) => i >= merged.length - MAX_CANDIDATES || c.id === scene.chosen_candidate) : merged;
+        return {
+          ...scene,
+          candidates: kept,
+          search_page: page,
+          search_exhausted: added.length === 0,
+          media_job_id: null,
+          media_error: added.length || item.error === "nothing found" ? null : item.error,
+        };
+      }
       let candidates = item.candidates.length ? item.candidates : scene.candidates;
       // The picture on screen stays among the candidates (a custom search replaces the list).
       const current = scene.candidates.find((c) => c.id === scene.chosen_candidate);
@@ -656,9 +703,9 @@ export function applyMediaJob(project: Project, job: Job): Project | null {
       const chosenCandidate = item.chosen ? item.candidates.find((c) => c.id === item.chosen!.candidate_id) : undefined;
       if (item.chosen && chosenCandidate) {
         const chosen = assetFor(assets, chosenCandidate, item.chosen);
-        return { ...scene, candidates, chosen, chosen_candidate: chosenCandidate.id, media_job_id: null, media_error: item.error };
+        return { ...scene, candidates, chosen, chosen_candidate: chosenCandidate.id, media_job_id: null, media_error: item.error, search_page: 0, search_exhausted: false };
       }
-      return { ...scene, candidates, media_job_id: null, media_error: item.error };
+      return { ...scene, candidates, media_job_id: null, media_error: item.error, search_page: 0, search_exhausted: false };
     },
   );
   return { ...next, assets };

@@ -801,7 +801,7 @@
       "pollinations": "generated (Pollinations)"
     },
     "openPage": "Open the file page",
-    "ownQuery": "Your own query",
+    "ownQuery": "Your own query (any language)…",
     "search": "Search",
     "errors": {
       "noSources": "No media source is enabled — turn them on in Settings.",
@@ -814,7 +814,14 @@
     "promptCopied": "Copied",
     "promptHint": "Copy the scene's prompt and search queries to find or generate the shot yourself",
     "generateMissing": "Generate missing ({{count}})",
-    "generateHint": "Draw a picture for every scene without one, from its image prompt (storyboard). Scenes of the “generated” kind are drawn by “Find missing” too."
+    "generateHint": "Draw a picture for every scene without one, from its image prompt (storyboard). Scenes of the “generated” kind are drawn by “Find missing” too.",
+    "more": "More",
+    "moreHint": "Find more: the next page of every source for all of the scene's queries; new finds join the candidates",
+    "moreNone": "No new results. Try another query",
+    "moreNoneShort": "No more",
+    "queryHint": "Search with this query only",
+    "allQueries": "Search all queries",
+    "ownQueryHint": "A query in another language is translated into English for the search and joins the scene's queries"
   },
   "player": {
     "play": "Play",

@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronRight, Copy, ExternalLink, ImageOff, Images, Search, Settings2, Sparkles, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Copy, ExternalLink, ImageOff, Images, Languages, Plus, Search, Settings2, Sparkles, X } from "lucide-react";
 import { memo, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Modal } from "../../components/Modal";
@@ -6,7 +6,8 @@ import { StyleBiblePanel } from "../../components/StyleBiblePanel";
 import { CandidateThumb } from "../../components/CandidateThumb";
 import type { MediaCandidate, ProvidersState, Scene } from "../../engine/types";
 import { budgetFor, formatUsd, generatorsOf, isPaid, modelOf, priceOf, projectSpend } from "../../lib/generators";
-import { submitProjectJob, useJob } from "../../lib/jobs";
+import { submitProjectJob, useJob, waitForJob } from "../../lib/jobs";
+import { queryLanguage } from "../../lib/queryLanguage";
 import { manualPrompt } from "../../lib/manualAi";
 import { openUrl } from "../../lib/platform";
 import {
@@ -16,6 +17,8 @@ import {
   generateRequests,
   hasVisual,
   markSceneJob,
+  moreSearchRequest,
+  patchScenes,
   scenesOf,
   searchRequests,
   type SceneJobRequest,
@@ -102,9 +105,41 @@ export function VisualsStep({
   const generateOne = useStable(
     (scene: Scene) => void paint(generateRequests([scene], directory, { bible: bibleOf(useProject.getState().project!), vertical: isShortProject(useProject.getState().project!) })),
   );
-  const searchOne = useStable(
-    (scene: Scene, query: string) => void submit("media.search", [customSearchRequest(useProject.getState().project!, scene, query, directory)]),
-  );
+  const searchOne = useStable((scene: Scene, query: string) => void searchQuery(scene, query));
+  const searchMore = useStable((scene: Scene) => void submit("media.search", [moreSearchRequest(useProject.getState().project!, scene, directory)]));
+
+  /**
+   * One query of the scene. A query typed in another language is translated into English
+   * first (sources understand English best) and joins the scene's queries (ADR 0091).
+   */
+  const searchQuery = async (scene: Scene, query: string): Promise<void> => {
+    let english = query;
+    const language = queryLanguage(query);
+    if (language !== "en") {
+      try {
+        const job = await submitProjectJob("script.translate", {
+          source_language: language,
+          language: "en",
+          kind: "texts",
+          context: useProject.getState().project?.title ?? "",
+          items: [{ id: "q", parts: [query] }],
+        });
+        const done = await waitForJob(job.id);
+        const items = ((done.result ?? {}) as { items?: { parts: string[] }[] }).items;
+        const translated = done.status === "done" ? items?.[0]?.parts.join(" ").trim() : "";
+        if (translated) english = translated;
+      } catch {
+        // Not translated: the query is searched as typed.
+      }
+      if (english !== query)
+        update((p) =>
+          patchScenes(p, [scene.id], (s) =>
+            s.search_queries.some((q) => q.toLowerCase() === english.toLowerCase()) ? s : { ...s, search_queries: [...s.search_queries, english].slice(-6) },
+          ),
+        );
+    }
+    await submit("media.search", [customSearchRequest(useProject.getState().project!, scene, english, directory)]);
+  };
   const openSettings = useStable(onOpenSettings);
 
   if (!client?.capabilities.mediaSearch) return <p className="note">{t("visuals.webLater")}</p>;
@@ -274,6 +309,7 @@ export function VisualsStep({
                   onPick={pick}
                   onGenerate={generator && canGenerate(scene) ? generateOne : undefined}
                   onSearch={searchOne}
+                  onMore={searchMore}
                 />
               ))}
           </section>
@@ -289,6 +325,7 @@ const VisualCard = memo(function VisualCard({
   onOpenSettings,
   onPick,
   onSearch,
+  onMore,
   onGenerate,
 }: {
   scene: Scene;
@@ -296,6 +333,8 @@ const VisualCard = memo(function VisualCard({
   onOpenSettings: () => void;
   onPick: (scene: Scene, candidate: MediaCandidate) => void;
   onSearch: (scene: Scene, query: string) => void;
+  /** "More": the next page of every query and source, added to the candidates. */
+  onMore: (scene: Scene) => void;
   /** A new picture from the image generator (when one is enabled and the scene has a prompt). */
   onGenerate?: (scene: Scene) => void;
 }) {
@@ -363,6 +402,29 @@ const VisualCard = memo(function VisualCard({
               <CandidateThumb candidate={c} />
             </button>
           ))}
+          <button
+            className="candidate candidate-more"
+            disabled={busy || !!scene.search_exhausted}
+            title={scene.search_exhausted ? t("visuals.moreNone") : t("visuals.moreHint")}
+            onClick={() => onMore(scene)}
+          >
+            <Plus size={16} />
+            <span className="small">{scene.search_exhausted ? t("visuals.moreNoneShort") : t("visuals.more")}</span>
+          </button>
+        </div>
+      )}
+      {scene.search_queries.length > 0 && (
+        <div className="row wrap query-chips">
+          {scene.search_queries.map((q) => (
+            <button key={q} className="chip" disabled={busy} title={t("visuals.queryHint")} onClick={() => onSearch(scene, q)}>
+              <Search size={11} /> {q}
+            </button>
+          ))}
+          {scene.candidates.length === 0 && (
+            <button className="chip" disabled={busy} title={t("visuals.moreHint")} onClick={() => onMore(scene)}>
+              <Plus size={11} /> {t("visuals.allQueries")}
+            </button>
+          )}
         </div>
       )}
       <form
@@ -374,12 +436,13 @@ const VisualCard = memo(function VisualCard({
       >
         <input
           className="input small grow"
-          placeholder={scene.search_queries[0] ?? t("visuals.ownQuery")}
+          title={t("visuals.ownQueryHint")}
+          placeholder={t("visuals.ownQuery")}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
         <button className="btn small" type="submit" disabled={busy || !query.trim()}>
-          <Search size={13} />
+          {queryLanguage(query) !== "en" ? <Languages size={13} /> : <Search size={13} />}
           {t("visuals.search")}
         </button>
         {onGenerate && (

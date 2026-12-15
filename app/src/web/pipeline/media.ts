@@ -290,6 +290,8 @@ export interface SceneQuery {
   avoid: string[];
   /** English texts of the shot (the image prompt, ADR 0050) its pictures are compared with. */
   describe: string[];
+  /** "More" (ADR 0091): candidates already shown, left out of the answer altogether. */
+  exclude?: string[];
 }
 
 function toScene(value: unknown): SceneQuery {
@@ -303,7 +305,9 @@ function toScene(value: unknown): SceneQuery {
   const describe = Array.isArray(s.describe) ? s.describe.map(String) : [];
   if (describe.length > 4) throw new Error("scene describe: at most 4");
   const prefer: MediaPreference = s.prefer === "video" || s.prefer === "photo" ? s.prefer : "mixed";
-  return { id, queries, shot_type: typeof s.shot_type === "string" ? s.shot_type : "archive_photo", prefer, avoid, describe };
+  const exclude = Array.isArray(s.exclude) ? s.exclude.map(String) : [];
+  if (exclude.length > 1000) throw new Error("scene exclude: at most 1000");
+  return { id, queries, shot_type: typeof s.shot_type === "string" ? s.shot_type : "archive_photo", prefer, avoid, describe, exclude };
 }
 
 export function toCandidate(value: unknown): MediaCandidate {
@@ -440,13 +444,19 @@ export class SceneSearch {
     return found;
   }
 
-  /** Ranked candidates; sources are asked until `want` of them are not in `avoid`. */
-  async find(scene: SceneQuery, want: number, avoid: Set<string> = new Set(), vertical = false): Promise<MediaCandidate[]> {
+  /**
+   * Ranked candidates; sources are asked until `want` of them are not in `avoid`. With `more`
+   * every query of every source is asked with a longer list (the next page), and candidates in
+   * `scene.exclude` (already shown) are left out.
+   */
+  async find(scene: SceneQuery, want: number, avoid: Set<string> = new Set(), vertical = false, more = 0): Promise<MediaCandidate[]> {
+    const excluded = new Set(scene.exclude ?? []);
+    const limit = SEARCH_LIMIT * (more + 1);
     const kinds = kindsFor(scene.shot_type, scene.prefer);
     const bonus = scene.prefer === "video" && kinds[0] === "video" ? VIDEO_BONUS : 3;
     const scored = new Map<string, [number, MediaCandidate]>();
     const errors: string[] = [];
-    const enough = () => [...scored.keys()].filter((id) => !avoid.has(id)).length >= want;
+    const enough = () => !more && [...scored.keys()].filter((id) => !avoid.has(id)).length >= want;
 
     const queries = scene.queries.filter((q) => q.trim());
     outer: for (const [queryIndex, query] of queries.entries()) {
@@ -454,7 +464,7 @@ export class SceneSearch {
         for (const [sourceIndex, [provider, key]] of this.sources.entries()) {
           const id = provider.info.id;
           if (!provider.kinds.includes(kind) || id in this.failed) continue;
-          const request: SearchRequest = { query: query.trim(), kind, limit: SEARCH_LIMIT };
+          const request: SearchRequest = { query: query.trim(), kind, limit };
           let found: MediaCandidate[];
           try {
             found = await this.ask(provider, key, request);
@@ -464,7 +474,7 @@ export class SceneSearch {
             continue;
           }
           for (const candidate of found) {
-            if (!usable(candidate) || scored.has(candidate.id)) continue;
+            if (!usable(candidate) || scored.has(candidate.id) || excluded.has(candidate.id)) continue;
             scored.set(candidate.id, [score(candidate, { queryIndex, sourceIndex, preferred: kinds[0]!, bonus, vertical }), candidate]);
           }
           if (enough()) break;
@@ -472,7 +482,7 @@ export class SceneSearch {
         if (enough()) break outer;
       }
     }
-    if (!scored.size) {
+    if (!scored.size && !(more && !errors.length)) {
       // Sources that failed earlier in this job are the likely reason for an empty result.
       const reasons = errors.length ? errors : Object.entries(this.failed).map(([id, why]) => `${id}: ${why}`);
       if (reasons.length) throw new ProviderError("media", "unavailable", reasons.slice(0, 6).join("; "));
@@ -533,6 +543,8 @@ export function mediaHandlers(
     const perScene = Number(params.per_scene ?? PER_SCENE);
     if (!Number.isInteger(perScene) || perScene < 1 || perScene > 24) throw new Error("per_scene: 1–24");
     const wantDownload = params.download !== false;
+    const more = Number(params.more ?? 0);
+    if (!Number.isInteger(more) || more < 0 || more > 10) throw new Error("more: 0–10");
 
     if (embeddings.size > EMBEDDINGS_KEPT) embeddings.clear();
     const finder = new SceneSearch(list, cache, ctx.signal, rankers?.active() ?? null, fetchFn, embeddings);
@@ -548,7 +560,7 @@ export function mediaHandlers(
       const item: SceneResult = { id: scene.id, candidates: [], chosen: null, error: null };
       try {
         const avoid = new Set([...scene.avoid, ...used]);
-        const found = await finder.find(scene, perScene, avoid, ctx.params.vertical === true);
+        const found = await finder.find(scene, perScene, avoid, ctx.params.vertical === true, more);
         const fresh = found.filter((c) => !avoid.has(c.id));
         const ranked = [...fresh, ...found.filter((c) => avoid.has(c.id))].slice(0, perScene);
         item.candidates = ranked;

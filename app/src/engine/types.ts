@@ -782,6 +782,9 @@ export interface Scene {
   /** media.search or media.download job finding the scene's picture. */
   media_job_id?: string | null;
   media_error?: string | null;
+  /** "More" (ADR 0091): the last page asked for, and true when it brought nothing new. */
+  search_page?: number;
+  search_exhausted?: boolean;
 }
 
 export interface MediaAsset {
