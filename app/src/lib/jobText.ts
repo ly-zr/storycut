@@ -82,3 +82,32 @@ export function jobMessage(message: string, t: TFunction): string {
   }
   return text;
 }
+
+const PROVIDER_NAMES: Record<string, string> = {
+  gemini: "Gemini",
+  groq: "Groq",
+  mistral: "Mistral",
+  cerebras: "Cerebras",
+  openrouter: "OpenRouter",
+  ollama: "Ollama",
+  anthropic: "Claude",
+  comfyui: "ComfyUI",
+  a1111: "A1111",
+  pollinations: "Pollinations",
+  cloudflare: "Cloudflare FLUX",
+  kie_image: "kie.ai",
+};
+const FALLBACK_KINDS = ["quota", "unavailable", "auth", "no_key"];
+
+/**
+ * Who runs a job and who was passed over (ADR 0092):
+ * "Gemini — лимит исчерпан · выполнил Groq · llama-3.3-70b". Empty when the engine did not say.
+ */
+export function workerText(job: Pick<Job, "worker" | "fallbacks">, t: TFunction): string {
+  if (!job.worker) return "";
+  const skipped = (job.fallbacks ?? []).map(({ provider, kind }) =>
+    t(`jobs.fallback.${FALLBACK_KINDS.includes(kind) ? kind : "other"}`, { name: PROVIDER_NAMES[provider] ?? provider }),
+  );
+  const worker = t("jobs.worker", { worker: job.worker });
+  return [...skipped, worker].join(" · ");
+}

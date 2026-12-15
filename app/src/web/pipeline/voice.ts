@@ -3,6 +3,7 @@
 // and results. Audio files go into the "media" collection under the project id, at the same
 // paths as on disk (generated/voice/...). Recognition uses Groq Whisper (the Groq key).
 
+import { reportWorker, workerLabel } from "../providers/limits";
 import type { Language, VoiceProviderId } from "../../engine/types";
 import { CancelledError, type JobHandler } from "../jobQueue";
 import { classify, ProviderError } from "../providers/llm";
@@ -97,6 +98,7 @@ export function voiceHandlers(
       ctx.progress(0.3 + (0.7 * index) / total, `fragment ${index + 1}/${total}`);
       const settings = settingsOf.get(id)!;
       const { provider } = used.get(`${settings.provider}|${settings.voice}`)!;
+      reportWorker(ctx.signal, workerLabel(provider.info.name, settings.voice));
       let audio;
       try {
         audio = await provider.synthesize(String(item.text), settings.voice, settings.speed, ctx.signal, {

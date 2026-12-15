@@ -41,6 +41,9 @@ class Job(BaseModel):
     depends_on: list[str] = Field(default_factory=list)
     result: dict[str, Any] | None = None
     error: str | None = None
+    # Who did the work ("Gemini · gemini-2.5-flash") and who was passed over (ADR 0092).
+    worker: str = ""
+    fallbacks: list[dict[str, str]] = Field(default_factory=list)
     checkpoint: dict[str, Any] | None = None
     created_at: float = Field(default_factory=_now)
     updated_at: float = Field(default_factory=_now)

@@ -19,6 +19,7 @@ from ..jobs.models import JobPool
 from ..jobs.queue import JobContext, JobQueue
 from ..models.manager import ModelManager
 from ..project.store import PROJECT_FILE, project_dir
+from ..providers.limits import report_worker, worker_label
 from ..providers.tts import TtsProvider, VoiceStyle
 
 VOICE_DIR = "generated/voice"
@@ -126,6 +127,7 @@ def make_handlers(
             ctx.progress(0.3 + 0.7 * index / total, f"fragment {index + 1}/{total}")
             settings = settings_of[item.id]
             provider = used[(settings.provider, settings.voice)]
+            report_worker(worker_label(provider.info.name, settings.voice))
             audio = await provider.synthesize(
                 item.text,
                 settings.voice,

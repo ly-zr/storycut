@@ -1,4 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { LIMITS } from "./limits";
+
+// Remembered limits are engine-wide: no test sees another's.
+beforeEach(() => LIMITS.clear());
 import {
   anthropicBody,
   anthropicText,

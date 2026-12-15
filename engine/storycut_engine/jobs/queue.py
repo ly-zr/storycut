@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..events import EventBus
+from ..providers.limits import reset_reporter, set_reporter
 from .models import Job, JobPool, JobStatus
 from .store import JobStore
 
@@ -73,6 +74,15 @@ class JobContext:
         if now - self._last_emit >= 0.2 or value >= 1.0:
             self._last_emit = now
             self._queue._persist(self._job)
+
+    def report_worker(self, label: str, fallbacks: list[dict[str, str]]) -> None:
+        known = {(f["provider"], f["kind"]) for f in self._job.fallbacks}
+        new = [f for f in fallbacks if (f["provider"], f["kind"]) not in known]
+        if label == self._job.worker and not new:
+            return
+        self._job.worker = label
+        self._job.fallbacks = [*self._job.fallbacks, *new][-10:]
+        self._queue._persist(self._job)
 
     def save_checkpoint(self, data: dict[str, Any]) -> None:
         self._job.checkpoint = data
@@ -216,7 +226,12 @@ class JobQueue:
             self._finish(job, JobStatus.FAILED, error=f"unknown job kind: {job.kind}")
             return
         ctx = JobContext(self, job)
-        task = asyncio.create_task(registration.handler(ctx))
+        # The task copies the context: chains inside it report to this job.
+        token = set_reporter(ctx.report_worker)
+        try:
+            task = asyncio.create_task(registration.handler(ctx))
+        finally:
+            reset_reporter(token)
         self._running[job.id] = task
         try:
             result = await task

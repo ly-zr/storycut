@@ -9,6 +9,7 @@ import logging
 from pathlib import Path
 
 from ..base import ProviderError, ProviderInfo
+from ..limits import report_worker
 from .base import Progress, RecognizedWord, SttProvider
 
 log = logging.getLogger(__name__)
@@ -40,7 +41,9 @@ class SttChain:
                 errors.append(f"{provider.info.name}: {reason}")
                 continue
             try:
-                return await provider.transcribe(path, language, prompt=prompt, progress=progress)
+                words = await provider.transcribe(path, language, prompt=prompt, progress=progress)
+                report_worker(provider.info.name)
+                return words
             except ProviderError as exc:
                 if exc.kind not in _FALLBACK:
                     raise

@@ -1,4 +1,5 @@
 import { AudioLines, ChevronDown, ChevronRight, Download, FileAudio, Mic, Play, RefreshCw, Square, Star, UserPlus, X } from "lucide-react";
+import { confirmProviders } from "../../lib/preflight";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Paragraph, Project, TtsVoice, VoiceCatalog, VoiceSegment, VoiceSettings } from "../../engine/types";
@@ -156,6 +157,7 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
   const totalUs = paragraphs.reduce((sum, p) => sum + audioDurationUs(p.audio), 0);
 
   const voiceAll = async () => {
+    if (!(await confirmProviders("tts", settings.provider))) return;
     setError(null);
     try {
       const context = await freshContext();

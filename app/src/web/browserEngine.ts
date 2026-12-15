@@ -2,6 +2,7 @@
 // Projects, version snapshots and the job queue live in IndexedDB. Local AI models are not
 // available here; the web version uses online providers (see docs/decisions/0002-web-version.md).
 
+import { LIMITS } from "./providers/limits";
 import type { EngineApi, EngineCapabilities, EngineEvents, ImportSource } from "../engine/api";
 import type {
   BrowserInfo,
@@ -13,6 +14,7 @@ import type {
   ProjectResponse,
   ProviderSettings,
   ProvidersState,
+  PreflightResult,
   RecentProject,
   Snapshot,
   SnapshotKind,
@@ -230,6 +232,11 @@ export class BrowserEngine implements EngineApi {
     const generators: ImageGeneratorList = {
       active: () => this.activeImageGenerator(),
       pick: (providerId, model) => this.pickImageGenerator(providerId, model),
+      chain: () =>
+        (this.providerSettings.image ?? []).flatMap((entry): [ImageProvider, ImageOptions][] => {
+          const provider = this.images.get(entry.id);
+          return provider && entry.enabled ? [[provider, this.imageOptions(entry.id)]] : [];
+        }),
     };
     this.queue.register("image.generate", imageHandlers(generators, store, projectIdOf)["image.generate"]!, "gpu");
   }
@@ -710,6 +717,29 @@ export class BrowserEngine implements EngineApi {
       if (ranker && entry.enabled) return ranker;
     }
     return null;
+  }
+
+  async preflight(kind: "llm" | "image" | "tts", provider?: string): Promise<PreflightResult> {
+    if (kind === "tts") {
+      if (!provider || !(LOCAL_TTS as string[]).includes(provider)) return { ok: true, worker: provider ?? "", problems: [] };
+      const status = await this.testProvider(provider);
+      return { ok: status.ok, worker: provider, problems: status.ok ? [] : [`${provider}: ${status.message}`] };
+    }
+    const chain = kind === "image" ? (this.providerSettings.image ?? []) : this.providerSettings.llm;
+    const ids = kind === "image" && provider ? [provider] : chain.filter((e) => e.enabled).map((e) => e.id);
+    const problems: string[] = [];
+    for (const id of ids) {
+      const remembered = LIMITS.blocked(id);
+      if (remembered) {
+        problems.push(`${id}: quota: ${remembered}`);
+        continue;
+      }
+      const status = await this.testProvider(id).catch((error: unknown) => ({ ok: false, message: String(error) }));
+      if (status.ok) return { ok: true, worker: id, problems };
+      problems.push(`${id}: ${status.message}`);
+    }
+    if (!ids.length) problems.push("no provider is enabled — open Settings → AI providers");
+    return { ok: false, worker: "", problems };
   }
 
   async testProvider(providerId: string): Promise<HealthStatus> {

@@ -419,6 +419,45 @@ def test_generate_job_online(tmp_path: Path) -> None:
         assert (project_dir / item["chosen"]["path"]).read_bytes() == JPEG
 
 
+def test_generate_job_falls_through_to_next_generator(tmp_path: Path) -> None:
+    """ComfyUI is down: the scenes go to Pollinations, and the job says so."""
+    pollinations = FakePollinations(busy=0)
+
+    def route(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "image.pollinations.ai":
+            return pollinations(request)
+        raise httpx.ConnectError("refused", request=request)
+
+    settings = Settings(token=TOKEN, data_dir=tmp_path / "data", log_dir=tmp_path / "logs")
+    ctx = EngineContext.build(
+        settings, secrets=MemorySecretStore(), transport=httpx.MockTransport(route)
+    )
+    with TestClient(create_app(ctx)) as client:
+        client.headers["Authorization"] = f"Bearer {TOKEN}"
+        project_dir = tmp_path / "proj"
+        client.post(
+            "/api/projects/create", json={"directory": str(project_dir), "title": "T"}
+        ).raise_for_status()
+        state = client.get("/api/providers").json()
+        chain = [
+            {**e, "enabled": e["id"] in ("comfyui", "pollinations")}
+            for e in state["settings"]["image"]
+        ]
+        client.put(
+            "/api/providers/settings", json={**state["settings"], "image": chain}
+        ).raise_for_status()
+        params = {
+            "directory": str(project_dir),
+            "scenes": [{"id": "s1", "prompt": "a"}, {"id": "s2", "prompt": "b"}],
+        }
+        job = client.post("/api/jobs", json={"kind": "image.generate", "params": params}).json()
+        done = wait_job(client, job["id"])
+        assert done["status"] == "done", done
+        assert all(item["chosen"] for item in done["result"]["items"])
+        assert done["worker"].startswith("Pollinations")
+        assert done["fallbacks"] == [{"provider": "comfyui", "kind": "unavailable"}]
+
+
 def test_style_bible_negative_rules() -> None:
     # ComfyUI: the project's rules join the shared negative prompt; FLUX takes none.
     graph = workflow(PRESETS["sdxl"], "a knight", 5, 1344, 768, negative=" wristwatch, plastic ,")

@@ -89,6 +89,20 @@ class ImageGenerators:
             return provider, {**options, "model": model} if model else options
         return self.active()
 
+    def chain(
+        self, provider_id: str | None, model: str = ""
+    ) -> list[tuple[ImageProvider, dict[str, str]]]:
+        """The generators to try in order: the named one alone, or every enabled one, so a
+        scene goes to the next when the first cannot make it (limit, service down)."""
+        if provider_id:
+            picked = self.pick(provider_id, model)
+            return [picked] if picked else []
+        return [
+            (provider, self.options(entry.id))
+            for entry in self._settings().image
+            if entry.enabled and (provider := self.providers.get(entry.id)) is not None
+        ]
+
     def active(self) -> tuple[ImageProvider, dict[str, str]] | None:
         for entry in self._settings().image:
             provider = self.providers.get(entry.id)

@@ -8,6 +8,7 @@ import type {
   Language,
   Project,
   ProjectResponse,
+  PreflightResult,
   RecentProject,
   Snapshot,
   SnapshotRequest,
@@ -140,6 +141,8 @@ export interface EngineApi {
   /** Saves an API key in the engine's secret storage; null or "" removes it. */
   setProviderKey(providerId: string, key: string | null): Promise<ProvidersState>;
   testProvider(providerId: string): Promise<HealthStatus>;
+  /** Checks the providers of a long job before it starts (script, voice-over, pictures). */
+  preflight(kind: "llm" | "image" | "tts", provider?: string): Promise<PreflightResult>;
 
   /** Voices of a language from every voice provider (when capabilities.voice). */
   ttsVoices?(language: Language): Promise<VoiceCatalog>;

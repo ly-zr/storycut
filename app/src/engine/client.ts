@@ -9,6 +9,7 @@ import type {
   Language,
   Project,
   ProjectResponse,
+  PreflightResult,
   RecentProject,
   Snapshot,
   SnapshotRequest,
@@ -192,6 +193,10 @@ export class EngineClient implements EngineApi {
       { key },
     );
   }
+  preflight(kind: "llm" | "image" | "tts", provider?: string) {
+    return this.request<PreflightResult>("POST", "/api/providers/preflight", { kind, provider });
+  }
+
   testProvider(providerId: string) {
     return this.request<HealthStatus>(
       "POST",

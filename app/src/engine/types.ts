@@ -221,6 +221,13 @@ export interface Snapshot {
 
 export type JobStatus = "queued" | "running" | "done" | "failed" | "cancelled";
 
+/** The providers of a long job, checked before it starts (ADR 0092). */
+export interface PreflightResult {
+  ok: boolean;
+  worker: string;
+  problems: string[];
+}
+
 export interface Job {
   id: string;
   kind: string;
@@ -233,6 +240,9 @@ export interface Job {
   depends_on: string[];
   result: Record<string, unknown> | null;
   error: string | null;
+  /** Who did the work ("Gemini · gemini-2.5-flash") and who was passed over (ADR 0092). */
+  worker?: string;
+  fallbacks?: { provider: string; kind: string }[];
   created_at: number;
   updated_at: number;
 }

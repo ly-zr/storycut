@@ -26,6 +26,7 @@ from ..models import ModelManager
 from ..providers.base import ProviderError
 from ..providers.image import GeneratedImage, ImageGenerators
 from ..providers.image.comfyui import HEIGHT, WIDTH
+from ..providers.limits import LIMITS, report_worker, worker_label
 from ..providers.media import MediaCandidate
 from .media import MEDIA_DIR, download, file_stem
 from .voice import project_folder
@@ -196,30 +197,60 @@ class SpendMeter:
         return cost
 
 
+# Errors that mean "this generator cannot work now", so the scene goes to the next one.
+FALL_THROUGH = frozenset({"quota", "unavailable", "auth", "no_key"})
+
+
+def _limits_text(passed: list[ProviderError]) -> str:
+    if not passed:
+        return "no image generator is available"
+    return "; ".join(f"{e.provider}: {e.kind}: {e.message}" for e in passed)[:500]
+
+
 def make_handlers(
     generators: ImageGenerators, http: httpx.AsyncClient, models: ModelManager | None = None
 ) -> dict[str, Any]:
     async def generate(ctx: JobContext) -> dict[str, Any]:
         params = GenerateParams(**ctx.params)
         folder = project_folder(params.directory)
-        active = generators.pick(params.provider, params.model)
-        if active is None:
+        chain = generators.chain(params.provider, params.model)
+        if not chain:
             raise ValueError(
                 "no image generator is enabled — open Settings → AI providers → Image generation"
             )
-        provider, options = active
-        meter = SpendMeter(provider, options, params.budget_usd)
-        await meter.start()
-        # ComfyUI has a negative prompt; for the others the rules go into the prompt.
-        takes_negative = provider.info.id == "comfyui"
-        negative = params.negative if not takes_negative else ""
-        if models is not None and provider.info.mode == "local":
+        if models is not None and any(p.info.mode == "local" for p, _ in chain):
             # The generator runs in its own process: free the VRAM our idle models hold.
             await models.unload_all()
         done: dict[str, Any] = dict((ctx.checkpoint or {}).get("done", {}))
         total = len(params.scenes)
-        # Set when the server stops answering: the other scenes would fail the same way.
-        down: str | None = None
+        passed: list[ProviderError] = []
+        spent = 0.0
+        used: set[int] = set()
+        current = 0
+
+        async def switch(index: int) -> SpendMeter | None:
+            """Moves to the next generator that is not resting after a used-up limit."""
+            nonlocal current
+            while index < len(chain):
+                provider, options = chain[index]
+                if (remembered := LIMITS.blocked(provider.info.id)) is not None:
+                    passed.append(remembered)
+                    index += 1
+                    continue
+                current = index
+                meter = SpendMeter(provider, options, params.budget_usd)
+                meter.spent = spent
+                await meter.start()
+                used.add(index)
+                model = options.get("model") or provider.info.default_model or ""
+                report_worker(worker_label(provider.info.name, model), passed)
+                return meter
+            current = len(chain)
+            return None
+
+        meter = await switch(0)
+        # Set when no generator is left: the other scenes would fail the same way.
+        down: str | None = None if meter else _limits_text(passed)
         try:
             for index, scene in enumerate(params.scenes):
                 if scene.id in done:
@@ -230,62 +261,81 @@ def make_handlers(
                     "chosen": None,
                     "error": None,
                 }
-                if down is not None:
-                    done[scene.id] = {**item, "error": down}
-                    continue
-                if (over := await meter.over_budget()) is not None:
-                    # Not saved in the checkpoint: a resumed job with more budget makes it.
-                    done[scene.id] = {**item, "error": over}
-                    continue
                 seed = scene.seed if scene.seed is not None else random.randint(0, 2**31 - 1)
 
                 def progress(part: float, message: str, index: int = index) -> None:
                     ctx.progress((index + 0.9 * part) / total, f"{index + 1}/{total} · {message}")
 
-                try:
-                    reference = read_reference(folder, scene.reference) if scene.reference else None
-                    image = await provider.generate(
-                        full_prompt(
-                            scene.prompt,
-                            params.style or (STYLE_TAIL_TALL if params.vertical else ""),
-                            negative,
-                        ),
-                        seed=seed,
-                        width=HEIGHT if params.vertical else WIDTH,
-                        height=WIDTH if params.vertical else HEIGHT,
-                        options=options,
-                        progress=progress,
-                        reference=reference,
-                        reference_weight=scene.reference_weight,
-                        negative=params.negative if takes_negative else "",
-                    )
-                    ctx.check_cancelled()
-                    candidate = generated_candidate(image, provider.info.id)
-                    candidate.cost_usd = await meter.paid()
-                    if image.data is not None:
-                        item["chosen"] = save_generated(folder, candidate, image)
-                    else:
-                        item["chosen"] = await download(http, folder, candidate)
-                    candidate.path = item["chosen"]["path"]
-                    item["candidates"] = [candidate.model_dump()]
-                except ProviderError as exc:
-                    log.warning("Scene %s: no picture: %s", scene.id, exc)
-                    item["error"] = f"{exc.provider}: {exc.kind}: {exc.message}"[:500]
-                    if exc.kind == "unavailable":
-                        down = item["error"]
+                while True:
+                    if down is not None or meter is None:
+                        item["error"] = down
+                        break
+                    if (over := await meter.over_budget()) is not None:
+                        # Not saved in the checkpoint: a resumed job with more budget makes it.
+                        item["error"] = over
+                        break
+                    provider, options = chain[current]
+                    # ComfyUI has a negative prompt; for the others the rules go into the prompt.
+                    takes_negative = provider.info.id == "comfyui"
+                    negative = params.negative if not takes_negative else ""
+                    try:
+                        reference = (
+                            read_reference(folder, scene.reference) if scene.reference else None
+                        )
+                        image = await provider.generate(
+                            full_prompt(
+                                scene.prompt,
+                                params.style or (STYLE_TAIL_TALL if params.vertical else ""),
+                                negative,
+                            ),
+                            seed=seed,
+                            width=HEIGHT if params.vertical else WIDTH,
+                            height=WIDTH if params.vertical else HEIGHT,
+                            options=options,
+                            progress=progress,
+                            reference=reference,
+                            reference_weight=scene.reference_weight,
+                            negative=params.negative if takes_negative else "",
+                        )
+                        ctx.check_cancelled()
+                        candidate = generated_candidate(image, provider.info.id)
+                        candidate.cost_usd = await meter.paid()
+                        spent = meter.spent
+                        if image.data is not None:
+                            item["chosen"] = save_generated(folder, candidate, image)
+                        else:
+                            item["chosen"] = await download(http, folder, candidate)
+                        candidate.path = item["chosen"]["path"]
+                        item["candidates"] = [candidate.model_dump()]
+                        break
+                    except ProviderError as exc:
+                        log.warning("Scene %s: no picture from %s: %s", scene.id, exc.provider, exc)
+                        item["error"] = f"{exc.provider}: {exc.kind}: {exc.message}"[:500]
+                        if exc.kind not in FALL_THROUGH:
+                            break  # this scene's prompt is the problem, not the generator
+                        LIMITS.note(exc)
+                        passed.append(exc)
+                        meter = await switch(current + 1)
+                        if meter is None:
+                            down = item["error"] = _limits_text(passed)
+                            break
+                        item["error"] = None
                 done[scene.id] = item
                 ctx.save_checkpoint({"done": done})
         finally:
             # The next job may need the VRAM (Whisper, voices): ComfyUI lets its models go.
-            await provider.free(options)
+            for i in used:
+                provider, options = chain[i]
+                await provider.free(options)
         if down is not None and not any(d.get("chosen") for d in done.values()):
-            # Nothing was made: the job fails with the reason (no server, no model).
+            # Nothing was made: the job fails with the reason (no server, no model, limits).
             raise ValueError(down)
         ctx.progress(1.0, f"{total} scene(s)")
+        last = chain[min(current, len(chain) - 1)][0]
         return {
             "items": [done[s.id] for s in params.scenes if s.id in done],
-            "provider": provider.info.id,
-            "spent_usd": meter.spent,
+            "provider": last.info.id,
+            "spent_usd": spent,
         }
 
     return {"image.generate": generate}
