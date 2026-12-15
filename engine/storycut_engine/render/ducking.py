@@ -38,12 +38,18 @@ def floor(track: Track) -> float:
     return float(10 ** (-depth / 20)) if on else 1.0
 
 
+def silenced(track: Track, solo: bool) -> bool:
+    """A muted track, or one not solo while another is (ADR 0091, as app/src/lib/ducking.ts)."""
+    return track.muted or (solo and not track.solo)
+
+
 def speech_spans(timeline: Timeline) -> list[tuple[int, int]]:
-    """Where the voice speaks: clips of the unmuted voice tracks, joined across short pauses."""
+    """Where the voice speaks: clips of the heard voice tracks, joined across short pauses."""
+    solo = any(t.solo for t in timeline.tracks)
     spans = sorted(
         (clip.start_us, clip.start_us + clip.duration_us)
         for track in timeline.tracks
-        if track.kind == "voice" and not track.muted
+        if track.kind == "voice" and not silenced(track, solo)
         for clip in track.clips
         if clip.duration_us > 0
     )

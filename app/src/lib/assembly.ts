@@ -6,7 +6,6 @@
 import type { Clip, Marker, MediaAsset, Project, Scene, Timeline, Track, TrackKind } from "../engine/types";
 import { chooseMotion, isKenBurns, seededRandom, type KenBurnsMotion, type MotionContext } from "./kenBurns";
 import { hasVisual, narrationLayout, retimeScenes, type NarrationLayout } from "./storyboard";
-import { styleOf, subtitleClips } from "./subtitles";
 import { pickTransitions, SHORT_POOLS, toClipType } from "./transitions";
 import { assemblyLook, assemblyPools } from "./seriesPreset";
 import { BOOKEND_JOINT_US, bookendClip, bookendsOf, briefWithBookends, introUs, shiftForBookends, type Bookends } from "./bookends";
@@ -19,8 +18,6 @@ import { scriptOf } from "./wizard";
 export const LEAD_IN_US = 500_000;
 export const TAIL_US = 2_000_000;
 /** The video comes out of black and goes back into it. */
-export const FADE_IN_US = 500_000;
-export const FADE_OUT_US = 1_500_000;
 
 /** A Short starts talking at once, ends right after the voice and loops back (ADR 0089). */
 export const SHORT_LEAD_IN_US = 100_000;
@@ -154,9 +151,8 @@ function mainClips(project: Project, scenes: Scene[], slots: Slot[], bookends: B
     }
     if (inPick) clip.transition_in = { type: toClipType(inPick.type), duration_us: inPick.duration_us };
     // The intro dissolves into the first picture, the last one into the outro.
+    // No fade from or to black at the ends: that is an export option now (ADR 0091).
     if (i === 0 && bookends.intro) clip.transition_in = { type: toClipType("fade"), duration_us: BOOKEND_JOINT_US };
-    else if (i === 0 && !short) clip.fade_in_us = FADE_IN_US;
-    if (i === slots.length - 1 && !bookends.outro && !short) clip.fade_out_us = FADE_OUT_US;
     if (look.length) clip.filters = JSON.parse(JSON.stringify(look)) as Clip["filters"];
     clip.params = { scene_ids: slot.sceneIds };
     return clip;
@@ -273,11 +269,7 @@ export function assemble(project: Project, layout = narrationLayout(project)): A
     };
     if (kind === "main_video") return { ...track, clips: main, params: { ...track.params, scene_times: times } };
     if (kind === "voice") return { ...track, clips: voice };
-    // Subtitles are made once, when the track is empty: later the user may have edited them
-    // ("Make subtitles" in the editor makes them again).
-    if (kind === "subtitles" && !track.clips.length && !track.locked) {
-      return { ...track, clips: subtitleClips(project, voice, styleOf(track).max_chars).clips };
-    }
+    // Subtitles are not made by assembly (ADR 0091): only by "Subtitles" in the editor.
     return track;
   });
   const tracks = known.flatMap((track) => [track, ...timeline.tracks.filter((t) => t.kind === track.kind && t !== existing.get(t.kind))]);
@@ -335,7 +327,8 @@ export function withBookends(project: Project, next: Bookends): Project {
   const brief = briefWithBookends(project.brief, next);
   if (!isAssembled(project)) return { ...project, brief };
   const untouched = !assemblyDiffers(project);
-  const timeline = shiftForBookends(project, next, { in: FADE_IN_US, out: FADE_OUT_US });
+  // The video's ends get no fade any more (ADR 0091): removing a bookend leaves none either.
+  const timeline = shiftForBookends(project, next, { in: 0, out: 0 });
   const shifted = { ...project, brief, timeline };
   return untouched ? applyAssembly(shifted) : shifted;
 }

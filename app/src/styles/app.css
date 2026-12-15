@@ -209,7 +209,10 @@ body.resizing { user-select: none; cursor: grabbing; }
   background: var(--bg-1); border-bottom: 1px solid var(--border);
 }
 .tl-color { width: 4px; align-self: stretch; }
-.tl-name { flex: 1; min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-name-box { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tl-volume { width: 100%; height: 10px; margin: 0; accent-color: var(--accent); }
+.tl-head .btn.icon.solo { font-size: 11px; font-weight: 700; }
+.tl-name { min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tl-head .btn.icon { width: 22px; height: 22px; color: var(--text-3); }
 .tl-head .btn.icon.on { color: var(--warning); }
 .tl-body { flex: 1; min-width: 0; position: relative; }

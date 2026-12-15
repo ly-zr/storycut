@@ -704,10 +704,13 @@ export function Timeline({
     if (scroller.style.cursor !== cursor) scroller.style.cursor = cursor;
   };
 
-  const toggle = (trackId: string, key: "muted" | "hidden" | "locked") =>
+  const setVolume = (trackId: string, volume_db: number) =>
+    edit("history.volume", (tl) => setTrack(tl, trackId, { volume_db }));
+
+  const toggle = (trackId: string, key: "muted" | "hidden" | "locked" | "solo") =>
     edit(`history.${key}`, (tl) => {
       const track = tl.tracks.find((tr) => tr.id === trackId);
-      return track ? setTrack(tl, trackId, { [key]: !track[key] }) : null;
+      return track ? setTrack(tl, trackId, { [key]: !(track[key] ?? false) }) : null;
     });
 
   if (!project) return null;
@@ -719,7 +722,7 @@ export function Timeline({
         <div className="tl-heads-scroll">
           <div ref={headsRef}>
             {tracks.map((track) => (
-              <TrackHead key={track.id} track={track} label={t(track.params?.ambience === true ? "editor.tracks.ambience" : track.params?.spots === true ? "editor.tracks.spots" : `editor.tracks.${track.kind}`)} onToggle={toggle} />
+              <TrackHead key={track.id} track={track} label={t(track.params?.ambience === true ? "editor.tracks.ambience" : track.params?.spots === true ? "editor.tracks.spots" : `editor.tracks.${track.kind}`)} onToggle={toggle} onVolume={setVolume} />
             ))}
           </div>
         </div>
@@ -841,17 +844,54 @@ function TrackHead({
   track,
   label,
   onToggle,
+  onVolume,
 }: {
   track: Track;
   label: string;
-  onToggle: (id: string, key: "muted" | "hidden" | "locked") => void;
+  onToggle: (id: string, key: "muted" | "hidden" | "locked" | "solo") => void;
+  onVolume: (id: string, volumeDb: number) => void;
 }) {
   const { t } = useTranslation();
   const isAudio = AUDIO_TRACKS.has(track.kind);
+  const saved = track.volume_db ?? 0;
+  // The slider moves freely and commits one undo step when released.
+  const [draft, setDraft] = useState<number | null>(null);
+  const volume = draft ?? saved;
+  const commit = () => {
+    if (draft !== null && draft !== saved) onVolume(track.id, draft);
+    setDraft(null);
+  };
   return (
     <div className="tl-head" style={{ height: LANE_H, width: HEAD_W }}>
       <span className="tl-color" style={{ background: `var(--track-${track.kind})` }} />
-      <span className="tl-name">{track.name || label}</span>
+      <span className="tl-name-box">
+        <span className="tl-name">{track.name || label}</span>
+        {isAudio && (
+          <input
+            className="tl-volume"
+            type="range"
+            min={-30}
+            max={12}
+            step={1}
+            value={volume}
+            title={t("editor.trackVolume", { db: volume > 0 ? `+${volume}` : `${volume}` })}
+            onChange={(e) => setDraft(Number(e.target.value))}
+            onPointerUp={commit}
+            onKeyUp={commit}
+            onBlur={commit}
+            onDoubleClick={() => onVolume(track.id, 0)}
+          />
+        )}
+      </span>
+      {isAudio && (
+        <button
+          className={`btn ghost icon solo ${track.solo ? "on" : ""}`}
+          title={t("editor.solo")}
+          onClick={() => onToggle(track.id, "solo")}
+        >
+          S
+        </button>
+      )}
       {isAudio ? (
         <button
           className={`btn ghost icon ${track.muted ? "on" : ""}`}

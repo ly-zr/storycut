@@ -51,6 +51,8 @@ export interface Track {
   kind: TrackKind;
   name: string;
   muted: boolean;
+  /** Solo (ADR 0091): when any track is solo, only solo tracks are heard (preview and render). */
+  solo?: boolean;
   locked: boolean;
   hidden: boolean;
   volume_db: number;

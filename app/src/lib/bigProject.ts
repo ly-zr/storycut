@@ -6,6 +6,7 @@
 import type { Clip, MediaCandidate, Paragraph, Project, Scene, Track, TrackKind } from "../engine/types";
 import { applyAssembly } from "./assembly";
 import { buildScenes } from "./storyboard";
+import { styleOf, subtitleClips } from "./subtitles";
 
 const KEY = "edge|en-US-GuyNeural|1|sentence";
 const WORD_US = 420_000;
@@ -227,6 +228,10 @@ export function bigProject(chapters = 10): Project {
       return extraClip(`ovc${i}`, Math.floor((duration / 30) * i) + 1_000_000, 4_000_000, { asset_id: id, transform: { scale: 0.4, x: 0.25, y: -0.2, rotation: 0, crop: [0, 0, 0, 0] } });
     }),
   };
+  // Subtitles made with "Subtitles" in the editor (assembly makes none, ADR 0091).
+  const voiceClips = assembled.timeline.tracks.find((t) => t.kind === "voice")?.clips ?? [];
+  const subtitleTrack = assembled.timeline.tracks.find((t) => t.kind === "subtitles");
+  if (subtitleTrack) extra.subtitles = subtitleClips(assembled, voiceClips, styleOf(subtitleTrack).max_chars).clips;
   const tracks: Track[] = assembled.timeline.tracks.map((t) => (extra[t.kind] ? { ...t, clips: extra[t.kind]! } : t));
   const project: Project = { ...assembled, assets, timeline: { ...assembled.timeline, tracks } };
 

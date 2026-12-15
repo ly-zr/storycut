@@ -111,6 +111,8 @@ class Track(_Model):
     kind: TrackKind
     name: str = ""
     muted: bool = False
+    # Solo (ADR 0091): when any track is solo, only solo tracks are heard.
+    solo: bool = False
     locked: bool = False
     hidden: bool = False
     volume_db: float = 0.0

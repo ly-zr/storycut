@@ -139,10 +139,10 @@ describe("shorts: pacing and the loop (ADR 0089)", () => {
     expect(clipEnd(loop)).toBe(report.duration_us);
   });
 
-  it("leaves a long video as it was: fades, no loop", () => {
+  it("leaves a long video as it was: no loop", () => {
     const { timeline } = assemble(makeProject([1920, 1080]));
     const main = clipsOf(timeline, "main_video");
-    expect(main[0]!.fade_in_us).toBeGreaterThan(0);
+    expect(main[0]!.fade_in_us).toBe(0);
     expect(main.some((c) => c.params?.loop)).toBe(false);
   });
 

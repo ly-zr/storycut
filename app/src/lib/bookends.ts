@@ -80,8 +80,9 @@ export function bookendClip(project: Pick<Project, "assets">, kind: BookendKind,
     transform: { scale: 1, x: 0, y: 0, rotation: 0, crop: [0, 0, 0, 0] },
     motion: null,
     opacity: 1,
-    fade_in_us: kind === "intro" ? 500_000 : 0,
-    fade_out_us: kind === "outro" ? 1_500_000 : 0,
+    // No fade from or to black: "Fade in and out" is an export option (ADR 0091).
+    fade_in_us: 0,
+    fade_out_us: 0,
     filters: [],
     transition_in: kind === "outro" ? { type: toClipType("fade"), duration_us: BOOKEND_JOINT_US } : null,
     // A video brings its own sound (a jingle, the channel's sting); the music is not under it.

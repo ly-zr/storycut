@@ -72,6 +72,18 @@ export function mainClips(project: Project): Clip[] {
     .sort((a, b) => a.start_us - b.start_us);
 }
 
+export const FADE_IN_US = 500_000;
+export const FADE_OUT_US = 1_500_000;
+
+/** The export option "Fade in and out" (ADR 0091, mirrors add_end_fades): changes the clips in place. */
+export function addEndFades(clips: Clip[]): void {
+  if (!clips.length) return;
+  const first = clips.reduce((a, b) => (b.start_us < a.start_us ? b : a));
+  const last = clips.reduce((a, b) => (clipEnd(b) > clipEnd(a) ? b : a));
+  first.fade_in_us = Math.max(first.fade_in_us, FADE_IN_US);
+  last.fade_out_us = Math.max(last.fade_out_us, FADE_OUT_US);
+}
+
 export function timelineDuration(project: Project): number {
   return Math.max(project.timeline.duration_us, ...project.timeline.tracks.flatMap((t) => t.clips.map(clipEnd)));
 }
@@ -381,6 +393,7 @@ export function exportHandler(
     const clips = mainClips(project);
     // `!(x > 0)` also catches NaN from a malformed clip.
     if (!(duration > 0) || !clips.length) throw new Error("the timeline is empty: assemble the video first");
+    if (ctx.params.fade === true) addEndFades(clips);
 
     // 1. Loudness of the whole mix (the first pass, like loudnorm's).
     const items = audioItems(project);

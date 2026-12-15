@@ -160,7 +160,9 @@
     "shuttle": "Shuttle {{speed}}×",
     "trimHint": "Clip edge: drag to trim, Shift to ripple, Alt to roll",
     "markerLabel": "Marker {{n}}",
-    "graphics": "Graphics"
+    "graphics": "Graphics",
+    "solo": "Solo: hear only this track (and other soloed tracks)",
+    "trackVolume": "Track volume: {{db}} dB (double-click resets to 0)"
   },
   "jobs": {
     "title": "Job queue",
@@ -305,7 +307,8 @@
     "upscale": "Upscale picture",
     "colorize": "Colorize picture",
     "restoreOff": "Back to the original picture",
-    "closeSilence": "Shorten a pause"
+    "closeSilence": "Shorten a pause",
+    "solo": "Track solo"
   },
   "settings": {
     "title": "Settings",
@@ -895,7 +898,9 @@
     },
     "download": "Download",
     "subtitles": "Subtitles (SRT):",
-    "hintWeb": "The video is rendered in the browser (WebCodecs: H.264, HEVC for 4K where the browser has it) from the saved project and kept in the site's storage until you download it; sound at −14 LUFS. Keep this tab open while it renders."
+    "hintWeb": "The video is rendered in the browser (WebCodecs: H.264, HEVC for 4K where the browser has it) from the saved project and kept in the site's storage until you download it; sound at −14 LUFS. Keep this tab open while it renders.",
+    "fade": "Fade in and out",
+    "fadeHint": "The video starts from black (0.5 s) and ends fading to black (1.5 s). The timeline itself has no fade"
   },
   "inspector": {
     "start": "Start",

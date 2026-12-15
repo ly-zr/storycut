@@ -43,10 +43,16 @@ export function duckFloor(settings: DuckSettings): number {
   return settings.on ? 10 ** (-settings.depthDb / 20) : 1;
 }
 
-/** Where the voice speaks: clips of the unmuted voice tracks, joined across short pauses. */
+/** Whether any track is solo (ADR 0091). */
+export const anySolo = (tracks: readonly Pick<Track, "solo">[]): boolean => tracks.some((t) => t.solo);
+/** A muted track, or one not solo while another is: it is not heard (mirrors render/ducking.py). */
+export const silenced = (track: Pick<Track, "muted" | "solo">, solo: boolean): boolean => track.muted || (solo && !track.solo);
+
+/** Where the voice speaks: clips of the heard voice tracks, joined across short pauses. */
 export function speechSpans(timeline: Timeline): [number, number][] {
+  const solo = anySolo(timeline.tracks);
   const spans = timeline.tracks
-    .filter((t) => t.kind === "voice" && !t.muted)
+    .filter((t) => t.kind === "voice" && !silenced(t, solo))
     .flatMap((t) => t.clips.map((c) => [c.start_us, clipEnd(c)] as [number, number]))
     .filter(([a, b]) => b > a)
     .sort((x, y) => x[0] - y[0] || x[1] - y[1]);

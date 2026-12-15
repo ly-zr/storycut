@@ -97,8 +97,9 @@ def audio_items(
     items: list[AudioItem] = []
     graphics_track = next((t for t in project.timeline.tracks if t.kind == "graphics"), None)
     sounds_on, sound_db = graphic_sounds.settings(graphics_track.params if graphics_track else {})
+    solo = any(t.solo for t in project.timeline.tracks)
     for track in project.timeline.tracks:
-        if track.muted:
+        if ducking.silenced(track, solo):
             continue
         duck_floor = ducking.floor(track)
         for clip in track.clips:

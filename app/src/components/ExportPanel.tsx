@@ -26,6 +26,7 @@ export function ExportPanel() {
   const presets = presetsFor(masterCopy);
   const [preset, setPreset] = useState<ExportPreset>(state.preset && presets.includes(state.preset) ? state.preset : "youtube_1080p");
   const [stems, setStems] = useState(state.stems ?? false);
+  const [fade, setFade] = useState(state.fade ?? false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [baking, setBaking] = useState<BakeProgress | null>(null);
@@ -57,8 +58,8 @@ export function ExportPanel() {
       }
       // A Short gets its own file next to the long video's (ADR 0088).
       const name = shortFileName(useProject.getState().project!);
-      const submitted = await submitProjectJob("render.export", { directory, preset, graphics, sounds, stems, ...(name ? { name } : {}) });
-      update((p) => withRender(p, (r) => ({ ...r, job_id: submitted.id, preset, stems, error: null })));
+      const submitted = await submitProjectJob("render.export", { directory, preset, graphics, sounds, stems, fade, ...(name ? { name } : {}) });
+      update((p) => withRender(p, (r) => ({ ...r, job_id: submitted.id, preset, stems, fade, error: null })));
     } catch (e) {
       if (!(e instanceof DOMException && e.name === "AbortError")) setSubmitError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -106,6 +107,10 @@ export function ExportPanel() {
         <label className="check small" title={t("export.stemsHint")}>
           <input type="checkbox" checked={stems} disabled={running} onChange={(e) => setStems(e.target.checked)} />
           {t("export.stems")}
+        </label>
+        <label className="check small" title={t("export.fadeHint")}>
+          <input type="checkbox" checked={fade} disabled={running} onChange={(e) => setFade(e.target.checked)} />
+          {t("export.fade")}
         </label>
         <button className="btn primary" disabled={running || submitting || !isAssembled(project)} onClick={() => void start()}>
           <Clapperboard size={15} />
