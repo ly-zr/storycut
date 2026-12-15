@@ -488,6 +488,8 @@ export interface TtsVoice {
   license_url: string | null;
   /** A voice cloned from the user's own sample (Chatterbox). */
   cloned?: boolean;
+  /** The user set the gender (cloned and multi-speaker voices; remembered). */
+  gender_set_by_user?: boolean;
 }
 
 export interface VoiceCatalog {

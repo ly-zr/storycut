@@ -2,6 +2,7 @@
 // Projects, version snapshots and the job queue live in IndexedDB. Local AI models are not
 // available here; the web version uses online providers (see docs/decisions/0002-web-version.md).
 
+import { applyGenders } from "./providers/voiceGenders";
 import { LIMITS } from "./providers/limits";
 import type { EngineApi, EngineCapabilities, EngineEvents, ImportSource } from "../engine/api";
 import type {
@@ -537,7 +538,16 @@ export class BrowserEngine implements EngineApi {
         result.errors[id] = error instanceof ProviderError ? `${error.kind}: ${error.detail}` : String(error);
       }
     }
+    applyGenders(result.voices, (await this.store.get<Record<string, "male" | "female">>("settings", "voice_genders")) ?? {});
     return result;
+  }
+
+  async setVoiceGender(provider: string, voice: string, gender: "male" | "female" | null) {
+    const chosen = { ...((await this.store.get<Record<string, "male" | "female">>("settings", "voice_genders")) ?? {}) };
+    if (gender) chosen[`${provider}/${voice}`] = gender;
+    else delete chosen[`${provider}/${voice}`];
+    await this.store.put("settings", "voice_genders", chosen);
+    return { ok: true };
   }
 
   async ttsPreview(settings: Omit<VoiceSettings, "split">, text: string, language?: Language): Promise<Blob> {

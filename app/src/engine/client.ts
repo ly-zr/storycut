@@ -205,6 +205,10 @@ export class EngineClient implements EngineApi {
   }
 
   // voice-over
+  setVoiceGender(provider: string, voice: string, gender: "male" | "female" | null) {
+    return this.request<{ ok: boolean }>("PUT", "/api/tts/voices/gender", { provider, voice, gender });
+  }
+
   ttsVoices(language: Language) {
     return this.request<VoiceCatalog>("GET", `/api/tts/voices?language=${language}`);
   }

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
@@ -49,7 +50,21 @@ async def voices(language: str, ctx: Ctx) -> VoiceCatalog:
             result.voices += await provider.voices(language)
         except ProviderError as exc:
             result.errors[pid] = f"{exc.kind}: {exc.message}"
+    ctx.voice_genders.apply(result.voices)
     return result
+
+
+class SetGender(BaseModel):
+    provider: str = Field(min_length=1)
+    voice: str = Field(min_length=1)
+    gender: Literal["male", "female"] | None = None
+
+
+@router.put("/voices/gender")
+async def set_gender(body: SetGender, ctx: Ctx) -> dict[str, bool]:
+    """The user's own gender for a voice (cloned, multi-speaker, or a correction)."""
+    ctx.voice_genders.set(body.provider, body.voice, body.gender)
+    return {"ok": True}
 
 
 @router.post("/preview")

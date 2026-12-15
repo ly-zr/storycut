@@ -146,6 +146,8 @@ export interface EngineApi {
 
   /** Voices of a language from every voice provider (when capabilities.voice). */
   ttsVoices?(language: Language): Promise<VoiceCatalog>;
+  /** The user's own gender for a voice (null clears it): cloned, multi-speaker or a correction. */
+  setVoiceGender?(provider: string, voice: string, gender: "male" | "female" | null): Promise<{ ok: boolean }>;
   /** A short sample of a voice, as audio. */
   ttsPreview?(settings: Omit<VoiceSettings, "split">, text: string, language?: Language): Promise<Blob>;
   /** Sends a voice sample (a local .wav/.mp3 file) to Chatterbox for cloning (desktop only). */

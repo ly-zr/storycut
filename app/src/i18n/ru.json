@@ -683,6 +683,8 @@
       "male": "мужской",
       "female": "женский"
     },
+    "genderLabel": "Пол голоса",
+    "genderUnknown": "не указан",
     "notDownloaded": "не скачан, {{mb}} МБ",
     "speed": "Скорость",
     "normal": "Обычная",

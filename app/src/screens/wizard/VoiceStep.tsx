@@ -440,6 +440,25 @@ function VoiceSettingsCard({
             ))}
           </select>
         </label>
+        {voice && (voice.cloned || !voice.gender || voice.gender_set_by_user) && requireClient().setVoiceGender && (
+          <label className="field">
+            <span>{t("voice.genderLabel")}</span>
+            <select
+              className="select"
+              value={voice.gender ?? ""}
+              onChange={(e) => {
+                const gender = (e.target.value || null) as "male" | "female" | null;
+                void requireClient()
+                  .setVoiceGender?.(voice.provider, voice.id, gender)
+                  .then(onReload);
+              }}
+            >
+              <option value="">{t("voice.genderUnknown")}</option>
+              <option value="male">{t("voice.gender.male")}</option>
+              <option value="female">{t("voice.gender.female")}</option>
+            </select>
+          </label>
+        )}
         <label className="field">
           <span>{t("voice.speed")}</span>
           <select className="select" value={settings.speed} onChange={(e) => onChange({ speed: Number(e.target.value) })}>

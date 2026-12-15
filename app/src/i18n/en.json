@@ -672,6 +672,8 @@
       "male": "male",
       "female": "female"
     },
+    "genderLabel": "Voice gender",
+    "genderUnknown": "not set",
     "notDownloaded": "not downloaded, {{mb}} MB",
     "speed": "Speed",
     "normal": "Normal",

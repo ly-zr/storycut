@@ -32,6 +32,8 @@ class TtsVoice(BaseModel):
     license_url: str | None = None
     # A voice cloned from the user's own sample (Chatterbox, ADR 0038).
     cloned: bool = False
+    # The user set the gender (cloned and multi-speaker voices; remembered).
+    gender_set_by_user: bool = False
 
 
 @dataclass(frozen=True)
