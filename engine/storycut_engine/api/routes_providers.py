@@ -151,6 +151,8 @@ async def _test(provider_id: str, ctx: EngineContext) -> HealthStatus:
             return await voice.health({"base_url": entry.base_url} if entry else {})
         except ProviderError as exc:
             return HealthStatus(ok=False, message=f"{exc.kind}: {exc.message}")
+    if voice is not None:
+        return await voice.health()
     provider = ctx.llm.providers.get(provider_id)
     if provider is None:
         raise HTTPException(404, "no such provider")

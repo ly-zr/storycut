@@ -13,6 +13,7 @@ import ortWasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.wasm?url";
 import { secMsGecV2 } from "./edgeToken";
 import { ProviderError } from "./llm";
 import { geminiTts } from "./geminiTts";
+import { googleCloudTts } from "./googleCloudTts";
 import { chatterbox, kokoro, type LocalOptions } from "./localTts";
 
 export const TTS_LANGUAGES: Language[] = ["en", "ru", "es", "de"];
@@ -506,11 +507,13 @@ export function buildTtsProviders(
   socket: SocketFactory,
   geminiKey: () => string | null = () => null,
   localOptions: (id: string) => ReturnType<LocalOptions> = () => null,
+  googleKey: () => string | null = () => null,
 ): Map<VoiceProviderId, TtsProvider> {
   return new Map<VoiceProviderId, TtsProvider>([
     ["edge", edge(fetchFn, socket)],
     ["piper", piper()],
     ["gemini_tts", geminiTts(fetchFn, geminiKey)],
+    ["google_tts", googleCloudTts(fetchFn, googleKey)],
     ["chatterbox", chatterbox(fetchFn, () => localOptions("chatterbox"))],
     ["kokoro", kokoro(fetchFn, () => localOptions("kokoro"))],
   ]);
@@ -518,6 +521,9 @@ export function buildTtsProviders(
 
 /** The voice servers on the user's computer, configured in Settings (start disabled). */
 export const LOCAL_TTS: VoiceProviderId[] = ["chatterbox", "kokoro"];
+
+/** Voices with settings in the AI providers screen: local servers and Google Cloud TTS (own key). */
+export const TTS_SETTINGS: VoiceProviderId[] = [...LOCAL_TTS, "google_tts"];
 
 export function isLocalTts(id: string): boolean {
   return (LOCAL_TTS as string[]).includes(id);
