@@ -777,6 +777,8 @@ export interface Scene {
   end_us: number;
   visual_description: string;
   search_queries: string[];
+  /** Named people, monuments, buildings, events the frame must show (Wikidata search). */
+  entities?: string[];
   image_prompt: string;
   shot_type: ShotType;
   motion: { type: MotionType; params: Record<string, unknown> };

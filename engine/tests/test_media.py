@@ -355,6 +355,7 @@ def test_storyboard_answer_cleanup() -> None:
                 {
                     "visual_description": " Стены\n города ",
                     "search_queries": ["Walls", "walls", " ", "a", "b", "c", "d"],
+                    "entities": [" Julius  Caesar ", "julius caesar", "Rome", "Senate", "Forum"],
                     "shot_type": "Archive photo",
                     "motion": "zoom",
                 }
@@ -364,6 +365,7 @@ def test_storyboard_answer_cleanup() -> None:
     scene = answer.scenes[0]  # type: ignore[attr-defined]
     assert scene.visual_description == "Стены города"
     assert scene.search_queries == ["Walls", "a", "b", "c"]
+    assert scene.entities == ["Julius Caesar", "Rome", "Senate"]
     assert (scene.shot_type, scene.motion) == ("archive_photo", "ken_burns")
     with pytest.raises(ValueError):
         model.model_validate({"scenes": []})

@@ -41,6 +41,8 @@ from ..providers.media import (
     SearchRequest,
     license_allowed,
 )
+from ..providers.media.wikidata import Entity, lookup, names_it
+from ..providers.media.wikimedia import WikimediaProvider
 from ..providers.ranking import ClipRanker, Rankers
 from .voice import project_folder
 
@@ -184,11 +186,28 @@ def latin_text(text: str) -> bool:
 
 
 def match_texts(scene: SceneQuery) -> list[str]:
-    """English texts the pictures of a scene are compared with: its shot, else its queries."""
+    """English texts the pictures of a scene are compared with: its shot, else its queries.
+
+    A shot of a named thing is compared with a text that has its name (ADR 0093).
+    """
     texts = [t.strip() for t in scene.describe if t.strip() and latin_text(t)]
     if not texts:
         texts = [q.strip() for q in scene.queries if q.strip() and latin_text(q)]
+    names = [e for e in scene.entities if latin_text(e)]
+    if names:
+        joined = ", ".join(names)
+        texts = [
+            t if any(n.lower() in t.lower() for n in names) else f"{joined}: {t}" for t in texts
+        ]
+        texts = texts or [joined]
     return texts[:4]
+
+
+# Stock sites caption pictures loosely: one of them must name a scene's entity (ADR 0093).
+STOCK_SOURCES = frozenset({"pexels", "pixabay"})
+# Points that put an entity's own pictures (Wikidata) and its Commons category first.
+ENTITY_IMAGE_BONUS = 40.0
+ENTITY_CATEGORY_BONUS = 20.0
 
 
 # A candidate CLIP checked is dropped, not offered, when it does not show the scene:
@@ -331,6 +350,8 @@ class SceneQuery(BaseModel):
     avoid: list[str] = Field(default_factory=list, max_length=500)
     # "More" (ADR 0091): candidates already shown, left out of the answer altogether.
     exclude: list[str] = Field(default_factory=list, max_length=1000)
+    # Named people, monuments, buildings, events of the shot (Wikidata, ADR 0093).
+    entities: list[str] = Field(default_factory=list, max_length=3)
 
 
 class SearchParams(BaseModel):
@@ -374,6 +395,47 @@ class SceneSearch:
         # Preview vectors by candidate id (None: the preview could not be read).
         self.embeddings = embeddings if embeddings is not None else {}
         self.ranking_error: str | None = None
+        # Wikidata answers by name, for the whole job (scenes repeat their people).
+        self.entities: dict[str, Entity] = {}
+
+    async def resolve(self, names: list[str]) -> list[Entity]:
+        """The scene's named things in Wikidata; those it does not know are left out."""
+        if self.http is None:
+            return []
+        out: list[Entity] = []
+        for name in names:
+            key = name.lower()
+            if key not in self.entities:
+                self.entities[key] = await lookup(self.http, name)
+            if self.entities[key].qid:
+                out.append(self.entities[key])
+        return out
+
+    def _commons(self) -> WikimediaProvider | None:
+        for provider, _ in self.sources:
+            if isinstance(provider, WikimediaProvider):
+                return provider
+        return WikimediaProvider(self.http) if self.http is not None else None
+
+    async def entity_candidates(
+        self, entities: list[Entity], limit: int
+    ) -> list[tuple[float, MediaCandidate]]:
+        """An entity's own pictures and the files of its Commons category, scored first."""
+        commons = self._commons()
+        if commons is None:
+            return []
+        out: list[tuple[float, MediaCandidate]] = []
+        for entity in entities:
+            try:
+                for c in await commons.files(entity.images):
+                    out.append((ENTITY_IMAGE_BONUS - c.rank, c))
+                if entity.category:
+                    request = SearchRequest(query=f'incategory:"{entity.category}"', limit=limit)
+                    for c in await self.ask(commons, None, request):
+                        out.append((ENTITY_CATEGORY_BONUS - 0.5 * c.rank, c))
+            except ProviderError as exc:
+                log.warning("Commons pictures of %s failed: %s", entity.name, exc)
+        return out
 
     async def prepare(self, ctx: JobContext | None = None) -> None:
         """Gets the ranker ready (downloads the model once); without it ranking is skipped."""
@@ -411,7 +473,10 @@ class SceneSearch:
         return response.content if len(response.content) <= THUMB_MAX_BYTES else None
 
     async def rerank(
-        self, scene: SceneQuery, scored: dict[str, tuple[float, MediaCandidate]]
+        self,
+        scene: SceneQuery,
+        scored: dict[str, tuple[float, MediaCandidate]],
+        keep: frozenset[str] | set[str] = frozenset(),
     ) -> None:
         """Adds CLIP's opinion to the scores of the best candidates (in place).
 
@@ -449,6 +514,8 @@ class SceneSearch:
         best = max(similarity.values())
         for cid in list(scored):
             sim = similarity.get(cid)
+            if cid in keep and (sim is None or not fits_scene(sim, best)):
+                continue  # the entity's own picture stays, whatever CLIP thinks of it
             if sim is None or not fits_scene(sim, best):
                 del scored[cid]
                 continue
@@ -498,6 +565,13 @@ class SceneSearch:
                 return False
             return sum(1 for cid in scored if cid not in avoid) >= want
 
+        entities = await self.resolve(scene.entities) if scene.entities else []
+        own: set[str] = set()
+        for value, candidate in await self.entity_candidates(entities, limit):
+            if usable(candidate) and candidate.id not in excluded and candidate.id not in scored:
+                scored[candidate.id] = (value, candidate)
+                own.add(candidate.id)
+
         for query_index, query in enumerate(q for q in scene.queries if q.strip()):
             for kind in kinds:
                 for source_index, (provider, key) in enumerate(self.sources):
@@ -515,6 +589,12 @@ class SceneSearch:
                             continue
                         if candidate.id in excluded:
                             continue
+                        if (
+                            entities
+                            and pid in STOCK_SOURCES
+                            and not names_it(candidate.title, entities)
+                        ):
+                            continue  # a stock picture of something else (ADR 0093)
                         value = score(
                             candidate,
                             query_index=query_index,
@@ -537,7 +617,7 @@ class SceneSearch:
             if errors:
                 raise ProviderError("media", "unavailable", "; ".join(errors[:6]))
         try:
-            await self.rerank(scene, scored)
+            await self.rerank(scene, scored, own)
         except Exception as exc:  # a broken model or file must not break the search
             log.warning("CLIP ranking failed for scene %s: %s", scene.id, exc)
             self.ranking_error = f"{type(exc).__name__}: {exc}"[:300]

@@ -16,6 +16,9 @@ For every scene give:
   stock sites (Wikimedia Commons, Pexels, Pixabay). Start with the most specific one (names
   of people, places, artworks, events), end with a generic one that will surely find a
   fitting picture.
+- "entities": the named things the frame must show, IN ENGLISH, as their common names: a
+  person, a monument, a building, an artwork or an event ("Julius Caesar", "Hagia Sophia",
+  "Battle of Waterloo"); 0–3 of them, [] when the shot shows nothing with a name.
 - "image_prompt": a prompt IN ENGLISH for an image generator: subject, setting, era,
   lighting, composition, wide 16:9 shot, no text or letters in the image.
 - "shot_type": one of archive_photo, painting, footage, map, generated, graphic. Before
@@ -29,4 +32,5 @@ same picture in neighbouring scenes. Show things of the right era, without anach
 
 Answer in JSON with exactly {{count}} scenes, in the same order:
 {"scenes": [{"n": 1, "visual_description": "...", "search_queries": ["...", "..."],
-             "image_prompt": "...", "shot_type": "painting", "motion": "ken_burns"}]}
+             "entities": ["..."], "image_prompt": "...", "shot_type": "painting",
+             "motion": "ken_burns"}]}

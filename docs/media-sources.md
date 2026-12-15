@@ -74,3 +74,9 @@ Freesound ([ADR 0036](decisions/0036-ambience-beds.md), [ADR 0037](decisions/003
 - Соблюдаются rate limits API и User-Agent без личных данных пользователя. Wikimedia требует
   в User-Agent контакт и без него отвечает 403. Контакт по умолчанию — публичная страница проекта
   (`https://github.com/ly-zr/storycut`), переменная `STORYCUT_CONTACT` (URL или e-mail) его заменяет.
+
+## Именованные объекты сцены
+
+Люди, памятники, здания и события, которые раскадровка выписала в `entities`, ищутся
+через Wikidata (изображение P18, категория Commons); картинка со стока без имени объекта в
+подписи не допускается → [ADR 0093](decisions/0093-entity-image-search.md).

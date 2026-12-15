@@ -100,6 +100,26 @@ class WikimediaProvider:
                 out.append(candidate)
         return out
 
+    async def files(self, names: list[str], rank: int = 0) -> list[MediaCandidate]:
+        """Pictures by their Commons file names (a Wikidata entity's own image, ADR 0093)."""
+        if not names:
+            return []
+        data = await self._query(
+            {
+                "titles": "|".join(f"File:{n}" for n in names[:20]),
+                "prop": "imageinfo",
+                "iiprop": "url|size|mime|extmetadata",
+                "iiurlwidth": str(DOWNLOAD_WIDTH),
+                "iiextmetadatafilter": META_FILTER,
+            }
+        )
+        out: list[MediaCandidate] = []
+        for page in data.get("query", {}).get("pages", []):
+            candidate = self._candidate(page, rank + len(out))
+            if candidate:
+                out.append(candidate)
+        return out
+
     async def _search_audio(self, request: SearchRequest) -> list[MediaCandidate]:
         data = await self._query(
             {
