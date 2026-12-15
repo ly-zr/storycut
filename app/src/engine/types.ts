@@ -382,6 +382,11 @@ export interface Narration {
   format?: VideoFormat;
   /** A Short's length in seconds (15–90). */
   duration_s?: number;
+  /**
+   * The narrator's real speech rate at the chosen speed (lib/voiceRate.ts); the script's length
+   * is counted from it. Older projects have none and use the rate of `pace`.
+   */
+  words_per_minute?: number;
   /** Length of scenes; older projects have none and keep 5–8 s ("short"). */
   shot_length?: ShotLength;
   /** Moving or still pictures first when the visuals are searched; none = "video". */

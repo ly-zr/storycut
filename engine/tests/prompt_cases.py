@@ -37,6 +37,8 @@ CONCEPT = {
 }
 TOPIC = {"title": "Падение Константинополя", "summary": "1453", "hook": "Конец империи"}
 NARRATION = {"genre": "top_n", "pace": "fast", "duration_min": 33}
+# The narrator's measured speech rate replaces the pace's rate.
+NARRATION_RATE = {**NARRATION, "words_per_minute": 128}
 # A Short (ADR 0087): one chapter, counted in seconds.
 SHORT = {"genre": "documentary", "pace": "fast", "format": "short", "duration_s": 40}
 # A Shorts genre adds its structure to the Short's rules (ADR 0088).
@@ -76,6 +78,7 @@ CASES: list[tuple[str, str, dict[str, Any]]] = [
     ("merge", "es", {"topic": TOPIC, "concepts": [CONCEPT, CONCEPT]}),
     ("concepts", "en", {"topic": TOPIC, "narration": {"genre": "custom_genre"}}),
     ("concepts", "ru", {"topic": TOPIC, "narration": SHORT}),
+    ("concepts", "ru", {"topic": TOPIC, "narration": NARRATION_RATE}),
     ("concepts", "en", {"topic": TOPIC, "narration": SHORT_MYTH}),
     (
         "chapter",

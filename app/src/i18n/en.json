@@ -519,6 +519,11 @@
         "teens": "Teens",
         "enthusiasts": "Topic enthusiasts"
       }
+    },
+    "rateSource": {
+      "voiceover": "The rate is measured from your voice-over.",
+      "voice": "The rate comes from the chosen voice and its voice-over speed.",
+      "language": "A typical narrator rate for this language; it gets exact after a voice preview or voice-over."
     }
   },
   "plot": {
@@ -727,7 +732,15 @@
     },
     "browse": "All voices ({{count}}) — listen",
     "choose": "Choose",
-    "chosen": "chosen"
+    "chosen": "chosen",
+    "favorites": {
+      "title": "Favourites",
+      "add": "Add to favourites",
+      "remove": "Remove from favourites",
+      "settings": "Favourite voices",
+      "settingsHint": "Voices with a star ★ come first in every provider's list and are one click away on the Voice-over step in all projects.",
+      "empty": "None yet. Star a voice ★ on the Voice-over step."
+    }
   },
   "storyboard": {
     "needScript": "Write the script first: the storyboard splits its text into scenes.",

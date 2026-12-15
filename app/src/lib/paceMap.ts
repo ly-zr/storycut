@@ -8,7 +8,7 @@ import { clipEnd } from "./compositor";
 import { finish } from "./edit";
 import { stripMarkup } from "./voice";
 import { DEFAULT_LONG_SHOT_S, longShotUs } from "./genres";
-import { countWords, narrationOf, scriptOf, WORDS_PER_MINUTE } from "./wizard";
+import { countWords, narrationOf, narrationRate, scriptOf } from "./wizard";
 
 export type PaceIssueKind = "long_shot" | "dense_speech" | "silence" | "no_accents" | "no_hook";
 
@@ -233,7 +233,7 @@ function noHook(project: Project, wpm: number): PaceIssue[] {
 export function paceIssues(project: Project): PaceIssue[] {
   const timeline = project.timeline;
   const narration = narrationOf(project);
-  const target = WORDS_PER_MINUTE[narration.pace] ?? WORDS_PER_MINUTE.medium;
+  const target = narrationRate(narration);
   const spoken = spokenParts(timeline, project.assets, wordsByAsset(scriptOf(project)));
   return [
     ...noHook(project, target),

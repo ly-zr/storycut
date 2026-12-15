@@ -61,6 +61,8 @@ export function toNarration(value: unknown): Narration {
   const duration = Number(v.duration_min ?? DEFAULT_NARRATION.duration_min);
   if (!Number.isInteger(duration) || duration < 1 || duration > 120) throw new Error("duration_min: 1–120");
   const seconds = Number(v.duration_s ?? 45);
+  const rate = v.words_per_minute == null ? null : Number(v.words_per_minute);
+  if (rate !== null && (!Number.isInteger(rate) || rate < 60 || rate > 260)) throw new Error("words_per_minute: 60–260");
   if (!Number.isInteger(seconds) || seconds < 15 || seconds > 90) throw new Error("duration_s: 15–90");
   return {
     ...(v.format === "short" ? { format: "short" as const, duration_s: seconds } : {}),
@@ -70,6 +72,7 @@ export function toNarration(value: unknown): Narration {
     pace,
     audience: str(v.audience ?? DEFAULT_NARRATION.audience),
     duration_min: duration,
+    ...(rate ? { words_per_minute: rate } : {}),
   };
 }
 
@@ -107,7 +110,11 @@ function rewriteAnswer(v: unknown): string {
 }
 
 // -- shared helpers -------------------------------------------------------------------------
-export const wordsPerMinute = (n: Narration): number => WORDS_PER_MINUTE[n.pace];
+export const wordsPerMinute = (n: Narration): number => n.words_per_minute || WORDS_PER_MINUTE[n.pace];
+const rateLine = (n: Narration): string =>
+  n.words_per_minute
+    ? `- speech rate: ~${n.words_per_minute} words per minute (the narrator's voice)`
+    : `- pace: ${n.pace} (~${wordsPerMinute(n)} words per minute)`;
 export const isShort = (n: Narration): boolean => n.format === "short";
 export const targetWords = (n: Narration): number =>
   isShort(n) ? Math.floor(((n.duration_s ?? 45) * wordsPerMinute(n)) / 60) : n.duration_min * wordsPerMinute(n);
@@ -141,7 +148,7 @@ export function narrationBlock(n: Narration): string {
     `- genre: ${words(n.genre)}`,
     `- style: ${words(n.style)}`,
     `- mood: ${words(n.mood)}`,
-    `- pace: ${n.pace} (~${wordsPerMinute(n)} words per minute)`,
+    rateLine(n),
     `- audience: ${words(n.audience)}`,
     isShort(n) ? `- duration: ${n.duration_s ?? 45} seconds (~${targetWords(n)} words)` : `- duration: ${n.duration_min} minutes (~${targetWords(n)} words)`,
     ...(isShort(n) ? shortLines(n) : scriptLines(n.genre)),

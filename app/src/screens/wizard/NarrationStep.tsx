@@ -1,12 +1,15 @@
 import { useTranslation } from "react-i18next";
 import { LANGUAGES, type Language, type Narration } from "../../engine/types";
 import { genreOf, genreTheme, narrationWithGenre } from "../../lib/genres";
-import { isShort, NARRATION_OPTIONS, narrationOf, narrationWords, SHORT_GENRES, SHORT_SECONDS, SHORT_SHOT_LENGTHS, withBrief, WORDS_PER_MINUTE } from "../../lib/wizard";
+import { isShort, NARRATION_OPTIONS, narrationOf, narrationRate, narrationWords, SHORT_GENRES, SHORT_SECONDS, SHORT_SHOT_LENGTHS, withBrief } from "../../lib/wizard";
+import { voiceRate } from "../../lib/voiceRate";
 import { setTheme } from "../../motion/edit";
 import { graphicsTrack } from "../../motion/graphics";
 import { useProject } from "../../state/projectStore";
 
-type Choice = keyof typeof NARRATION_OPTIONS;
+type Choice = Exclude<keyof typeof NARRATION_OPTIONS, "pace">;
+/** "Pace" is not chosen any more: the script's length follows the voice's real rate. */
+const CHOICES = (Object.keys(NARRATION_OPTIONS) as (keyof typeof NARRATION_OPTIONS)[]).filter((f): f is Choice => f !== "pace");
 
 export function NarrationStep() {
   const { t } = useTranslation();
@@ -37,7 +40,7 @@ export function NarrationStep() {
   return (
     <div className="step">
       <div className="form-grid">
-        {(Object.keys(NARRATION_OPTIONS) as Choice[]).map((field) => (
+        {CHOICES.map((field) => (
           <label className="field" key={field}>
             <span>{t(`narration.${field}`)}</span>
             <select
@@ -106,7 +109,10 @@ export function NarrationStep() {
           {t("narration.genreTheme", { theme: t(`motion.themes.${template.theme}`) })}
         </p>
       )}
-      <p className="note">{t("narration.summary", { words: words.toLocaleString(), wpm: WORDS_PER_MINUTE[narration.pace] })}</p>
+      <p className="note">
+        {t("narration.summary", { words: words.toLocaleString(), wpm: narrationRate(narration) })}{" "}
+        {t(`narration.rateSource.${voiceRate(project).source}`)}
+      </p>
     </div>
   );
 }

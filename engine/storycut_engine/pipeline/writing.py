@@ -51,6 +51,9 @@ class Narration(BaseModel):
     # A YouTube Short (ADR 0087): its length is counted in seconds.
     format: Literal["long", "short"] = "long"
     duration_s: int = Field(45, ge=15, le=90)
+    # The narrator's real speech rate (words per minute at the chosen speed), measured from
+    # the voice; when given it replaces the rate of `pace` (older projects have none).
+    words_per_minute: int | None = Field(None, ge=60, le=260)
 
 
 class ConceptChapter(BaseModel):
@@ -104,7 +107,13 @@ REWRITE_TASKS = {
 
 # -- shared helpers (same results as app/src/web/pipeline/writing.ts) -----------------------
 def words_per_minute(narration: Narration) -> int:
-    return WORDS_PER_MINUTE[narration.pace]
+    return narration.words_per_minute or WORDS_PER_MINUTE[narration.pace]
+
+
+def rate_line(narration: Narration) -> str:
+    if narration.words_per_minute:
+        return f"- speech rate: ~{narration.words_per_minute} words per minute (the narrator's voice)"
+    return f"- pace: {narration.pace} (~{words_per_minute(narration)} words per minute)"
 
 
 def target_words(narration: Narration) -> int:
@@ -154,7 +163,7 @@ def narration_block(narration: Narration) -> str:
             f"- genre: {narration.genre.replace('_', ' ')}",
             f"- style: {narration.style.replace('_', ' ')}",
             f"- mood: {narration.mood.replace('_', ' ')}",
-            f"- pace: {narration.pace} (~{words_per_minute(narration)} words per minute)",
+            rate_line(narration),
             f"- audience: {narration.audience.replace('_', ' ')}",
             duration_line(narration),
             *(

@@ -8,6 +8,8 @@ import { setUiLanguage, UI_LANGUAGES, type UiLanguage } from "../i18n";
 import { appLogDir, isTauri, revealPath } from "../lib/platform";
 import { requireClient } from "../state/engineStore";
 import { useProject } from "../state/projectStore";
+import { favoriteId, useFavoriteVoices } from "../lib/voicePreview";
+import { Star, X } from "lucide-react";
 
 export function SettingsScreen() {
   const { t, i18n } = useTranslation();
@@ -72,6 +74,8 @@ export function SettingsScreen() {
             </select>
           </label>
         </section>
+
+        <FavoriteVoicesCard />
 
         <SystemCheckCard />
 
@@ -209,5 +213,33 @@ export function SettingsScreen() {
         </section>
       </div>
     </div>
+  );
+}
+
+/** The favourite voices of every project (step 5 stars them). */
+function FavoriteVoicesCard() {
+  const { t } = useTranslation();
+  const favorites = useFavoriteVoices((s) => s.favorites);
+  const remove = useFavoriteVoices((s) => s.remove);
+  return (
+    <section className="card">
+      <h3>{t("voice.favorites.settings")}</h3>
+      <p className="muted small">{t("voice.favorites.settingsHint")}</p>
+      {favorites.length === 0 && <p className="faint small">{t("voice.favorites.empty")}</p>}
+      {favorites.map((f) => (
+        <div className="row" key={favoriteId(f)}>
+          <Star size={13} className="accent" fill="currentColor" />
+          <span className="grow">
+            {f.name}{" "}
+            <span className="faint small">
+              · {t(`voice.providers.${f.provider}`, { defaultValue: f.provider })} · {t(`languages.${f.language}`)}
+            </span>
+          </span>
+          <button className="btn ghost icon small" title={t("voice.favorites.remove")} onClick={() => remove(favoriteId(f))}>
+            <X size={13} />
+          </button>
+        </div>
+      ))}
+    </section>
   );
 }

@@ -19,7 +19,7 @@ import type {
 import { SHOT_TYPES } from "../engine/types";
 import { paragraphVoiceKey, segmentWindow, stripMarkup, voiceStatus } from "./voice";
 import { shotLengthOf, SHOT_LENGTHS, type ShotLengthSpec } from "./shotLength";
-import { briefOf, narrationOf, newId, scriptOf, WORDS_PER_MINUTE } from "./wizard";
+import { briefOf, narrationOf, narrationRate, newId, scriptOf } from "./wizard";
 import { isShortProject } from "./frame";
 
 /** Silence between paragraphs and between chapters on the narration timeline. */
@@ -143,7 +143,7 @@ function paragraphTimes(
 
 /** Lays the whole voice-over out on one timeline: paragraphs and chapters one after another. */
 export function narrationLayout(project: Project): NarrationLayout {
-  const wpm = WORDS_PER_MINUTE[narrationOf(project).pace];
+  const wpm = narrationRate(narrationOf(project));
   const tight = isShortProject(project);
   const words: LayoutWord[] = [];
   let at = 0;

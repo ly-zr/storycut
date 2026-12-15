@@ -12,7 +12,7 @@ import { TopBar, type Screen } from "./components/TopBar";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { SystemCheckBanner } from "./components/SystemCheck";
 import { isTauri } from "./lib/platform";
-import { useApplyJobResults, useBordersSource } from "./lib/jobs";
+import { useApplyJobResults, useBordersSource, useVoiceRate } from "./lib/jobs";
 import { useAutosave } from "./lib/useAutosave";
 import { EditorScreen } from "./screens/EditorScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
@@ -53,6 +53,7 @@ export function App() {
   const onSnapshot = useCallback(() => setToast(t("save.snapshot")), [t]);
   useAutosave(onSnapshot);
   useApplyJobResults();
+  useVoiceRate();
   useAutoPlaceWhenRead();
   useDirectorAfterAssembly();
   useAutoMusicFlow();

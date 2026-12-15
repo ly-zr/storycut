@@ -6,6 +6,7 @@ import { requireClient, useEngine } from "../state/engineStore";
 import { useProject } from "../state/projectStore";
 import { autoStressOn, uncheckedWords, withStressAnswer } from "./stress";
 import { applyJobs } from "./wizard";
+import { learnRate, withVoiceRate } from "./voiceRate";
 
 /** Submits a job for the open project and puts it into the job list right away. */
 export async function submitProjectJob(kind: string, params: Record<string, unknown>): Promise<Job> {
@@ -27,6 +28,21 @@ export function useApplyJobResults(): void {
     const next = applyJobs(project, jobs);
     if (next) useProject.getState().update(() => next);
   }, [jobs, project]);
+}
+
+/**
+ * Keeps the narration's speech rate equal to the narrator's real rate (lib/voiceRate.ts), so
+ * the script's target length follows the chosen voice and speed, and learns the rate of the
+ * voice from the project's voice-over.
+ */
+export function useVoiceRate(): void {
+  const project = useProject((s) => s.project);
+  useEffect(() => {
+    if (!project) return;
+    learnRate(project);
+    const next = withVoiceRate(project);
+    if (next !== project) useProject.getState().update((p) => withVoiceRate(p));
+  }, [project]);
 }
 
 /** Resolves when a job is done, failed or cancelled (from the live job list). */
