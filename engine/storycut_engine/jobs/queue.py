@@ -84,6 +84,16 @@ class JobContext:
         self._job.fallbacks = [*self._job.fallbacks, *new][-10:]
         self._queue._persist(self._job)
 
+    def others(self, kind: str) -> list[dict[str, Any]]:
+        """Parameters of the other unfinished jobs of a kind (for an ETA of the whole batch)."""
+        return [
+            job.params
+            for job in self._queue._jobs.values()
+            if job.kind == kind
+            and job.id != self._job.id
+            and job.status in (JobStatus.QUEUED, JobStatus.RUNNING)
+        ]
+
     def save_checkpoint(self, data: dict[str, Any]) -> None:
         self._job.checkpoint = data
         self._queue._persist(self._job)

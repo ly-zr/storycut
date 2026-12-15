@@ -22,7 +22,13 @@ def local_voice_options(
 
     def options() -> dict[str, str] | None:
         entry = next((e for e in settings().tts if e.id == provider_id), None)
-        return {"base_url": entry.base_url} if entry and entry.enabled else None
+        if entry is None or not entry.enabled:
+            return None
+        return {
+            "base_url": entry.base_url,
+            "chunk_chars": str(entry.chunk_chars),
+            "parallel": str(entry.parallel),
+        }
 
     return options
 

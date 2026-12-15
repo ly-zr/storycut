@@ -26,6 +26,6 @@ describe("provider limits", () => {
     setReporter(controller.signal, (worker, fallbacks) => seen.push([worker, fallbacks]));
     reportWorker(controller.signal, workerLabel("Groq", "llama"), [{ provider: "gemini", kind: "quota", detail: "x" }]);
     reportWorker(undefined, "nobody");
-    expect(seen).toEqual([["Groq · llama", [{ provider: "gemini", kind: "quota" }]]]);
+    expect(seen).toEqual([["Groq · llama", [{ provider: "gemini", kind: "quota", message: "x" }]]]);
   });
 });

@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from ..providers.base import HealthStatus, ProviderError, ProviderInfo
 from ..providers.image import secret_name
 from ..providers.limits import LIMITS
+from ..providers.llm.base import probe as probe_llm
 from ..providers.settings import ProviderSettings
 from ..providers.tts import ChatterboxProvider, KokoroProvider
 from .app_deps import Ctx
@@ -158,10 +159,12 @@ async def _test(provider_id: str, ctx: EngineContext) -> HealthStatus:
         raise HTTPException(404, "no such provider")
     entry = next((e for e in ctx.provider_settings().llm if e.id == provider_id), None)
     options = {"model": entry.model, "base_url": entry.base_url} if entry else {}
+    key = ctx.llm.key_for(provider_id)
     try:
-        return await provider.health(key=ctx.llm.key_for(provider_id), options=options)  # type: ignore[arg-type]
+        status = await provider.health(key=key, options=options)  # type: ignore[arg-type]
     except ProviderError as exc:
         return HealthStatus(ok=False, message=f"{exc.kind}: {exc.message}")
+    return await probe_llm(provider, key, options, status)  # type: ignore[arg-type]
 
 
 class Preflight(BaseModel):
@@ -175,6 +178,8 @@ class PreflightResult(BaseModel):
     worker: str = ""
     # Providers that cannot work now, with the reason: shown before a long job starts.
     problems: list[str] = []
+    # Codes of HealthStatus.warning: the provider works, but the user should know ("cpu").
+    warnings: list[str] = []
 
 
 @router.post("/providers/preflight")
@@ -187,7 +192,10 @@ async def preflight(body: Preflight, ctx: Ctx) -> PreflightResult:
             return PreflightResult(ok=True, worker=body.provider or "")
         status = await test_provider(body.provider, ctx)
         problems = [] if status.ok else [f"{body.provider}: {status.message}"]
-        return PreflightResult(ok=status.ok, worker=body.provider, problems=problems)
+        warnings = [status.warning] if status.ok and status.warning else []
+        return PreflightResult(
+            ok=status.ok, worker=body.provider, problems=problems, warnings=warnings
+        )
     if body.kind == "image":
         ids = [body.provider] if body.provider else [e.id for e in settings.image if e.enabled]
     else:

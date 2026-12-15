@@ -12,6 +12,7 @@ from ..events import EventBus
 from ..jobs import JobQueue, JobStore
 from ..jobs.builtin import register_builtin
 from ..models import ModelManager
+from ..models.gpu_servers import free_gpu_servers
 from ..pipeline.align import register_align
 from ..pipeline.animate import register_animate
 from ..pipeline.borders import register_borders
@@ -214,7 +215,12 @@ class EngineContext:
         register_translate(queue, ctx.llm)
         register_publish(queue, ctx.llm)
         register_shorts(queue, ctx.llm)
-        register_voice(queue, ctx.tts, ctx.models)
+        register_voice(
+            queue,
+            ctx.tts,
+            ctx.models,
+            lambda: free_gpu_servers(ctx.http, ctx.provider_settings()),
+        )
         register_align(queue, ctx.stt)
         register_voice_import(queue, ctx.stt, settings.ffmpeg_dir)
         register_storyboard(queue, ctx.llm)

@@ -455,7 +455,10 @@ def test_generate_job_falls_through_to_next_generator(tmp_path: Path) -> None:
         assert done["status"] == "done", done
         assert all(item["chosen"] for item in done["result"]["items"])
         assert done["worker"].startswith("Pollinations")
-        assert done["fallbacks"] == [{"provider": "comfyui", "kind": "unavailable"}]
+        assert [(f["provider"], f["kind"]) for f in done["fallbacks"]] == [
+            ("comfyui", "unavailable")
+        ]
+        assert "no ComfyUI server" in done["fallbacks"][0]["message"]
 
 
 def test_style_bible_negative_rules() -> None:

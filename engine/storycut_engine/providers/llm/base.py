@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from collections.abc import Awaitable, Callable
@@ -52,6 +53,12 @@ def require_key(info: ProviderInfo, key: str | None) -> str:
     return key or ""
 
 
+# Seconds to wait before asking an overloaded service again (Gemini answers 503 "The model
+# is overloaded" at busy hours). Tests set this to zeros.
+RETRY_DELAYS: list[float] = [3.0, 8.0]
+_TRANSIENT_STATUS = {500, 502, 503, 504}
+
+
 async def post_json(
     http: httpx.AsyncClient,
     provider: str,
@@ -60,12 +67,29 @@ async def post_json(
     headers: dict[str, str] | None = None,
     timeout: float = 180.0,
 ) -> dict[str, object]:
-    """POSTs JSON and maps transport and HTTP failures to ProviderError."""
-    try:
-        response = await http.post(url, json=body, headers=headers, timeout=timeout)
-    except httpx.HTTPError as exc:
-        raise ProviderError(provider, "unavailable", f"{type(exc).__name__}: {exc}") from exc
-    return _decode(provider, response)
+    """POSTs JSON and maps transport and HTTP failures to ProviderError.
+
+    A busy service (HTTP 500/502/503/504, or a refused connection) is asked again after a
+    short pause; a timeout is not, since the request already waited `timeout` seconds.
+    """
+    for attempt in range(len(RETRY_DELAYS) + 1):
+        last = attempt == len(RETRY_DELAYS)
+        try:
+            response = await http.post(url, json=body, headers=headers, timeout=timeout)
+        except httpx.ConnectError as exc:
+            if last:
+                raise ProviderError(
+                    provider, "unavailable", f"{type(exc).__name__}: {exc}"
+                ) from exc
+            log.warning("%s: connection failed (%s), retrying", provider, exc)
+        except httpx.HTTPError as exc:
+            raise ProviderError(provider, "unavailable", f"{type(exc).__name__}: {exc}") from exc
+        else:
+            if response.status_code not in _TRANSIENT_STATUS or last:
+                return _decode(provider, response)
+            log.warning("%s: HTTP %s, retrying", provider, response.status_code)
+        await asyncio.sleep(RETRY_DELAYS[attempt])
+    raise AssertionError("unreachable")
 
 
 async def get_json(
@@ -138,6 +162,14 @@ def pick_model(
     return chat[0] if chat else None
 
 
+OVERLOADED = re.compile(r"HTTP 50[234]|overloaded|high demand|UNAVAILABLE", re.IGNORECASE)
+
+
+def is_overloaded(error: ProviderError) -> bool:
+    """The service is busy with this model right now (after the retries of post_json)."""
+    return error.kind == "unavailable" and bool(OVERLOADED.search(error.message))
+
+
 def is_model_gone(error: ProviderError) -> bool:
     """The error says the requested model does not exist (any more)."""
     if error.kind not in ("unavailable", "bad_request"):
@@ -164,15 +196,24 @@ class AutoModel:
         return options.get("model") or self._picked.get(key) or self._info.default_model or ""
 
     async def run(self, options: LlmOptions, key: str, call: Callable[[str], Awaitable[T]]) -> T:
-        """Runs `call` with the model; with available ones if a default model is gone."""
+        """Runs `call` with the model; with available ones if a default model is gone.
+
+        An overloaded default model is also swapped for the next available one for this
+        request, without remembering the swap: the default comes back once it is free.
+        """
         model = self.current(options, key)
         tried: list[str] = []
+        gone = False
         models: list[str] | None = None
         while True:
             try:
                 result = await call(model)
             except ProviderError as exc:
-                if options.get("model") or not is_model_gone(exc):
+                if options.get("model"):
+                    raise
+                if is_model_gone(exc):
+                    gone = True
+                elif not is_overloaded(exc):
                     raise
                 tried.append(model)
                 if len(tried) >= MAX_MODEL_TRIES:
@@ -185,10 +226,16 @@ class AutoModel:
                 next_model = pick_model(left, preferred, self._prefer)
                 if next_model is None:
                     raise
-                log.warning("%s: model %s is gone, trying %s", self._info.id, model, next_model)
+                log.warning(
+                    "%s: model %s failed (%s), trying %s",
+                    self._info.id,
+                    model,
+                    exc.message[:120],
+                    next_model,
+                )
                 model = next_model
                 continue
-            if tried:
+            if gone:
                 self._picked[key] = model
             return result
 
@@ -210,3 +257,31 @@ class AutoModel:
         else:
             self._picked[key] = picked
         return HealthStatus(ok=True, message=picked, models=models)
+
+
+# -- a real request for the Settings check -------------------------------------------------
+PROBE: list[Message] = [{"role": "user", "content": "Reply with the single word: OK"}]
+
+
+async def probe(
+    provider: LlmProvider, key: str | None, options: LlmOptions, status: HealthStatus
+) -> HealthStatus:
+    """Checks that the service really generates text, not only lists its models.
+
+    Jobs failed while the check was green: a model list needs no plan or free capacity, a
+    generation does (Mistral 402 without a plan, Gemini 503 when overloaded). An empty or
+    odd answer still proves the service generates, so only refusals fail the check.
+    """
+    if not status.ok:
+        return status
+    try:
+        await provider.generate(PROBE, key=key, options=options, temperature=0.0, max_tokens=256)
+    except ProviderError as exc:
+        if exc.kind == "bad_response":
+            return status
+        return HealthStatus(
+            ok=False,
+            message=f"{exc.kind}: the model list answers, but generation fails: {exc.message}",
+            models=status.models,
+        )
+    return status

@@ -276,6 +276,7 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
           <span>{health.ok ? t("providers.works", { model: health.message }) : health.message}</span>
         </div>
       )}
+      {health?.ok && health.warning === "cpu" && <p className="note warn small pre">{t("providers.cpuWarning")}</p>}
       {open && (
         <div className="provider-details">
           {info.needs_key && (
@@ -366,6 +367,7 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
           {info.id === "ace_step" && <p className="muted small">{t("providers.aceStepHint")}</p>}
           {SERVER_SETUP[info.id] && <ServerSetup setup={SERVER_SETUP[info.id]!} web={web} />}
           {info.id === "chatterbox" && <p className="muted small">{t("providers.chatterboxHint")}</p>}
+          {info.id === "chatterbox" && <ChatterboxSpeed entry={entry} onPatch={onPatch} />}
           {info.id === "kokoro" && <p className="muted small">{t("providers.kokoroHint")}</p>}
           {info.id === "google_tts" && <p className="muted small pre">{t("providers.googleTtsHint")}</p>}
           {info.id === "comfyui" && <p className="muted small pre">{t("providers.comfyuiHint")}</p>}
@@ -377,6 +379,33 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
         </div>
       )}
     </div>
+  );
+}
+
+/** Chatterbox speed settings (ADR 0095): chunk size and the experimental parallel requests. */
+function ChatterboxSpeed({ entry, onPatch }: { entry: ChainEntry; onPatch: (change: Partial<ChainEntry>) => void }) {
+  const { t } = useTranslation();
+  const [chunk, setChunk] = useState(String(entry.chunk_chars || ""));
+  useEffect(() => setChunk(String(entry.chunk_chars || "")), [entry.chunk_chars]);
+  const commit = () => {
+    const value = Math.round(Number(chunk) || 0);
+    const clamped = value ? Math.min(600, Math.max(150, value)) : 0;
+    setChunk(clamped ? String(clamped) : "");
+    if (clamped !== (entry.chunk_chars ?? 0)) onPatch({ chunk_chars: clamped });
+  };
+  return (
+    <>
+      <label className="field">
+        <span>{t("providers.chunkChars")}</span>
+        <input className="input" type="number" min={150} max={600} step={10} placeholder="400" value={chunk} onChange={(e) => setChunk(e.target.value)} onBlur={commit} />
+        <span className="faint small">{t("providers.chunkCharsHint")}</span>
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={(entry.parallel ?? 1) > 1} onChange={(e) => onPatch({ parallel: e.target.checked ? 2 : 1 })} />
+        <span>{t("providers.parallel")}</span>
+      </label>
+      <p className="faint small">{t("providers.parallelHint")}</p>
+    </>
   );
 }
 

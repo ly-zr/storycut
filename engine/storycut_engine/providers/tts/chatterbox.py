@@ -10,10 +10,12 @@ StoryCut sends text to `POST /tts` and gets WAV back. Voices are the server's pr
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import logging
 import re
 import time
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from typing import Any
 
 import httpx
@@ -30,7 +32,16 @@ PROVIDER_ID = "chatterbox"
 PREDEFINED = "p:"
 CLONED = "c:"
 # The server splits longer text at sentence ends into chunks of about this many characters.
-CHUNK_CHARS = 240
+# Every chunk is a separate generation with its own start-up cost, so the default keeps a
+# whole fragment (up to 400 characters, MAX_FRAGMENT_CHARS in app/src/lib/voice.ts) in one
+# chunk; the user can change it in the AI providers screen (ADR 0095).
+CHUNK_CHARS = 400
+MIN_CHUNK_CHARS = 150
+MAX_CHUNK_CHARS = 600
+# Voice-over jobs run in parallel, but the server gets this many requests at once: several
+# generations on a 6 GB GPU fight for memory and are slower together than one by one.
+DEFAULT_PARALLEL = 1
+MAX_PARALLEL = 2
 SYNTH_TIMEOUT_S = 15 * 60
 INFO_TTL_S = 60.0
 MAX_SAMPLE_BYTES = 25 * 1024 * 1024
@@ -72,6 +83,47 @@ def safe_sample_name(name: str) -> str:
     return f"{clean}.{ext.lower()}"
 
 
+def chunk_chars(options: dict[str, str] | None) -> int:
+    """The chunk size from the user's options, kept within the range the server handles well."""
+    try:
+        value = int((options or {}).get("chunk_chars") or 0)
+    except ValueError:
+        value = 0
+    return min(MAX_CHUNK_CHARS, max(MIN_CHUNK_CHARS, value)) if value else CHUNK_CHARS
+
+
+def parallel_requests(options: dict[str, str] | None) -> int:
+    try:
+        value = int((options or {}).get("parallel") or DEFAULT_PARALLEL)
+    except ValueError:
+        value = DEFAULT_PARALLEL
+    return min(MAX_PARALLEL, max(1, value))
+
+
+class Gate:
+    """Lets at most `limit` requests through at once; the limit may change between calls."""
+
+    def __init__(self) -> None:
+        self._busy = 0
+        self._cond = asyncio.Condition()
+
+    @contextlib.asynccontextmanager
+    async def slot(self, limit: int) -> AsyncIterator[None]:
+        async with self._cond:
+            await self._cond.wait_for(lambda: self._busy < limit)
+            self._busy += 1
+        try:
+            yield
+        finally:
+            async with self._cond:
+                self._busy -= 1
+                self._cond.notify_all()
+
+
+def on_cpu(device: str) -> bool:
+    return device.strip().lower().startswith("cpu")
+
+
 def _style_values(style: VoiceStyle | None) -> dict[str, float]:
     s = style or VoiceStyle()
     return {
@@ -97,6 +149,7 @@ class ChatterboxProvider:
         self.http = http
         self._options = options
         self._info: tuple[float, str, dict[str, Any]] | None = None
+        self._gate = Gate()
 
     def _base(self, options: dict[str, str] | None = None) -> str:
         opts = options if options is not None else (self._options() or {})
@@ -195,21 +248,23 @@ class ChatterboxProvider:
         style: VoiceStyle | None = None,
     ) -> Audio:
         mode, filename = parse_voice(voice)
-        base = self._base()
+        options = self._options() or {}
+        base = self._base(options)
         await self._check_language(base, language)
         body: dict[str, Any] = {
             "text": text,
             "voice_mode": mode,
             "output_format": "wav",
             "split_text": True,
-            "chunk_size": CHUNK_CHARS,
+            "chunk_size": chunk_chars(options),
             "speed_factor": round(speed, 3),
             "language": language or "en",
             **_style_values(style),
         }
         body["reference_audio_filename" if mode == "clone" else "predefined_voice_id"] = filename
         try:
-            response = await self.http.post(f"{base}/tts", json=body, timeout=SYNTH_TIMEOUT_S)
+            async with self._gate.slot(parallel_requests(options)):
+                response = await self.http.post(f"{base}/tts", json=body, timeout=SYNTH_TIMEOUT_S)
         except httpx.HTTPError as exc:
             raise self._unreachable(base, exc) from exc
         if response.status_code == 503:
@@ -277,4 +332,10 @@ class ChatterboxProvider:
                 message=f"the {kind or 'English'} model is loaded: choose Multilingual in the"
                 " Chatterbox server to speak Russian, Spanish and German",
             )
-        return HealthStatus(ok=True, message=" · ".join(p for p in (kind, device) if p))
+        message = " · ".join(p for p in (kind, device) if p)
+        if on_cpu(device):
+            log.warning(
+                "Chatterbox runs on the CPU (device %s): voice-over is 10-30x slower", device
+            )
+            return HealthStatus(ok=True, message=message, warning="cpu")
+        return HealthStatus(ok=True, message=message)

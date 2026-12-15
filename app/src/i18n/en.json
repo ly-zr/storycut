@@ -176,6 +176,7 @@
       "quota": "{{name}} — limit reached",
       "unavailable": "{{name}} — unavailable",
       "auth": "{{name}} — key not accepted",
+      "billing": "{{name}} — no plan for the API",
       "no_key": "{{name}} — no key",
       "other": "{{name}} — error"
     },
@@ -265,8 +266,10 @@
       "sceneOf": "scene {{n}} of {{total}}",
       "chapterOf": "chapter {{n}} of {{total}}",
       "fragmentOf": "fragment {{n}} of {{total}}",
-      "stepOf": "step {{n}} of {{total}}"
-    }
+      "stepOf": "step {{n}} of {{total}}",
+      "fragmentSpeed": "fragment {{n}} of {{total}} · {{speed}}× real time · about {{minutes}} min left"
+    },
+    "preflightCpu": "Chatterbox runs on the processor (CPU), not on the graphics card: voice-over will be 10–30 times slower.\n\nHow to switch it to the GPU: Settings → AI providers → Chatterbox → Check.\n\nStart the voice-over anyway?"
   },
   "history": {
     "beatCuts": "Cuts on the beat",
@@ -418,7 +421,7 @@
     "musicHint": "Local models that make background music for the chapters. They run as a separate program on this computer; the music may be used commercially.",
     "ttsTitle": "Voices with setup",
     "ttsHint": "Expressive voices and voice cloning that run as a separate program on this computer's graphics card, and Google Cloud voices with your own key. Edge TTS and Piper need no setup.",
-    "chatterboxHint": "Choose the Multilingual model in the server window (or model.repo_id: chatterbox-multilingual in config.yaml): only it speaks Russian, Spanish and German. The server listens at http://127.0.0.1:8004. StoryCut frees its own models from the GPU before voicing.",
+    "chatterboxHint": "Choose the Multilingual model in the server window (or model.repo_id: chatterbox-multilingual in config.yaml): only it speaks Russian, Spanish and German. The server listens at http://127.0.0.1:8004. Before voicing, StoryCut frees the GPU: it unloads its own models and those of the enabled Ollama, ComfyUI and Stable Diffusion WebUI.",
     "serverFolder": "Server folder (auto start)",
     "serverFolderAuto": "Empty: StoryCut finds the install itself (drive roots, home, Downloads)",
     "autostartHint": "While the box is ticked, StoryCut starts the server in the background and stops it when the app closes. Its log is in the logs folder of StoryCut's data.",
@@ -449,7 +452,12 @@
     "setupDesktop": "After that StoryCut starts the server in the background on launch while the box is ticked. Press Check.",
     "setupWeb": "Keep the server window open, tick the box and press Check. The browser may ask for access to devices on your local network: allow it. This works only on the computer running the server.",
     "kokoroHint": "The server listens at http://127.0.0.1:8880. Kokoro speaks only English and Spanish; for Russian and German the voice step offers Chatterbox, Edge TTS or Piper.",
-    "googleTtsHint": "How to get a key:\n1. In console.cloud.google.com choose a project with billing (a linked card) and enable the Cloud Text-to-Speech API.\n2. APIs & Services → Credentials → Create credentials → API key; restrict it to the Cloud Text-to-Speech API.\n3. Paste the key here and turn the provider on.\nFree every month: about 4 million characters for Standard and WaveNet voices, 1 million for Neural2 and Chirp 3 HD. Above that Google charges the card: set a budget alert in Billing."
+    "googleTtsHint": "How to get a key:\n1. In console.cloud.google.com choose a project with billing (a linked card) and enable the Cloud Text-to-Speech API.\n2. APIs & Services → Credentials → Create credentials → API key; restrict it to the Cloud Text-to-Speech API.\n3. Paste the key here and turn the provider on.\nFree every month: about 4 million characters for Standard and WaveNet voices, 1 million for Neural2 and Chirp 3 HD. Above that Google charges the card: set a budget alert in Billing.",
+    "cpuWarning": "The model runs on the processor (CPU): voice-over is 10–30 times slower than on the graphics card.\nTo use the GPU, install PyTorch with CUDA in the Chatterbox server's environment (for example: pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu128), set device: cuda in its config.yaml and restart the server.",
+    "chunkChars": "Characters per generation chunk",
+    "chunkCharsHint": "150–600, empty: 400. Bigger chunks mean fewer generations and faster voice-over; smaller ones help if the voice starts to drift on long sentences.",
+    "parallel": "Experimental: send 2 requests at once",
+    "parallelHint": "May speed up voice-over on a strong graphics card. On 6 GB it may run out of video memory or become slower: check the speed in the voice-over job before keeping it on."
   },
   "direction": {
     "placeholder": "For example: something about the Middle Ages",

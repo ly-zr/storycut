@@ -226,6 +226,8 @@ export interface PreflightResult {
   ok: boolean;
   worker: string;
   problems: string[];
+  /** HealthStatus.warning codes of the provider that will work ("cpu"). */
+  warnings?: string[];
 }
 
 export interface Job {
@@ -242,7 +244,8 @@ export interface Job {
   error: string | null;
   /** Who did the work ("Gemini · gemini-2.5-flash") and who was passed over (ADR 0092). */
   worker?: string;
-  fallbacks?: { provider: string; kind: string }[];
+  /** Providers passed over on the way; `message` is the real error text (tooltip). */
+  fallbacks?: { provider: string; kind: string; message?: string }[];
   created_at: number;
   updated_at: number;
 }
@@ -323,6 +326,10 @@ export interface ChainEntry {
   base_url: string;
   /** Folder of a local server StoryCut starts and stops itself (ACE-Step); empty: started by hand. */
   server_dir?: string;
+  /** Chatterbox (ADR 0095): characters per generation chunk; 0 or missing: the default (400). */
+  chunk_chars?: number;
+  /** Chatterbox: requests the server gets at once; 2 is experimental. */
+  parallel?: number;
 }
 
 export interface ProviderSettings {
@@ -366,6 +373,8 @@ export interface HealthStatus {
   ok: boolean;
   message: string;
   models: string[];
+  /** A provider that works, but badly: "cpu" — a local model runs on the processor. */
+  warning?: string;
 }
 
 // -- Wizard steps 1–4: project.brief and project.script (docs/project-format.md) -----------

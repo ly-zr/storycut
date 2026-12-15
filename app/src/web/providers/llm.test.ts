@@ -1,8 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { LIMITS } from "./limits";
 
-// Remembered limits are engine-wide: no test sees another's.
-beforeEach(() => LIMITS.clear());
+// Remembered limits are engine-wide: no test sees another's. Busy services are asked again
+// after a pause; tests do not wait for it.
+beforeEach(() => {
+  LIMITS.clear();
+  RETRY_DELAYS_S.splice(0, RETRY_DELAYS_S.length, 0, 0);
+});
 import {
   anthropicBody,
   anthropicText,
@@ -19,7 +23,10 @@ import {
   NoProviderError,
   ProviderError,
   pickModel,
+  probe,
+  RETRY_DELAYS_S,
 } from "./llm";
+import { setReporter, type Fallback } from "./limits";
 import type { ProviderSettings } from "../../engine/types";
 
 type Handler = (url: string, init: RequestInit) => Response | Promise<Response>;
@@ -212,5 +219,58 @@ describe("custom text services", () => {
     const provider = customLlm(fetchFn, { id: "custom_x", name: "X", base_url: "http://a/v1/", model: "m1", needs_key: false });
     expect(await provider.generate([{ role: "user", content: "x" }], null, {}, {})).toBe("hi");
     expect(calls).toEqual(["http://a/v1/chat/completions"]);
+  });
+});
+
+describe("busy services and real errors", () => {
+  it("asks a busy service again", async () => {
+    let calls = 0;
+    const c = chain(() => (++calls < 3 ? json(503, { error: { message: "The model is overloaded." } }) : geminiAnswer("ok")));
+    expect(await c.generate([{ role: "user", content: "x" }])).toEqual(["ok", "gemini"]);
+    expect(calls).toBe(3);
+  });
+
+  it("swaps an overloaded default model for this request only", async () => {
+    const seen: string[] = [];
+    const fetchFn = (async (url: string) => {
+      if (!String(url).includes(":generateContent")) {
+        return json(200, {
+          models: ["gemini-flash-latest", "gemini-2.5-flash"].map((m) => ({ name: `models/${m}`, supportedGenerationMethods: ["generateContent"] })),
+        });
+      }
+      const model = /models\/([^:]+):/.exec(String(url))![1]!;
+      seen.push(model);
+      return model === "gemini-flash-latest" ? json(503, { error: { status: "UNAVAILABLE" } }) : geminiAnswer("ok");
+    }) as unknown as typeof fetch;
+    const provider = gemini(fetchFn);
+    expect(await provider.generate([{ role: "user", content: "x" }], "k", {}, {})).toBe("ok");
+    expect(seen).toEqual(["gemini-flash-latest", "gemini-flash-latest", "gemini-flash-latest", "gemini-2.5-flash"]);
+    await provider.generate([{ role: "user", content: "x" }], "k", {}, {});
+    expect(seen[4]).toBe("gemini-flash-latest");
+  });
+
+  it("names a missing plan (402) and passes its text to the job", async () => {
+    const settings = defaultProviderSettings();
+    settings.llm = [
+      { id: "mistral", enabled: true, model: "", base_url: "" },
+      { id: "groq", enabled: true, model: "", base_url: "" },
+    ] as ProviderSettings["llm"];
+    const c = chain((url) => (url.includes("mistral") ? json(402, { message: "You need a subscription" }) : openAiAnswer("ok")), { mistral: "m", groq: "g" }, settings);
+    const controller = new AbortController();
+    const reported: Fallback[][] = [];
+    setReporter(controller.signal, (_worker, fallbacks) => reported.push(fallbacks));
+    expect(await c.generate([{ role: "user", content: "x" }], { signal: controller.signal })).toEqual(["ok", "groq"]);
+    expect(reported[0]![0]).toMatchObject({ provider: "mistral", kind: "billing" });
+    expect(reported[0]![0]!.message).toContain("You need a subscription");
+  });
+
+  it("checks a service with a real request", async () => {
+    const provider = buildLlmProviders((async (url: string) =>
+      String(url).endsWith("/models") ? json(200, { data: [{ id: "mistral-medium-latest" }] }) : json(402, { message: "You need a subscription" })) as unknown as typeof fetch).get("mistral")!;
+    const status = await provider.health("m", {});
+    expect(status.ok).toBe(true);
+    const checked = await probe(provider, "m", {}, status);
+    expect(checked.ok).toBe(false);
+    expect(checked.message).toMatch(/^billing:.*You need a subscription/);
   });
 });

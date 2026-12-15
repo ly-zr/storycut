@@ -51,6 +51,7 @@ import {
   customLlm,
   LlmChain,
   normalizeSettings,
+  probe as probeLlm,
   ProviderError,
   validCustomLlm,
 } from "./providers/llm";
@@ -793,15 +794,16 @@ export class BrowserEngine implements EngineApi {
     const provider = this.llm.providers.get(providerId);
     if (!provider) throw new Error("no such provider");
     const entry = this.providerSettings.llm.find((e) => e.id === providerId);
+    const key = this.keys.get(providerId) ?? null;
+    const options = { model: entry?.model, base_url: entry?.base_url };
+    let status: HealthStatus;
     try {
-      return await provider.health(this.keys.get(providerId) ?? null, {
-        model: entry?.model,
-        base_url: entry?.base_url,
-      });
+      status = await provider.health(key, options);
     } catch (error) {
       if (error instanceof ProviderError) return { ok: false, message: `${error.kind}: ${error.detail}`, models: [] };
       throw error;
     }
+    return probeLlm(provider, key, options, status);
   }
 
   // -- diagnostics ------------------------------------------------------------------------

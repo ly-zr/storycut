@@ -7,6 +7,8 @@
 export interface Fallback {
   provider: string;
   kind: string;
+  /** The real error text, for the job card's tooltip. */
+  message?: string;
 }
 
 export type Reporter = (worker: string, fallbacks: Fallback[]) => void;
@@ -32,7 +34,7 @@ export function reportWorker(signal: AbortSignal | undefined, label: string, pas
   const reporter = signal ? reporters.get(signal) : undefined;
   reporter?.(
     label,
-    passed.map((e) => ({ provider: e.provider, kind: e.kind })),
+    passed.map((e) => ({ provider: e.provider, kind: e.kind, message: e.detail.slice(0, 300) })),
   );
 }
 

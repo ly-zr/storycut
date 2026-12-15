@@ -2,7 +2,7 @@ import i18n from "i18next";
 import { beforeAll, describe, expect, it } from "vitest";
 import en from "../i18n/en.json";
 import ru from "../i18n/ru.json";
-import { jobMessage, jobTitle } from "./jobText";
+import { fallbackDetails, jobMessage, jobTitle, workerText } from "./jobText";
 
 beforeAll(async () => {
   await i18n.init({ resources: { ru: { translation: ru }, en: { translation: en } }, lng: "ru", interpolation: { escapeValue: false } });
@@ -27,5 +27,20 @@ describe("job text", () => {
     expect(jobMessage("2/5 · fragment 1/3", ru)).toBe("2/5 · фрагмент 1 из 3");
     expect(jobMessage("Groq whisper", ru)).toBe("Groq whisper");
     expect(jobMessage("RUAccent: 3 word(s)", ru)).toBe("RUAccent: слов: 3");
+  });
+
+  it("shows the voice speed and the time left", () => {
+    expect(jobMessage("fragment 3/12 · 0.6x real time · ~14 min left", i18n.getFixedT("ru"))).toBe(
+      "фрагмент 3 из 12 · 0.6× реального времени · осталось ~14 мин",
+    );
+  });
+
+  it("names a missing plan and keeps the real error for the tooltip", () => {
+    const job = {
+      worker: "Groq · gpt-oss",
+      fallbacks: [{ provider: "mistral", kind: "billing", message: "HTTP 402: You need a subscription" }],
+    };
+    expect(workerText(job, i18n.getFixedT("ru"))).toBe("Mistral — не подключён тариф API · выполняет Groq · gpt-oss");
+    expect(fallbackDetails(job)).toBe("Mistral: HTTP 402: You need a subscription");
   });
 });

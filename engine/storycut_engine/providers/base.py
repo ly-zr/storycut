@@ -48,6 +48,9 @@ class HealthStatus(BaseModel):
     ok: bool
     message: str = ""
     models: list[str] = []
+    # A code the interface explains, for a provider that works but badly: "cpu" — a local
+    # model runs on the processor, 10-30 times slower than on the GPU.
+    warning: str = ""
 
 
 class ProviderError(Exception):
@@ -59,7 +62,9 @@ class ProviderError(Exception):
     def __init__(
         self,
         provider: str,
-        kind: Literal["no_key", "auth", "quota", "unavailable", "bad_request", "bad_response"],
+        kind: Literal[
+            "no_key", "auth", "billing", "quota", "unavailable", "bad_request", "bad_response"
+        ],
         message: str,
     ) -> None:
         super().__init__(f"{provider}: {kind}: {message}")
@@ -68,9 +73,15 @@ class ProviderError(Exception):
         self.message = message
 
 
-def classify_status(status: int) -> Literal["auth", "quota", "unavailable", "bad_request"]:
+def classify_status(
+    status: int,
+) -> Literal["auth", "billing", "quota", "unavailable", "bad_request"]:
     if status in (401, 403):
         return "auth"
+    # 402: the account has no plan or budget for this API (Mistral without the free
+    # "Experiment" plan answers "You need a subscription to access this API").
+    if status == 402:
+        return "billing"
     if status == 429:
         return "quota"
     if status >= 500 or status in (404, 408):

@@ -1,6 +1,6 @@
 import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { jobMessage, jobTitle, workerText } from "../lib/jobText";
+import { fallbackDetails, jobMessage, jobTitle, workerText } from "../lib/jobText";
 import { requireClient, useEngine } from "../state/engineStore";
 
 export function JobsDrawer({ onClose }: { onClose: () => void }) {
@@ -63,7 +63,11 @@ export function JobsDrawer({ onClose }: { onClose: () => void }) {
                   </button>
                 )}
               </div>
-              {job.worker && <div className="job-message faint">{workerText(job, t)}</div>}
+              {job.worker && (
+                <div className="job-message faint" title={fallbackDetails(job) || undefined}>
+                  {workerText(job, t)}
+                </div>
+              )}
               {job.status === "running" && (
                 <div className="progress">
                   <div style={{ width: `${Math.round(job.progress * 100)}%` }} />
