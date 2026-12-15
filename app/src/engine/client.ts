@@ -1,5 +1,5 @@
 import type { GraphicsManifest } from "../motion/bake";
-import type { EngineApi, EngineCapabilities, EngineEvents, ImportSource } from "./api";
+import type { EngineApi, EngineCapabilities, EngineEvents, ImportSource, SfxPackStatus } from "./api";
 import { EventStream } from "./events";
 import type {
   HealthStatus,
@@ -35,7 +35,7 @@ type FetchFn = typeof fetch;
 /** Typed client for the local (Python) engine HTTP API. */
 export class EngineClient implements EngineApi {
   readonly kind = "local";
-  readonly capabilities: EngineCapabilities = { projectFolders: true, localModels: true, voice: true, wordTimings: true, mediaSearch: true, render: true, masterCopy: true, proxies: true, exactPreview: true, parallax: true, upscale: true, colorize: true, animate: true, trim: true };
+  readonly capabilities: EngineCapabilities = { projectFolders: true, localModels: true, voice: true, wordTimings: true, mediaSearch: true, render: true, masterCopy: true, proxies: true, exactPreview: true, parallax: true, upscale: true, colorize: true, animate: true, trim: true, sfxPack: true };
 
   constructor(
     readonly baseUrl: string,
@@ -92,6 +92,12 @@ export class EngineClient implements EngineApi {
   }
   system() {
     return this.request<SystemInfo>("GET", "/api/system");
+  }
+  sfxPackStatus() {
+    return this.request<SfxPackStatus>("GET", "/api/sfxpack");
+  }
+  removeSfxPackCategory(id: string) {
+    return this.request<{ installed: SfxPackStatus["installed"] }>("DELETE", `/api/sfxpack/${encodeURIComponent(id)}`);
   }
 
   // projects

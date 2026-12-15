@@ -119,7 +119,9 @@ def words_per_minute(narration: Narration) -> int:
 
 def rate_line(narration: Narration) -> str:
     if narration.words_per_minute:
-        return f"- speech rate: ~{narration.words_per_minute} words per minute (the narrator's voice)"
+        return (
+            f"- speech rate: ~{narration.words_per_minute} words per minute (the narrator's voice)"
+        )
     return f"- pace: {narration.pace} (~{words_per_minute(narration)} words per minute)"
 
 
@@ -339,7 +341,7 @@ EXTEND_CHAPTER_ANSWER = (
 
 
 def extend_prompt(params: dict[str, Any]) -> tuple[str, int]:
-    """"Extend to duration": new paragraphs inside a chapter, or a new chapter between two.
+    """ "Extend to duration": new paragraphs inside a chapter, or a new chapter between two.
 
     The interface plans where the missing time goes and never asks for text after the final
     chapter; this prompt only writes one insertion.
@@ -371,7 +373,7 @@ def extend_prompt(params: dict[str, Any]) -> tuple[str, int]:
             f'"{concept.chapters[index].title}" and chapter {index + 2} '
             f'"{concept.chapters[index + 1].title}". It tells a part of the story the outline '
             "skips: an episode, context or turn that belongs between them. Give it a short "
-            "title and 2–4 key beats. End it so that the next chapter follows naturally."
+            "title and 2-4 key beats. End it so that the next chapter follows naturally."
         )
         answer = EXTEND_CHAPTER_ANSWER
     else:

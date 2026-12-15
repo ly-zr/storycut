@@ -64,6 +64,26 @@ export interface EngineCapabilities {
    * outside Microsoft Edge prefers Piper: Edge TTS refuses other browsers (ADR 0009).
    */
   preferredVoiceProvider?: VoiceProviderId;
+  /** StoryCut's own CC0 sound pack, downloaded by category (ADR 0091): sfxpack.install jobs. */
+  sfxPack?: boolean;
+}
+
+/** One category of the published sound pack (manifest.json of the sfx-pack release). */
+export interface SfxPackCategory {
+  id: string;
+  archive: string;
+  sha256: string;
+  size: number;
+  count: number;
+  kinds: string[];
+}
+
+export interface SfxPackStatus {
+  categories: { id: string; kinds: string[] }[];
+  installed: Record<string, { count: number; sha256: string }>;
+  manifest: { tag: string; created: string; categories: SfxPackCategory[] } | null;
+  /** Why the published pack could not be read (offline, not published yet). */
+  error: string | null;
 }
 
 /** A file the user picked to import: a path on disk (desktop) or a browser File (web). */
@@ -88,6 +108,9 @@ export interface EngineApi {
 
   health(): Promise<{ status: string; version: string }>;
   system(): Promise<SystemInfo>;
+  /** The sound pack: installed and published categories (when capabilities.sfxPack). */
+  sfxPackStatus?(): Promise<SfxPackStatus>;
+  removeSfxPackCategory?(id: string): Promise<{ installed: SfxPackStatus["installed"] }>;
 
   /** `directory` is ignored by engines without project folders. */
   createProject(directory: string, title: string, language: Language): Promise<ProjectResponse>;

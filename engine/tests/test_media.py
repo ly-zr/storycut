@@ -927,7 +927,6 @@ def test_unfitting_candidates_are_not_offered() -> None:
 async def test_more_asks_every_query_for_the_next_page(tmp_path: Path) -> None:
     from storycut_engine.pipeline.media import SceneQuery, SceneSearch, SearchCache
     from storycut_engine.providers.base import ProviderInfo
-    from storycut_engine.providers.media.base import SearchRequest
 
     asked: list[tuple[str, int]] = []
 

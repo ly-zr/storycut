@@ -322,7 +322,7 @@ export function extendPrompt(params: Params): [string, number] {
       `"${concept.chapters[index]!.title}" and chapter ${index + 2} ` +
       `"${concept.chapters[index + 1]!.title}". It tells a part of the story the outline ` +
       "skips: an episode, context or turn that belongs between them. Give it a short " +
-      "title and 2–4 key beats. End it so that the next chapter follows naturally.";
+      "title and 2-4 key beats. End it so that the next chapter follows naturally.";
     answer = EXTEND_CHAPTER_ANSWER;
   } else throw new Error(`unknown extend mode: ${mode}`);
   const before = str(params.before).trim();

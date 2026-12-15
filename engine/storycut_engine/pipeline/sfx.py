@@ -14,6 +14,7 @@ app/src/web/pipeline/sfx.ts.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from functools import cache
@@ -30,8 +31,10 @@ from ..providers.base import ProviderError
 from ..providers.llm import LlmChain
 from ..providers.llm.structured import generate_structured
 from ..providers.media import MediaCandidate, MediaSources, SearchRequest, sound_license_allowed
+from ..sfxpack import PROVIDER_ID as PACK_ID
+from ..sfxpack import PackProvider, SfxPack, copy_sound
 from .media import SceneSearch, SearchCache
-from .music import fetch_track
+from .music import fetch_track, measure_loudness
 from .storyboard import SceneText
 from .voice import project_folder
 from .writing import Topic, messages, topic_block
@@ -77,6 +80,9 @@ def catalog(sound_set: SoundSet) -> dict[str, dict[str, Any]]:
 
 
 def queries_for(source: str, kind: str, sound_set: SoundSet = "ambience") -> list[str]:
+    if source == PACK_ID:
+        # The pack is sorted by the catalogue's kinds: the kind is the query (ADR 0091).
+        return [kind] if kind in catalog(sound_set) else []
     value = (catalog(sound_set).get(kind) or {}).get(source)
     return [str(q) for q in value] if isinstance(value, list) else []
 
@@ -297,10 +303,17 @@ def score(
 class SoundSearch:
     """Finds and ranks recordings for a kind of ambience or spot effect in the sound sources."""
 
-    def __init__(self, search: SceneSearch, sound_set: SoundSet = "ambience") -> None:
+    def __init__(
+        self, search: SceneSearch, sound_set: SoundSet = "ambience", pack: SfxPack | None = None
+    ) -> None:
         self.search = search
         self.set: SoundSet = sound_set
-        self.sources = [(p, k) for p, k in search.sources if "sound" in p.kinds]
+        self.sources: list[tuple[Any, str | None]] = [
+            (p, k) for p, k in search.sources if "sound" in p.kinds
+        ]
+        # The installed pack is asked first; Freesound only when it has too little (ADR 0091).
+        if pack is not None and pack.has_sounds():
+            self.sources.insert(0, (PackProvider(pack), None))
 
     async def find(self, kind: str, want: int) -> list[MediaCandidate]:
         scored: dict[str, tuple[float, MediaCandidate]] = {}
@@ -335,6 +348,8 @@ class SoundSearch:
                     scored[candidate.id] = (value, candidate)
                 if len(scored) >= want * 2:
                     break
+            if pid == PACK_ID and len(scored) >= want:
+                break
         if not scored and errors:
             raise ProviderError("sfx", "unavailable", "; ".join(errors[:6]))
         ranked = sorted(scored.values(), key=lambda item: -item[0])
@@ -347,7 +362,19 @@ def make_handlers(
     cache_: SearchCache,
     http: httpx.AsyncClient,
     ffmpeg_dir: Path | None,
+    pack: SfxPack | None = None,
 ) -> dict[str, Any]:
+    async def fetch_sound(folder: Path, candidate: MediaCandidate) -> dict[str, Any]:
+        if candidate.provider != PACK_ID:
+            return await fetch_track(http, folder, candidate, ffmpeg_dir)
+        if pack is None:
+            raise ProviderError(PACK_ID, "unavailable", "the sound pack is not available")
+        file = copy_sound(pack, folder, candidate)
+        file["loudness_lufs"] = await asyncio.to_thread(
+            measure_loudness, folder / file["path"], ffmpeg_dir
+        )
+        return file
+
     async def ambience(ctx: JobContext) -> dict[str, Any]:
         params = AmbienceParams(**ctx.params)
         count = len(params.scenes)
@@ -378,7 +405,7 @@ def make_handlers(
     async def search(ctx: JobContext) -> dict[str, Any]:
         params = SearchParams(**ctx.params)
         folder = project_folder(params.directory)
-        finder = SoundSearch(SceneSearch(sources, cache_), params.set)
+        finder = SoundSearch(SceneSearch(sources, cache_), params.set, pack)
         if not finder.sources:
             if "freesound" in finder.search.skipped:
                 raise ValueError(
@@ -406,7 +433,7 @@ def make_handlers(
                     item["error"] = "nothing found"
                 for candidate in order[:DOWNLOAD_TRIES]:
                     try:
-                        item["file"] = await fetch_track(http, folder, candidate, ffmpeg_dir)
+                        item["file"] = await fetch_sound(folder, candidate)
                     except ProviderError as exc:
                         log.warning("Could not download %s: %s", candidate.id, exc)
                         item["error"] = f"{exc.provider}: {exc.kind}: {exc.message}"[:500]
@@ -430,7 +457,7 @@ def make_handlers(
         params = DownloadParams(**ctx.params)
         folder = project_folder(params.directory)
         ctx.progress(0.1, params.candidate.provider)
-        return await fetch_track(http, folder, params.candidate, ffmpeg_dir)
+        return await fetch_sound(folder, params.candidate)
 
     return {
         "sfx.ambience": ambience,
@@ -447,8 +474,9 @@ def register_sfx(
     cache_dir: Path,
     http: httpx.AsyncClient,
     ffmpeg_dir: Path | None,
+    pack: SfxPack | None = None,
 ) -> None:
     for kind, handler in make_handlers(
-        chain, sources, SearchCache(cache_dir), http, ffmpeg_dir
+        chain, sources, SearchCache(cache_dir), http, ffmpeg_dir, pack
     ).items():
         queue.register(kind, handler, JobPool.CPU)

@@ -168,7 +168,9 @@ def test_extend_prompt_never_writes_after_the_finale() -> None:
     assert words == 500 and 'between chapter 2 "C1" and chapter 3 "C2"' in prompt
     with pytest.raises(ValueError):
         writing.extend_prompt({**base, "mode": "chapter", "after_chapter_index": 2})
-    prompt, _ = writing.extend_prompt({**base, "mode": "paragraphs", "chapter_index": 1, "count": 2})
+    prompt, _ = writing.extend_prompt(
+        {**base, "mode": "paragraphs", "chapter_index": 1, "count": 2}
+    )
     assert "Write 2 new paragraph(s)" in prompt
 
 

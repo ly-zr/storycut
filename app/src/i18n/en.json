@@ -216,7 +216,9 @@
       "render_export": "Video export",
       "render_exact": "Exact preview",
       "debug_countdown": "Test job",
-      "debug_gpu_countdown": "Test job (GPU)"
+      "debug_gpu_countdown": "Test job (GPU)",
+      "sfxpack_install": "Sound pack download",
+      "script_extend": "Extending the script"
     },
     "message": {
       "ready": "ready",
@@ -800,7 +802,8 @@
       "freesound": "Freesound",
       "ace_step": "ACE-Step",
       "comfyui": "generated (ComfyUI)",
-      "pollinations": "generated (Pollinations)"
+      "pollinations": "generated (Pollinations)",
+      "sfxpack": "StoryCut sound pack"
     },
     "openPage": "Open the file page",
     "ownQuery": "Your own query (any language)…",
@@ -2194,5 +2197,26 @@
     "nothing": "Nothing to add.",
     "progress": "{{done}} of {{total}} done…",
     "run": "Extend"
+  },
+  "sfxPack": {
+    "title": "Sound effects pack",
+    "hint": "Thousands of CC0 sounds (Freesound, Kenney and others) by category. Downloaded separately, not part of the installer. Sounds are looked up in the pack first, then on Freesound. No attribution needed; the list of sources is inside the pack.",
+    "unavailable": "The pack is not available now ({{error}}). Sounds come from Freesound.",
+    "installed": "{{count}} installed",
+    "size": "{{count}} sounds, {{mb}} MB",
+    "update": "update available",
+    "updateButton": "Update",
+    "download": "Download",
+    "downloadAll": "Download all ({{count}})",
+    "remove": "Delete the category",
+    "removeConfirm": "Delete the “{{name}}” category from disk? Sounds already added to projects stay.",
+    "categories": {
+      "battle": "Battles and weapons",
+      "nature": "Nature and weather",
+      "people": "People and crowds",
+      "places": "Places and objects",
+      "documents": "Documents and machines",
+      "transitions": "Transitions"
+    }
   }
 }

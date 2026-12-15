@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ProvidersCard } from "../components/providers/ProvidersCard";
+import { SfxPackCard } from "../components/SfxPackCard";
 import { SystemCheckCard } from "../components/SystemCheck";
 import { UpdateSettings } from "../components/UpdateBanner";
 import type { SystemInfo } from "../engine/types";
@@ -76,6 +77,8 @@ export function SettingsScreen() {
         </section>
 
         <FavoriteVoicesCard />
+
+        <SfxPackCard />
 
         <SystemCheckCard />
 

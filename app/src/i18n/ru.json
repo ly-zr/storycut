@@ -216,7 +216,9 @@
       "render_export": "Экспорт видео",
       "render_exact": "Точный предпросмотр",
       "debug_countdown": "Тестовая задача",
-      "debug_gpu_countdown": "Тестовая задача (GPU)"
+      "debug_gpu_countdown": "Тестовая задача (GPU)",
+      "sfxpack_install": "Скачивание пака звуков",
+      "script_extend": "Дописывание сценария"
     },
     "message": {
       "ready": "готово",
@@ -813,7 +815,8 @@
       "freesound": "Freesound",
       "ace_step": "ACE-Step",
       "comfyui": "сгенерировано (ComfyUI)",
-      "pollinations": "сгенерировано (Pollinations)"
+      "pollinations": "сгенерировано (Pollinations)",
+      "sfxpack": "Пак звуков StoryCut"
     },
     "openPage": "Открыть страницу файла",
     "ownQuery": "Свой запрос (можно по-русски)…",
@@ -2278,5 +2281,26 @@
     "nothing": "Добавлять нечего.",
     "progress": "Готово {{done}} из {{total}}…",
     "run": "Дописать"
+  },
+  "sfxPack": {
+    "title": "Пак звуковых эффектов",
+    "hint": "Тысячи звуков с лицензией CC0 (Freesound, Kenney и др.) по категориям. Скачиваются отдельно, в установщик не входят. Звуки ищутся сначала в паке, затем на Freesound. Атрибуция не нужна, список источников лежит в паке.",
+    "unavailable": "Пак сейчас недоступен ({{error}}). Звуки ищутся на Freesound.",
+    "installed": "установлено {{count}}",
+    "size": "{{count}} звуков, {{mb}} МБ",
+    "update": "есть обновление",
+    "updateButton": "Обновить",
+    "download": "Скачать",
+    "downloadAll": "Скачать все ({{count}})",
+    "remove": "Удалить категорию",
+    "removeConfirm": "Удалить категорию «{{name}}» с диска? Звуки, уже добавленные в проекты, останутся.",
+    "categories": {
+      "battle": "Битвы и оружие",
+      "nature": "Природа и погода",
+      "people": "Люди и толпа",
+      "places": "Места и предметы",
+      "documents": "Документы и техника",
+      "transitions": "Переходы"
+    }
   }
 }
