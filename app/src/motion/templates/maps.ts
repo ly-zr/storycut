@@ -13,6 +13,8 @@ import {
   findTerritory,
   territoryFrame,
   territoryLevel,
+  isRiverRef,
+  riverIn,
   mapData,
   newPath,
   reliefImage,
@@ -489,6 +491,16 @@ interface Lit {
   label: string;
   at: [number, number];
   shapes: Record<"coarse" | "fine", RegionShape>;
+  /** A river (ADR 0092): drawn from its source to its mouth as it is revealed. */
+  river?: string;
+}
+
+/** A lit river grows along its course; the theme's glow and colour stay those of a region. */
+function litRiver(c: Ctx2D, theme: Theme, frame: MapFrame, d: MapData | null, ref: string, region: Bounds, reveal: number, i: number): void {
+  const level = d?.areaLevel;
+  if (!level || reveal <= 0) return;
+  const shape = riverIn(level, ref, region, reveal);
+  theme.map.region(c, frame, shape.fill, shape.outline, Math.min(1, reveal * 3), i);
 }
 
 // -- templates ------------------------------------------------------------------------------------------
@@ -558,6 +570,7 @@ export const mapRegion: Template = {
         : modern.map((r) => ({
             label: r.label,
             at: r.territory.at,
+            ...(isRiverRef(r.territory.ref) ? { river: r.territory.ref } : {}),
             shapes: {
               coarse: shapeOf((d && territoryLevel(d, r.territory.ref, false)) ?? undefined, r.territory.ref, st.bounds.coarse),
               fine: shapeOf((d && territoryLevel(d, r.territory.ref, true)) ?? undefined, r.territory.ref, st.bounds.fine),
@@ -572,6 +585,7 @@ export const mapRegion: Template = {
             props: { opacity: inOut(start, end, 0.05, m.out, 0, 1, "linear", "in"), reveal: tween(start, start + 1.0, 0, 1, "inOut") },
             draw: (c, p, f) => {
               const frameNow = st.frameAt(f.t);
+              if (r.river) return litRiver(c, theme, frameNow, d, r.river, st.bounds[st.level(frameNow.view)], p.reveal!, i);
               litRegion(c, theme, frameNow, r.shapes[st.level(frameNow.view)], p.reveal!, i, !!past);
             },
           },
@@ -877,9 +891,14 @@ export const mapZoom: Template = {
         layers.push(
           tiltedLayer(
             {
-              props: { opacity: inOut(start, end, 0.05, m.out, 0, 1, "linear", "in"), reveal: tween(start, start + 1.0, 0, 1, "inOut") },
+              props: {
+                opacity: inOut(start, end, 0.05, m.out, 0, 1, "linear", "in"),
+                // A river takes longer: it is drawn from its source to its mouth (ADR 0092).
+                reveal: tween(start, start + (isRiverRef(territory.ref) ? 2.2 : 1.0), 0, 1, "inOut"),
+              },
               draw: (c, p, f) => {
                 const frameNow = st.frameAt(f.t);
+                if (isRiverRef(territory.ref)) return litRiver(c, theme, frameNow, d, territory.ref, st.bounds[st.level(frameNow.view)], p.reveal!, 0);
                 theme.map.region(c, frameNow, shapes[st.level(frameNow.view)].fill, shapes[st.level(frameNow.view)].outline, p.reveal!, 0);
               },
             },
