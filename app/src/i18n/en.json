@@ -2165,5 +2165,20 @@
     "show": "Show translation",
     "hide": "Hide translation",
     "hint": "Translate the texts into {{language}} to read them. The translation is kept in the project; the video's text does not change."
+  },
+  "extend": {
+    "warning": "It came out {{voiced}} of {{target}}: the video is shorter than planned.",
+    "open": "Extend to duration",
+    "title": "Extend to duration",
+    "summary": "The voice-over is {{voiced}} of {{target}}, {{missing}} is missing (about {{words}} words).",
+    "modeParagraphs": "A small shortfall: new paragraphs go into the middle chapters.",
+    "modeChapters": "A large shortfall: new chapters go between existing ones.",
+    "stepParagraphs_one": "Chapter {{chapter}} “{{title}}”: +{{count}} paragraph (~{{words}} words)",
+    "stepParagraphs_other": "Chapter {{chapter}} “{{title}}”: +{{count}} paragraphs (~{{words}} words)",
+    "stepChapter": "A new chapter between chapters {{a}} and {{b}} (~{{words}} words)",
+    "finaleKept": "The finale stays as it is. Only the new paragraphs are voiced; a version of the script is saved first.",
+    "nothing": "Nothing to add.",
+    "progress": "{{done}} of {{total}} done…",
+    "run": "Extend"
   }
 }

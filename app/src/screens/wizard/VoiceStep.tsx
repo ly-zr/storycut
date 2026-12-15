@@ -40,6 +40,8 @@ import { requireClient, useEngine } from "../../state/engineStore";
 import { usePronunciation } from "../../state/pronunciationStore";
 import { useProject } from "../../state/projectStore";
 import { ImportVoiceButton } from "./ImportVoiceButton";
+import { ExtendDialog } from "../../components/ExtendDialog";
+import { needsExtension, shortfall } from "../../lib/extend";
 import { JobLine } from "./JobLine";
 import { ClickableText, PronunciationCard, StressCard, WordEditor } from "./Pronunciation";
 
@@ -63,6 +65,7 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const [extending, setExtending] = useState(false);
 
   useEffect(() => {
     if (!client?.capabilities.voice || !client.ttsVoices) return;
@@ -168,6 +171,16 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
     }
   };
 
+  const gap = working === 0 ? shortfall(project) : null;
+  /** Voices only the paragraphs "Extend to duration" wrote. */
+  const voiceNew = async (ids: string[]) => {
+    const context = await freshContext();
+    const fresh = useProject.getState().project;
+    const wanted = new Set(ids);
+    const added = (fresh ? scriptOf(fresh).chapters.flatMap((c) => c.paragraphs) : []).filter((p) => wanted.has(p.id));
+    for (const paragraph of added) await voiceParagraph(paragraph, context);
+  };
+
   const timings = client.capabilities.wordTimings ? timingProgress(paragraphs) : null;
   const unaligned = paragraphs.filter((p, i) => needsTimings(p, statuses[i]!));
   const aligning = paragraphs.filter((p) => p.audio?.align_job_id).length;
@@ -244,6 +257,20 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
           </button>
         </div>
       )}
+      {gap && needsExtension(gap) && (
+        <div className="row note warn">
+          <span className="grow">
+            {t("extend.warning", {
+              voiced: formatDuration(gap.voicedS * 1_000_000),
+              target: formatDuration(gap.targetS * 1_000_000),
+            })}
+          </span>
+          <button className="btn small primary" onClick={() => setExtending(true)}>
+            {t("extend.open")}
+          </button>
+        </div>
+      )}
+      {extending && <ExtendDialog onClose={() => setExtending(false)} onVoice={voiceNew} />}
       {error && <JobLine error={error} />}
 
       {script.chapters.map((chapter, index) => (

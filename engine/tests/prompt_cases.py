@@ -96,6 +96,35 @@ CASES: list[tuple[str, str, dict[str, Any]]] = [
         {"topic": TOPIC, "concept": CONCEPT, "chapter_index": 2, "previous_ending": "И тогда…"},
     ),
     ("rewrite", "ru", {"mode": "shorten", "text": "Текст.", "context": "Фильм"}),
+    # "Extend to duration": new paragraphs inside a chapter and a new chapter between two.
+    (
+        "extend",
+        "ru",
+        {
+            "topic": TOPIC,
+            "narration": NARRATION_RATE,
+            "concept": CONCEPT,
+            "mode": "paragraphs",
+            "chapter_index": 1,
+            "count": 2,
+            "words": 180,
+            "before": "Корабли поползли по брёвнам.",
+            "after": "К утру флот стоял в Золотом Роге.",
+        },
+    ),
+    (
+        "extend",
+        "en",
+        {
+            "topic": TOPIC,
+            "narration": NARRATION,
+            "concept": CONCEPT,
+            "mode": "chapter",
+            "after_chapter_index": 0,
+            "words": 600,
+            "before": "The chain held.",
+        },
+    ),
     (
         "storyboard",
         "de",
@@ -342,6 +371,8 @@ def render_case(kind: str, language: str, params: dict[str, Any]) -> list[str]:
         prompt = writing.merge_prompt(params)
     elif kind == "chapter":
         prompt = writing.chapter_prompt(params)[0]
+    elif kind == "extend":
+        prompt = writing.extend_prompt(params)[0]
     elif kind == "storyboard":
         prompt = storyboard.describe_prompt(params)
     elif kind == "overlays":

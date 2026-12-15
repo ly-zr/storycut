@@ -372,6 +372,105 @@
   ]
  },
  {
+  "kind": "extend",
+  "language": "ru",
+  "params": {
+   "topic": {
+    "title": "Падение Константинополя",
+    "summary": "1453",
+    "hook": "Конец империи"
+   },
+   "narration": {
+    "genre": "top_n",
+    "pace": "fast",
+    "duration_min": 33,
+    "words_per_minute": 128
+   },
+   "concept": {
+    "title": "Последний день Византии",
+    "logline": "Город держится 53 дня.",
+    "angle": "Глазами защитников",
+    "chapters": [
+     {
+      "title": "Цепь",
+      "beats": [
+       "Цепь через Золотой Рог",
+       "Флот Мехмеда"
+      ]
+     },
+     {
+      "title": "Корабли по суше",
+      "beats": [
+       "Волок"
+      ]
+     },
+     {
+      "title": "Штурм",
+      "beats": []
+     }
+    ]
+   },
+   "mode": "paragraphs",
+   "chapter_index": 1,
+   "count": 2,
+   "words": 180,
+   "before": "Корабли поползли по брёвнам.",
+   "after": "К утру флот стоял в Золотом Роге."
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in Russian, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\n\nNarration parameters:\n- genre: top n\n- style: dramatic\n- mood: epic\n- speech rate: ~128 words per minute (the narrator's voice)\n- audience: general\n- duration: 33 minutes (~4224 words)\n- structure: a countdown list: after a short introduction, each chapter is one item, from the last place to the first; every item has its own mini-story with a striking fact, and its chapter starts with its number\n- opening: open with a promise: what the list is about and a hint at the surprising number one\n- ending: make the first place the strongest item, then close with a short conclusion\n\nThe video: \"Последний день Византии\" — Город держится 53 дня.\nAngle: Глазами защитников\n\nOutline of all chapters:\n1. Цепь: Цепь через Золотой Рог; Флот Мехмеда\n2. Корабли по суше: Волок\n3. Штурм: \n\nThe voice-over came out shorter than the planned duration, so the script needs more text.\nWrite 2 new paragraph(s), about 180 words in all, to insert inside chapter 2 of 3, \"Корабли по суше\", between the text before and the text after. They deepen this chapter: concrete details, context, a vivid episode or a fact that fits its beats, without moving the story past the text after.\n\nRequirements:\n- It is read aloud: 128 words per minute.\n- The same voice, style and tone as the rest of the script: it must read as if it had always\n  been there, joining the text before and the text after smoothly.\n- Do not repeat what the script already tells and do not touch the ending of the video.\n- Use well-known, checkable facts about the topic; do not invent facts.\n- Spoken language for a voice-over: clear sentences, no headings, lists, stage\n  directions or emojis. Write numbers and dates the way they are read.\n- Split the text into paragraphs of 2–5 sentences; one paragraph is one thought.\n- When a person or a document is quoted word for word, wrap only the quoted words in\n  [[voice:quote]]…[[/voice]]: another voice reads them. Use it for real quotations only.\n\nThe text before the insertion:\n\"\"\"\nКорабли поползли по брёвнам.\n\"\"\"\n\nThe text after the insertion:\n\"\"\"\nК утру флот стоял в Золотом Роге.\n\"\"\"\n\nAnswer in JSON:\n{\"paragraphs\": [\"first new paragraph\", \"...\"]}"
+  ]
+ },
+ {
+  "kind": "extend",
+  "language": "en",
+  "params": {
+   "topic": {
+    "title": "Падение Константинополя",
+    "summary": "1453",
+    "hook": "Конец империи"
+   },
+   "narration": {
+    "genre": "top_n",
+    "pace": "fast",
+    "duration_min": 33
+   },
+   "concept": {
+    "title": "Последний день Византии",
+    "logline": "Город держится 53 дня.",
+    "angle": "Глазами защитников",
+    "chapters": [
+     {
+      "title": "Цепь",
+      "beats": [
+       "Цепь через Золотой Рог",
+       "Флот Мехмеда"
+      ]
+     },
+     {
+      "title": "Корабли по суше",
+      "beats": [
+       "Волок"
+      ]
+     },
+     {
+      "title": "Штурм",
+      "beats": []
+     }
+    ]
+   },
+   "mode": "chapter",
+   "after_chapter_index": 0,
+   "words": 600,
+   "before": "The chain held."
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in English, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Video topic: Падение Константинополя — 1453 — Hook: Конец империи\n\nNarration parameters:\n- genre: top n\n- style: dramatic\n- mood: epic\n- pace: fast (~165 words per minute)\n- audience: general\n- duration: 33 minutes (~5445 words)\n- structure: a countdown list: after a short introduction, each chapter is one item, from the last place to the first; every item has its own mini-story with a striking fact, and its chapter starts with its number\n- opening: open with a promise: what the list is about and a hint at the surprising number one\n- ending: make the first place the strongest item, then close with a short conclusion\n\nThe video: \"Последний день Византии\" — Город держится 53 дня.\nAngle: Глазами защитников\n\nOutline of all chapters:\n1. Цепь: Цепь через Золотой Рог; Флот Мехмеда\n2. Корабли по суше: Волок\n3. Штурм: \n\nThe voice-over came out shorter than the planned duration, so the script needs more text.\nWrite a new chapter of about 600 words to insert between chapter 1 \"Цепь\" and chapter 2 \"Корабли по суше\". It tells a part of the story the outline skips: an episode, context or turn that belongs between them. Give it a short title and 2–4 key beats. End it so that the next chapter follows naturally.\n\nRequirements:\n- It is read aloud: 165 words per minute.\n- The same voice, style and tone as the rest of the script: it must read as if it had always\n  been there, joining the text before and the text after smoothly.\n- Do not repeat what the script already tells and do not touch the ending of the video.\n- Use well-known, checkable facts about the topic; do not invent facts.\n- Spoken language for a voice-over: clear sentences, no headings, lists, stage\n  directions or emojis. Write numbers and dates the way they are read.\n- Split the text into paragraphs of 2–5 sentences; one paragraph is one thought.\n- When a person or a document is quoted word for word, wrap only the quoted words in\n  [[voice:quote]]…[[/voice]]: another voice reads them. Use it for real quotations only.\n\nThe text before the insertion:\n\"\"\"\nThe chain held.\n\"\"\"\n\nThe text after the insertion:\n\"\"\"\n(the end of the chapter)\n\"\"\"\n\nAnswer in JSON:\n{\"title\": \"the new chapter title\", \"beats\": [\"key beat\", \"...\"], \"paragraphs\": [\"first paragraph\", \"...\"]}"
+  ]
+ },
+ {
   "kind": "storyboard",
   "language": "de",
   "params": {
