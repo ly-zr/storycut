@@ -435,3 +435,91 @@ def test_custom_text_service(mocked_client: TestClient) -> None:
         assert "custom_lm_studio" not in {e["id"] for e in state["settings"]["llm"]}
         bad = {**settings, "custom_llm": [{"id": "x", "name": "n", "base_url": "ftp://a"}]}
         assert client.put("/api/providers/settings", json=bad).status_code == 422
+
+
+async def test_busy_service_is_asked_again() -> None:
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        if len(calls) < 3:
+            return httpx.Response(503, json={"error": {"message": "The model is overloaded."}})
+        return gemini_answer("ok")
+
+    text, provider = await make_chain(handler).generate([{"role": "user", "content": "x"}])
+    assert (text, provider) == ("ok", "gemini")
+    assert len(calls) == 3
+
+
+async def test_overloaded_default_model_is_swapped_for_this_request() -> None:
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(
+                200,
+                json={
+                    "models": [
+                        {"name": f"models/{m}", "supportedGenerationMethods": ["generateContent"]}
+                        for m in ("gemini-flash-latest", "gemini-2.5-flash")
+                    ]
+                },
+            )
+        model = request.url.path.rsplit("/", 1)[-1].split(":")[0]
+        seen.append(model)
+        if model == "gemini-flash-latest":
+            return httpx.Response(503, json={"error": {"status": "UNAVAILABLE"}})
+        return gemini_answer("ok")
+
+    chain = make_chain(handler)
+    assert (await chain.generate([{"role": "user", "content": "x"}]))[0] == "ok"
+    assert seen == ["gemini-flash-latest"] * 3 + ["gemini-2.5-flash"]
+    # Not remembered: the next request tries the default model first again.
+    await chain.generate([{"role": "user", "content": "x"}])
+    assert seen[4] == "gemini-flash-latest"
+
+
+async def test_402_is_a_billing_error_with_its_text_in_the_job() -> None:
+    from storycut_engine.providers.limits import reset_reporter, set_reporter
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "mistral" in str(request.url):
+            return httpx.Response(402, json={"message": "You need a subscription"})
+        return openai_answer("ok")
+
+    settings = ProviderSettings(
+        llm=[ChainEntry(id="mistral", enabled=True), ChainEntry(id="groq", enabled=True)]
+    )
+    reported: list[Any] = []
+    token = set_reporter(lambda label, fallbacks: reported.append(fallbacks))
+    try:
+        chain = make_chain(handler, settings, {"mistral": "m", "groq": "g"})
+        assert (await chain.generate([{"role": "user", "content": "x"}]))[1] == "groq"
+    finally:
+        reset_reporter(token)
+    assert reported[0][0]["provider"] == "mistral"
+    assert reported[0][0]["kind"] == "billing"
+    assert "You need a subscription" in reported[0][0]["message"]
+
+
+async def test_settings_check_sends_a_real_request() -> None:
+    from storycut_engine.providers.base import HealthStatus
+    from storycut_engine.providers.llm.base import probe
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(200, json={"data": [{"id": "mistral-medium-latest"}]})
+        return httpx.Response(402, json={"message": "You need a subscription"})
+
+    provider = build_llm_providers(httpx.AsyncClient(transport=httpx.MockTransport(handler)))[
+        "mistral"
+    ]
+    status = await provider.health(key="m", options={})
+    assert status.ok
+    checked = await probe(provider, "m", {}, status)
+    assert not checked.ok and checked.message.startswith("billing:")
+    assert "You need a subscription" in checked.message
+    # A failed list check is returned as it is, without a generation.
+    assert await probe(provider, "m", {}, HealthStatus(ok=False, message="x")) == HealthStatus(
+        ok=False, message="x"
+    )

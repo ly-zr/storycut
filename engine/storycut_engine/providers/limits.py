@@ -50,7 +50,11 @@ def report_worker(label: str, passed: list[ProviderError] | None = None) -> None
     reporter = _reporter.get()
     if reporter is None:
         return
-    fallbacks = [{"provider": e.provider, "kind": e.kind} for e in passed or []]
+    # The real error text goes along for the job card's tooltip ("HTTP 402: You need a
+    # subscription…"), so the user sees why a provider was passed over.
+    fallbacks = [
+        {"provider": e.provider, "kind": e.kind, "message": e.message[:300]} for e in passed or []
+    ]
     reporter(label, fallbacks)
 
 

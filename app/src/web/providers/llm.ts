@@ -24,7 +24,7 @@ export interface GenerateOptions {
   signal?: AbortSignal;
 }
 
-export type ErrorKind = "no_key" | "auth" | "quota" | "unavailable" | "bad_request" | "bad_response";
+export type ErrorKind = "no_key" | "auth" | "billing" | "quota" | "unavailable" | "bad_request" | "bad_response";
 
 export class ProviderError extends Error {
   constructor(
@@ -47,11 +47,27 @@ type FetchFn = typeof fetch;
 
 export function classify(status: number): ErrorKind {
   if (status === 401 || status === 403) return "auth";
+  // 402: the account has no plan or budget for this API (Mistral without the free
+  // "Experiment" plan answers "You need a subscription to access this API").
+  if (status === 402) return "billing";
   if (status === 429) return "quota";
   if (status >= 500 || status === 404 || status === 408) return "unavailable";
   return "bad_request";
 }
 
+/** Seconds to wait before asking an overloaded service again (Gemini 503 "overloaded"). */
+export const RETRY_DELAYS_S: number[] = [3, 8];
+const TRANSIENT_STATUS = new Set([500, 502, 503, 504]);
+
+function pause(seconds: number, signal?: AbortSignal | null): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const timer = setTimeout(resolve, seconds * 1000);
+    signal?.addEventListener("abort", () => (clearTimeout(timer), reject(signal.reason)), { once: true });
+  });
+}
+
+/** Fetches JSON; a busy service (HTTP 500/502/503/504) is asked again after a short pause. */
 async function call(
   fetchFn: FetchFn,
   provider: string,
@@ -59,12 +75,17 @@ async function call(
   init: RequestInit,
 ): Promise<Record<string, unknown>> {
   let response: Response;
-  try {
-    response = await fetchFn(url, init);
-  } catch (error) {
-    if (init.signal?.aborted) throw error;
-    // In a browser a CORS refusal looks the same as a network failure.
-    throw new ProviderError(provider, "unavailable", `network error: ${String(error)}`);
+  for (let attempt = 0; ; attempt++) {
+    try {
+      response = await fetchFn(url, init);
+    } catch (error) {
+      if (init.signal?.aborted) throw error;
+      // In a browser a CORS refusal looks the same as a network failure.
+      throw new ProviderError(provider, "unavailable", `network error: ${String(error)}`);
+    }
+    if (!TRANSIENT_STATUS.has(response.status) || attempt >= RETRY_DELAYS_S.length) break;
+    console.warn(`${provider}: HTTP ${response.status}, retrying`);
+    await pause(RETRY_DELAYS_S[attempt]!, init.signal);
   }
   if (!response.ok) {
     const text = (await response.text().catch(() => "")).slice(0, 300).replace(/\n/g, " ");
@@ -127,6 +148,11 @@ export function isModelGone(error: ProviderError): boolean {
   );
 }
 
+/** The service is busy with this model right now (after the retries of `call`). */
+export function isOverloaded(error: ProviderError): boolean {
+  return error.kind === "unavailable" && /HTTP 50[234]|overloaded|high demand|UNAVAILABLE/i.test(error.detail);
+}
+
 /** Models an error message suggests instead ("please use models/gemini-…"). */
 export function suggestedModels(detail: string): string[] {
   return [...detail.matchAll(/models\/([\w.-]+[\w])/g)].map((m) => m[1]!);
@@ -149,18 +175,24 @@ export class AutoModel {
     return options.model || this.picked.get(key) || this.info.default_model || "";
   }
 
-  /** Runs `call` with the model; once more with an available one if a default model is gone. */
+  /**
+   * Runs `call` with the model; with available ones if a default model is gone. An overloaded
+   * default model is swapped for this request only: the default comes back once it is free.
+   */
   async run<T>(options: LlmOptions, key: string, call: (model: string) => Promise<T>): Promise<T> {
     let model = this.current(options, key);
     const tried: string[] = [];
+    let gone = false;
     let models: string[] | null = null;
     for (;;) {
       try {
         const result = await call(model);
-        if (tried.length) this.picked.set(key, model);
+        if (gone) this.picked.set(key, model);
         return result;
       } catch (error) {
-        if (options.model || !(error instanceof ProviderError) || !isModelGone(error)) throw error;
+        if (options.model || !(error instanceof ProviderError)) throw error;
+        if (isModelGone(error)) gone = true;
+        else if (!isOverloaded(error)) throw error;
         tried.push(model);
         if (tried.length >= MAX_MODEL_TRIES) throw error;
         models ??= await this.list(key);
@@ -168,7 +200,7 @@ export class AutoModel {
         // A model the service itself suggests comes first, if the key can use it.
         const next = pickModel(left, [...suggestedModels(error.detail), ...this.preferred], this.prefer);
         if (!next) throw error;
-        console.warn(`${this.info.id}: model ${model} is gone, trying ${next}`);
+        console.warn(`${this.info.id}: model ${model} failed (${error.detail.slice(0, 120)}), trying ${next}`);
         model = next;
       }
     }
@@ -762,4 +794,27 @@ export function parseManual<T>(text: string, validate: Validator<T>, plain?: (te
     const detail = (error instanceof Error ? error.message : String(error)).slice(0, 500);
     throw new ProviderError("manual", "bad_response", `the pasted answer is not the expected JSON: ${detail}`);
   }
+}
+
+// -- a real request for the Settings check -------------------------------------------------
+const PROBE: Message[] = [{ role: "user", content: "Reply with the single word: OK" }];
+
+/**
+ * Checks that the service really generates text, not only lists its models (twin of
+ * `probe` in engine/storycut_engine/providers/llm/base.py). An empty or odd answer still
+ * proves the service generates, so only refusals fail the check.
+ */
+export async function probe(provider: LlmProvider, key: string | null, options: LlmOptions, status: HealthStatus): Promise<HealthStatus> {
+  if (!status.ok) return status;
+  try {
+    await provider.generate(PROBE, key, options, { temperature: 0, maxTokens: 256 });
+  } catch (error) {
+    if (!(error instanceof ProviderError) || error.kind === "bad_response") return status;
+    return {
+      ok: false,
+      message: `${error.kind}: the model list answers, but generation fails: ${error.detail}`,
+      models: status.models,
+    };
+  }
+  return status;
 }

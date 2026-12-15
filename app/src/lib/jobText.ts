@@ -61,6 +61,11 @@ const PATTERNS: Pattern[] = [
   { re: whole("(\\d+) state\\(s\\)"), key: "states", args: (m) => ({ count: Number(m[1]) }) },
   { re: whole("scene (\\d+)/(\\d+)"), key: "sceneOf", args: (m) => ({ n: Number(m[1]), total: Number(m[2]) }) },
   { re: whole("chapter (\\d+)/(\\d+)"), key: "chapterOf", args: (m) => ({ n: Number(m[1]), total: Number(m[2]) }) },
+  {
+    re: whole("fragment (\\d+)/(\\d+) · ([\\d.]+)x real time · ~(\\d+) min left"),
+    key: "fragmentSpeed",
+    args: (m) => ({ n: Number(m[1]), total: Number(m[2]), speed: m[3]!, minutes: Number(m[4]) }),
+  },
   { re: whole("fragment (\\d+)/(\\d+)"), key: "fragmentOf", args: (m) => ({ n: Number(m[1]), total: Number(m[2]) }) },
   { re: whole("step (\\d+)/(\\d+)"), key: "stepOf", args: (m) => ({ n: Number(m[1]), total: Number(m[2]) }) },
 ];
@@ -97,7 +102,7 @@ const PROVIDER_NAMES: Record<string, string> = {
   cloudflare: "Cloudflare FLUX",
   kie_image: "kie.ai",
 };
-const FALLBACK_KINDS = ["quota", "unavailable", "auth", "no_key"];
+const FALLBACK_KINDS = ["quota", "unavailable", "auth", "billing", "no_key"];
 
 /**
  * Who runs a job and who was passed over (ADR 0092):
@@ -110,4 +115,12 @@ export function workerText(job: Pick<Job, "worker" | "fallbacks">, t: TFunction)
   );
   const worker = t("jobs.worker", { worker: job.worker });
   return [...skipped, worker].join(" · ");
+}
+
+/** The real error text of every provider passed over, one per line: the tooltip of workerText. */
+export function fallbackDetails(job: Pick<Job, "fallbacks">): string {
+  return (job.fallbacks ?? [])
+    .filter((f) => f.message)
+    .map((f) => `${PROVIDER_NAMES[f.provider] ?? f.provider}: ${f.message}`)
+    .join("\n");
 }

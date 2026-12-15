@@ -15,7 +15,7 @@ from .base import Progress, RecognizedWord, SttProvider
 log = logging.getLogger(__name__)
 
 # Errors after which the next provider is tried; a broken file fails everywhere.
-_FALLBACK = {"no_key", "auth", "quota", "unavailable"}
+_FALLBACK = {"no_key", "auth", "billing", "quota", "unavailable"}
 
 
 class SttChain:

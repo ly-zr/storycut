@@ -52,6 +52,10 @@ class ChainEntry(BaseModel):
     model: str = ""  # empty: the provider's default
     base_url: str = ""  # for local servers (Ollama)
     server_dir: str = ""  # folder of a local server StoryCut starts itself (ACE-Step)
+    # Chatterbox (ADR 0095): text chunk size of one generation (0: the default) and how many
+    # requests the server gets at once (2 is experimental: may run out of VRAM on 6 GB).
+    chunk_chars: int = Field(0, ge=0, le=1000)
+    parallel: int = Field(1, ge=1, le=2)
 
 
 CUSTOM_PREFIX = "custom_"

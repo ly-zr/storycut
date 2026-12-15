@@ -148,9 +148,33 @@ def test_settings_clone_and_voice_job(tmp_path: Path) -> None:
         client.headers["Authorization"] = f"Bearer {TOKEN}"
         state = client.get("/api/providers").json()
         assert state["settings"]["tts"] == [
-            {"id": "chatterbox", "enabled": False, "model": "", "base_url": "", "server_dir": ""},
-            {"id": "kokoro", "enabled": False, "model": "", "base_url": "", "server_dir": ""},
-            {"id": "google_tts", "enabled": False, "model": "", "base_url": "", "server_dir": ""},
+            {
+                "id": "chatterbox",
+                "enabled": False,
+                "model": "",
+                "base_url": "",
+                "server_dir": "",
+                "chunk_chars": 0,
+                "parallel": 1,
+            },
+            {
+                "id": "kokoro",
+                "enabled": False,
+                "model": "",
+                "base_url": "",
+                "server_dir": "",
+                "chunk_chars": 0,
+                "parallel": 1,
+            },
+            {
+                "id": "google_tts",
+                "enabled": False,
+                "model": "",
+                "base_url": "",
+                "server_dir": "",
+                "chunk_chars": 0,
+                "parallel": 1,
+            },
         ]
         assert "chatterbox" in {p["id"] for p in state["providers"]}
         # Disabled: no voices, no requests to the server.
@@ -238,3 +262,124 @@ def test_long_sample_is_trimmed(tmp_path: Path) -> None:
     with wave.open(io.BytesIO(data)) as w:
         assert w.getnchannels() == 1
         assert abs(w.getnframes() / w.getframerate() - SAMPLE_SECONDS) < 0.5
+
+
+async def test_chunk_size_and_parallel_requests_follow_the_settings() -> None:
+    import asyncio
+
+    from storycut_engine.providers.tts.chatterbox import CHUNK_CHARS, chunk_chars, parallel_requests
+
+    assert chunk_chars({}) == CHUNK_CHARS == 400
+    assert chunk_chars({"chunk_chars": "90"}) == 150
+    assert chunk_chars({"chunk_chars": "9000"}) == 600
+    assert chunk_chars({"chunk_chars": "x"}) == CHUNK_CHARS
+    assert parallel_requests({}) == 1 and parallel_requests({"parallel": "5"}) == 2
+
+    active = 0
+    peak = 0
+    sizes: list[int] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal active, peak
+        if request.url.path == "/api/model-info":
+            return httpx.Response(200, json={"loaded": True, "supports_multilingual": True})
+        sizes.append(json.loads(request.content)["chunk_size"])
+        active += 1
+        peak = max(peak, active)
+        await asyncio.sleep(0.02)
+        active -= 1
+        return httpx.Response(200, content=make_wav(0.5, 24000))
+
+    options = {"base_url": "", "chunk_chars": "500", "parallel": "1"}
+    tts = ChatterboxProvider(
+        httpx.AsyncClient(transport=httpx.MockTransport(handler)), lambda: options
+    )
+    await asyncio.gather(*(tts.synthesize("Hi.", "p:A.wav") for _ in range(4)))
+    assert peak == 1 and sizes == [500] * 4
+    options["parallel"] = "2"
+    await asyncio.gather(*(tts.synthesize("Hi.", "p:A.wav") for _ in range(4)))
+    assert peak == 2
+
+
+async def test_health_warns_when_the_model_runs_on_the_cpu() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "loaded": True,
+                "type": "multilingual",
+                "device": "cpu",
+                "supports_multilingual": True,
+            },
+        )
+
+    tts = ChatterboxProvider(httpx.AsyncClient(transport=httpx.MockTransport(handler)), lambda: {})
+    health = await tts.health()
+    assert health.ok and health.warning == "cpu"
+    assert (await provider(FakeChatterbox()).health()).warning == ""
+
+
+async def test_other_gpu_servers_unload_their_models() -> None:
+    from storycut_engine.models.gpu_servers import free_gpu_servers
+    from storycut_engine.providers.settings import ChainEntry, ProviderSettings
+
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(f"{request.method} {request.url.port}{request.url.path}")
+        if request.url.path == "/api/ps":
+            return httpx.Response(200, json={"models": [{"name": "qwen3:8b"}]})
+        if request.url.port == 7860:
+            raise httpx.ConnectError("not running")
+        return httpx.Response(200, json={})
+
+    settings = ProviderSettings(
+        llm=[ChainEntry(id="ollama", enabled=True)],
+        image=[ChainEntry(id="comfyui", enabled=True), ChainEntry(id="a1111", enabled=True)],
+        video=[],
+    )
+    freed = await free_gpu_servers(
+        httpx.AsyncClient(transport=httpx.MockTransport(handler)), settings
+    )
+    assert freed == ["ollama:qwen3:8b", "comfyui"]
+    assert seen == [
+        "GET 11434/api/ps",
+        "POST 11434/api/generate",
+        "POST 8188/free",
+        "POST 7860/sdapi/v1/unload-checkpoint",
+    ]
+    # Disabled servers are not asked.
+    seen.clear()
+    off = ProviderSettings(llm=[ChainEntry(id="ollama", enabled=False)], image=[], video=[])
+    assert (
+        await free_gpu_servers(httpx.AsyncClient(transport=httpx.MockTransport(handler)), off) == []
+    )
+    assert seen == []
+
+
+def test_speed_meter_measures_throughput_and_eta() -> None:
+    from storycut_engine.pipeline import voice
+
+    now = [100.0]
+    meter = voice.SpeedMeter(clock=lambda: now[0])
+    assert meter.rates("chatterbox") is None
+    # Two fragments of 200 characters, 10 s of audio each, 20 s of work each.
+    now[0] = 120.0
+    meter.record("chatterbox", 200, 10.0, started=100.0)
+    now[0] = 140.0
+    meter.record("chatterbox", 200, 10.0, started=120.0)
+    # A pause between voice-overs is not counted as work.
+    now[0] = 1000.0
+    meter.record("chatterbox", 200, 10.0, started=980.0)
+    chars_s, audio_s = meter.rates("chatterbox") or (0, 0)
+    assert chars_s == pytest.approx(10.0) and audio_s == pytest.approx(0.5)
+
+    old = voice.SPEED
+    voice.SPEED = meter
+    try:
+        assert voice.speed_message(3, 12, "chatterbox", 6000) == (
+            "fragment 3/12 · 0.5x real time · ~10 min left"
+        )
+        assert voice.speed_message(1, 2, "edge", 100) == "fragment 1/2"
+    finally:
+        voice.SPEED = old
