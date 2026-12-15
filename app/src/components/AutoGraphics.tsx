@@ -22,6 +22,7 @@ import {
 } from "../motion/autoplace";
 import { requireClient } from "../state/engineStore";
 import { useProject } from "../state/projectStore";
+import { loadMaps } from "../motion/graphics";
 import { NumberField } from "./NumberField";
 
 interface AutoPlaceState {
@@ -37,8 +38,15 @@ const useAutoPlace = create<AutoPlaceState>((set) => ({ waiting: false, report: 
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** Places the suggestions on the timeline, as one undo step. */
+/**
+ * Places the suggestions on the timeline, as one undo step; the map data comes first, so that a
+ * map whose place is not found is left out (ADR 0091).
+ */
 function place(): void {
+  void loadMaps().then(placeNow, placeNow);
+}
+
+function placeNow(): void {
   const { project, edit } = useProject.getState();
   if (!project) return;
   let report: AutoPlaceState["report"] = null;

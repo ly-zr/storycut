@@ -1411,7 +1411,9 @@
       "times": "Moments they appear, s",
       "points_a": "Points of A",
       "points_b": "Points of B",
-      "view": "Map view"
+      "view": "Map view",
+      "highlight": "Highlight",
+      "tilt": "Tilt"
     },
     "addHint": "Add to the \"Text and graphics\" track at the playhead",
     "libraryHint": "Click a template to put it at the playhead. Edit its texts in the inspector; length and fades work as for any clip.",
@@ -1436,9 +1438,9 @@
       "steps": "One step per line, or in one line with →. Several causes of one step are joined by “ + ”. The last step stands out unless * marks another.",
       "area": "Left, top, width and height, in per cent of the frame.",
       "point": "Where the arrow points: left and top, in per cent of the frame. The label places itself, towards the middle.",
-      "regions": "One a line: a name or a code (FRA). \"Label — country\" to write it differently.",
+      "regions": "One a line: a country (a name or a code, FRA), region, state or island. \"Label — name\" to write it differently.",
       "places": "One a line: \"City\", \"Label — city\" or \"Label — latitude, longitude\". A sign goes first in brackets: [battle], [flag], [fort], [capital], [port], [death], [fire], [danger], [treaty], [star].",
-      "target": "A city or a country; \"latitude, longitude\" works too.",
+      "target": "A city, country, region, state, island, peninsula, sea or a historical name; \"latitude, longitude\" works too.",
       "map_date": "Empty: present-day borders. A year or a date (1812, 24.06.1812, 44 BC): the states of that date, from OpenHistoricalMap.",
       "date_before": "A year or a date (1801, 24.06.1812, 44 BC); written under the title.",
       "date_after": "The borders change to this date. Countries in the list: names of that time or present-day ones (France in 1812 is the French Empire).",
@@ -1451,7 +1453,9 @@
       "units": "Up to twelve, one unit a line: \"Side | arm | name | x y > x y > . > x y\". x y are km east and north of the battlefield: first where it stands, then where it goes in each phase; . holds it for a phase, × at the end routs it. The first side is ours, the second the enemy. Arms: infantry, cavalry (armour), artillery, fleet, aviation.",
       "times": "Comma-separated seconds from the clip start, when the narrator names each item (a list item, a place or a route). The AI director fills them; empty spreads them evenly.",
       "points_a": "One point a line",
-      "points_b": "One point a line"
+      "points_b": "One point a line",
+      "tilt": "0 is seen from above, 50 the usual tilt, 100 steep.",
+      "highlight": "Outline is for a country, region, state or island; a place without an outline gets a circle."
     },
     "position": {
       "x": "Left, %",
@@ -1507,6 +1511,11 @@
       "view": {
         "flat": "From above",
         "tilt": "Tilted"
+      },
+      "highlight": {
+        "point": "Point",
+        "circle": "Circle",
+        "outline": "Territory outline"
       }
     },
     "unitsUnreadable": "These lines cannot be read: {{lines}}. Write \"Side | arm | name | x y > x y\".",

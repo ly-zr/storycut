@@ -279,9 +279,10 @@ export type TemplateCategory = "dates" | "text" | "maps" | "data" | "schemes" | 
  * (a name or "lat, lon"), places a list of them, one a line ("Name — lookup or lat, lon");
  * regions a list of countries by name or code; routes a list of routes, one a line ("Name: Stop >
  * Stop ~ Stop", ADR 0026); battle a list of units, one a line ("Side | arm | name | x y > x y",
- * ADR 0029); choice one of `options` (the first is the default).
+ * ADR 0029); choice one of `options` (the first is the default); range a number in `range` (a
+ * slider, ADR 0091).
  */
-export type ParamKind = "text" | "multiline" | "point" | "area" | "place" | "places" | "regions" | "routes" | "battle" | "choice";
+export type ParamKind = "text" | "multiline" | "point" | "area" | "place" | "places" | "regions" | "routes" | "battle" | "choice" | "range";
 
 export interface ParamSpec {
   key: string;
@@ -290,6 +291,8 @@ export interface ParamSpec {
   max: number;
   /** Values of a choice; the first is the default. */
   options?: readonly string[];
+  /** Lowest and highest value of a range (the default is the lowest). */
+  range?: readonly [number, number];
 }
 
 export type TemplateParams = Readonly<Record<string, string>>;

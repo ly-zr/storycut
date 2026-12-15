@@ -10,6 +10,9 @@ import {
   countryFrame,
   findCountry,
   findPlace,
+  findTerritory,
+  territoryFrame,
+  territoryLevel,
   mapData,
   newPath,
   reliefImage,
@@ -37,7 +40,7 @@ import { parseRoutes, pointAt, routeLength, routeShapes, routesBounds, type Rout
 import { ERA_CHOICE, resolveEra } from "../army/era";
 import { silhouette, type Arm } from "../army/silhouettes";
 import { drawIcon, type MapIcon } from "../map/icons";
-import { MAP_VIEWS, tiltPoint, tiltedLayer, type MapView } from "../map/tilt";
+import { MAP_VIEWS, TILT_ZOOM, tiltPoint, tiltZoomOf, tiltedLayer, type MapView } from "../map/tilt";
 import { pathHead, polylineShare } from "../themes/shared";
 import {
   emptyBounds,
@@ -118,13 +121,15 @@ export interface MapStage {
   bounds: Record<"coarse" | "fine", Bounds>;
   /** Seen from above, or tilted (ADR 0085). */
   view: MapView;
+  /** How steeply a tilted view is tilted: the zoom of its bottom row over the top one. */
+  tilt: number;
   /** Where a point of the map is on screen in a view, the tilt included. */
   point(v: View, x: number, y: number): [number, number];
   /** Where a point of the map is on screen at template time t. */
   screen(t: number, x: number, y: number): [number, number];
 }
 
-export function stage(d: MapData | null, camera: Camera, end: number, lang: string, history?: StageHistory | null, mapView: MapView = "flat"): MapStage {
+export function stage(d: MapData | null, camera: Camera, end: number, lang: string, history?: StageHistory | null, mapView: MapView = "flat", tilt = TILT_ZOOM): MapStage {
   const bounds = { coarse: emptyBounds(), fine: emptyBounds() };
   const steps = new Set<number>();
   const level = (v: View) => (v.w < FINE_BELOW ? "fine" : "coarse");
@@ -146,12 +151,13 @@ export function stage(d: MapData | null, camera: Camera, end: number, lang: stri
   const past = history ? history.when.map((w) => bordersPath(history.borders, w, all, d?.coarse ?? null)) : [];
   const point = (v: View, x: number, y: number): [number, number] => {
     const [sx, sy] = toScreen(v, x, y);
-    return mapView === "tilt" ? tiltPoint(sx, sy) : [sx, sy];
+    return mapView === "tilt" ? tiltPoint(sx, sy, tilt) : [sx, sy];
   };
   return {
     level,
     bounds,
     view: mapView,
+    tilt,
     point,
     screen: (t, x, y) => point(camera(t), x, y),
     frameAt(t) {
@@ -214,6 +220,7 @@ export const baseLayer = (theme: Theme, st: MapStage, end: number): Layer =>
     },
     st.view,
     0.3,
+    st.tilt,
   );
 
 /** The view a map is seen from: its parameter, flat by default. */
@@ -315,18 +322,29 @@ export const fitName = (env: BuildEnv, name: string, style: Theme["text"]["label
  * A marked place: the theme's marker at a point of the map and its name beside it, on the side
  * where it fits the frame. Follows the camera.
  */
-export function placeLayer(env: BuildEnv, st: MapStage, at: [number, number], name: FittedText | null, start: number, end: number, icon?: MapIcon): Layer[] {
+export function placeLayer(
+  env: BuildEnv,
+  st: MapStage,
+  at: [number, number],
+  name: FittedText | null,
+  start: number,
+  end: number,
+  icon?: MapIcon,
+  marker = true,
+): Layer[] {
   const { theme } = env;
   const m = theme.motion;
-  const layers: Layer[] = [
-    {
-      props: { opacity: m.opacity(start, end), reveal: tween(start, start + 0.6, 0, 1, "backOut") },
-      draw: (c, p, f) => {
-        const [x, y] = st.screen(f.t, at[0], at[1]);
-        theme.marker(c, x, y, p.reveal!);
-      },
-    },
-  ];
+  const layers: Layer[] = marker
+    ? [
+        {
+          props: { opacity: m.opacity(start, end), reveal: tween(start, start + 0.6, 0, 1, "backOut") },
+          draw: (c, p, f) => {
+            const [x, y] = st.screen(f.t, at[0], at[1]);
+            theme.marker(c, x, y, p.reveal!);
+          },
+        },
+      ]
+    : [];
   // A sign over the marker, on the theme's plate (ADR 0090).
   if (icon)
     layers.push({
@@ -355,6 +373,44 @@ export function placeLayer(env: BuildEnv, st: MapStage, at: [number, number], na
   }
   return layers;
 }
+
+/** How "Zoom to a place" marks it (ADR 0091): a point, a circle, or the outline of a territory. */
+export const ZOOM_HIGHLIGHT = ["point", "circle", "outline"] as const;
+
+/** A circle drawn round a place in the theme's first colour; it opens as it appears. */
+function circleLayer(env: BuildEnv, st: MapStage, at: [number, number], start: number, end: number): Layer {
+  const { theme } = env;
+  const color = theme.chart.colors[0] ?? "#ffffff";
+  return {
+    props: { opacity: theme.motion.opacity(start, end), reveal: tween(start, start + 0.8, 0, 1, "inOut") },
+    draw: (c, p, f) => {
+      const r = p.reveal!;
+      if (r <= 0) return;
+      const [x, y] = st.screen(f.t, at[0], at[1]);
+      const radius = 70 + 10 * (1 - r);
+      c.save();
+      c.beginPath();
+      c.arc(x, y, radius, 0, Math.PI * 2);
+      c.globalAlpha *= 0.18 * r;
+      c.fillStyle = color;
+      c.fill();
+      c.globalAlpha /= 0.18 * r;
+      c.beginPath();
+      c.arc(x, y, radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * r);
+      c.lineWidth = 5;
+      c.strokeStyle = color;
+      c.stroke();
+      c.restore();
+      theme.marker(c, x, y, Math.min(1, r * 1.5));
+    },
+  };
+}
+
+/** A number parameter (a slider): its value inside [min, max], else the default. */
+export const rangeOf = (params: TemplateParams, key: string, min: number, max: number, fallback: number): number => {
+  const v = Number((params[key] ?? "").trim().replace(",", "."));
+  return (params[key] ?? "").trim() !== "" && Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : fallback;
+};
 
 /** Lines of a list parameter. */
 const linesOf = (s: string): string[] =>
@@ -457,15 +513,16 @@ export const mapRegion: Template = {
     const d = mapData();
     const lines = linesOf(text(params, "regions")).map(parsePlaceLine);
     // Present-day countries frame the map, and say which area historical borders are needed for.
+    // States, islands and other areas with an outline are lit like countries (ADR 0091).
     const modern = lines
       .map(({ label, query }) => {
-        const country = d ? findCountry(d, query) : null;
-        return country ? { label: label || query, country } : null;
+        const territory = d ? findTerritory(d, query) : null;
+        return territory ? { label: label || query, territory } : null;
       })
       .filter((r) => r !== null);
     let frame = emptyBounds();
     for (const r of modern) {
-      const b = d && countryFrame(d.coarse, r.country.id);
+      const b = d && territoryFrame(d, r.territory.ref);
       if (b) frame = union(frame, b);
     }
     let view = isEmpty(frame) ? FALLBACK : fitView(frame, 0.16, 8);
@@ -500,8 +557,11 @@ export const mapRegion: Template = {
           }))
         : modern.map((r) => ({
             label: r.label,
-            at: r.country.label,
-            shapes: { coarse: shapeOf(d?.coarse, r.country.id, st.bounds.coarse), fine: shapeOf(d?.fine, r.country.id, st.bounds.fine) },
+            at: r.territory.at,
+            shapes: {
+              coarse: shapeOf((d && territoryLevel(d, r.territory.ref, false)) ?? undefined, r.territory.ref, st.bounds.coarse),
+              fine: shapeOf((d && territoryLevel(d, r.territory.ref, true)) ?? undefined, r.territory.ref, st.bounds.fine),
+            },
           }));
     const m = theme.motion;
     lit.forEach((r, i) => {
@@ -516,6 +576,8 @@ export const mapRegion: Template = {
             },
           },
           st.view,
+          0,
+          st.tilt,
         ),
       );
     });
@@ -738,7 +800,7 @@ export const mapBorders: Template = {
             clipped(c, frameNow, null, () => theme.map.region(c, frameNow, empty, before.outline, reveal * (1 - u), i));
             clipped(c, frameNow, null, () => theme.map.region(c, frameNow, empty, after.outline, reveal * u, i));
           },
-        }, st.view));
+        }, st.view, 0, st.tilt));
       });
       // Names: those of the first date go out with the change, those of the second come in.
       pairs.forEach((p, i) => {
@@ -775,15 +837,22 @@ export const mapZoom: Template = {
     { key: "target", kind: "place", max: 80 },
     { key: "label", kind: "text", max: 80 },
     { key: "caption", kind: "text", max: 80 },
+    { key: "highlight", kind: "choice", max: 10, options: ZOOM_HIGHLIGHT },
+    { key: "tilt", kind: "range", max: 3, range: [0, 100] },
   ],
   tall: true,
   build(params, env) {
     const { theme, ctx, duration: end } = env;
     const d = mapData();
     const { query } = parsePlaceLine(text(params, "target"));
-    const at = d ? findPlace(d, query) : null;
+    const highlight = choiceOf(params, "highlight", ZOOM_HIGHLIGHT);
+    // An outline needs a territory with one; a place without it is shown in a circle.
+    const territory = highlight === "outline" && d ? findTerritory(d, query) : null;
+    const at = territory?.at ?? (d ? findPlace(d, query) : null);
     const target = at ?? [FALLBACK.x, FALLBACK.y];
-    const close = keepInside({ x: target[0], y: target[1], w: 7 });
+    const frame = territory && d ? territoryFrame(d, territory.ref) : null;
+    const close = frame ? keepInside(fitView(frame, 0.25, 7)) : keepInside({ x: target[0], y: target[1], w: 7 });
+    const tilt = rangeOf(params, "tilt", 0, 100, 0);
     const world = keepInside({ x: target[0] * 0.6, y: mercY(28), w: 300 });
     const fly0 = 0.5;
     const fly1 = Math.max(fly0 + 1.5, Math.min(end - 2, 4.4));
@@ -792,13 +861,40 @@ export const mapZoom: Template = {
       if (t < fly1) return zoomBetween(world, close, easeInOut((t - fly0) / (fly1 - fly0)));
       return widened(close, 1 - 0.06 * clamp01((t - fly1) / Math.max(0.1, end - fly1)));
     };
-    const st = stage(d, camera, end, env.lang);
+    const st = stage(d, camera, end, env.lang, null, tilt > 0 ? "tilt" : "flat", tiltZoomOf(tilt));
     const layers: Layer[] = [baseLayer(theme, st, end)];
     const label = text(params, "label");
     const caption = text(params, "caption");
     if (at) {
       const name = label ? fitName(env, label, theme.map.placeLabel, 40) : null;
-      layers.push(...placeLayer(env, st, at, name, fly1 - 0.3, end));
+      const m = theme.motion;
+      const start = fly1 - 0.3;
+      if (territory && d) {
+        const shapes = {
+          coarse: shapeOf(territoryLevel(d, territory.ref, false) ?? undefined, territory.ref, st.bounds.coarse),
+          fine: shapeOf(territoryLevel(d, territory.ref, true) ?? undefined, territory.ref, st.bounds.fine),
+        };
+        layers.push(
+          tiltedLayer(
+            {
+              props: { opacity: inOut(start, end, 0.05, m.out, 0, 1, "linear", "in"), reveal: tween(start, start + 1.0, 0, 1, "inOut") },
+              draw: (c, p, f) => {
+                const frameNow = st.frameAt(f.t);
+                theme.map.region(c, frameNow, shapes[st.level(frameNow.view)].fill, shapes[st.level(frameNow.view)].outline, p.reveal!, 0);
+              },
+            },
+            st.view,
+            0,
+            st.tilt,
+          ),
+        );
+        layers.push(...placeLayer(env, st, at, name, start + 0.4, end, undefined, false));
+      } else if (highlight !== "point") {
+        layers.push(circleLayer(env, st, at, start, end));
+        layers.push(...placeLayer(env, st, at, name, start + 0.2, end, undefined, false));
+      } else {
+        layers.push(...placeLayer(env, st, at, name, start, end));
+      }
       if (caption) {
         // The caption keeps its own case under the name.
         const style = { ...theme.map.placeLabel, uppercase: false };

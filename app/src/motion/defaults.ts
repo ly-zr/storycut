@@ -250,5 +250,5 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
 /** Texts of a new clip of a template. */
 export function defaultParams(templateId: string, lang: Language): Record<string, string> {
   const texts = TEXTS[lang]?.[templateId] ?? TEXTS.en[templateId] ?? {};
-  return Object.fromEntries((TEMPLATES[templateId]?.params ?? []).map((p) => [p.key, texts[p.key] ?? p.options?.[0] ?? ""]));
+  return Object.fromEntries((TEMPLATES[templateId]?.params ?? []).map((p) => [p.key, texts[p.key] ?? p.options?.[0] ?? (p.range ? String(p.range[0]) : "")]));
 }

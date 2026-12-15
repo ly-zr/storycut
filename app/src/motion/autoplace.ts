@@ -13,8 +13,9 @@ import { finish, remove } from "../lib/edit";
 import { narrationLayout, retimeScenes, sceneWords, wordStarts } from "../lib/storyboard";
 import { graphicsTrack, TEMPLATES } from "./graphics";
 import { insertGraphic } from "./edit";
-import { parsePlaceLine } from "./map/data";
-import { parseRoutes } from "./map/route";
+import { findPlace, findTerritory, mapData, parsePlaceLine } from "./map/data";
+import { eventDate } from "./map/history";
+import { parseRoutes, unknownStops } from "./map/route";
 
 /** 0: no limit on how often graphics appear (the user's choice, ADR 0084). */
 export const DEFAULT_GAP_S = 0;
@@ -182,6 +183,37 @@ export function mapNames(templateId: string, params: Record<string, string>): st
   return [];
 }
 
+/**
+ * The texts of a suggested map with only what the map can find (ADR 0091): places and regions
+ * it does not know are dropped; null when nothing is left (or a route has a stop it does not
+ * know), and the map is not placed. Other templates, and maps before the data has arrived,
+ * pass as they are.
+ */
+export function foundOnMap(templateId: string, params: Record<string, string>): Record<string, string> | null {
+  const d = mapData();
+  if (!d) return params;
+  const keep = (key: string, found: (query: string) => boolean): Record<string, string> | null => {
+    const lines = (params[key] ?? "").split("\n").filter((l) => l.trim() && found(parsePlaceLine(l).query));
+    return lines.length ? { ...params, [key]: lines.join("\n") } : null;
+  };
+  switch (templateId) {
+    case "map_zoom":
+      return findPlace(d, parsePlaceLine(params.target ?? "").query) ? params : null;
+    case "map_places":
+      return keep("places", (q) => !!findPlace(d, q));
+    case "map_region":
+    case "map_borders": {
+      // States of a past date are found in the borders of that date, fetched later.
+      const dated = ["map_date", "date_before", "date_after"].some((k) => !!params[k] && eventDate(params[k]) !== null);
+      return dated ? params : keep("regions", (q) => !!findTerritory(d, q));
+    }
+    case "map_route":
+      return unknownStops(d, params.routes ?? "").length ? null : params;
+    default:
+      return params;
+  }
+}
+
 /** The texts of a clip from a suggestion: choices the model does not fill take their first option. */
 function paramsFor(templateId: string, given: Record<string, string>): Record<string, string> {
   const tpl = TEMPLATES[templateId]!;
@@ -252,7 +284,12 @@ export function placeSuggestions(project: Project, timeline: Timeline, newId: ()
     }
     const mark: SuggestionMark = { id: c.suggestion.id, kind: c.suggestion.kind, anchor: c.suggestion.anchor, pending: true };
     const id = newId();
-    const params = paramsFor(tpl.id, c.suggestion.params);
+    const found = foundOnMap(tpl.id, paramsFor(tpl.id, c.suggestion.params));
+    if (!found) {
+      skipped++;
+      continue;
+    }
+    const params = found;
     if (TIMED_LIST_TEMPLATES.has(tpl.id) && !params.times) params.times = listTimes(params.items ?? "", c.words, from);
     if (TIMED_MAP_TEMPLATES.has(tpl.id) && !params.times) params.times = namedTimes(mapNames(tpl.id, params), c.words, from);
     if (TILTABLE_MAPS.has(tpl.id) && !c.suggestion.params.view) params.view = nextMapView(graphicsTrack(current)!.clips, from);

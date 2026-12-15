@@ -8,27 +8,34 @@ import { DESIGN_H, DESIGN_W, type Ctx2D, type Layer } from "../scene";
 export const MAP_VIEWS = ["flat", "tilt"] as const;
 export type MapView = (typeof MAP_VIEWS)[number];
 
-/** How many times larger the bottom row is than the top one. */
+/** How many times larger the bottom row is than the top one (the usual tilt). */
 export const TILT_ZOOM = 1.7;
+
+/**
+ * The tilt of a "Tilt" slider (ADR 0091), 0..100: 0 is flat, 50 the usual tilt, 100 steep.
+ * As a zoom of the bottom row over the top one.
+ */
+export const tiltZoomOf = (amount: number): number => 1 + (1.4 * Math.max(0, Math.min(100, amount))) / 100;
 
 /** Design px per strip the map is laid back in (about two device px at 1080p). */
 const STRIP = 2;
 
 /** Scale of the row at height v (0 top, 1 bottom): it grows linearly, as on a ground plane. */
-const rowScale = (v: number): number => 1 + (TILT_ZOOM - 1) * v;
+const rowScale = (v: number, zoom: number): number => 1 + (zoom - 1) * v;
 
 /** The flat row shown at height v of the frame (design units). */
-const sourceRow = (v: number): number => (DESIGN_H * Math.log(rowScale(v))) / Math.log(TILT_ZOOM);
+const sourceRow = (v: number, zoom: number): number => (DESIGN_H * Math.log(rowScale(v, zoom))) / Math.log(zoom);
 
 /** Where a point of the flat frame appears in the tilted one. */
-export function tiltPoint(x: number, y: number): [number, number] {
-  const s = TILT_ZOOM ** (y / DESIGN_H);
-  const v = (s - 1) / (TILT_ZOOM - 1);
+export function tiltPoint(x: number, y: number, zoom = TILT_ZOOM): [number, number] {
+  if (zoom <= 1.001) return [x, y];
+  const s = zoom ** (y / DESIGN_H);
+  const v = (s - 1) / (zoom - 1);
   return [DESIGN_W / 2 + (x - DESIGN_W / 2) * s, v * DESIGN_H];
 }
 
 /** The scale a point of the flat frame is shown at (sizes of signs near and far). */
-export const tiltScale = (y: number): number => TILT_ZOOM ** (y / DESIGN_H);
+export const tiltScale = (y: number, zoom = TILT_ZOOM): number => zoom ** (y / DESIGN_H);
 
 type AnyCanvas = HTMLCanvasElement | OffscreenCanvas;
 let scratch: AnyCanvas | null = null;
@@ -43,7 +50,7 @@ function scratchFor(w: number, h: number): AnyCanvas {
 }
 
 /** Draws `draw` (flat, in design units) onto `ctx` laid back; `haze` darkens the far rows. */
-export function drawTilted(ctx: Ctx2D, draw: (c: Ctx2D) => void, haze = 0): void {
+export function drawTilted(ctx: Ctx2D, draw: (c: Ctx2D) => void, haze = 0, zoom = TILT_ZOOM): void {
   const t = ctx.getTransform();
   const w = ctx.canvas.width;
   const h = ctx.canvas.height;
@@ -64,9 +71,9 @@ export function drawTilted(ctx: Ctx2D, draw: (c: Ctx2D) => void, haze = 0): void
   for (let i = 0; i < rows; i++) {
     const a = i * STRIP;
     const b = Math.min(DESIGN_H, a + STRIP);
-    const y0 = sourceRow(a / DESIGN_H);
-    const y1 = sourceRow(b / DESIGN_H);
-    const half = DESIGN_W / (2 * rowScale((a + b) / (2 * DESIGN_H)));
+    const y0 = sourceRow(a / DESIGN_H, zoom);
+    const y1 = sourceRow(b / DESIGN_H, zoom);
+    const half = DESIGN_W / (2 * rowScale((a + b) / (2 * DESIGN_H), zoom));
     const sx = dx(DESIGN_W / 2 - half);
     const sy = dy(y0);
     // A hair of overlap hides the seams between strips.
@@ -84,5 +91,5 @@ export function drawTilted(ctx: Ctx2D, draw: (c: Ctx2D) => void, haze = 0): void
 }
 
 /** A layer of the map's shapes, laid back when the view is tilted. */
-export const tiltedLayer = (layer: Layer, view: MapView, haze = 0): Layer =>
-  view === "tilt" ? { ...layer, draw: (c, p, f) => drawTilted(c, (s) => layer.draw(s, p, f), haze) } : layer;
+export const tiltedLayer = (layer: Layer, view: MapView, haze = 0, zoom = TILT_ZOOM): Layer =>
+  view === "tilt" && zoom > 1.001 ? { ...layer, draw: (c, p, f) => drawTilted(c, (s) => layer.draw(s, p, f), haze, zoom) } : layer;

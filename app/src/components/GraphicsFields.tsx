@@ -160,6 +160,41 @@ function ChoiceField({ clip, spec, value, locked }: { clip: Clip; spec: ParamSpe
   );
 }
 
+/** A number on a slider (ADR 0091); one undo step, made when the slider is let go. */
+function RangeField({ clip, spec, value, locked }: { clip: Clip; spec: ParamSpec; value: string; locked: boolean }) {
+  const { t } = useTranslation();
+  const edit = useProject((s) => s.edit);
+  const [min, max] = spec.range ?? [0, 100];
+  const saved = Number.isFinite(Number(value)) && value.trim() !== "" ? Math.max(min, Math.min(max, Number(value))) : min;
+  const [draft, setDraft] = useState<number | null>(null);
+  const shown = draft ?? saved;
+  const commit = () => {
+    if (draft !== null && draft !== saved) edit("history.graphicText", (tl) => setGraphicParams(tl, clip.id, { [spec.key]: String(draft) }));
+    setDraft(null);
+  };
+  const hint = t(`motion.paramHints.${spec.key}`, { defaultValue: "" });
+  return (
+    <label className="inspector-field">
+      <span className="faint small">
+        {t(`motion.params.${spec.key}`)}: {shown}
+      </span>
+      {hint && <span className="faint small">{hint}</span>}
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={1}
+        value={shown}
+        disabled={locked}
+        onChange={(e) => setDraft(Number(e.currentTarget.value))}
+        onPointerUp={commit}
+        onKeyUp={commit}
+        onBlur={commit}
+      />
+    </label>
+  );
+}
+
 const POSITION_KEYS = ["x", "y", "w", "h"] as const;
 
 /**
@@ -222,6 +257,8 @@ export function GraphicsFields({ clip, locked }: { clip: Clip; locked: boolean }
       {tpl.params.map((spec) =>
         spec.kind === "point" || spec.kind === "area" ? (
           <PositionField key={`${clip.id}:${spec.key}`} clip={clip} spec={spec} value={values[spec.key] ?? ""} locked={locked} />
+        ) : spec.kind === "range" ? (
+          <RangeField key={`${clip.id}:${spec.key}`} clip={clip} spec={spec} value={values[spec.key] ?? ""} locked={locked} />
         ) : spec.kind === "choice" ? (
           <ChoiceField key={`${clip.id}:${spec.key}`} clip={clip} spec={spec} value={values[spec.key] ?? ""} locked={locked} />
         ) : (
