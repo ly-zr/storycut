@@ -407,6 +407,10 @@ export class BrowserEngine implements EngineApi {
     return result.sort((a, b) => b.opened_at - a.opened_at);
   }
 
+  deleteProject(path: string) {
+    return this.forgetRecent(path);
+  }
+
   /** In the web version "forget" deletes the project: browser storage is its only copy. */
   async forgetRecent(path: string) {
     const id = projectIdOf(path);

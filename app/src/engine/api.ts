@@ -119,6 +119,8 @@ export interface EngineApi {
   saveProject(directory: string, project: Project, snapshot?: SnapshotRequest | null): Promise<{ updated_at: number }>;
   recentProjects(): Promise<RecentProject[]>;
   forgetRecent(path: string): Promise<{ ok: boolean }>;
+  /** Deletes a project: its folder goes to the Recycle Bin (desktop) or browser storage is cleared (web). */
+  deleteProject(path: string): Promise<{ ok: boolean }>;
   snapshots(directory: string): Promise<Snapshot[]>;
   /** Makes the snapshot the project; the replaced state becomes a "restore" snapshot. */
   restoreSnapshot(directory: string, name: string): Promise<ProjectResponse>;

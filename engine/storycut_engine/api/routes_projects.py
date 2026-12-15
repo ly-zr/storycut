@@ -142,6 +142,15 @@ async def recent_projects(ctx: Ctx) -> list[dict[str, Any]]:
     return await asyncio.to_thread(ctx.projects.recent)
 
 
+@router.post("/delete")
+async def delete_project(body: ForgetRecent, ctx: Ctx) -> dict[str, bool]:
+    try:
+        await asyncio.to_thread(ctx.projects.delete_project, body.path)
+    except (ProjectStoreError, OSError) as exc:
+        raise _fail(exc) from exc
+    return {"ok": True}
+
+
 @router.post("/recent/forget")
 async def forget_recent(body: ForgetRecent, ctx: Ctx) -> dict[str, bool]:
     await asyncio.to_thread(ctx.projects.forget_recent, body.path)

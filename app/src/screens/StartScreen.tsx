@@ -72,6 +72,14 @@ export function StartScreen({ onOpened }: { onOpened: () => void }) {
       load();
     });
 
+  const remove = (item: RecentProject) =>
+    run(async () => {
+      if (!window.confirm(t("start.deleteConfirm", { title: item.title }))) return;
+      if (useProject.getState().directory === item.path) useProject.getState().close();
+      await requireClient().deleteProject(item.path);
+      load();
+    });
+
   return (
     <div className="start">
       <div className="start-inner">
@@ -135,6 +143,18 @@ export function StartScreen({ onOpened }: { onOpened: () => void }) {
                   }}
                 >
                   <Download size={14} />
+                </button>
+              )}
+              {!web && item.exists && (
+                <button
+                  className="btn ghost icon"
+                  title={t("start.delete")}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void remove(item);
+                  }}
+                >
+                  <Trash2 size={14} />
                 </button>
               )}
               <button

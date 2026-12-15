@@ -154,3 +154,27 @@ def test_mask_secrets() -> None:
     masked = mask_secrets(text, ["mysecret42"])
     for secret in ("abc.def-ghi", "xyz123", "sk-1", "mysecret42"):
         assert secret not in masked
+
+
+def test_delete_project_sends_folder_to_trash(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import send2trash
+
+    trashed: list[str] = []
+    monkeypatch.setattr(send2trash, "send2trash", trashed.append)
+    store = ProjectStore(tmp_path / "data")
+    directory = tmp_path / "proj"
+    store.create(directory, "t", "en")
+    store.delete_project(str(directory))
+    assert trashed == [str(directory)]
+    assert store.recent() == []
+
+
+def test_delete_project_refuses_non_project_folder(tmp_path: Path) -> None:
+    from storycut_engine.project.store import ProjectStoreError
+
+    store = ProjectStore(tmp_path / "data")
+    (tmp_path / "other").mkdir()
+    with pytest.raises(ProjectStoreError):
+        store.delete_project(str(tmp_path / "other"))

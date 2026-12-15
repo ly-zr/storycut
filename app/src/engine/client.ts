@@ -121,6 +121,10 @@ export class EngineClient implements EngineApi {
   recentProjects() {
     return this.request<RecentProject[]>("GET", "/api/projects/recent");
   }
+  deleteProject(path: string) {
+    return this.request<{ ok: boolean }>("POST", "/api/projects/delete", { path });
+  }
+
   forgetRecent(path: string) {
     return this.request<{ ok: boolean }>("POST", "/api/projects/recent/forget", { path });
   }

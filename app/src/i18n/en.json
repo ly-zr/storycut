@@ -41,7 +41,9 @@
     "recent": "Recent projects",
     "empty": "No projects yet. Create your first one!",
     "missing": "folder not found",
-    "forget": "Remove from list"
+    "forget": "Remove from list",
+    "delete": "Delete project",
+    "deleteConfirm": "Delete “{{title}}”? The project folder with all its files goes to the Recycle Bin."
   },
   "newProject": {
     "title": "New project",
