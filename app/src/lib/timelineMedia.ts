@@ -5,6 +5,7 @@
 
 import type { EngineApi } from "../engine/api";
 import type { Waveform } from "../engine/types";
+import { mediaFailed } from "./mediaStatus";
 
 const MAX_THUMBS = 600;
 const MAX_WAVES = 300;
@@ -42,8 +43,14 @@ export class TimelineMedia {
     const at = kind === "video" ? Math.floor(Math.max(0, sourceUs) / THUMB_STEP_US) * THUMB_STEP_US : 0;
     const key = `${path}|${kind}|${at}|${height}`;
     return this.get(this.thumbs, MAX_THUMBS, key, async () => {
-      const blob = await client.thumbnail!(this.directory, path, kind, at, height);
-      return createImageBitmap(blob);
+      try {
+        const blob = await client.thumbnail!(this.directory, path, kind, at, height);
+        return await createImageBitmap(blob);
+      } catch (e) {
+        // A file the engine cannot read is shown as not loaded on its clip (ADR 0091).
+        mediaFailed(path, e);
+        throw e;
+      }
     });
   }
 

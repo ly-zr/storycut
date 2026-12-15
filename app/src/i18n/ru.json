@@ -2316,5 +2316,12 @@
       "documents": "Документы и техника",
       "transitions": "Переходы"
     }
+  },
+  "media": {
+    "loading": "Загружается…",
+    "loadingShare": "Загружается… {{percent}} %",
+    "notLoaded": "Файл не загружен",
+    "replace": "Заменить",
+    "retry": "Повторить"
   }
 }

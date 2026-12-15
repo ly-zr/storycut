@@ -1,3 +1,5 @@
+import type { TFunction } from "i18next";
+import { mediaState, mediaStateText, onMediaStates } from "../lib/mediaStatus";
 import { Eye, EyeOff, Lock, LockOpen, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -229,6 +231,8 @@ export function Timeline({
   const state = useRef({ project, lanes: tracks, indexes, pxPerSecond, selected, time, size, issues, onPaceIssue });
   state.current = { project, lanes: tracks, indexes, pxPerSecond, selected, time, size, issues, onPaceIssue };
 
+  const tRef = useRef(t);
+  tRef.current = t;
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
     const { project: p, lanes, indexes: idx, pxPerSecond: pps, selected: sel, time: now, size: box, issues: problems } = state.current;
@@ -258,7 +262,7 @@ export function Timeline({
       ctx.fillStyle = pal.border;
       ctx.fillRect(0, y + LANE_H - 1, box.width, 1);
       ctx.globalAlpha = track.muted || track.hidden ? 0.45 : 1;
-      for (const clip of idx[i]!.visible(from, to)) drawClip(media.current, ctx, p, track, clip, view, y, pal, thumbH, thumbPx, sel.has(clip.id));
+      for (const clip of idx[i]!.visible(from, to)) drawClip(media.current, ctx, p, track, clip, view, y, pal, thumbH, thumbPx, sel.has(clip.id), tRef.current);
       ctx.globalAlpha = 1;
     });
 
@@ -407,6 +411,8 @@ export function Timeline({
   }, [pxPerSecond]);
 
   useEffect(invalidate, [project, pxPerSecond, selected, time, issues, invalidate]);
+  // Media loading in the preview shows on its clips.
+  useEffect(() => onMediaStates(invalidate), [invalidate]);
 
   // While playing, the view pages along with the playhead; a jump out of view (a problem of
   // the pace map, a marker) brings the playhead into view.
@@ -750,6 +756,7 @@ function drawClip(
   thumbH: number,
   thumbPx: number,
   isSelected: boolean,
+  t: TFunction,
 ) {
   const x = xAtTime(view, clip.start_us);
   const w = Math.max(2, (clipLength(clip) / 1e6) * view.pxPerSecond);
@@ -820,6 +827,23 @@ function drawClip(
     ctx.textBaseline = "top";
     ctx.fillStyle = pal.text1;
     ctx.fillText(label, Math.max(x, 0) + 5, y + 4, Math.min(w, right - Math.max(x, 0)) - 10);
+  }
+  // A picture still loading or not loaded says so on its clip (ADR 0091).
+  if (asset && PICTURE_TRACKS.has(track.kind) && (asset.kind === "image" || asset.kind === "video") && w > 40) {
+    const pic = asset as MediaAsset;
+    const state = mediaState(pic.proxy_path ?? pic.path) ?? mediaState(pic.path);
+    const text = mediaStateText(state, t);
+    if (text && state) {
+      const failed = state.state === "failed";
+      if (failed) {
+        ctx.fillStyle = "rgba(120, 20, 20, 0.45)";
+        ctx.fillRect(left, y, right - left, h);
+      }
+      ctx.font = `10px ${pal.sans}`;
+      ctx.textBaseline = "bottom";
+      ctx.fillStyle = failed ? "#ffb4a8" : pal.text1;
+      ctx.fillText(text, Math.max(x, 0) + 5, y + h - 3, Math.min(w, right - Math.max(x, 0)) - 10);
+    }
   }
   // Edge between neighbouring clips.
   ctx.fillStyle = "rgba(0, 0, 0, 0.45)";

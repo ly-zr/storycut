@@ -145,8 +145,8 @@ export interface EngineApi {
   ttsPreview?(settings: Omit<VoiceSettings, "split">, text: string, language?: Language): Promise<Blob>;
   /** Sends a voice sample (a local .wav/.mp3 file) to Chatterbox for cloning (desktop only). */
   ttsCloneVoice?(path: string, name: string): Promise<TtsVoice>;
-  /** A media file of the project (path relative to the project folder). */
-  readMedia?(directory: string, path: string): Promise<Blob>;
+  /** A media file of the project (path relative to the project folder); `onProgress` hears the share read, 0..1. */
+  readMedia?(directory: string, path: string, onProgress?: (share: number) => void): Promise<Blob>;
   /** Writes one file of the YouTube package into renders/<folder>/ (desktop, ADR 0065). */
   putPublishFile?(directory: string, folder: string, name: string, data: Blob): Promise<{ path: string; absolute_path: string }>;
   /** A small cached JPEG frame of a picture or video for the timeline (ADR 0010). */

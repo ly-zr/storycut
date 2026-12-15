@@ -2232,5 +2232,12 @@
       "documents": "Documents and machines",
       "transitions": "Transitions"
     }
+  },
+  "media": {
+    "loading": "Loading…",
+    "loadingShare": "Loading… {{percent}}%",
+    "notLoaded": "File not loaded",
+    "replace": "Replace",
+    "retry": "Try again"
   }
 }

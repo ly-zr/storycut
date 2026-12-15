@@ -213,9 +213,23 @@ export class EngineClient implements EngineApi {
   ttsCloneVoice(path: string, name: string) {
     return this.request<TtsVoice>("POST", "/api/tts/chatterbox/clone", { path, name });
   }
-  readMedia(directory: string, path: string) {
+  async readMedia(directory: string, path: string, onProgress?: (share: number) => void) {
     const query = new URLSearchParams({ directory, path });
-    return this.requestBlob("GET", `/api/projects/media?${query.toString()}`);
+    const response = await this.send("GET", `/api/projects/media?${query.toString()}`);
+    const total = Number(response.headers.get("Content-Length") ?? 0);
+    if (!onProgress || !total || !response.body) return response.blob();
+    // Large files (videos) are read in parts so the editor can show how far along they are.
+    const reader = response.body.getReader();
+    const parts: Uint8Array[] = [];
+    let read = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value);
+      read += value.byteLength;
+      onProgress(Math.min(1, read / total));
+    }
+    return new Blob(parts as BlobPart[], { type: response.headers.get("Content-Type") ?? "" });
   }
   thumbnail(directory: string, path: string, kind: "image" | "video", atUs: number, height: number) {
     const query = new URLSearchParams({ directory, path, kind, at_us: String(Math.round(atUs)), height: String(height) });
