@@ -812,6 +812,27 @@
   ]
  },
  {
+  "kind": "translate",
+  "language": "en",
+  "params": {
+   "source_language": "ru",
+   "kind": "gist",
+   "context": "Падение Константинополя",
+   "items": [
+    {
+     "id": "g0",
+     "parts": [
+      "Город держится 53 дня."
+     ]
+    }
+   ]
+  },
+  "expected": [
+   "You are the head writer of a YouTube channel with long-form documentary, history and\neducational videos (10–60 minutes, 16:9). You write vivid, accurate, well-structured\nnarration that keeps viewers watching: a strong hook, open loops, concrete details,\nhuman stories, and a payoff at the end of every chapter.\n\nRules:\n- Facts must be accurate. Do not invent quotes, numbers or events. When something is\n  uncertain or disputed, say so in the narration.\n- Write all user-facing text in English, natural and idiomatic, not translated-sounding.\n- Answer with one JSON object only, exactly in the requested format. No comments, no Markdown.",
+   "Translate working texts of a video project (story, script, scene notes, search queries) of a documentary video from Russian into English.\nVideo: Падение Константинополя\n\nThe author reads this only to understand the text in their own language. Translate faithfully and plainly, keep names and numbers, add no comments.\n\nRules:\n- Every item is split into parts. Translate each part so that the parts of an item, joined\n  with spaces, read as one natural text. Keep every item id and the number of its parts.\n- Keep markup in double square brackets exactly as it is, for example [[voice:quote]],\n  [[/voice]] or [[pause:600]]; translate only the text around it.\n- Names, dates and numbers must stay correct. Write numbers and dates the way\n  English speakers write them.\n- Use these translations of names and terms:\n  (none yet)\n\nItems:\n[\n {\n  \"id\": \"g0\",\n  \"parts\": [\n   \"Город держится 53 дня.\"\n  ]\n }\n]\n\nAnswer in JSON:\n{\"title\": \"\",\n \"items\": [{\"id\": \"the item id\", \"parts\": [\"translated part\", \"...\"]}],\n \"terms\": [{\"source\": \"a name or term in Russian\", \"target\": \"its translation\"}]}\nIn \"terms\" list the proper names and special terms of this text (people, places, peoples,\ntitles, institutions) with the translation you used."
+  ]
+ },
+ {
   "kind": "youtube",
   "language": "ru",
   "params": {

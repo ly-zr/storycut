@@ -276,6 +276,16 @@ CASES: list[tuple[str, str, dict[str, Any]]] = [
         },
     ),
     (
+        "translate",
+        "en",
+        {
+            "source_language": "ru",
+            "kind": "gist",
+            "context": "Падение Константинополя",
+            "items": [{"id": "g0", "parts": ["Город держится 53 дня."]}],
+        },
+    ),
+    (
         "youtube",
         "ru",
         {

@@ -186,3 +186,6 @@ class Project(_Model):
     publish: dict[str, Any] = Field(default_factory=dict)
     # Shorts cut from the long video and the open one (ADR 0088).
     shorts: dict[str, Any] = Field(default_factory=dict)
+    # "Show translation": texts of the project translated into the interface language for the
+    # author, by a hash of the text, then by language (ADR 0091).
+    reader_translations: dict[str, dict[str, str]] = Field(default_factory=dict)

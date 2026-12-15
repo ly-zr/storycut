@@ -21,6 +21,7 @@ import { scriptOf } from "../../lib/wizard";
 import { requireClient } from "../../state/engineStore";
 import { snapshotBefore, useProject } from "../../state/projectStore";
 import { JobLine } from "./JobLine";
+import { ReaderButton, ReaderText } from "../../components/ReaderTranslation";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export const sceneSeconds = (scene: Scene) => ((scene.end_us - scene.start_us) / 1e6).toFixed(1);
@@ -127,6 +128,12 @@ export function StoryboardStep({
               {working > 0 && ` · ${t("voice.working", { count: working })}`}
             </div>
           </div>
+          {described > 0 && (
+            <>
+              <ReaderButton section="storyboard" source={project.language} texts={() => scenes.map((s) => s.visual_description)} />
+              <ReaderButton section="queries" source="en" texts={() => scenes.map((s) => s.search_queries.join("; "))} />
+            </>
+          )}
           {working > 0 && (
             <button className="btn" onClick={() => void cancelAll()}>
               <X size={15} />
@@ -269,6 +276,7 @@ const SceneCard = memo(function SceneCard({
         value={scene.visual_description}
         onChange={(e) => onChange({ visual_description: e.target.value })}
       />
+      <ReaderText section="storyboard" text={scene.visual_description} />
       <label className="row small">
         <span className="faint grow-0">{t("storyboard.queries")}</span>
         <input
@@ -280,6 +288,7 @@ const SceneCard = memo(function SceneCard({
           onKeyDown={(e) => e.key === "Enter" && commitQueries()}
         />
       </label>
+      <ReaderText section="queries" source="en" text={scene.search_queries.join("; ")} />
       {scene.image_prompt && (
         <details className="small faint">
           <summary>{t("storyboard.imagePrompt")}</summary>

@@ -99,6 +99,8 @@ export interface Project {
   publish: Record<string, unknown>;
   /** Shorts cut from this long video, and the one that is open (ADR 0088). */
   shorts?: ShortsState;
+  /** "Show translation": texts translated into the interface language, by text hash, then language (ADR 0091). */
+  reader_translations?: Record<string, Record<string, string>>;
 }
 
 /** A Short cut from the long video (ADR 0088): its part of the video and its own 9:16 edit. */

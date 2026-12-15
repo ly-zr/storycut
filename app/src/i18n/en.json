@@ -2160,5 +2160,10 @@
     "button": "Shorts",
     "page": "The Short's YouTube page",
     "descriptionPlaceholder": "Description of the Short"
+  },
+  "reader": {
+    "show": "Show translation",
+    "hide": "Hide translation",
+    "hint": "Translate the texts into {{language}} to read them. The translation is kept in the project; the video's text does not change."
   }
 }

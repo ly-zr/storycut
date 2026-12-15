@@ -652,3 +652,6 @@ body.dragging-asset, body.dragging-asset * { cursor: copy !important; }
 }
 .wizard-blocked p { max-width: 460px; }
 .card.active { border-color: var(--accent); }
+
+/* "Show translation" (ADR 0091): the interface-language translation under a text. */
+.reader-text { color: var(--text-2); font-style: italic; border-left: 2px solid var(--accent-deep); padding: 2px 0 2px 8px; margin: 4px 0; white-space: pre-wrap; }
