@@ -126,10 +126,24 @@ async def clone_voice(body: CloneRequest, ctx: Ctx) -> TtsVoice:
         raise HTTPException(502, f"{exc.provider}: {exc.kind}: {exc.message}") from exc
 
 
+SAMPLE_CLEANUP = ",".join(
+    [
+        "highpass=f=80",  # hum and rumble
+        "lowpass=f=11000",  # hiss above the voice
+        "afftdn=nr=18:nf=-35:tn=1",  # steady background noise, tracked over time
+        "silenceremove=start_periods=1:start_threshold=-45dB",
+        "loudnorm=I=-20:TP=-2:LRA=11",
+    ]
+)
+
+
 def trim_sample(ffmpeg: Path, source: Path) -> bytes:
     """The first SAMPLE_SECONDS of speech of a recording as mono 24 kHz WAV.
 
     Leading silence is dropped so a pause at the start does not eat the sample.
+    Chatterbox clones everything it hears, room noise and hiss included, so the
+    sample is cleaned first: rumble and hiss are cut by band filters, the steady
+    background is removed by an adaptive FFT denoiser, and the level is evened out.
     """
     if not source.is_file():
         raise OSError(f"no such file: {source}")
@@ -137,7 +151,7 @@ def trim_sample(ffmpeg: Path, source: Path) -> bytes:
         out = Path(folder) / "sample.wav"
         command = [
             str(ffmpeg), "-hide_banner", "-loglevel", "error", "-y", "-i", str(source),
-            "-vn", "-af", "silenceremove=start_periods=1:start_threshold=-45dB",
+            "-vn", "-af", SAMPLE_CLEANUP,
             "-t", str(SAMPLE_SECONDS), "-ac", "1", "-ar", "24000", "-c:a", "pcm_s16le", str(out),
         ]  # fmt: skip
         result = subprocess.run(
