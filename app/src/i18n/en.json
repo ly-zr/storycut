@@ -41,7 +41,9 @@
     "recent": "Recent projects",
     "empty": "No projects yet. Create your first one!",
     "missing": "folder not found",
-    "forget": "Remove from list"
+    "forget": "Remove from list",
+    "delete": "Delete project",
+    "deleteConfirm": "Delete “{{title}}”? The project folder with all its files goes to the Recycle Bin."
   },
   "newProject": {
     "title": "New project",
@@ -168,6 +170,17 @@
     "title": "Job queue",
     "empty": "No jobs",
     "cancel": "Cancel",
+    "cancelAll": "Cancel all",
+    "worker": "run by {{worker}}",
+    "fallback": {
+      "quota": "{{name}} — limit reached",
+      "unavailable": "{{name}} — unavailable",
+      "auth": "{{name}} — key not accepted",
+      "no_key": "{{name}} — no key",
+      "other": "{{name}} — error"
+    },
+    "preflightNone": "No provider can do this job right now:\n\n{{problems}}\n\nStart anyway?",
+    "cancelAllConfirm": "Cancel all queued and running jobs ({{count}})?",
     "status": {
       "queued": "queued",
       "running": "running",
@@ -659,6 +672,8 @@
       "male": "male",
       "female": "female"
     },
+    "genderLabel": "Voice gender",
+    "genderUnknown": "not set",
     "notDownloaded": "not downloaded, {{mb}} MB",
     "speed": "Speed",
     "normal": "Normal",

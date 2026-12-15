@@ -215,5 +215,6 @@
   { "names": "Ryukyu Kingdom|Королевство Рюкю|Reino de Ryukyu|Königreich Ryūkyū", "lat": 26.2, "lon": 127.7 },
   { "names": "Ezo|Эдзо", "lat": 43.2, "lon": 142.8 },
   { "names": "Van Diemen's Land|Земля Ван-Димена|Tierra de Van Diemen|Van-Diemens-Land", "lat": -42.0, "lon": 146.6 },
-  { "names": "New Holland|Новая Голландия|Nueva Holanda|Neuholland", "lat": -25.0, "lon": 134.0 }
+  { "names": "New Holland|Новая Голландия|Nueva Holanda|Neuholland", "lat": -25.0, "lon": 134.0 },
+  { "names": "Rubicon|Рубикон|Rubikon|Rubicón|Rubicone", "lat": 44.155, "lon": 12.42 }
 ]

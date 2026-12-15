@@ -127,6 +127,49 @@ describe("media search", () => {
     await expect(search.find({ id: "s", queries: ["x"], shot_type: "archive_photo", avoid: [], describe: [] }, 3)).rejects.toThrow(/pexels: auth/);
     expect(search.failed.pexels).toMatch(/^auth/);
   });
+
+  it("puts a named thing's own pictures first and drops stock pictures of something else", async () => {
+    const page = (pageid: number, name: string) => ({
+      pageid,
+      index: pageid,
+      title: `File:${name}`,
+      imageinfo: [
+        {
+          mime: "image/jpeg",
+          url: `https://upload.wikimedia.org/${name}`,
+          thumburl: `https://upload.wikimedia.org/thumb/2560px-${name}`,
+          thumbwidth: 2560,
+          thumbheight: 1440,
+          descriptionurl: `https://commons.wikimedia.org/wiki/File:${name}`,
+          extmetadata: { LicenseShortName: { value: "Public domain" }, ObjectName: { value: name } },
+        },
+      ],
+    });
+    const fetchFn = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      const p = url.searchParams;
+      let body: unknown;
+      if (url.host === "www.wikidata.org") {
+        body =
+          p.get("action") === "wbsearchentities"
+            ? { search: [{ id: "Q1048", label: "Julius Caesar" }] }
+            : { entities: { Q1048: { claims: { P18: [{ mainsnak: { datavalue: { value: "Caesar bust.jpg" } } }], P373: [{ mainsnak: { datavalue: { value: "Julius Caesar" } } }] } } } };
+      } else if (p.has("titles")) body = { query: { pages: [page(7, "Caesar bust.jpg")] } };
+      else body = { query: { pages: [page(8, "Caesar coin.jpg")] } };
+      return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    }) as typeof fetch;
+    const stock = provider("pexels", [
+      candidate({ id: "pexels:1", provider: "pexels", title: "Statue of Liberty in New York" }),
+      candidate({ id: "pexels:2", provider: "pexels", title: "Bronze statue of Julius Caesar" }),
+    ]);
+    const list = { usable: () => ({ sources: [[stock, null]] as [MediaProvider, null][], skipped: {} }) };
+    const search = new SceneSearch(list, new SearchCache(new MemoryStore()), undefined, null, fetchFn);
+    const found = await search.find({ id: "s", queries: ["monument to Caesar"], shot_type: "archive_photo", avoid: [], describe: [], entities: ["Julius Caesar"] }, 3);
+    const ids = found.map((c) => c.id);
+    expect(ids.slice(0, 2)).toEqual(["wikimedia:7", "wikimedia:8"]);
+    expect(ids).toContain("pexels:2");
+    expect(ids).not.toContain("pexels:1");
+  });
 });
 
 describe("media download", () => {

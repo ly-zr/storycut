@@ -7,12 +7,14 @@ describe("storyboard answer", () => {
       toSceneVisual({
         visual_description: " Стены\n города ",
         search_queries: ["Walls", "walls", " ", "a", "b", "c", "d"],
+        entities: [" Julius  Caesar ", "julius caesar", "Rome", "Senate", "Forum"],
         shot_type: "Archive photo",
         motion: "zoom",
       }),
     ).toEqual({
       visual_description: "Стены города",
       search_queries: ["Walls", "a", "b", "c"],
+      entities: ["Julius Caesar", "Rome", "Senate"],
       image_prompt: "",
       shot_type: "archive_photo",
       motion: "ken_burns",

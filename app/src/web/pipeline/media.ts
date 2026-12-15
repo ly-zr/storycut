@@ -4,10 +4,11 @@
 // folder; answers of sources are cached for a day in the "cache" collection. With a ranker on
 // (CLIP, ADR 0050) the best candidates are ranked again by what their previews show.
 
+import { lookup, namesIt, type Entity } from "../providers/wikidata";
 import type { MediaCandidate } from "../../engine/types";
 import { CancelledError, type JobHandler } from "../jobQueue";
 import { ProviderError } from "../providers/llm";
-import { licenseAllowed, type MediaKind, type MediaProvider, type SearchRequest } from "../providers/media";
+import { licenseAllowed, wikimedia, wikimediaFiles, type MediaKind, type MediaProvider, type SearchRequest } from "../providers/media";
 import { dot, unit, type Ranker, type RankerList } from "../providers/ranking";
 import type { KeyValueStore } from "../storage";
 
@@ -151,8 +152,22 @@ export function latinText(text: string): boolean {
 export function matchTexts(scene: SceneQuery): string[] {
   let texts = scene.describe.map((t) => t.trim()).filter((t) => t && latinText(t));
   if (!texts.length) texts = scene.queries.map((q) => q.trim()).filter((q) => q && latinText(q));
+  // A shot of a named thing is compared with a text that has its name (ADR 0093).
+  const names = (scene.entities ?? []).filter(latinText);
+  if (names.length) {
+    const joined = names.join(", ");
+    const named = names.map((n) => n.toLowerCase());
+    texts = texts.map((t) => (named.some((n) => t.toLowerCase().includes(n)) ? t : `${joined}: ${t}`));
+    if (!texts.length) texts = [joined];
+  }
   return texts.slice(0, 4);
 }
+
+/** Stock sites caption pictures loosely: one of them must name a scene's entity (ADR 0093). */
+export const STOCK_SOURCES = new Set(["pexels", "pixabay"]);
+/** Points that put an entity's own pictures (Wikidata) and its Commons category first. */
+const ENTITY_IMAGE_BONUS = 40;
+const ENTITY_CATEGORY_BONUS = 20;
 
 // A candidate CLIP checked is dropped, not offered, when it does not show the scene:
 // below an absolute floor (unrelated pictures sit near 0.15–0.20) or far behind the best one.
@@ -292,6 +307,8 @@ export interface SceneQuery {
   describe: string[];
   /** "More" (ADR 0091): candidates already shown, left out of the answer altogether. */
   exclude?: string[];
+  /** Named people, monuments, buildings, events of the shot (Wikidata, ADR 0093). */
+  entities?: string[];
 }
 
 function toScene(value: unknown): SceneQuery {
@@ -307,7 +324,9 @@ function toScene(value: unknown): SceneQuery {
   const prefer: MediaPreference = s.prefer === "video" || s.prefer === "photo" ? s.prefer : "mixed";
   const exclude = Array.isArray(s.exclude) ? s.exclude.map(String) : [];
   if (exclude.length > 1000) throw new Error("scene exclude: at most 1000");
-  return { id, queries, shot_type: typeof s.shot_type === "string" ? s.shot_type : "archive_photo", prefer, avoid, describe, exclude };
+  const entities = Array.isArray(s.entities) ? s.entities.map(String).filter((e) => e.trim()) : [];
+  if (entities.length > 3) throw new Error("scene entities: at most 3");
+  return { id, queries, shot_type: typeof s.shot_type === "string" ? s.shot_type : "archive_photo", prefer, avoid, describe, exclude, entities };
 }
 
 export function toCandidate(value: unknown): MediaCandidate {
@@ -351,6 +370,42 @@ export class SceneSearch {
     this.skipped = skipped;
   }
 
+  /** Wikidata answers by name, for the whole job (scenes repeat their people). */
+  private readonly entities = new Map<string, Entity>();
+
+  /** The scene's named things in Wikidata; those it does not know are left out. */
+  async resolve(names: string[]): Promise<Entity[]> {
+    if (!this.fetchFn) return [];
+    const out: Entity[] = [];
+    for (const name of names) {
+      const key = name.toLowerCase();
+      if (!this.entities.has(key)) this.entities.set(key, await lookup(this.fetchFn, name, this.signal));
+      const entity = this.entities.get(key)!;
+      if (entity.qid) out.push(entity);
+    }
+    return out;
+  }
+
+  /** An entity's own pictures and the files of its Commons category, scored first. */
+  async entityCandidates(entities: Entity[], limit: number): Promise<[number, MediaCandidate][]> {
+    if (!this.fetchFn || !entities.length) return [];
+    const commons = this.sources.find(([p]) => p.info.id === "wikimedia")?.[0] ?? wikimedia(this.fetchFn);
+    const out: [number, MediaCandidate][] = [];
+    for (const entity of entities) {
+      try {
+        for (const c of await wikimediaFiles(this.fetchFn, entity.images, this.signal)) out.push([ENTITY_IMAGE_BONUS - c.rank, c]);
+        if (entity.category) {
+          const request: SearchRequest = { query: `incategory:"${entity.category}"`, kind: "image", limit };
+          for (const c of await this.ask(commons, null, request)) out.push([ENTITY_CATEGORY_BONUS - 0.5 * c.rank, c]);
+        }
+      } catch (error) {
+        if (this.signal?.aborted) throw new CancelledError();
+        console.warn(`Commons pictures of ${entity.name} failed:`, error);
+      }
+    }
+    return out;
+  }
+
   get ranking(): Ranker | null {
     return this.ranker;
   }
@@ -390,7 +445,7 @@ export class SceneSearch {
    * Adds CLIP's opinion to the scores of the best candidates (in place). When CLIP has judged
    * them, candidates that do not show the scene, and those it did not look at, are removed.
    */
-  async rerank(scene: SceneQuery, scored: Map<string, [number, MediaCandidate]>): Promise<void> {
+  async rerank(scene: SceneQuery, scored: Map<string, [number, MediaCandidate]>, keep: Set<string> = new Set()): Promise<void> {
     const ranker = this.ranker;
     const texts = matchTexts(scene);
     if (!ranker || !texts.length || scored.size < 2) return;
@@ -416,6 +471,8 @@ export class SceneSearch {
     const best = Math.max(...similarity.values());
     for (const id of [...scored.keys()]) {
       const sim = similarity.get(id);
+      // The entity's own picture stays, whatever CLIP thinks of it.
+      if (keep.has(id) && (sim === undefined || !fitsScene(sim, best))) continue;
       if (sim === undefined || !fitsScene(sim, best)) {
         scored.delete(id);
         continue;
@@ -458,6 +515,15 @@ export class SceneSearch {
     const errors: string[] = [];
     const enough = () => !more && [...scored.keys()].filter((id) => !avoid.has(id)).length >= want;
 
+    const entities = scene.entities?.length ? await this.resolve(scene.entities) : [];
+    const own = new Set<string>();
+    for (const [value, candidate] of await this.entityCandidates(entities, limit)) {
+      if (usable(candidate) && !excluded.has(candidate.id) && !scored.has(candidate.id)) {
+        scored.set(candidate.id, [value, candidate]);
+        own.add(candidate.id);
+      }
+    }
+
     const queries = scene.queries.filter((q) => q.trim());
     outer: for (const [queryIndex, query] of queries.entries()) {
       for (const kind of kinds) {
@@ -475,6 +541,8 @@ export class SceneSearch {
           }
           for (const candidate of found) {
             if (!usable(candidate) || scored.has(candidate.id) || excluded.has(candidate.id)) continue;
+            // A stock picture of something else (ADR 0093).
+            if (entities.length && STOCK_SOURCES.has(id) && !namesIt(candidate.title, entities)) continue;
             scored.set(candidate.id, [score(candidate, { queryIndex, sourceIndex, preferred: kinds[0]!, bonus, vertical }), candidate]);
           }
           if (enough()) break;
@@ -488,7 +556,7 @@ export class SceneSearch {
       if (reasons.length) throw new ProviderError("media", "unavailable", reasons.slice(0, 6).join("; "));
     }
     try {
-      await this.rerank(scene, scored);
+      await this.rerank(scene, scored, own);
     } catch (error) {
       // A broken model or file must not break the search.
       if (error instanceof CancelledError || this.signal?.aborted) throw new CancelledError();

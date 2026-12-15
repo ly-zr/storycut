@@ -401,6 +401,7 @@ interface DescribedScene {
   id: string;
   visual_description: string;
   search_queries: string[];
+  entities?: string[];
   image_prompt: string;
   shot_type: string;
   motion: string;
@@ -427,6 +428,7 @@ export function applyDescribeJob(project: Project, job: Job): Project | null {
         ...scene,
         visual_description: r.visual_description,
         search_queries: r.search_queries,
+        entities: r.entities ?? [],
         image_prompt: r.image_prompt,
         shot_type: asShot(r.shot_type),
         motion: { type: asMotion(r.motion), params: {} },
@@ -473,6 +475,8 @@ export function searchRequests(project: Project, targets: Scene[], directory: st
           shot_type: s.shot_type,
           prefer: narrationOf(project).media ?? "video",
           avoid: nearbyChosen(all, s),
+          // Named things of the shot: looked up in Wikidata, required in stock captions.
+          ...(s.entities?.length ? { entities: s.entities } : {}),
           // Found pictures are compared with the English image prompt (CLIP, ADR 0050).
           describe: s.image_prompt.trim() ? [s.image_prompt.trim().slice(0, 1000)] : [],
         })),
@@ -517,6 +521,7 @@ export function moreSearchRequest(project: Project, scene: Scene, directory: str
           shot_type: scene.shot_type,
           prefer: narrationOf(project).media ?? "video",
           avoid: nearbyChosen(scenesOf(project), scene),
+          ...(scene.entities?.length ? { entities: scene.entities } : {}),
           exclude: scene.candidates.map((c) => c.id).slice(-1000),
         },
       ],

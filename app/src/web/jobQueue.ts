@@ -4,6 +4,7 @@
 import type { Job } from "../engine/types";
 import type { KeyValueStore } from "./storage";
 import { nowSeconds, uid } from "./project";
+import { setReporter } from "./providers/limits";
 
 export type JobPool = Job["pool"];
 
@@ -184,6 +185,15 @@ export class BrowserJobQueue {
     const entry = this.handlers.get(job.kind);
     const controller = new AbortController();
     this.running.set(job.id, controller);
+    setReporter(controller.signal, (worker, fallbacks) => {
+      const known = new Set((job.fallbacks ?? []).map((f) => `${f.provider}/${f.kind}`));
+      const added = fallbacks.filter((f) => !known.has(`${f.provider}/${f.kind}`));
+      if (worker === job.worker && !added.length) return;
+      job.worker = worker;
+      job.fallbacks = [...(job.fallbacks ?? []), ...added].slice(-10);
+      job.updated_at = nowSeconds();
+      this.emit(publicJob(job));
+    });
     job.status = "running";
     job.error = null;
     try {

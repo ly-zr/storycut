@@ -2,6 +2,7 @@
 // Mirrors engine/storycut_engine/pipeline/images.py: same params and results. The picture is
 // stored in the "media" collection like a downloaded one; references are not supported online.
 
+import { LIMITS, reportWorker, workerLabel } from "../providers/limits";
 import type { MediaCandidate } from "../../engine/types";
 import { CancelledError, type JobHandler } from "../jobQueue";
 import { ProviderError } from "../providers/llm";
@@ -21,6 +22,21 @@ export interface ImageGeneratorList {
   active(): [ImageProvider, ImageOptions] | null;
   /** The named generator for one job (ADR 0071), or the active one when the name is empty. */
   pick?(providerId: string, model: string): [ImageProvider, ImageOptions] | null;
+  /** Every enabled generator in order: a scene goes to the next when one cannot make it. */
+  chain?(): [ImageProvider, ImageOptions][];
+}
+
+/** Errors that mean "this generator cannot work now", so the scene goes to the next one. */
+const FALL_THROUGH = new Set(["quota", "unavailable", "auth", "no_key"]);
+
+function generatorChain(generators: ImageGeneratorList, providerId: string, model: string): [ImageProvider, ImageOptions][] {
+  if (providerId && generators.pick) {
+    const picked = generators.pick(providerId, model);
+    return picked ? [picked] : [];
+  }
+  if (generators.chain) return generators.chain();
+  const active = generators.active();
+  return active ? [active] : [];
 }
 
 interface SceneImage {
@@ -156,46 +172,84 @@ export function imageHandlers(
     const negative = typeof ctx.params.negative === "string" ? ctx.params.negative.slice(0, 500) : "";
     const providerId = typeof ctx.params.provider === "string" ? ctx.params.provider : "";
     const model = typeof ctx.params.model === "string" ? ctx.params.model.slice(0, 200) : "";
-    const active = generators.pick ? generators.pick(providerId, model) : generators.active();
-    if (!active) throw new Error("no image generator is enabled — open Settings → AI providers → Image generation");
-    const [provider, chosen] = active;
-    const options = vertical ? { ...chosen, tall: true } : chosen;
+    const chain = generatorChain(generators, providerId, model);
+    if (!chain.length) throw new Error("no image generator is enabled — open Settings → AI providers → Image generation");
     const budget = typeof ctx.params.budget_usd === "number" && ctx.params.budget_usd >= 0 ? Math.min(1000, ctx.params.budget_usd) : null;
-    const meter = new SpendMeter(provider, options, budget);
-    await meter.start(ctx.signal);
+    const passed: ProviderError[] = [];
+    let current = 0;
+    let spent = 0;
+    let meter: SpendMeter | null = null;
+    let options: ImageOptions = {};
+    /** Moves to the next generator that is not resting after a used-up limit. */
+    const switchTo = async (index: number): Promise<void> => {
+      meter = null;
+      for (; index < chain.length; index++) {
+        const [provider, chosen] = chain[index]!;
+        const remembered = LIMITS.blocked(provider.info.id);
+        if (remembered) {
+          passed.push(new ProviderError(provider.info.id, "quota", remembered));
+          continue;
+        }
+        current = index;
+        options = vertical ? { ...chosen, tall: true } : chosen;
+        meter = new SpendMeter(provider, options, budget);
+        meter.spent = spent;
+        await meter.start(ctx.signal);
+        reportWorker(ctx.signal, workerLabel(provider.info.name, options.model || provider.info.default_model || ""), passed);
+        return;
+      }
+      current = chain.length;
+    };
+    const limitsText = () => passed.map((e) => `${e.provider}: ${e.kind}: ${e.detail}`).join("; ").slice(0, 500) || "no image generator is available";
+    await switchTo(0);
     const done: Record<string, SceneResult> = { ...((ctx.checkpoint?.done as Record<string, SceneResult>) ?? {}) };
     const total = scenes.length;
-    let down: string | null = null;
+    let down: string | null = meter ? null : limitsText();
     for (const [index, scene] of scenes.entries()) {
       if (scene.id in done) continue;
       const item: SceneResult = { id: scene.id, candidates: [], chosen: null, error: null };
-      if (down) {
-        done[scene.id] = { ...item, error: down };
-        continue;
-      }
-      const over = meter.overBudget();
-      if (over) {
-        // Not saved in the checkpoint: a resumed job with more budget makes it.
-        done[scene.id] = { ...item, error: over };
-        continue;
-      }
       const seed = scene.seed ?? Math.floor(random() * 2 ** 31);
-      try {
-        const picture = await provider.generate(fullPrompt(scene.prompt, style, negative), seed, options, ctx.signal, (message) =>
-          ctx.progress((index + 0.3) / total, `${index + 1}/${total} · ${message}`),
-        );
-        const candidate = generatedCandidate(picture, provider.info.id);
-        const cost = await meter.paid(ctx.signal);
-        if (cost !== null) candidate.cost_usd = cost;
-        const path = `${MEDIA_DIR}/${fileStem(candidate.id)}.${picture.extension}`;
-        await store.put("media", mediaKey(projectId, path), picture.blob);
-        candidate.path = path;
-        item.candidates = [candidate];
-        item.chosen = { candidate_id: candidate.id, path, kind: "image", width: picture.width, height: picture.height, duration_us: null };
-      } catch (error) {
-        if (!(error instanceof ProviderError)) throw error;
-        item.error = `${error.provider}: ${error.kind}: ${error.detail}`.slice(0, 500);
-        if (error.kind === "unavailable") down = item.error;
+      for (;;) {
+        const active = meter as SpendMeter | null;
+        if (down || !active) {
+          item.error = down;
+          break;
+        }
+        const over = active.overBudget();
+        if (over) {
+          // Not saved in the checkpoint: a resumed job with more budget makes it.
+          item.error = over;
+          break;
+        }
+        const [provider] = chain[current]!;
+        try {
+          const picture = await provider.generate(fullPrompt(scene.prompt, style, negative), seed, options, ctx.signal, (message) =>
+            ctx.progress((index + 0.3) / total, `${index + 1}/${total} · ${message}`),
+          );
+          const candidate = generatedCandidate(picture, provider.info.id);
+          const cost = await active.paid(ctx.signal);
+          spent = active.spent;
+          if (cost !== null) candidate.cost_usd = cost;
+          const path = `${MEDIA_DIR}/${fileStem(candidate.id)}.${picture.extension}`;
+          await store.put("media", mediaKey(projectId, path), picture.blob);
+          candidate.path = path;
+          item.candidates = [candidate];
+          item.chosen = { candidate_id: candidate.id, path, kind: "image", width: picture.width, height: picture.height, duration_us: null };
+          break;
+        } catch (error) {
+          if (!(error instanceof ProviderError)) throw error;
+          item.error = `${error.provider}: ${error.kind}: ${error.detail}`.slice(0, 500);
+          // Otherwise this scene's prompt is the problem, not the generator.
+          if (!FALL_THROUGH.has(error.kind)) break;
+          LIMITS.note(error);
+          passed.push(error);
+          await switchTo(current + 1);
+          if (!meter) {
+            down = item.error = limitsText();
+            break;
+          }
+          item.error = null;
+        }
       }
       if (ctx.signal.aborted) throw new CancelledError();
       done[scene.id] = item;

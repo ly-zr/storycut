@@ -6,9 +6,10 @@ import logging
 from collections.abc import Callable
 
 from ..base import ProviderError
+from ..limits import LIMITS, report_worker, worker_label
 from ..secrets import SecretStore
 from ..settings import ProviderSettings
-from .base import LlmOptions, LlmProvider, Message
+from .base import LlmOptions, LlmProvider, Message, model_of
 
 log = logging.getLogger(__name__)
 
@@ -57,6 +58,9 @@ class LlmChain:
             if provider.info.needs_key and not key:
                 errors.append(ProviderError(entry.id, "no_key", "API key is not set"))
                 continue
+            if (remembered := LIMITS.blocked(entry.id)) is not None:
+                errors.append(remembered)
+                continue
             options: LlmOptions = {"model": entry.model, "base_url": entry.base_url}
             try:
                 text = await provider.generate(
@@ -69,7 +73,12 @@ class LlmChain:
                 )
             except ProviderError as exc:
                 log.warning("LLM provider %s failed, trying the next: %s", entry.id, exc)
+                LIMITS.note(exc)
                 errors.append(exc)
                 continue
+            passed = [e for e in errors if e.kind != "no_key"]
+            report_worker(
+                worker_label(provider.info.name, model_of(provider.info, options)), passed
+            )
             return text, entry.id
         raise NoProviderError(errors)

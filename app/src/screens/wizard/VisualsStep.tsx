@@ -1,4 +1,5 @@
 import { Check, ChevronDown, ChevronRight, Copy, ExternalLink, ImageOff, Images, Languages, Plus, Search, Settings2, Sparkles, X } from "lucide-react";
+import { confirmProviders } from "../../lib/preflight";
 import { memo, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Modal } from "../../components/Modal";
@@ -177,6 +178,7 @@ export function VisualsStep({
   const working = scenes.filter((s) => s.media_job_id).length;
 
   const findMissing = async () => {
+    if (toGenerate.length && !(await confirmProviders("image"))) return;
     const search = () => submit("media.search", searchRequests(project, toSearch, directory));
     if (price !== null && toGenerate.length) return ask(generateRequests(toGenerate, directory, { bible, vertical }), search);
     await submit("image.generate", generateRequests(toGenerate, directory, { bible, vertical }));

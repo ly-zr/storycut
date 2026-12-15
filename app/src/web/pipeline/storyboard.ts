@@ -10,6 +10,7 @@ export const SHOT_TYPES = ["archive_photo", "painting", "footage", "map", "gener
 export const MOTIONS = ["ken_burns", "parallax", "static"];
 export const MAX_SCENES_PER_JOB = 40;
 const MAX_QUERIES = 4;
+const MAX_ENTITIES = 3;
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -76,6 +77,8 @@ export function describePrompt(params: Obj): string {
 export interface SceneVisual {
   visual_description: string;
   search_queries: string[];
+  /** Named people, monuments, buildings, events the frame must show (looked up in Wikidata). */
+  entities: string[];
   image_prompt: string;
   shot_type: string;
   motion: string;
@@ -93,11 +96,17 @@ export function toSceneVisual(value: unknown): SceneVisual {
     if (query && !queries.some((q) => q.toLowerCase() === query.toLowerCase())) queries.push(query);
   }
   if (!queries.length) throw new Error("search_queries: at least one");
+  const entities: string[] = [];
+  for (const item of Array.isArray(v.entities) ? v.entities : v.entities ? [v.entities] : []) {
+    const name = clean(item).slice(0, 80);
+    if (name && !entities.some((n) => n.toLowerCase() === name.toLowerCase())) entities.push(name);
+  }
   const shot = normalizedWord(v.shot_type);
   const motion = normalizedWord(v.motion);
   return {
     visual_description: description,
     search_queries: queries.slice(0, MAX_QUERIES),
+    entities: entities.slice(0, MAX_ENTITIES),
     image_prompt: clean(v.image_prompt),
     shot_type: SHOT_TYPES.includes(shot) ? shot : "archive_photo",
     motion: MOTIONS.includes(motion) ? motion : "ken_burns",

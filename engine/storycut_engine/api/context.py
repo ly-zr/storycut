@@ -47,6 +47,7 @@ from ..providers.secrets import SecretStore, open_secret_store
 from ..providers.settings import CUSTOM_PREFIX, ProviderSettings, SettingsStore
 from ..providers.stt import SttChain, build_stt_chain
 from ..providers.tts import TtsProvider, build_tts_providers
+from ..providers.tts.genders import VoiceGenders
 from ..providers.upscale import build_upscalers
 from ..providers.video import VideoGenerators, build_video_providers
 from ..render.exact import register_exact
@@ -88,6 +89,7 @@ class EngineContext:
         self.music = MusicGenerators(build_music_providers(self.http), self.provider_settings)
         self.local_servers = build_local_servers(self.http, self.settings.data_dir / "logs")
         self.sfxpack = SfxPack(self.settings.data_dir / "sfx-pack")
+        self.voice_genders = VoiceGenders(self.settings.data_dir / "voice_genders.json")
 
         def keys(info: ProviderInfo) -> str | None:
             return self.secrets.get(secret_name(info))

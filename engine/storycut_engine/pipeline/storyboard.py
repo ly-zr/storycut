@@ -24,6 +24,7 @@ SHOT_TYPES = ("archive_photo", "painting", "footage", "map", "generated", "graph
 MOTIONS = ("ken_burns", "parallax", "static")
 MAX_SCENES_PER_JOB = 40
 MAX_QUERIES = 4
+MAX_ENTITIES = 3
 
 
 class SceneText(BaseModel):
@@ -57,6 +58,8 @@ def _clean_text(value: Any) -> str:
 class SceneVisual(BaseModel):
     visual_description: str = Field(min_length=1)
     search_queries: list[str] = Field(min_length=1)
+    # Named people, monuments, buildings, events the frame must show (looked up in Wikidata).
+    entities: list[str] = Field(default_factory=list)
     image_prompt: str = ""
     shot_type: str = "archive_photo"
     motion: str = "ken_burns"
@@ -76,6 +79,17 @@ class SceneVisual(BaseModel):
             if query and query.lower() not in (q.lower() for q in out):
                 out.append(query)
         return out[:MAX_QUERIES]
+
+    @field_validator("entities", mode="before")
+    @classmethod
+    def _entities(cls, value: Any) -> list[str]:
+        items = value if isinstance(value, list) else [value] if value else []
+        out: list[str] = []
+        for item in items:
+            name = _clean_text(item)[:80]
+            if name and name.lower() not in (n.lower() for n in out):
+                out.append(name)
+        return out[:MAX_ENTITIES]
 
     @field_validator("shot_type", mode="before")
     @classmethod

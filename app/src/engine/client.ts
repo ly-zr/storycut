@@ -9,6 +9,7 @@ import type {
   Language,
   Project,
   ProjectResponse,
+  PreflightResult,
   RecentProject,
   Snapshot,
   SnapshotRequest,
@@ -121,6 +122,10 @@ export class EngineClient implements EngineApi {
   recentProjects() {
     return this.request<RecentProject[]>("GET", "/api/projects/recent");
   }
+  deleteProject(path: string) {
+    return this.request<{ ok: boolean }>("POST", "/api/projects/delete", { path });
+  }
+
   forgetRecent(path: string) {
     return this.request<{ ok: boolean }>("POST", "/api/projects/recent/forget", { path });
   }
@@ -188,6 +193,10 @@ export class EngineClient implements EngineApi {
       { key },
     );
   }
+  preflight(kind: "llm" | "image" | "tts", provider?: string) {
+    return this.request<PreflightResult>("POST", "/api/providers/preflight", { kind, provider });
+  }
+
   testProvider(providerId: string) {
     return this.request<HealthStatus>(
       "POST",
@@ -196,6 +205,10 @@ export class EngineClient implements EngineApi {
   }
 
   // voice-over
+  setVoiceGender(provider: string, voice: string, gender: "male" | "female" | null) {
+    return this.request<{ ok: boolean }>("PUT", "/api/tts/voices/gender", { provider, voice, gender });
+  }
+
   ttsVoices(language: Language) {
     return this.request<VoiceCatalog>("GET", `/api/tts/voices?language=${language}`);
   }

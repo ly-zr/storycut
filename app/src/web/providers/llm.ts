@@ -3,6 +3,7 @@
 // All calls go straight from the browser to the service (they allow CORS); Ollama needs
 // OLLAMA_ORIGINS to include this site.
 
+import { LIMITS, reportWorker, workerLabel } from "./limits";
 import type { ChainEntry, CustomLlm, HealthStatus, ProviderInfo, ProviderSettings } from "../../engine/types";
 
 export type Role = "system" | "user" | "assistant";
@@ -663,12 +664,21 @@ export class LlmChain {
         errors.push(new ProviderError(entry.id, "no_key", "API key is not set"));
         continue;
       }
+      const remembered = LIMITS.blocked(entry.id);
+      if (remembered) {
+        errors.push(new ProviderError(entry.id, "quota", remembered));
+        continue;
+      }
+      const options = { model: entry.model, base_url: entry.base_url };
       try {
-        const text = await provider.generate(messages, key, { model: entry.model, base_url: entry.base_url }, gen);
+        const text = await provider.generate(messages, key, options, gen);
+        const passed = errors.filter((e) => e.kind !== "no_key");
+        reportWorker(gen.signal, workerLabel(provider.info.name, modelOf(provider.info, options)), passed);
         return [text, entry.id];
       } catch (error) {
         if (!(error instanceof ProviderError)) throw error;
         console.warn(`LLM provider ${entry.id} failed, trying the next:`, error.message);
+        LIMITS.note(error);
         errors.push(error);
       }
     }

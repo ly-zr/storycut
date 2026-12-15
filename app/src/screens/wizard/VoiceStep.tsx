@@ -1,4 +1,5 @@
 import { AudioLines, ChevronDown, ChevronRight, Download, FileAudio, Mic, Play, RefreshCw, Square, Star, UserPlus, X } from "lucide-react";
+import { confirmProviders } from "../../lib/preflight";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Paragraph, Project, TtsVoice, VoiceCatalog, VoiceSegment, VoiceSettings } from "../../engine/types";
@@ -156,6 +157,7 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
   const totalUs = paragraphs.reduce((sum, p) => sum + audioDurationUs(p.audio), 0);
 
   const voiceAll = async () => {
+    if (!(await confirmProviders("tts", settings.provider))) return;
     setError(null);
     try {
       const context = await freshContext();
@@ -438,6 +440,25 @@ function VoiceSettingsCard({
             ))}
           </select>
         </label>
+        {voice && (voice.cloned || !voice.gender || voice.gender_set_by_user) && requireClient().setVoiceGender && (
+          <label className="field">
+            <span>{t("voice.genderLabel")}</span>
+            <select
+              className="select"
+              value={voice.gender ?? ""}
+              onChange={(e) => {
+                const gender = (e.target.value || null) as "male" | "female" | null;
+                void requireClient()
+                  .setVoiceGender?.(voice.provider, voice.id, gender)
+                  .then(onReload);
+              }}
+            >
+              <option value="">{t("voice.genderUnknown")}</option>
+              <option value="male">{t("voice.gender.male")}</option>
+              <option value="female">{t("voice.gender.female")}</option>
+            </select>
+          </label>
+        )}
         <label className="field">
           <span>{t("voice.speed")}</span>
           <select className="select" value={settings.speed} onChange={(e) => onChange({ speed: Number(e.target.value) })}>

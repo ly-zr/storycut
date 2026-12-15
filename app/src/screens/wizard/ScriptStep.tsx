@@ -1,4 +1,5 @@
 import { CircleCheck, FileUp, MessageSquareText, CircleQuestionMark, CircleX, Copy, ExternalLink, EyeOff, Plus, RefreshCw, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
+import { confirmProviders } from "../../lib/preflight";
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { FactClaim, FactSource, FactStatus, Paragraph, ScriptChapter } from "../../engine/types";
@@ -103,6 +104,7 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
 
   const writeAll = async () => {
     if (words > 0 && !window.confirm(t("script.replaceConfirm"))) return;
+    if (!(await confirmProviders("llm"))) return;
     setError(null);
     try {
       // A version snapshot before a mass AI operation, so the old script can be restored.

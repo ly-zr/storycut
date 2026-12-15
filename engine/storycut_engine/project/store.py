@@ -248,6 +248,21 @@ class ProjectStore:
             self._recent_file.parent.mkdir(parents=True, exist_ok=True)
             _atomic_write(self._recent_file, json.dumps(items[:MAX_RECENT], ensure_ascii=False))
 
+    def delete_project(self, directory: str) -> None:
+        """Moves a project folder to the Recycle Bin and removes it from the recent list.
+
+        Only a folder holding a project file is deleted, so a wrong path never sends
+        an unrelated folder to the bin.
+        """
+        from send2trash import send2trash
+
+        path = Path(directory)
+        if path.is_dir():
+            if not (path / PROJECT_FILE).is_file():
+                raise ProjectStoreError(f"Not a project folder: {path}")
+            send2trash(str(path))
+        self.forget_recent(directory)
+
     def forget_recent(self, directory: str) -> None:
         with self._lock:
             items = [r for r in self._read_recent() if r["path"] != directory]

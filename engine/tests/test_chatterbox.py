@@ -213,3 +213,27 @@ def test_settings_clone_and_voice_job(tmp_path: Path) -> None:
         sent = server.requests[-1]
         assert sent["language"] == "de" and sent["exaggeration"] == 1.2
         assert sent["cfg_weight"] == 0.4
+
+
+def test_long_sample_is_trimmed(tmp_path: Path) -> None:
+    import io
+    import shutil
+    import subprocess
+    import wave
+
+    import pytest
+
+    from storycut_engine.api.routes_tts import SAMPLE_SECONDS, trim_sample
+
+    found = shutil.which("ffmpeg")
+    if found is None:
+        pytest.skip("ffmpeg is not installed")
+    source = tmp_path / "long.mp3"
+    subprocess.run(
+        [found, "-y", "-loglevel", "error", "-f", "lavfi", "-i", "sine=d=90", str(source)],
+        check=True,
+    )
+    data = trim_sample(Path(found), source)
+    with wave.open(io.BytesIO(data)) as w:
+        assert w.getnchannels() == 1
+        assert abs(w.getnframes() / w.getframerate() - SAMPLE_SECONDS) < 0.5

@@ -241,6 +241,30 @@ export function wikimediaAudioCandidate(page: Obj, rank: number): MediaCandidate
   };
 }
 
+/** Pictures by their Commons file names (a Wikidata entity's own image, ADR 0093). */
+export async function wikimediaFiles(fetchFn: FetchFn, names: string[], signal?: AbortSignal, rank = 0): Promise<MediaCandidate[]> {
+  if (!names.length) return [];
+  const params: Record<string, string> = {
+    action: "query",
+    format: "json",
+    formatversion: "2",
+    origin: "*",
+    titles: names.slice(0, 20).map((n) => `File:${n}`).join("|"),
+    prop: "imageinfo",
+    iiprop: "url|size|mime|extmetadata",
+    iiurlwidth: String(WIKIMEDIA_WIDTH),
+    iiextmetadatafilter: "LicenseShortName|LicenseUrl|Artist|ObjectName|Credit",
+  };
+  const data = await getJson(fetchFn, "wikimedia", `${WIKIMEDIA_API}?${query(params)}`, { "Api-User-Agent": API_USER_AGENT }, signal);
+  const pages = (isObj(data.query) && Array.isArray(data.query.pages) ? data.query.pages : []).filter(isObj);
+  const out: MediaCandidate[] = [];
+  for (const page of pages) {
+    const candidate = wikimediaCandidate(page, rank + out.length);
+    if (candidate) out.push(candidate);
+  }
+  return out;
+}
+
 export function wikimedia(fetchFn: FetchFn): MediaProvider {
   const self: MediaProvider = {
     info: info({ id: "wikimedia", name: "Wikimedia Commons", needs_key: false, key_url: null }),

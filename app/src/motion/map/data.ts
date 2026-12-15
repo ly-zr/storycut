@@ -17,9 +17,9 @@ import { emptyBounds, extend, isEmpty, mercY, overlaps, shifted, type Bounds } f
 type Geometry =
   | { type: "Polygon"; arcs: number[][]; id?: string }
   | { type: "MultiPolygon"; arcs: number[][][]; id?: string }
-  | { type: "LineString"; arcs: number[] }
-  | { type: "MultiLineString"; arcs: number[][] }
-  | { type: null };
+  | { type: "LineString"; arcs: number[]; id?: string }
+  | { type: "MultiLineString"; arcs: number[][]; id?: string }
+  | { type: null; id?: string };
 
 export interface Topology {
   type: "Topology";
@@ -63,7 +63,8 @@ export interface Level {
   arcUse: Uint8Array;
   countries: Map<string, Country>;
   lakes: Polygon[];
-  rivers: { arcs: number[]; bounds: Bounds }[];
+  /** River lines; named rivers of the areas topology carry their id ("r12", ADR 0092). */
+  rivers: { arcs: number[]; bounds: Bounds; id?: string }[];
 }
 
 export interface MapData {
@@ -134,7 +135,7 @@ function decodeLevel(topo: Topology): Level {
         extend(bounds, ab.x0, ab.y0);
         extend(bounds, ab.x1, ab.y1);
       }
-      return { arcs: line, bounds };
+      return g.id ? { arcs: line, bounds, id: g.id } : { arcs: line, bounds };
     });
   });
   return { arcs, arcBounds, arcUse, countries, lakes, rivers };
@@ -272,7 +273,10 @@ export function findPlace(d: MapData, query: string): [number, number] | null {
 export const findCountry = (d: MapData, query: string): { id: string; label: [number, number] } | null => d.countries.get(normName(query)) ?? null;
 
 /** Whether an outline reference is an area of the areas topology ("a12"), not a country. */
-export const isAreaRef = (ref: string): boolean => /^a\d+$/.test(ref);
+export const isAreaRef = (ref: string): boolean => /^[ar]\d+$/.test(ref);
+
+/** Whether an outline reference is a river of the areas topology ("r12", ADR 0092). */
+export const isRiverRef = (ref: string): boolean => /^r\d+$/.test(ref);
 
 /** A territory with an outline: a country, or an area (state, island, peninsula… ADR 0091). */
 export interface Territory {
@@ -421,6 +425,17 @@ export interface RegionShape {
 }
 
 export function regionIn(level: Level, ids: readonly string[], region: Bounds): RegionShape {
+  const rivers = ids.filter(isRiverRef);
+  if (rivers.length) {
+    // A river has no fill: its line is the outline (ADR 0092).
+    const shape = riverIn(level, rivers[0]!, region, 1);
+    for (const id of rivers.slice(1)) shape.outline.addPath(riverIn(level, id, region, 1).outline);
+    const rest = ids.filter((id) => !isRiverRef(id));
+    if (!rest.length) return shape;
+    const other = regionIn(level, rest, region);
+    other.outline.addPath(shape.outline);
+    return other;
+  }
   const fill = newPath();
   const outline = newPath();
   const use = new Map<number, number>();
@@ -434,11 +449,60 @@ export function regionIn(level: Level, ids: readonly string[], region: Bounds): 
   return { fill, outline };
 }
 
+/** Points of a river line in map units, x and y interleaved, from its source to its mouth. */
+function riverPoints(level: Level, arcs: readonly number[]): number[] {
+  const out: number[] = [];
+  for (const ref of arcs) {
+    const pts = level.arcs[arcIndex(ref)]!;
+    const n = pts.length / 2;
+    for (let j = out.length ? 1 : 0; j < n; j++) {
+      const i = ref < 0 ? n - 1 - j : j;
+      out.push(pts[i * 2]!, pts[i * 2 + 1]!);
+    }
+  }
+  return out;
+}
+
+/**
+ * A river drawn up to `share` 0..1 of its length, from the source to the mouth (ADR 0092):
+ * every run of it grows at once, in proportion to its own length.
+ */
+export function riverIn(level: Level, id: string, region: Bounds, share: number): RegionShape {
+  const outline = newPath();
+  const s = Math.max(0, Math.min(1, share));
+  const lines = level.rivers.filter((r) => r.id === id);
+  for (const dx of copiesFor(region)) {
+    const r = shifted(region, -dx);
+    for (const line of lines) {
+      if (!overlaps(line.bounds, r) || s <= 0) continue;
+      const pts = riverPoints(level, line.arcs);
+      let total = 0;
+      for (let i = 2; i < pts.length; i += 2) total += Math.hypot(pts[i]! - pts[i - 2]!, pts[i + 1]! - pts[i - 1]!);
+      let left = total * s;
+      outline.moveTo(pts[0]! + dx, pts[1]!);
+      for (let i = 2; i < pts.length && left > 0; i += 2) {
+        const ax = pts[i - 2]!;
+        const ay = pts[i - 1]!;
+        const len = Math.hypot(pts[i]! - ax, pts[i + 1]! - ay);
+        const k = len > left ? left / len : 1;
+        outline.lineTo(ax + (pts[i]! - ax) * k + dx, ay + (pts[i + 1]! - ay) * k);
+        left -= len;
+      }
+    }
+  }
+  return { fill: newPath(), outline };
+}
+
 /**
  * The box of a country to frame it: its biggest part and the parts near it, so that France
  * is framed without French Guiana.
  */
 export function countryFrame(level: Level, id: string): Bounds | null {
+  if (isRiverRef(id)) {
+    const lines = level.rivers.filter((r) => r.id === id);
+    if (!lines.length) return null;
+    return lines.reduce((b, l) => ({ x0: Math.min(b.x0, l.bounds.x0), y0: Math.min(b.y0, l.bounds.y0), x1: Math.max(b.x1, l.bounds.x1), y1: Math.max(b.y1, l.bounds.y1) }), { ...lines[0]!.bounds });
+  }
   const c = level.countries.get(id);
   if (!c?.polygons.length) return null;
   const area = (b: Bounds) => (b.x1 - b.x0) * (b.y1 - b.y0);

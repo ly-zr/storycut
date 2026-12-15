@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import logging
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from ..providers.base import HealthStatus, ProviderError, ProviderInfo
 from ..providers.image import secret_name
+from ..providers.limits import LIMITS
 from ..providers.settings import ProviderSettings
 from ..providers.tts import ChatterboxProvider, KokoroProvider
 from .app_deps import Ctx
@@ -158,3 +160,48 @@ async def _test(provider_id: str, ctx: EngineContext) -> HealthStatus:
         return await provider.health(key=ctx.llm.key_for(provider_id), options=options)  # type: ignore[arg-type]
     except ProviderError as exc:
         return HealthStatus(ok=False, message=f"{exc.kind}: {exc.message}")
+
+
+class Preflight(BaseModel):
+    kind: Literal["llm", "image", "tts"]
+    provider: str | None = None
+
+
+class PreflightResult(BaseModel):
+    ok: bool
+    # The provider that will do the work, when one answered.
+    worker: str = ""
+    # Providers that cannot work now, with the reason: shown before a long job starts.
+    problems: list[str] = []
+
+
+@router.post("/providers/preflight")
+async def preflight(body: Preflight, ctx: Ctx) -> PreflightResult:
+    """Checks the providers of a long job (script, voice-over, pictures) before it starts,
+    so a missing key or a used-up limit shows now, not halfway through (ADR 0092)."""
+    settings = ctx.provider_settings()
+    if body.kind == "tts":
+        if not body.provider or body.provider not in ctx.tts_servers():
+            return PreflightResult(ok=True, worker=body.provider or "")
+        status = await test_provider(body.provider, ctx)
+        problems = [] if status.ok else [f"{body.provider}: {status.message}"]
+        return PreflightResult(ok=status.ok, worker=body.provider, problems=problems)
+    if body.kind == "image":
+        ids = [body.provider] if body.provider else [e.id for e in settings.image if e.enabled]
+    else:
+        ids = [e.id for e in settings.llm if e.enabled]
+    problems: list[str] = []
+    for provider_id in ids:
+        if (remembered := LIMITS.blocked(provider_id)) is not None:
+            problems.append(f"{provider_id}: {remembered.kind}: {remembered.message}")
+            continue
+        try:
+            status = await test_provider(provider_id, ctx)
+        except HTTPException:
+            continue
+        if status.ok:
+            return PreflightResult(ok=True, worker=provider_id, problems=problems)
+        problems.append(f"{provider_id}: {status.message}")
+    if not ids:
+        problems.append("no provider is enabled — open Settings → AI providers")
+    return PreflightResult(ok=False, problems=problems)

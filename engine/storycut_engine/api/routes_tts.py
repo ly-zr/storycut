@@ -2,15 +2,24 @@
 
 from __future__ import annotations
 
+import asyncio
+import subprocess
+import tempfile
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
+from ..ffmpeg import find_tool
+from ..proc import NO_WINDOW
 from ..providers.base import ProviderError, ProviderInfo
 from ..providers.tts import TTS_LANGUAGES, ChatterboxProvider, TtsVoice, VoiceStyle
 from ..providers.tts.chatterbox import MAX_SAMPLE_BYTES, SAMPLE_EXTENSIONS
 from .app_deps import Ctx
+
+# Chatterbox refuses samples over 30 s; a longer recording is cut to this many seconds of speech.
+SAMPLE_SECONDS = 25
 
 router = APIRouter(prefix="/tts", tags=["tts"])
 
@@ -49,7 +58,21 @@ async def voices(language: str, ctx: Ctx) -> VoiceCatalog:
             result.voices += await provider.voices(language)
         except ProviderError as exc:
             result.errors[pid] = f"{exc.kind}: {exc.message}"
+    ctx.voice_genders.apply(result.voices)
     return result
+
+
+class SetGender(BaseModel):
+    provider: str = Field(min_length=1)
+    voice: str = Field(min_length=1)
+    gender: Literal["male", "female"] | None = None
+
+
+@router.put("/voices/gender")
+async def set_gender(body: SetGender, ctx: Ctx) -> dict[str, bool]:
+    """The user's own gender for a voice (cloned, multi-speaker, or a correction)."""
+    ctx.voice_genders.set(body.provider, body.voice, body.gender)
+    return {"ok": True}
 
 
 @router.post("/preview")
@@ -83,14 +106,43 @@ async def clone_voice(body: CloneRequest, ctx: Ctx) -> TtsVoice:
     path = Path(body.path).expanduser()
     if path.suffix.lower() not in SAMPLE_EXTENSIONS:
         raise HTTPException(400, "the sample must be a .wav or .mp3 file")
+    ffmpeg = find_tool("ffmpeg", ctx.settings.ffmpeg_dir)
     try:
-        if path.stat().st_size > MAX_SAMPLE_BYTES:
-            raise HTTPException(400, "the sample must be up to 25 MB")
-        data = path.read_bytes()
+        if ffmpeg is not None:
+            # Any length works: the sample is cut to its first seconds of speech.
+            data = await asyncio.to_thread(trim_sample, ffmpeg, path)
+            suffix = ".wav"
+        else:
+            if path.stat().st_size > MAX_SAMPLE_BYTES:
+                raise HTTPException(400, "the sample must be up to 25 MB")
+            data = path.read_bytes()
+            suffix = path.suffix.lower()
     except OSError as exc:
         raise HTTPException(400, f"cannot read the sample: {exc}") from exc
-    name = f"{body.name.strip() or path.stem}{path.suffix.lower()}"
+    name = f"{body.name.strip() or path.stem}{suffix}"
     try:
         return await provider.upload_sample(name, data)
     except ProviderError as exc:
         raise HTTPException(502, f"{exc.provider}: {exc.kind}: {exc.message}") from exc
+
+
+def trim_sample(ffmpeg: Path, source: Path) -> bytes:
+    """The first SAMPLE_SECONDS of speech of a recording as mono 24 kHz WAV.
+
+    Leading silence is dropped so a pause at the start does not eat the sample.
+    """
+    if not source.is_file():
+        raise OSError(f"no such file: {source}")
+    with tempfile.TemporaryDirectory() as folder:
+        out = Path(folder) / "sample.wav"
+        command = [
+            str(ffmpeg), "-hide_banner", "-loglevel", "error", "-y", "-i", str(source),
+            "-vn", "-af", "silenceremove=start_periods=1:start_threshold=-45dB",
+            "-t", str(SAMPLE_SECONDS), "-ac", "1", "-ar", "24000", "-c:a", "pcm_s16le", str(out),
+        ]  # fmt: skip
+        result = subprocess.run(
+            command, capture_output=True, text=True, timeout=120, creationflags=NO_WINDOW
+        )
+        if result.returncode != 0 or not out.is_file() or out.stat().st_size <= 44:
+            raise OSError(f"ffmpeg could not read the recording: {result.stderr.strip()[-300:]}")
+        return out.read_bytes()
