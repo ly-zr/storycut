@@ -60,7 +60,20 @@ def catalogue() -> dict[str, tuple[str, dict[str, Any]]]:
 def freesound_search(
     http: httpx.Client, key: str, query: str, seconds: tuple[float, float], page: int
 ) -> list[dict[str, Any]]:
-    time.sleep(API_PAUSE_S)
+    # The API is slow at times: a timed-out or failed search is tried again before giving up.
+    for attempt in range(4):
+        time.sleep(API_PAUSE_S * (1 + 4 * attempt))
+        try:
+            return _search_once(http, key, query, seconds, page)
+        except (httpx.TimeoutException, httpx.TransportError) as exc:
+            print(f"search '{query}' page {page}: {exc!r}, trying again", file=sys.stderr)
+    print(f"search '{query}' page {page} failed, skipped", file=sys.stderr)
+    return []
+
+
+def _search_once(
+    http: httpx.Client, key: str, query: str, seconds: tuple[float, float], page: int
+) -> list[dict[str, Any]]:
     response = http.get(
         API,
         params={
@@ -81,6 +94,9 @@ def freesound_search(
 
 
 def download(http: httpx.Client, url: str, target: Path) -> bool:
+    # A file kept from an earlier run is not fetched again (a stopped build resumes).
+    if target.exists() and target.stat().st_size > 0:
+        return True
     try:
         with http.stream("GET", url, timeout=120, follow_redirects=True) as response:
             if response.status_code != 200:
