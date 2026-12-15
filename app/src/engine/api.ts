@@ -64,6 +64,26 @@ export interface EngineCapabilities {
    * outside Microsoft Edge prefers Piper: Edge TTS refuses other browsers (ADR 0009).
    */
   preferredVoiceProvider?: VoiceProviderId;
+  /** StoryCut's own CC0 sound pack, downloaded by category (ADR 0091): sfxpack.install jobs. */
+  sfxPack?: boolean;
+}
+
+/** One category of the published sound pack (manifest.json of the sfx-pack release). */
+export interface SfxPackCategory {
+  id: string;
+  archive: string;
+  sha256: string;
+  size: number;
+  count: number;
+  kinds: string[];
+}
+
+export interface SfxPackStatus {
+  categories: { id: string; kinds: string[] }[];
+  installed: Record<string, { count: number; sha256: string }>;
+  manifest: { tag: string; created: string; categories: SfxPackCategory[] } | null;
+  /** Why the published pack could not be read (offline, not published yet). */
+  error: string | null;
 }
 
 /** A file the user picked to import: a path on disk (desktop) or a browser File (web). */
@@ -88,6 +108,9 @@ export interface EngineApi {
 
   health(): Promise<{ status: string; version: string }>;
   system(): Promise<SystemInfo>;
+  /** The sound pack: installed and published categories (when capabilities.sfxPack). */
+  sfxPackStatus?(): Promise<SfxPackStatus>;
+  removeSfxPackCategory?(id: string): Promise<{ installed: SfxPackStatus["installed"] }>;
 
   /** `directory` is ignored by engines without project folders. */
   createProject(directory: string, title: string, language: Language): Promise<ProjectResponse>;
@@ -122,8 +145,8 @@ export interface EngineApi {
   ttsPreview?(settings: Omit<VoiceSettings, "split">, text: string, language?: Language): Promise<Blob>;
   /** Sends a voice sample (a local .wav/.mp3 file) to Chatterbox for cloning (desktop only). */
   ttsCloneVoice?(path: string, name: string): Promise<TtsVoice>;
-  /** A media file of the project (path relative to the project folder). */
-  readMedia?(directory: string, path: string): Promise<Blob>;
+  /** A media file of the project (path relative to the project folder); `onProgress` hears the share read, 0..1. */
+  readMedia?(directory: string, path: string, onProgress?: (share: number) => void): Promise<Blob>;
   /** Writes one file of the YouTube package into renders/<folder>/ (desktop, ADR 0065). */
   putPublishFile?(directory: string, folder: string, name: string, data: Blob): Promise<{ path: string; absolute_path: string }>;
   /** A small cached JPEG frame of a picture or video for the timeline (ADR 0010). */

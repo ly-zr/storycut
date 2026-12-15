@@ -18,7 +18,9 @@ import { scaleBarKm } from "./themes/maps";
 import coarse from "../assets/maps/world-coarse.json";
 import fine from "../assets/maps/world-fine.json";
 import gazetteer from "../assets/maps/gazetteer.json";
-import { countryFrame, decodeMapData, findCountry, findPlace, installMapData, mapData, parseCoords, parsePlaceLine, unknownLines, type Gazetteer, type Topology } from "./map/data";
+import areaTopology from "../assets/maps/areas.json";
+import { foundOnMap } from "./autoplace";
+import { countryFrame, decodeMapData, findCountry, findPlace, findTerritory, installMapData, isAreaRef, territoryFrame, mapData, parseCoords, parsePlaceLine, unknownLines, type Gazetteer, type Topology } from "./map/data";
 import { fitView, latOf, mercY, toScreen, unwrapLongitudes, viewBounds, zoomBetween } from "./map/geo";
 import { clearScenes, loadGraphicsAssets } from "./graphics";
 import { setBordersSource, type BordersSnapshot } from "./map/history";
@@ -635,7 +637,8 @@ describe("maps", () => {
     installMapData(null);
     clearScenes();
   });
-  const load = () => installMapData(decodeMapData(coarse as unknown as Topology, fine as unknown as Topology, gazetteer as unknown as Gazetteer));
+  const load = () =>
+    installMapData(decodeMapData(coarse as unknown as Topology, fine as unknown as Topology, gazetteer as unknown as Gazetteer, areaTopology as unknown as Topology));
 
   it("project latitudes and back", () => {
     expect(mercY(0)).toBeCloseTo(0, 9);
@@ -679,6 +682,23 @@ describe("maps", () => {
     expect(parsePlaceLine("49.18 -0.37")).toEqual({ label: "", query: "49.18 -0.37" });
   });
 
+  it("find states, islands, peninsulas, seas and historical names, with outlines (ADR 0091)", () => {
+    load();
+    const data = mapData()!;
+    for (const name of ["Texas", "Бавария", "Sicily", "Камчатка", "Средиземное море", "Константинополь", "Пруссия", "Крым", "Scandinavia"])
+      expect(findPlace(data, name), name).not.toBeNull();
+    // California is the state, not the peninsula.
+    expect(findPlace(data, "Калифорния")![0]).toBeLessThan(-115);
+    const texas = findTerritory(data, "Texas")!;
+    expect(isAreaRef(texas.ref)).toBe(true);
+    expect(territoryFrame(data, texas.ref)).not.toBeNull();
+    // A historical country is outlined as the present-day one.
+    expect(findTerritory(data, "Персия")!.ref).toBe("IRN");
+    // A sea has a place but no outline.
+    expect(findTerritory(data, "Средиземное море")).toBeNull();
+    expect(unknownLines("regions", "Техас\nСицилия")).toEqual([]);
+  });
+
   it("find places and countries by their names in the content languages", () => {
     expect(unknownLines("places", "Paris")).toBeNull(); // no data yet
     load();
@@ -688,7 +708,7 @@ describe("maps", () => {
     expect(findPlace(data, "Paris")![0]).toBeCloseTo(2.33, 1);
     expect(findPlace(data, "48.86, 2.35")).toEqual([2.35, mercY(48.86)]);
     for (const name of ["Франция", "France", "Frankreich", "Francia", "FRA", "Германия", "Türkei"]) expect(findCountry(data, name), name).not.toBeNull();
-    expect(unknownLines("regions", "Франция\nАтлантида")).toEqual(["Атлантида"]);
+    expect(unknownLines("regions", "Франция\nГиперборея")).toEqual(["Гиперборея"]);
     expect(unknownLines("places", "Рим\nКитеж — 56.9, 44.6\nКитеж")).toEqual(["Китеж"]);
     // France is framed without French Guiana.
     const france = countryFrame(data.coarse, "FRA")!;
@@ -725,6 +745,52 @@ describe("maps", () => {
       }
     }
     vi.unstubAllGlobals();
+  });
+
+  it("zoom to a place with a point, a circle or a territory outline, flat or tilted (ADR 0091)", () => {
+    load();
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class {
+        constructor(
+          public width: number,
+          public height: number,
+        ) {}
+        getContext() {
+          return anyCtx();
+        }
+      },
+    );
+    for (const [target, highlight, tilt] of [
+      ["Texas", "outline", "0"],
+      ["Sicily", "outline", "70"],
+      ["Средиземное море", "outline", "30"],
+      ["Paris", "circle", "100"],
+    ] as const) {
+      const params = { ...defaultParams("map_zoom", "ru"), target, label: target, highlight, tilt };
+      const c = clip({ id: `zoom_${target}`, template_id: "map_zoom", out_us: TEMPLATES.map_zoom!.durationUs, params });
+      const shown = new Set<string>();
+      const { first, last } = frameRange(c, 10);
+      for (let n = first; n <= last; n++) {
+        const texts: string[] = [];
+        drawTemplateFrame(anyCtx(texts), c, THEMES[THEME_IDS[0]!], "ru", n, 10, 1920, 1080);
+        texts.forEach((t) => shown.add(t.toLocaleUpperCase("ru")));
+      }
+      expect(shown, target).toContain(target.toLocaleUpperCase("ru"));
+    }
+    vi.unstubAllGlobals();
+  });
+
+  it("leave out suggested maps whose places are not found (ADR 0091)", () => {
+    expect(foundOnMap("map_zoom", { target: "Гиперборея" })).toEqual({ target: "Гиперборея" }); // no data yet
+    load();
+    expect(foundOnMap("map_zoom", { target: "Гиперборея" })).toBeNull();
+    expect(foundOnMap("map_zoom", { target: "Texas" })).not.toBeNull();
+    expect(foundOnMap("map_places", { places: "Рим\nГиперборея" })!.places).toBe("Рим");
+    expect(foundOnMap("map_places", { places: "Гиперборея" })).toBeNull();
+    expect(foundOnMap("map_region", { regions: "Гиперборея\nТехас" })!.regions).toBe("Техас");
+    expect(foundOnMap("map_region", { regions: "Гиперборея", map_date: "1812" })).not.toBeNull();
+    expect(foundOnMap("big_date", { date: "1453" })).not.toBeNull();
   });
 
   it("draw historical borders and their change in every theme", async () => {

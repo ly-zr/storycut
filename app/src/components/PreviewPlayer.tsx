@@ -21,6 +21,8 @@ import { ExactPreview } from "./ExactPreview";
 import { TransformFrame } from "./TransformFrame";
 import { isVertical, oriented } from "../lib/frame";
 import { isSoundPath, soundFile } from "../motion/sound/sound";
+import { clearMediaStates, mediaFailed, mediaLoading, mediaReady } from "../lib/mediaStatus";
+import { MediaStateOverlay } from "./MediaStateOverlay";
 
 /** Preview size: a quarter of 1080p keeps 60 fps on a laptop (turned for a Short, ADR 0087). */
 const PREVIEW_SIZE: [number, number] = [960, 540];
@@ -50,7 +52,8 @@ class MediaCache {
 
   private load(path: string): Promise<Blob> {
     if (!this.client.readMedia) return Promise.reject(new Error("no media in this engine"));
-    return this.client.readMedia(this.directory, path);
+    mediaLoading(path);
+    return this.client.readMedia(this.directory, path, (share) => mediaLoading(path, share));
   }
 
   frame(asset: MediaAsset | undefined): FrameSource | null {
@@ -82,9 +85,13 @@ class MediaCache {
         .then((bitmap) => {
           if (this.entries.get(path) === image) image.bitmap = bitmap;
           else bitmap.close();
+          mediaReady(path);
           this.onReady();
         })
-        .catch(() => (image.failed = true));
+        .catch((e: unknown) => {
+          image.failed = true;
+          mediaFailed(path, e);
+        });
     } else {
       const video = document.createElement("video");
       video.muted = true;
@@ -92,14 +99,24 @@ class MediaCache {
       video.preload = "auto";
       const clip: Entry = { kind: "video", video, url: "", failed: false, used: ++this.clock };
       entry = clip;
-      video.addEventListener("loadeddata", this.onReady);
+      video.addEventListener("loadeddata", () => {
+        mediaReady(path);
+        this.onReady();
+      });
       video.addEventListener("seeked", this.onReady);
+      video.addEventListener("error", () => {
+        clip.failed = true;
+        mediaFailed(path, video.error?.message || "video");
+      });
       this.load(path)
         .then((blob) => {
           clip.url = URL.createObjectURL(blob);
           video.src = clip.url;
         })
-        .catch(() => (clip.failed = true));
+        .catch((e: unknown) => {
+          clip.failed = true;
+          mediaFailed(path, e);
+        });
     }
     this.entries.set(path, entry);
     this.evict();
@@ -112,6 +129,13 @@ class MediaCache {
       const limit = kind === "image" ? KEEP_IMAGES : KEEP_VIDEOS;
       for (const [path, entry] of own.slice(0, Math.max(0, own.length - limit))) this.drop(path, entry);
     }
+  }
+
+  /** Loads a file again (after "Replace" or when it may have arrived since). */
+  retry(path: string): void {
+    const entry = this.entries.get(path);
+    if (entry) this.drop(path, entry);
+    clearMediaStates(path);
   }
 
   private drop(path: string, entry: Entry): void {
@@ -228,6 +252,7 @@ function Player({ inline, vertical }: { inline: boolean; vertical: boolean }) {
   // Media cache and compositor live as long as the project and engine.
   useEffect(() => {
     if (!client) return;
+    clearMediaStates();
     const media = new MediaCache(client, directory, () => {
       if (!usePlayhead.getState().playing) draw(clock.current);
     });
@@ -353,6 +378,15 @@ function Player({ inline, vertical }: { inline: boolean; vertical: boolean }) {
           <canvas ref={canvasRef} width={PREVIEW_W} height={PREVIEW_H} className="player-canvas" />
           <canvas ref={subsRef} width={SUBS_W} height={SUBS_H} className="player-subtitles" />
           {!inline && <TransformFrame w={PREVIEW_W} h={PREVIEW_H} />}
+          {hasMedia && (
+            <MediaStateOverlay
+              time={time}
+              onRetry={(path) => {
+                cache.current?.retry(path);
+                draw(clock.current);
+              }}
+            />
+          )}
         </div>
         {empty && <div className="player-empty muted small">{t("player.empty")}</div>}
         {!empty && !hasMedia && <div className="player-empty muted small">{t("player.noMedia")}</div>}

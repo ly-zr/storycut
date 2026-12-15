@@ -155,6 +155,25 @@ def test_chapter_prompt_numbers() -> None:
     assert writing.chapter_range(writing.Narration(duration_min=10)) == (3, 4)
 
 
+def test_measured_rate_sets_the_script_length() -> None:
+    narration = writing.Narration(duration_min=10, pace="fast", words_per_minute=120)
+    assert writing.target_words(narration) == 1200
+    assert "speech rate: ~120 words per minute" in writing.narration_block(narration)
+
+
+def test_extend_prompt_never_writes_after_the_finale() -> None:
+    concept = {"title": "Fall", "chapters": [{"title": f"C{i}", "beats": []} for i in range(3)]}
+    base = {"topic": {"title": "Constantinople"}, "concept": concept, "words": 500}
+    prompt, words = writing.extend_prompt({**base, "mode": "chapter", "after_chapter_index": 1})
+    assert words == 500 and 'between chapter 2 "C1" and chapter 3 "C2"' in prompt
+    with pytest.raises(ValueError):
+        writing.extend_prompt({**base, "mode": "chapter", "after_chapter_index": 2})
+    prompt, _ = writing.extend_prompt(
+        {**base, "mode": "paragraphs", "chapter_index": 1, "count": 2}
+    )
+    assert "Write 2 new paragraph(s)" in prompt
+
+
 @pytest.fixture
 def mocked_client(tmp_path: Path) -> TestClient:
     def handler(request: httpx.Request) -> httpx.Response:

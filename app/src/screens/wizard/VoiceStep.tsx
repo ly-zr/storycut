@@ -1,5 +1,5 @@
-import { AudioLines, ChevronDown, ChevronRight, Download, FileAudio, Mic, Play, RefreshCw, Square, UserPlus, X } from "lucide-react";
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { AudioLines, ChevronDown, ChevronRight, Download, FileAudio, Mic, Play, RefreshCw, Square, Star, UserPlus, X } from "lucide-react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Paragraph, Project, TtsVoice, VoiceCatalog, VoiceSegment, VoiceSettings } from "../../engine/types";
 import { cachedUrl, play, stopPlayback, usePlayer } from "../../lib/audioPlayer";
@@ -21,7 +21,6 @@ import {
   respokenSegments,
   rolesIn,
   roleVoiceOf,
-  SAMPLE_TEXT,
   segmentJob,
   speakerSettings,
   spokenText,
@@ -36,13 +35,18 @@ import {
 } from "../../lib/voice";
 import { scriptOf } from "../../lib/wizard";
 import { checkLimit, scriptChars, voiceLimit, type VoiceLimit } from "../../lib/voiceLimits";
+import { favoriteId, favoritesFirst, previewUrl, useFavoriteVoices } from "../../lib/voicePreview";
 import { requireClient, useEngine } from "../../state/engineStore";
 import { usePronunciation } from "../../state/pronunciationStore";
 import { useProject } from "../../state/projectStore";
 import { ImportVoiceButton } from "./ImportVoiceButton";
+import { ExtendDialog } from "../../components/ExtendDialog";
+import { needsExtension, shortfall } from "../../lib/extend";
 import { JobLine } from "./JobLine";
 import { ClickableText, PronunciationCard, StressCard, WordEditor } from "./Pronunciation";
 
+/** How long the voice list waits after the last switch before the project takes the voice. */
+const VOICE_COMMIT_MS = 800;
 const SPEEDS = [0.8, 0.85, 0.9, 0.95, 1, 1.05, 1.1, 1.15, 1.2, 1.3];
 /** Below this share of exactly heard words the voice may have misread the text. */
 const LOW_MATCH = 0.6;
@@ -61,6 +65,7 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const [extending, setExtending] = useState(false);
 
   useEffect(() => {
     if (!client?.capabilities.voice || !client.ttsVoices) return;
@@ -166,6 +171,16 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
     }
   };
 
+  const gap = working === 0 ? shortfall(project) : null;
+  /** Voices only the paragraphs "Extend to duration" wrote. */
+  const voiceNew = async (ids: string[]) => {
+    const context = await freshContext();
+    const fresh = useProject.getState().project;
+    const wanted = new Set(ids);
+    const added = (fresh ? scriptOf(fresh).chapters.flatMap((c) => c.paragraphs) : []).filter((p) => wanted.has(p.id));
+    for (const paragraph of added) await voiceParagraph(paragraph, context);
+  };
+
   const timings = client.capabilities.wordTimings ? timingProgress(paragraphs) : null;
   const unaligned = paragraphs.filter((p, i) => needsTimings(p, statuses[i]!));
   const aligning = paragraphs.filter((p) => p.audio?.align_job_id).length;
@@ -242,6 +257,20 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
           </button>
         </div>
       )}
+      {gap && needsExtension(gap) && (
+        <div className="row note warn">
+          <span className="grow">
+            {t("extend.warning", {
+              voiced: formatDuration(gap.voicedS * 1_000_000),
+              target: formatDuration(gap.targetS * 1_000_000),
+            })}
+          </span>
+          <button className="btn small primary" onClick={() => setExtending(true)}>
+            {t("extend.open")}
+          </button>
+        </div>
+      )}
+      {extending && <ExtendDialog onClose={() => setExtending(false)} onVoice={voiceNew} />}
       {error && <JobLine error={error} />}
 
       {script.chapters.map((chapter, index) => (
@@ -328,21 +357,50 @@ function VoiceSettingsCard({
   };
 
   const [browsing, setBrowsing] = useState(false);
-  const preview = useCallback(async (voiceId?: string) => {
+  const preview = useCallback(async (voiceId?: string, provider?: VoiceSettings["provider"]) => {
     const client = requireClient();
     if (!client.ttsPreview) return;
     setPreviewError(null);
-    const sample = SAMPLE_TEXT[project.language];
-    const asked = voiceId ? { ...settings, voice: voiceId } : settings;
+    const asked = { ...settings, ...(voiceId ? { voice: voiceId } : {}), ...(provider ? { provider } : {}) };
     try {
-      await play(voiceId ? `sample:${voiceId}` : "sample", [
-        { url: async () => URL.createObjectURL(await client.ttsPreview!(asked, sample, project.language)) },
-      ]);
+      // A short phrase, cached for the session: switching back to a voice plays at once.
+      await play(voiceId ? `sample:${voiceId}` : "sample", [{ url: () => previewUrl(client, asked, project.language) }]);
     } catch (e) {
       setPreviewError(message(e));
       stopPlayback();
     }
   }, [project.language, settings]);
+
+  // Switching voices plays the new voice at once; the project takes the choice when the user
+  // stops switching, so saving a big project never holds the preview back.
+  const [draftVoice, setDraftVoice] = useState<string | null>(null);
+  const commitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (commitTimer.current) clearTimeout(commitTimer.current);
+  }, []);
+  const switchVoice = (id: string) => {
+    setDraftVoice(id);
+    const picked = voices.find((v) => v.id === id);
+    if (picked?.installed) void preview(id);
+    if (commitTimer.current) clearTimeout(commitTimer.current);
+    commitTimer.current = setTimeout(() => {
+      commitTimer.current = null;
+      setDraftVoice(null);
+      onChange({ voice: id });
+    }, VOICE_COMMIT_MS);
+  };
+  const shownVoice = draftVoice ?? settings.voice;
+
+  const favorites = useFavoriteVoices((s) => s.favorites);
+  const toggleFavorite = useFavoriteVoices((s) => s.toggle);
+  const isFavorite = (v: TtsVoice) => favorites.some((f) => favoriteId(f) === favoriteId(v));
+  const starOf = (v: TtsVoice) => ({ provider: v.provider, voice: v.id, name: v.name, language: v.language });
+  const sortedVoices = favoritesFirst(voices, favorites);
+  // Favourites of every provider in the project's language: one click switches provider and voice.
+  const favoriteVoices = favoritesFirst(
+    (catalog?.voices ?? []).filter((v) => v.language === project.language && isFavorite(v)),
+    favorites,
+  );
 
   const startDownload = async (v: TtsVoice) => {
     const job = await submitProjectJob("voice.download", { provider: v.provider, voice: v.id });
@@ -367,10 +425,11 @@ function VoiceSettingsCard({
         </label>
         <label className="field">
           <span>{t("voice.voice", { language: t(`languages.${project.language}`) })}</span>
-          <select className="select" value={voice ? settings.voice : ""} onChange={(e) => onChange({ voice: e.target.value })}>
-            {!voice && <option value="">{catalog ? t("voice.chooseVoice") : t("common.loading")}</option>}
-            {voices.map((v) => (
+          <select className="select" value={voices.some((v) => v.id === shownVoice) ? shownVoice : ""} onChange={(e) => switchVoice(e.target.value)}>
+            {!voice && !draftVoice && <option value="">{catalog ? t("voice.chooseVoice") : t("common.loading")}</option>}
+            {sortedVoices.map((v) => (
               <option key={v.id} value={v.id}>
+                {isFavorite(v) ? "★ " : ""}
                 {v.name}
                 {v.gender ? ` · ${t(`voice.gender.${v.gender}`)}` : ""}
                 {v.cloned ? ` · ${t("voice.chatterbox.cloned")}` : ""}
@@ -397,6 +456,29 @@ function VoiceSettingsCard({
           </select>
         </label>
       </div>
+      {favoriteVoices.length > 0 && (
+        <div className="row wrap">
+          <span className="small muted">{t("voice.favorites.title")}:</span>
+          {favoriteVoices.map((v) => {
+            const active = v.provider === settings.provider && v.id === shownVoice;
+            return (
+              <button
+                key={favoriteId(v)}
+                className={`btn small ${active ? "primary" : "ghost"}`}
+                disabled={!v.installed}
+                title={t(`voice.providers.${v.provider}`, { defaultValue: v.provider })}
+                onClick={() => {
+                  if (v.provider === settings.provider) return switchVoice(v.id);
+                  void preview(v.id, v.provider);
+                  onChange({ provider: v.provider, voice: v.id });
+                }}
+              >
+                <Star size={12} fill="currentColor" /> {v.name}
+              </button>
+            );
+          })}
+        </div>
+      )}
       {settings.provider === "chatterbox" && (
         <ChatterboxControls
           settings={settings}
@@ -418,6 +500,15 @@ function VoiceSettingsCard({
           <button className="btn" disabled={!voice} onClick={() => (playing === "sample" ? stopPlayback() : void preview())}>
             {playing === "sample" ? <Square size={15} /> : <Play size={15} />}
             {t("voice.listen")}
+          </button>
+        )}
+        {voice && (
+          <button
+            className={`btn ghost icon ${isFavorite(voice) ? "accent" : ""}`}
+            title={isFavorite(voice) ? t("voice.favorites.remove") : t("voice.favorites.add")}
+            onClick={() => toggleFavorite(starOf(voice))}
+          >
+            <Star size={15} fill={isFavorite(voice) ? "currentColor" : "none"} />
           </button>
         )}
         {voices.length > 1 && (
@@ -444,10 +535,10 @@ function VoiceSettingsCard({
       )}
       {browsing && (
         <div className="voice-browser">
-          {voices.map((v) => {
+          {sortedVoices.map((v) => {
             const id = `sample:${v.id}`;
             return (
-              <div key={v.id} className={`voice-browser-row ${v.id === settings.voice ? "active" : ""}`}>
+              <div key={v.id} className={`voice-browser-row ${v.id === shownVoice ? "active" : ""}`}>
                 <button
                   className="btn ghost icon small"
                   disabled={!v.installed}
@@ -455,6 +546,13 @@ function VoiceSettingsCard({
                   onClick={() => (playing === id ? stopPlayback() : void preview(v.id))}
                 >
                   {playing === id ? <Square size={13} /> : <Play size={13} />}
+                </button>
+                <button
+                  className={`btn ghost icon small ${isFavorite(v) ? "accent" : ""}`}
+                  title={isFavorite(v) ? t("voice.favorites.remove") : t("voice.favorites.add")}
+                  onClick={() => toggleFavorite(starOf(v))}
+                >
+                  <Star size={13} fill={isFavorite(v) ? "currentColor" : "none"} />
                 </button>
                 <span className="grow">
                   {v.name}
@@ -464,10 +562,10 @@ function VoiceSettingsCard({
                     {!v.installed && v.size_mb ? ` · ${t("voice.notDownloaded", { mb: Math.round(v.size_mb) })}` : ""}
                   </span>
                 </span>
-                {v.id === settings.voice ? (
+                {v.id === shownVoice ? (
                   <span className="small accent">{t("voice.chosen")}</span>
                 ) : (
-                  <button className="btn small" onClick={() => onChange({ voice: v.id })}>
+                  <button className="btn small" onClick={() => switchVoice(v.id)}>
                     {t("voice.choose")}
                   </button>
                 )}
@@ -513,9 +611,7 @@ function RoleVoicesCard({
     setError(null);
     try {
       const settings = speakerSettings(project, { role });
-      await play(`role:${role}`, [
-        { url: async () => URL.createObjectURL(await client.ttsPreview!(settings, SAMPLE_TEXT[project.language], project.language)) },
-      ]);
+      await play(`role:${role}`, [{ url: () => previewUrl(client, settings, project.language) }]);
     } catch (e) {
       setError(message(e));
       stopPlayback();

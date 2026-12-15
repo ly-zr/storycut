@@ -59,6 +59,8 @@ export interface RenderState {
   preset?: ExportPreset;
   /** The voice, music and effects are written apart too (ADR 0067). */
   stems?: boolean;
+  /** "Fade in and out" of the last export (ADR 0091): from and to black at the video's ends. */
+  fade?: boolean;
   last?: RenderResult | null;
   error?: string | null;
 }

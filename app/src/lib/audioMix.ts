@@ -5,7 +5,7 @@
 import type { Project } from "../engine/types";
 import { isMotionSound, soundSettings, soundSource } from "../motion/sound/sound";
 import { clipLength } from "./compositor";
-import { duckFloor, duckSettings } from "./ducking";
+import { anySolo, duckFloor, duckSettings, silenced } from "./ducking";
 import { envelopeCorners, type EnvelopeCorner } from "./envelope";
 
 export const AUDIO_TRACKS = new Set(["voice", "music", "sfx"]);
@@ -55,6 +55,7 @@ interface AssetRef {
 
 export const dbToGain = (db: number): number => 10 ** (db / 20);
 
+
 /**
  * Audio clips of the voice, music and effects tracks, and clips with their own sound. Sounds
  * of graphics (ADR 0030) play a file of `cache/sounds/`, which the preview and the web export
@@ -64,8 +65,9 @@ export function mixItems(project: Project): MixItem[] {
   const assets = project.assets as Record<string, AssetRef | undefined>;
   const sounds = soundSettings(project.timeline);
   const items: MixItem[] = [];
+  const solo = anySolo(project.timeline.tracks);
   for (const track of project.timeline.tracks) {
-    if (track.muted) continue;
+    if (silenced(track, solo)) continue;
     const floor = duckFloor(duckSettings(track));
     for (const clip of track.clips) {
       if (isMotionSound(clip)) {

@@ -209,7 +209,10 @@ body.resizing { user-select: none; cursor: grabbing; }
   background: var(--bg-1); border-bottom: 1px solid var(--border);
 }
 .tl-color { width: 4px; align-self: stretch; }
-.tl-name { flex: 1; min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-name-box { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tl-volume { width: 100%; height: 10px; margin: 0; accent-color: var(--accent); }
+.tl-head .btn.icon.solo { font-size: 11px; font-weight: 700; }
+.tl-name { min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tl-head .btn.icon { width: 22px; height: 22px; color: var(--text-3); }
 .tl-head .btn.icon.on { color: var(--warning); }
 .tl-body { flex: 1; min-width: 0; position: relative; }
@@ -652,3 +655,27 @@ body.dragging-asset, body.dragging-asset * { cursor: copy !important; }
 }
 .wizard-blocked p { max-width: 460px; }
 .card.active { border-color: var(--accent); }
+
+/* "Show translation" (ADR 0091): the interface-language translation under a text. */
+.reader-text { color: var(--text-2); font-style: italic; border-left: 2px solid var(--accent-deep); padding: 2px 0 2px 8px; margin: 4px 0; white-space: pre-wrap; }
+
+/* Visuals (ADR 0091): "More" at the end of the candidates, the scene's queries as chips. */
+.candidate-more { aspect-ratio: 16 / 9; align-self: flex-start; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 1px dashed var(--border); color: var(--text-2); background: var(--bg-2); }
+.query-chips { gap: 4px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-2); color: var(--text-2); font-size: 12px; cursor: pointer; }
+.chip:hover:not(:disabled) { border-color: var(--accent); color: var(--text-1); }
+.chip:disabled { opacity: 0.6; cursor: default; }
+
+/* Suggested graphics of the AI director, one by one (ADR 0091). */
+.suggestion-list { display: flex; flex-direction: column; gap: 2px; max-height: 280px; overflow-y: auto; }
+
+/* ---------- media still loading or not loaded (ADR 0091) ---------- */
+.media-state {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  padding: 10px 16px; border-radius: 8px; background: rgba(8, 12, 20, 0.82);
+  color: var(--text-2); font-size: 12px; pointer-events: auto;
+}
+.media-state.failed { color: var(--warning); }
+.media-state-bar { width: 160px; height: 4px; border-radius: 2px; background: var(--bg-3); overflow: hidden; }
+.media-state-bar > span { display: block; height: 100%; background: var(--accent); }

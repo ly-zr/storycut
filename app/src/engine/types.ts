@@ -51,6 +51,8 @@ export interface Track {
   kind: TrackKind;
   name: string;
   muted: boolean;
+  /** Solo (ADR 0091): when any track is solo, only solo tracks are heard (preview and render). */
+  solo?: boolean;
   locked: boolean;
   hidden: boolean;
   volume_db: number;
@@ -99,6 +101,8 @@ export interface Project {
   publish: Record<string, unknown>;
   /** Shorts cut from this long video, and the one that is open (ADR 0088). */
   shorts?: ShortsState;
+  /** "Show translation": texts translated into the interface language, by text hash, then language (ADR 0091). */
+  reader_translations?: Record<string, Record<string, string>>;
 }
 
 /** A Short cut from the long video (ADR 0088): its part of the video and its own 9:16 edit. */
@@ -382,6 +386,13 @@ export interface Narration {
   format?: VideoFormat;
   /** A Short's length in seconds (15–90). */
   duration_s?: number;
+  /**
+   * The narrator's real speech rate at the chosen speed (lib/voiceRate.ts); the script's length
+   * is counted from it. Older projects have none and use the rate of `pace`.
+   */
+  words_per_minute?: number;
+  /** False: "No graphics needed" (ADR 0091), the AI director does not run in the background. */
+  graphics?: boolean;
   /** Length of scenes; older projects have none and keep 5–8 s ("short"). */
   shot_length?: ShotLength;
   /** Moving or still pictures first when the visuals are searched; none = "video". */
@@ -775,6 +786,9 @@ export interface Scene {
   /** media.search or media.download job finding the scene's picture. */
   media_job_id?: string | null;
   media_error?: string | null;
+  /** "More" (ADR 0091): the last page asked for, and true when it brought nothing new. */
+  search_page?: number;
+  search_exhausted?: boolean;
 }
 
 export interface MediaAsset {

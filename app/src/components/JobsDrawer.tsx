@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { jobMessage, jobTitle } from "../lib/jobText";
 import { requireClient, useEngine } from "../state/engineStore";
 
 export function JobsDrawer({ onClose }: { onClose: () => void }) {
@@ -24,7 +25,9 @@ export function JobsDrawer({ onClose }: { onClose: () => void }) {
           return (
             <div className="job" key={job.id}>
               <div className="job-top">
-                <span className="job-kind">{job.kind}</span>
+                <span className="job-kind" title={job.kind}>
+                  {jobTitle(job, t)}
+                </span>
                 <span className={`job-status ${job.status}`}>{t(`jobs.status.${job.status}`)}</span>
                 {active && (
                   <button
@@ -44,7 +47,7 @@ export function JobsDrawer({ onClose }: { onClose: () => void }) {
               {job.error ? (
                 <div className="job-message error">{job.error}</div>
               ) : (
-                job.message && <div className="job-message">{job.message}</div>
+                job.message && <div className="job-message">{jobMessage(job.message, t)}</div>
               )}
             </div>
           );

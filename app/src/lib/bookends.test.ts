@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Clip, Paragraph, Project } from "../engine/types";
 import { newProject } from "../web/project";
-import { applyAssembly, assemble, assemblyDiffers, FADE_IN_US, FADE_OUT_US, LEAD_IN_US, narrationStartUs, TAIL_US, withBookends } from "./assembly";
+import { applyAssembly, assemble, assemblyDiffers, LEAD_IN_US, narrationStartUs, TAIL_US, withBookends } from "./assembly";
 import {
   BOOKEND_JOINT_US,
   bodySpan,
@@ -103,7 +103,7 @@ describe("intro and outro", () => {
     const main = track({ ...project, timeline }, "main_video").clips;
     const intro = main[0]!;
     const outro = main[main.length - 1]!;
-    expect(intro).toMatchObject({ id: "bookend_intro", asset_id: "sting", start_us: 0, out_us: 6_000_000, fade_in_us: FADE_IN_US });
+    expect(intro).toMatchObject({ id: "bookend_intro", asset_id: "sting", start_us: 0, out_us: 6_000_000, fade_in_us: 0 });
     expect(intro.audio).toMatchObject({ volume_db: 0, ducking: false });
     // The first picture dissolves out of the intro; the voice waits for the intro.
     expect(main[1]).toMatchObject({ start_us: 6_000_000 - BOOKEND_JOINT_US, fade_in_us: 0 });
@@ -119,7 +119,7 @@ describe("intro and outro", () => {
     expect(last.fade_out_us).toBe(0);
     const bodyEnd = narrationStartUs(project) + narrationLayout(project).duration_us + TAIL_US;
     expect(clipEnd(last)).toBe(bodyEnd);
-    expect(outro).toMatchObject({ id: "bookend_outro", start_us: bodyEnd - BOOKEND_JOINT_US, out_us: 4_000_000, fade_out_us: FADE_OUT_US, audio: null });
+    expect(outro).toMatchObject({ id: "bookend_outro", start_us: bodyEnd - BOOKEND_JOINT_US, out_us: 4_000_000, fade_out_us: 0, audio: null });
     expect(timeline.duration_us).toBe(clipEnd(outro));
     expect(bodySpan(timeline)).toEqual({ startUs: 6_000_000, endUs: bodyEnd });
     // The music of the chapters is between them.

@@ -51,6 +51,9 @@ class Narration(BaseModel):
     # A YouTube Short (ADR 0087): its length is counted in seconds.
     format: Literal["long", "short"] = "long"
     duration_s: int = Field(45, ge=15, le=90)
+    # The narrator's real speech rate (words per minute at the chosen speed), measured from
+    # the voice; when given it replaces the rate of `pace` (older projects have none).
+    words_per_minute: int | None = Field(None, ge=60, le=260)
 
 
 class ConceptChapter(BaseModel):
@@ -89,6 +92,13 @@ class ChapterAnswer(BaseModel):
         return cleaned
 
 
+class ExtendChapterAnswer(ChapterAnswer):
+    """A new chapter inserted to reach the planned duration ("extend to duration")."""
+
+    title: str = Field(min_length=1)
+    beats: list[str] = Field(default_factory=list)
+
+
 class RewriteAnswer(BaseModel):
     text: str = Field(min_length=1)
 
@@ -104,7 +114,15 @@ REWRITE_TASKS = {
 
 # -- shared helpers (same results as app/src/web/pipeline/writing.ts) -----------------------
 def words_per_minute(narration: Narration) -> int:
-    return WORDS_PER_MINUTE[narration.pace]
+    return narration.words_per_minute or WORDS_PER_MINUTE[narration.pace]
+
+
+def rate_line(narration: Narration) -> str:
+    if narration.words_per_minute:
+        return (
+            f"- speech rate: ~{narration.words_per_minute} words per minute (the narrator's voice)"
+        )
+    return f"- pace: {narration.pace} (~{words_per_minute(narration)} words per minute)"
 
 
 def target_words(narration: Narration) -> int:
@@ -154,7 +172,7 @@ def narration_block(narration: Narration) -> str:
             f"- genre: {narration.genre.replace('_', ' ')}",
             f"- style: {narration.style.replace('_', ' ')}",
             f"- mood: {narration.mood.replace('_', ' ')}",
-            f"- pace: {narration.pace} (~{words_per_minute(narration)} words per minute)",
+            rate_line(narration),
             f"- audience: {narration.audience.replace('_', ' ')}",
             duration_line(narration),
             *(
@@ -315,6 +333,72 @@ def chapter_prompt(params: dict[str, Any]) -> tuple[str, int]:
     return prompt, words
 
 
+EXTEND_PARAGRAPHS_ANSWER = '{"paragraphs": ["first new paragraph", "..."]}'
+EXTEND_CHAPTER_ANSWER = (
+    '{"title": "the new chapter title", "beats": ["key beat", "..."], '
+    '"paragraphs": ["first paragraph", "..."]}'
+)
+
+
+def extend_prompt(params: dict[str, Any]) -> tuple[str, int]:
+    """ "Extend to duration": new paragraphs inside a chapter, or a new chapter between two.
+
+    The interface plans where the missing time goes and never asks for text after the final
+    chapter; this prompt only writes one insertion.
+    """
+    narration = Narration(**params.get("narration", {}))
+    concept = Concept(**params["concept"])
+    total = len(concept.chapters)
+    mode = str(params.get("mode", "paragraphs"))
+    words = min(3000, max(40, int(params.get("words", 150))))
+    if mode == "paragraphs":
+        index = int(params["chapter_index"])
+        if not 0 <= index < total:
+            raise ValueError(f"chapter_index {index} is out of range")
+        count = min(8, max(1, int(params.get("count", 1))))
+        task = (
+            f"Write {count} new paragraph(s), about {words} words in all, to insert inside "
+            f'chapter {index + 1} of {total}, "{concept.chapters[index].title}", between the '
+            "text before and the text after. They deepen this chapter: concrete details, "
+            "context, a vivid episode or a fact that fits its beats, without moving the story "
+            "past the text after."
+        )
+        answer = EXTEND_PARAGRAPHS_ANSWER
+    elif mode == "chapter":
+        index = int(params["after_chapter_index"])
+        if not 0 <= index < total - 1:
+            raise ValueError("a new chapter goes between two chapters, never after the final one")
+        task = (
+            f"Write a new chapter of about {words} words to insert between chapter {index + 1} "
+            f'"{concept.chapters[index].title}" and chapter {index + 2} '
+            f'"{concept.chapters[index + 1].title}". It tells a part of the story the outline '
+            "skips: an episode, context or turn that belongs between them. Give it a short "
+            "title and 2-4 key beats. End it so that the next chapter follows naturally."
+        )
+        answer = EXTEND_CHAPTER_ANSWER
+    else:
+        raise ValueError(f"unknown extend mode: {mode}")
+    before = str(params.get("before", "")).strip()
+    after = str(params.get("after", "")).strip()
+    prompt = render(
+        "extend",
+        topic=topic_block(Topic(**params["topic"])),
+        narration=narration_block(narration),
+        title=concept.title,
+        logline=concept.logline,
+        angle=concept.angle,
+        outline="\n".join(
+            f"{i + 1}. {c.title}: " + "; ".join(c.beats) for i, c in enumerate(concept.chapters)
+        ),
+        task=task,
+        wpm=words_per_minute(narration),
+        before=before[-1500:] or "(the beginning)",
+        after=after[:1500] or "(the end of the chapter)",
+        answer=answer,
+    )
+    return prompt, words
+
+
 def rewrite_prompt(params: dict[str, Any]) -> str:
     mode = str(params.get("mode", "rewrite"))
     text = str(params.get("text", "")).strip()
@@ -437,6 +521,34 @@ def make_handlers(chain: LlmChain) -> dict[str, Any]:
             "provider": provider,
         }
 
+    async def extend(ctx: JobContext) -> dict[str, Any]:
+        prompt, words = extend_prompt(ctx.params)
+        msgs = messages(lang(ctx), prompt)
+        if (manual := manual_request(ctx, msgs)) is not None:
+            return manual
+        ctx.progress(0.05, f"writing ~{words} words")
+        chapter_mode = ctx.params.get("mode") == "chapter"
+        model: type[ChapterAnswer] = ExtendChapterAnswer if chapter_mode else ChapterAnswer
+        answer, provider = await ask(
+            chain,
+            ctx,
+            msgs,
+            model,
+            None if chapter_mode else plain_paragraphs,
+            temperature=0.8,
+            max_tokens=max(4096, words * 4),
+        )
+        out: dict[str, Any] = {
+            "mode": "chapter" if chapter_mode else "paragraphs",
+            "paragraphs": answer.paragraphs,
+            "words": count_words(answer.paragraphs),
+            "provider": provider,
+        }
+        if isinstance(answer, ExtendChapterAnswer):
+            out["title"] = answer.title.strip()
+            out["beats"] = [b.strip() for b in answer.beats if b.strip()][:6]
+        return out
+
     async def rewrite(ctx: JobContext) -> dict[str, Any]:
         msgs = messages(lang(ctx), rewrite_prompt(ctx.params))
         if (manual := manual_request(ctx, msgs)) is not None:
@@ -450,6 +562,7 @@ def make_handlers(chain: LlmChain) -> dict[str, Any]:
         "script.concepts": concepts,
         "script.refine_concept": refine,
         "script.merge_concepts": merge,
+        "script.extend": extend,
         "script.chapter": chapter,
         "script.rewrite": rewrite,
     }

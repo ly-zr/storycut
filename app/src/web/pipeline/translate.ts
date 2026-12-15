@@ -15,11 +15,12 @@ const MAX_TERMS = 300;
 const MAX_TERM_CHARS = 80;
 const MAX_NEW_TERMS = 100;
 
-export type TranslateKind = "chapter" | "texts";
+export type TranslateKind = "chapter" | "texts" | "gist";
 
 const WHAT: Record<TranslateKind, string> = {
   chapter: "one chapter of the voice-over script",
   texts: "on-screen texts of motion graphics",
+  gist: "working texts of a video project (story, script, scene notes, search queries)",
 };
 const STYLE: Record<TranslateKind, string> = {
   chapter:
@@ -28,6 +29,9 @@ const STYLE: Record<TranslateKind, string> = {
   texts:
     "These are short on-screen texts: dates, captions, labels, list items. Keep them as " +
     "short as the original; line breaks stay line breaks.",
+  gist:
+    "The author reads this only to understand the text in their own language. Translate " +
+    "faithfully and plainly, keep names and numbers, add no comments.",
 };
 
 type Obj = Record<string, unknown>;
@@ -72,7 +76,7 @@ function toParams(p: Obj): TranslateParams {
   languageName(language);
   if (source === language) throw new Error("source and target languages are the same");
   const kind = p.kind === undefined ? "chapter" : p.kind;
-  if (kind !== "chapter" && kind !== "texts") throw new Error("kind: chapter or texts");
+  if (kind !== "chapter" && kind !== "texts" && kind !== "gist") throw new Error("kind: chapter, texts or gist");
   const glossary = Array.isArray(p.glossary) ? p.glossary : [];
   if (glossary.length > MAX_TERMS) throw new Error(`glossary: at most ${MAX_TERMS} terms`);
   const items = Array.isArray(p.items) ? p.items : [];

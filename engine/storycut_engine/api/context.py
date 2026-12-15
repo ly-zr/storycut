@@ -52,6 +52,7 @@ from ..providers.video import VideoGenerators, build_video_providers
 from ..render.exact import register_exact
 from ..render.export import register_render
 from ..render.preview_media import register_preview_media, register_trim
+from ..sfxpack import SfxPack, register_sfxpack
 from ..system import detect_gpus, vram_budget_mb
 
 log = logging.getLogger(__name__)
@@ -76,6 +77,7 @@ class EngineContext:
     rankers: Rankers = field(init=False)
     videos: VideoGenerators = field(init=False)
     local_servers: dict[str, LocalServer] = field(init=False)
+    sfxpack: SfxPack = field(init=False)
     _provider_settings: ProviderSettings | None = None
 
     def __post_init__(self) -> None:
@@ -85,6 +87,7 @@ class EngineContext:
         )
         self.music = MusicGenerators(build_music_providers(self.http), self.provider_settings)
         self.local_servers = build_local_servers(self.http, self.settings.data_dir / "logs")
+        self.sfxpack = SfxPack(self.settings.data_dir / "sfx-pack")
 
         def keys(info: ProviderInfo) -> str | None:
             return self.secrets.get(secret_name(info))
@@ -222,7 +225,9 @@ class EngineContext:
             settings.data_dir / "cache" / "media_search",
             ctx.http,
             settings.ffmpeg_dir,
+            ctx.sfxpack,
         )
+        register_sfxpack(queue, ctx.sfxpack, ctx.http)
         register_images(queue, ctx.images, ctx.http, ctx.models)
         cache = settings.data_dir / "cache"
         register_parallax(queue, build_depth(ctx.http, cache))

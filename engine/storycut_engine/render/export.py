@@ -81,6 +81,9 @@ class ExportParams(BaseModel):
     sounds: dict[str, str] = Field(default_factory=dict)
     # Also write the voice, music and effects as separate WAV files (ADR 0067).
     stems: bool = False
+    # "Fade in and out" (ADR 0091): the video starts from black and ends in black. Off by
+    # default: the timeline itself has no fades at its ends any more.
+    fade: bool = False
 
 
 _RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(10))}
@@ -109,6 +112,23 @@ def main_clips(project: Project) -> list[Clip]:
         if track.kind == "main_video" and not track.hidden:
             clips.extend(c for c in track.clips if c.asset_id is not None)
     return sorted(clips, key=lambda c: c.start_us)
+
+
+FADE_IN_US = 500_000
+FADE_OUT_US = 1_500_000
+
+
+def add_end_fades(clips: list[Clip]) -> None:
+    """The export option "Fade in and out": the first main clip fades in, the last fades out.
+
+    Same lengths as app/src/web/render/export.ts and the old automatic fades of assembly.
+    """
+    if not clips:
+        return
+    first = min(clips, key=lambda c: c.start_us)
+    last = max(clips, key=clip_end)
+    first.fade_in_us = max(first.fade_in_us, FADE_IN_US)
+    last.fade_out_us = max(last.fade_out_us, FADE_OUT_US)
 
 
 def timeline_duration(project: Project) -> int:
@@ -325,6 +345,8 @@ def export(
     clips = main_clips(project)
     if duration <= 0 or not clips:
         raise RenderError("the timeline is empty: assemble the video first")
+    if params.fade:
+        add_end_fades(clips)
     cache = folder / CACHE_DIR
     cache.mkdir(parents=True, exist_ok=True)
     name = safe_name(params.name or project.title)

@@ -329,6 +329,8 @@ class SceneQuery(BaseModel):
     describe: list[str] = Field(default_factory=list, max_length=4)
     # Candidate ids not to choose (used by nearby scenes).
     avoid: list[str] = Field(default_factory=list, max_length=500)
+    # "More" (ADR 0091): candidates already shown, left out of the answer altogether.
+    exclude: list[str] = Field(default_factory=list, max_length=1000)
 
 
 class SearchParams(BaseModel):
@@ -341,6 +343,9 @@ class SearchParams(BaseModel):
     download: bool = True
     # A Short (ADR 0087): tall pictures first.
     vertical: bool = False
+    # "More" (ADR 0091): 0 is a normal search; 1, 2… ask every query of every source with a
+    # longer list (the next page) instead of stopping at the first answers.
+    more: int = Field(0, ge=0, le=10)
 
 
 class DownloadParams(BaseModel):
@@ -474,14 +479,23 @@ class SceneSearch:
         want: int,
         avoid: set[str] | frozenset[str] = frozenset(),
         vertical: bool = False,
+        more: int = 0,
     ) -> list[MediaCandidate]:
-        """Ranked candidates; sources are asked until `want` of them are not in `avoid`."""
+        """Ranked candidates; sources are asked until `want` of them are not in `avoid`.
+
+        With `more` every query of every source is asked with a longer list (the next page),
+        and candidates in `scene.exclude` (already shown) are left out.
+        """
+        excluded = set(scene.exclude)
+        limit = SEARCH_LIMIT * (more + 1)
         kinds = kinds_for(scene.shot_type, scene.prefer)
         bonus = VIDEO_BONUS if scene.prefer == "video" and kinds[0] == "video" else 3.0
         scored: dict[str, tuple[float, MediaCandidate]] = {}
         errors: list[str] = []
 
         def enough() -> bool:
+            if more:
+                return False
             return sum(1 for cid in scored if cid not in avoid) >= want
 
         for query_index, query in enumerate(q for q in scene.queries if q.strip()):
@@ -490,7 +504,7 @@ class SceneSearch:
                     pid = provider.info.id
                     if kind not in provider.kinds or pid in self.failed:
                         continue
-                    request = SearchRequest(query=query.strip(), kind=kind, limit=SEARCH_LIMIT)
+                    request = SearchRequest(query=query.strip(), kind=kind, limit=limit)
                     try:
                         found = await self.ask(provider, key, request)
                     except ProviderError as exc:
@@ -498,6 +512,8 @@ class SceneSearch:
                         continue
                     for candidate in found:
                         if not usable(candidate) or candidate.id in scored:
+                            continue
+                        if candidate.id in excluded:
                             continue
                         value = score(
                             candidate,
@@ -514,7 +530,7 @@ class SceneSearch:
                     break
             if enough():
                 break
-        if not scored:
+        if not scored and not (more and not errors):
             # Sources that failed earlier in this job are the likely reason for an empty result.
             if not errors:
                 errors = [f"{pid}: {why}" for pid, why in self.failed.items()]
@@ -562,7 +578,9 @@ def make_handlers(
             item: dict[str, Any] = {"id": scene.id, "candidates": [], "chosen": None, "error": None}
             try:
                 avoid = set(scene.avoid) | used
-                found = await finder.find(scene, params.per_scene, avoid, params.vertical)
+                found = await finder.find(
+                    scene, params.per_scene, avoid, params.vertical, params.more
+                )
                 fresh = [c for c in found if c.id not in avoid]
                 ranked = (fresh + [c for c in found if c.id in avoid])[: params.per_scene]
                 item["candidates"] = [c.model_dump() for c in ranked]

@@ -48,6 +48,9 @@ export const NARRATION_OPTIONS = {
 
 export const WORDS_PER_MINUTE = { slow: 120, medium: 145, fast: 165 } as const;
 
+/** Words per minute the script is counted at: the voice's measured rate (lib/voiceRate.ts), else the pace's. */
+export const narrationRate = (n: Narration): number => n.words_per_minute || WORDS_PER_MINUTE[n.pace] || WORDS_PER_MINUTE.medium;
+
 /** A Short's narration (ADR 0087): 45 s, scenes of 1.5–3 s. */
 export const SHORT_NARRATION: Partial<Narration> = { format: "short", duration_s: 45, shot_length: "flash", pace: "fast" };
 export const SHORT_SECONDS = { min: 20, max: 60, step: 5 } as const;
@@ -60,7 +63,7 @@ export const isShort = (n: Narration): boolean => n.format === "short";
 
 /** How many words the script aims at (same numbers as the engines' `target_words`). */
 export const narrationWords = (n: Narration): number =>
-  isShort(n) ? Math.floor(((n.duration_s ?? 45) * WORDS_PER_MINUTE[n.pace]) / 60) : n.duration_min * WORDS_PER_MINUTE[n.pace];
+  isShort(n) ? Math.floor(((n.duration_s ?? 45) * narrationRate(n)) / 60) : n.duration_min * narrationRate(n);
 
 export const newId = (): string => crypto.randomUUID().replace(/-/g, "");
 
@@ -101,7 +104,7 @@ export function scriptWords(script: Script): number {
 
 /** Spoken duration of `words` at the narration pace, in seconds. */
 export const spokenSeconds = (words: number, narration: Narration): number =>
-  Math.round((words / WORDS_PER_MINUTE[narration.pace]) * 60);
+  Math.round((words / narrationRate(narration)) * 60);
 
 export const paragraphsFrom = (texts: string[]): Paragraph[] =>
   texts.map((text) => ({ id: newId(), text, stale: false }));

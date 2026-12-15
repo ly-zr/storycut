@@ -6,6 +6,7 @@ import {
   buildScenes,
   CHAPTER_GAP_US,
   customSearchRequest,
+  moreSearchRequest,
   describeRequests,
   downloadRequest,
   generateRequests,
@@ -312,6 +313,19 @@ describe("scene jobs", () => {
     p = markSceneJob(p, [s2!.id], "m2", "media");
     p = applySceneJob(p, job("m2", "media.search", custom.params, { items: [{ id: s2!.id, candidates: [candidate("pexels:photo:5", { provider: "pexels" })], chosen: null, error: null }] }))!;
     expect(scenesOf(p)[1]!.candidates.map((c) => c.id)).toEqual(["wikimedia:1", "pexels:photo:5"]);
+
+    // "More" adds the next page after the candidates and leaves out the ones already shown.
+    const more = moreSearchRequest(p, scenesOf(p)[1]!, "/proj");
+    expect(more.params).toMatchObject({ more: 1, download: false });
+    expect((more.params.scenes as { exclude: string[] }[])[0]!.exclude).toEqual(["wikimedia:1", "pexels:photo:5"]);
+    p = markSceneJob(p, [s2!.id], "m2b", "media");
+    p = applySceneJob(p, job("m2b", "media.search", more.params, { items: [{ id: s2!.id, candidates: [candidate("wikimedia:7")], chosen: null, error: null }] }))!;
+    expect(scenesOf(p)[1]!.candidates.map((c) => c.id)).toEqual(["wikimedia:1", "pexels:photo:5", "wikimedia:7"]);
+    expect([scenesOf(p)[1]!.search_page, scenesOf(p)[1]!.search_exhausted]).toEqual([1, false]);
+    const again = moreSearchRequest(p, scenesOf(p)[1]!, "/proj");
+    p = markSceneJob(p, [s2!.id], "m2c", "media");
+    p = applySceneJob(p, job("m2c", "media.search", again.params, { items: [{ id: s2!.id, candidates: [], chosen: null, error: "nothing found" }] }))!;
+    expect([scenesOf(p)[1]!.search_exhausted, scenesOf(p)[1]!.media_error]).toEqual([true, null]);
 
     // Picking another candidate downloads it; the same file reuses its asset.
     const pick = downloadRequest(scenesOf(p)[1]!, candidate("pexels:photo:5", { provider: "pexels", license: "Pexels" }), "/proj");

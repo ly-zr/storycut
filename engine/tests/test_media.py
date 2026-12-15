@@ -922,3 +922,34 @@ def test_unfitting_candidates_are_not_offered() -> None:
     assert fits_scene(0.30, 0.31)
     assert not fits_scene(0.18, 0.19)  # below the floor: unrelated
     assert not fits_scene(0.23, 0.31)  # far behind the best one
+
+
+async def test_more_asks_every_query_for_the_next_page(tmp_path: Path) -> None:
+    from storycut_engine.pipeline.media import SceneQuery, SceneSearch, SearchCache
+    from storycut_engine.providers.base import ProviderInfo
+
+    asked: list[tuple[str, int]] = []
+
+    class Source:
+        info = ProviderInfo(
+            id="x", category="media", mode="free_api", name="X", license="-", needs_key=False
+        )
+        kinds = ("image",)
+
+        async def search(self, request: SearchRequest, *, key: str | None) -> list[MediaCandidate]:
+            asked.append((request.query, request.limit))
+            return [candidate(f"{request.query}:{i}", 1920, 1080) for i in range(request.limit)]
+
+    class Sources:
+        def usable(self) -> tuple[list[Any], list[str]]:
+            return [(Source(), None)], []
+
+    finder = SceneSearch(Sources(), SearchCache(tmp_path))  # type: ignore[arg-type]
+    scene = SceneQuery(id="s", queries=["walls", "ships"], exclude=["walls:0"])
+    # A normal search stops at the first query that gives enough candidates.
+    await finder.find(scene, 4)
+    assert asked == [("walls", 20)]
+    asked.clear()
+    found = await finder.find(scene, 4, more=1)
+    assert asked == [("walls", 40), ("ships", 40)]
+    assert "walls:0" not in {c.id for c in found} and len(found) == 79

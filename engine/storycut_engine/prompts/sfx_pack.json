@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "tag": "sfx-pack-v1",
+  "categories": [
+    {"id": "battle", "kinds": ["impact", "explosion", "cannon", "gunshot", "sword", "arrow", "horses", "march", "drums", "horn", "battle", "gunfire"]},
+    {"id": "nature", "kinds": ["wind", "rain", "storm", "thunder", "sea", "river", "forest", "countryside", "night", "jungle", "desert", "snow", "fire"]},
+    {"id": "people", "kinds": ["cheer", "gasp", "heartbeat", "crowd", "tavern", "market"]},
+    {"id": "places", "kinds": ["ship", "town", "city", "church", "factory", "room", "bell", "door", "chains", "clock", "glass"]},
+    {"id": "documents", "kinds": ["quill", "page", "seal", "coins", "typewriter", "camera"]},
+    {"id": "transitions", "kinds": ["whoosh"]}
+  ]
+}

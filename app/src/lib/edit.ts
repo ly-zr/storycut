@@ -564,7 +564,7 @@ export function removeMarker(timeline: Timeline, id: string): Timeline {
   return { ...timeline, markers: timeline.markers.filter((m) => m.id !== id) };
 }
 
-export function setTrack(timeline: Timeline, trackId: string, patch: Partial<Pick<Track, "muted" | "hidden" | "locked" | "volume_db">>): Timeline {
+export function setTrack(timeline: Timeline, trackId: string, patch: Partial<Pick<Track, "muted" | "hidden" | "locked" | "solo" | "volume_db">>): Timeline {
   return { ...timeline, tracks: timeline.tracks.map((tr) => (tr.id === trackId ? { ...tr, ...patch } : tr)) };
 }
 

@@ -111,6 +111,8 @@ class Track(_Model):
     kind: TrackKind
     name: str = ""
     muted: bool = False
+    # Solo (ADR 0091): when any track is solo, only solo tracks are heard.
+    solo: bool = False
     locked: bool = False
     hidden: bool = False
     volume_db: float = 0.0
@@ -186,3 +188,6 @@ class Project(_Model):
     publish: dict[str, Any] = Field(default_factory=dict)
     # Shorts cut from the long video and the open one (ADR 0088).
     shorts: dict[str, Any] = Field(default_factory=dict)
+    # "Show translation": texts of the project translated into the interface language for the
+    # author, by a hash of the text, then by language (ADR 0091).
+    reader_translations: dict[str, dict[str, str]] = Field(default_factory=dict)

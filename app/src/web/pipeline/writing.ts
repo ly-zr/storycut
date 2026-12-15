@@ -61,6 +61,8 @@ export function toNarration(value: unknown): Narration {
   const duration = Number(v.duration_min ?? DEFAULT_NARRATION.duration_min);
   if (!Number.isInteger(duration) || duration < 1 || duration > 120) throw new Error("duration_min: 1–120");
   const seconds = Number(v.duration_s ?? 45);
+  const rate = v.words_per_minute == null ? null : Number(v.words_per_minute);
+  if (rate !== null && (!Number.isInteger(rate) || rate < 60 || rate > 260)) throw new Error("words_per_minute: 60–260");
   if (!Number.isInteger(seconds) || seconds < 15 || seconds > 90) throw new Error("duration_s: 15–90");
   return {
     ...(v.format === "short" ? { format: "short" as const, duration_s: seconds } : {}),
@@ -70,6 +72,7 @@ export function toNarration(value: unknown): Narration {
     pace,
     audience: str(v.audience ?? DEFAULT_NARRATION.audience),
     duration_min: duration,
+    ...(rate ? { words_per_minute: rate } : {}),
   };
 }
 
@@ -100,6 +103,19 @@ function chapterAnswer(v: unknown): string[] {
   if (!paragraphs.length) throw new Error("paragraphs: no paragraphs");
   return paragraphs;
 }
+interface ExtendChapter {
+  title: string;
+  beats: string[];
+  paragraphs: string[];
+}
+function extendChapterAnswer(v: unknown): ExtendChapter {
+  const paragraphs = chapterAnswer(v);
+  const o = isObj(v) ? v : {};
+  const title = str(o.title).trim();
+  if (!title) throw new Error("title: required");
+  const beats = Array.isArray(o.beats) ? o.beats.map((b) => str(b).trim()).filter(Boolean).slice(0, 6) : [];
+  return { title, beats, paragraphs };
+}
 function rewriteAnswer(v: unknown): string {
   const text = str(isObj(v) ? v.text : undefined).trim();
   if (!text) throw new Error("text: required");
@@ -107,7 +123,11 @@ function rewriteAnswer(v: unknown): string {
 }
 
 // -- shared helpers -------------------------------------------------------------------------
-export const wordsPerMinute = (n: Narration): number => WORDS_PER_MINUTE[n.pace];
+export const wordsPerMinute = (n: Narration): number => n.words_per_minute || WORDS_PER_MINUTE[n.pace];
+const rateLine = (n: Narration): string =>
+  n.words_per_minute
+    ? `- speech rate: ~${n.words_per_minute} words per minute (the narrator's voice)`
+    : `- pace: ${n.pace} (~${wordsPerMinute(n)} words per minute)`;
 export const isShort = (n: Narration): boolean => n.format === "short";
 export const targetWords = (n: Narration): number =>
   isShort(n) ? Math.floor(((n.duration_s ?? 45) * wordsPerMinute(n)) / 60) : n.duration_min * wordsPerMinute(n);
@@ -141,7 +161,7 @@ export function narrationBlock(n: Narration): string {
     `- genre: ${words(n.genre)}`,
     `- style: ${words(n.style)}`,
     `- mood: ${words(n.mood)}`,
-    `- pace: ${n.pace} (~${wordsPerMinute(n)} words per minute)`,
+    rateLine(n),
     `- audience: ${words(n.audience)}`,
     isShort(n) ? `- duration: ${n.duration_s ?? 45} seconds (~${targetWords(n)} words)` : `- duration: ${n.duration_min} minutes (~${targetWords(n)} words)`,
     ...(isShort(n) ? shortLines(n) : scriptLines(n.genre)),
@@ -267,6 +287,62 @@ export function chapterPrompt(params: Params): [string, number] {
   return [prompt, target];
 }
 
+const EXTEND_PARAGRAPHS_ANSWER = '{"paragraphs": ["first new paragraph", "..."]}';
+const EXTEND_CHAPTER_ANSWER =
+  '{"title": "the new chapter title", "beats": ["key beat", "..."], ' + '"paragraphs": ["first paragraph", "..."]}';
+
+/** "Extend to duration" (mirrors extend_prompt): new paragraphs inside a chapter, or a new chapter between two. */
+export function extendPrompt(params: Params): [string, number] {
+  const { narration, values } = common(params);
+  const concept = toConcept(params.concept);
+  const total = concept.chapters.length;
+  const mode = str(params.mode || "paragraphs");
+  const asked = Math.trunc(Number(params.words ?? 150));
+  const words = Math.min(3000, Math.max(40, Number.isFinite(asked) ? asked : 150));
+  let task: string;
+  let answer: string;
+  if (mode === "paragraphs") {
+    const index = Number(params.chapter_index);
+    const chapter = concept.chapters[index];
+    if (!Number.isInteger(index) || !chapter) throw new Error(`chapter_index ${index} is out of range`);
+    const count = Math.min(8, Math.max(1, Math.trunc(Number(params.count ?? 1)) || 1));
+    task =
+      `Write ${count} new paragraph(s), about ${words} words in all, to insert inside ` +
+      `chapter ${index + 1} of ${total}, "${chapter.title}", between the ` +
+      "text before and the text after. They deepen this chapter: concrete details, " +
+      "context, a vivid episode or a fact that fits its beats, without moving the story " +
+      "past the text after.";
+    answer = EXTEND_PARAGRAPHS_ANSWER;
+  } else if (mode === "chapter") {
+    const index = Number(params.after_chapter_index);
+    if (!Number.isInteger(index) || index < 0 || index >= total - 1)
+      throw new Error("a new chapter goes between two chapters, never after the final one");
+    task =
+      `Write a new chapter of about ${words} words to insert between chapter ${index + 1} ` +
+      `"${concept.chapters[index]!.title}" and chapter ${index + 2} ` +
+      `"${concept.chapters[index + 1]!.title}". It tells a part of the story the outline ` +
+      "skips: an episode, context or turn that belongs between them. Give it a short " +
+      "title and 2-4 key beats. End it so that the next chapter follows naturally.";
+    answer = EXTEND_CHAPTER_ANSWER;
+  } else throw new Error(`unknown extend mode: ${mode}`);
+  const before = str(params.before).trim();
+  const after = str(params.after).trim();
+  const prompt = render("extend", {
+    topic: values.topic,
+    narration: values.narration,
+    title: concept.title,
+    logline: concept.logline,
+    angle: concept.angle,
+    outline: concept.chapters.map((c, i) => `${i + 1}. ${c.title}: ${c.beats.join("; ")}`).join("\n"),
+    task,
+    wpm: wordsPerMinute(narration),
+    before: before.slice(-1500) || "(the beginning)",
+    after: after.slice(0, 1500) || "(the end of the chapter)",
+    answer,
+  });
+  return [prompt, words];
+}
+
 export function rewritePrompt(params: Params): string {
   const mode = str(params.mode || "rewrite");
   const text = str(params.text).trim();
@@ -374,6 +450,20 @@ export function writingHandlers(chain: LlmChain): Record<string, JobHandler> {
         plainParagraphs,
       );
       return { chapter_index: Number(ctx.params.chapter_index), paragraphs, words: countWords(paragraphs), provider };
+    },
+    "script.extend": async (ctx) => {
+      const [prompt, target] = extendPrompt(ctx.params);
+      const msgs = messages(lang(ctx), prompt);
+      const manual = manualRequest(ctx, msgs);
+      if (manual) return manual;
+      ctx.progress(0.05, `writing ~${target} words`);
+      const options = { temperature: 0.8, maxTokens: Math.max(4096, target * 4) };
+      if (ctx.params.mode === "chapter") {
+        const [chapter, provider] = await ask(chain, ctx, msgs, extendChapterAnswer, options);
+        return { mode: "chapter", paragraphs: chapter.paragraphs, words: countWords(chapter.paragraphs), provider, title: chapter.title, beats: chapter.beats };
+      }
+      const [paragraphs, provider] = await ask(chain, ctx, msgs, chapterAnswer, options, plainParagraphs);
+      return { mode: "paragraphs", paragraphs, words: countWords(paragraphs), provider };
     },
     "script.rewrite": async (ctx) => {
       const msgs = messages(lang(ctx), rewritePrompt(ctx.params));

@@ -1,7 +1,9 @@
 // Builds the map data of motion graphics (docs/motion-design.md#карты, ADR 0024) from
 // Natural Earth (public domain): two topologies of countries, lakes and rivers — "coarse"
 // (1:50m) for wide views and "fine" (1:10m, simplified) for close ones — and a gazetteer of
-// country and city names in the four content languages.
+// country and city names in the four content languages, plus "areas" (ADR 0091): states and
+// provinces, islands, peninsulas, seas and other regions, with an outline topology for those
+// that have one, and historical names.
 //
 // Usage: node scripts/build-maps.mjs <folder with Natural Earth GeoJSON>
 // The folder needs the files listed in SOURCES (from github.com/nvkelso/natural-earth-vector,
@@ -21,7 +23,14 @@ const SOURCES = [
   "ne_50m_rivers_lake_centerlines",
   "ne_10m_rivers_lake_centerlines",
   "ne_10m_populated_places",
+  "ne_10m_admin_1_states_provinces",
+  "ne_10m_geography_regions_polys",
+  "ne_10m_geography_regions_points",
+  "ne_10m_geography_marine_polys",
 ];
+
+/** Historical names (ours, ADR 0091): each points at a present-day name or at coordinates. */
+const HISTORICAL = JSON.parse(readFileSync(resolve(import.meta.dirname, "historical-places.json"), "utf8"));
 
 const src = process.argv[2];
 if (!src) {
@@ -127,6 +136,107 @@ const places = sources.ne_10m_populated_places.features
   })
   .sort((a, b) => a[3] - b[3] || b[4] - a[4])
   .map(([names, lon, lat]) => [names, lon, lat]);
-const gazetteer = { countries, places };
+
+// -- areas (ADR 0091) -----------------------------------------------------------------------------
+
+/** Kinds of Natural Earth regions a map can find and outline. */
+const AREA_CLASSES = new Set([
+  "Island", "Island group", "Peninsula", "Pen/cape", "Isthmus", "Desert", "Plateau", "Geoarea", "Plain", "Range/mtn",
+  "Delta", "Basin", "Lowland", "Valley", "Depression", "Tundra", "Wetlands", "Foothills", "Coast",
+]);
+
+/** Signed area and centroid of a ring of [lon, lat] points. */
+function ringCentroid(ring) {
+  let a = 0;
+  let cx = 0;
+  let cy = 0;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [x0, y0] = ring[j];
+    const [x1, y1] = ring[i];
+    const k = x0 * y1 - x1 * y0;
+    a += k;
+    cx += (x0 + x1) * k;
+    cy += (y0 + y1) * k;
+  }
+  return a ? { area: Math.abs(a / 2), x: cx / (3 * a), y: cy / (3 * a) } : { area: 0, x: ring[0][0], y: ring[0][1] };
+}
+
+/** Where the name of an area goes: the centroid of its biggest part. */
+function labelOf(geometry) {
+  const polygons = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.type === "MultiPolygon" ? geometry.coordinates : [];
+  let best = null;
+  for (const p of polygons) {
+    const c = ringCentroid(p[0]);
+    if (!best || c.area > best.area) best = c;
+  }
+  return best ? [r(best.x), r(best.y)] : [0, 0];
+}
+
+const regionPolys = sources.ne_10m_geography_regions_polys.features
+  .filter((f) => f.geometry && AREA_CLASSES.has(f.properties.FEATURECLA))
+  .sort((a, b) => (a.properties.SCALERANK ?? 9) - (b.properties.SCALERANK ?? 9));
+const states = sources.ne_10m_admin_1_states_provinces.features
+  .filter((f) => f.geometry)
+  .sort((a, b) => (a.properties.labelrank ?? 9) - (b.properties.labelrank ?? 9) || (a.properties.scalerank ?? 9) - (b.properties.scalerank ?? 9));
+// States come first: "California" is the state, not the peninsula of Baja California.
+const outlined = [...states, ...regionPolys];
+const areaId = (i) => `a${i}`;
+
+// The outlines: one topology, simplified hard (an outline is drawn thin, over the map's own coasts).
+{
+  let topo = topology({
+    countries: { type: "FeatureCollection", features: outlined.map((f, i) => ({ type: "Feature", properties: { id: areaId(i) }, geometry: f.geometry })) },
+    lakes: { type: "FeatureCollection", features: [] },
+    rivers: { type: "FeatureCollection", features: [] },
+  });
+  topo = presimplify(topo);
+  topo = simplify(topo, quantile(topo, 0.06));
+  topo = quantize(topo, 1e5);
+  for (const g of topo.objects.countries.geometries) {
+    g.id = g.properties.id;
+    delete g.properties;
+  }
+  writeFileSync(join(out, "areas.json"), JSON.stringify(topo));
+  console.log(`areas: ${outlined.length} outlines, ${(JSON.stringify(topo).length / 1024).toFixed(0)} KiB`);
+}
+
+const regionNames = (p) => namesOf([p.NAME, p.NAMEALT, p.LABEL, p.NAME_EN, p.NAME_RU, p.NAME_DE, p.NAME_ES]);
+const lowerNames = (p) => namesOf([p.name, p.namealt, p.name_alt, p.label, p.name_en, p.name_ru, p.name_de, p.name_es]);
+/** Areas: names joined by "|", lon, lat, and the outline ("a12"), the country id, or "". */
+const areas = [
+  ...outlined.map((f, i) => {
+    const p = f.properties;
+    const names = p.FEATURECLA
+      ? regionNames(p)
+      : namesOf([p.name, p.name_alt, p.name_en, p.name_ru, p.name_de, p.name_es, p.woe_name, p.gn_name, p.name_local]);
+    const [lon, lat] = p.FEATURECLA ? labelOf(f.geometry) : [r(p.longitude), r(p.latitude)];
+    return [names.join("|"), lon, lat, areaId(i)];
+  }),
+  ...sources.ne_10m_geography_regions_points.features.map((f) => [lowerNames(f.properties).join("|"), r(f.properties.long_x), r(f.properties.lat_y), ""]),
+  ...sources.ne_10m_geography_marine_polys.features
+    .filter((f) => f.geometry)
+    .sort((a, b) => (a.properties.scalerank ?? 9) - (b.properties.scalerank ?? 9))
+    .map((f) => [lowerNames(f.properties).join("|"), ...labelOf(f.geometry), ""]),
+].filter(([names]) => names);
+
+// Historical names point at what is there today: its place, and its outline where it has one.
+const lookup = new Map();
+for (const [names, lon, lat] of places) for (const n of names.split("|")) if (!lookup.has(n)) lookup.set(n, [lon, lat, ""]);
+for (const [id, names, lon, lat] of countries) for (const n of names.split("|")) if (!lookup.has(n)) lookup.set(n, [lon, lat, id]);
+for (const [names, lon, lat, ref] of areas) for (const n of names.split("|")) if (!lookup.has(n)) lookup.set(n, [lon, lat, ref]);
+for (const h of HISTORICAL) {
+  const names = namesOf([h.names]).join("|");
+  if (h.to) {
+    const hit = lookup.get(norm(h.to));
+    if (!hit) throw new Error(`historical-places.json: "${h.to}" is not on the map`);
+    areas.push([names, hit[0], hit[1], h.outline === false ? "" : hit[2]]);
+  } else {
+    areas.push([names, r(h.lon), r(h.lat), ""]);
+  }
+}
+
+const gazetteer = { countries, places, areas };
 writeFileSync(join(out, "gazetteer.json"), JSON.stringify(gazetteer));
-console.log(`gazetteer: ${countries.length} countries, ${places.length} places, ${(JSON.stringify(gazetteer).length / 1024).toFixed(0)} KiB`);
+console.log(
+  `gazetteer: ${countries.length} countries, ${places.length} places, ${areas.length} areas, ${(JSON.stringify(gazetteer).length / 1024).toFixed(0)} KiB`,
+);

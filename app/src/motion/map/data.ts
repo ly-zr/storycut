@@ -8,6 +8,7 @@ import coarseUrl from "../../assets/maps/world-coarse.json?url";
 import fineUrl from "../../assets/maps/world-fine.json?url";
 import gazetteerUrl from "../../assets/maps/gazetteer.json?url";
 import reliefUrl from "../../assets/maps/relief.webp?url";
+import areasUrl from "../../assets/maps/areas.json?url";
 import { splitIcon, type MapIcon } from "./icons";
 import { emptyBounds, extend, isEmpty, mercY, overlaps, shifted, type Bounds } from "./geo";
 
@@ -32,6 +33,12 @@ export interface Gazetteer {
   countries: [string, string, number, number][];
   /** names joined by "|" (normalised), lon, lat; bigger places first. */
   places: [string, number, number][];
+  /**
+   * States and provinces, islands, peninsulas, seas, other regions and historical names (ADR
+   * 0091): names, lon, lat, and the outline — an area id ("a12") of the areas topology, a country
+   * id, or "" when the area has none.
+   */
+  areas?: [string, number, number, string][];
 }
 
 // -- decoded data -------------------------------------------------------------------------------
@@ -64,6 +71,10 @@ export interface MapData {
   fine: Level;
   countries: Map<string, { id: string; label: [number, number] }>;
   places: Map<string, [number, number]>;
+  /** Areas by name: where the name goes, and the outline ("" none, "a12" an area, else a country). */
+  areas: Map<string, { at: [number, number]; ref: string }>;
+  /** Outlines of the areas (simplified; their ids are "a0", "a1"…), when they have arrived. */
+  areaLevel: Level | null;
 }
 
 export const arcIndex = (ref: number): number => (ref < 0 ? ~ref : ref);
@@ -140,7 +151,7 @@ export function normName(s: string): string {
     .trim();
 }
 
-export function decodeMapData(coarse: Topology, fine: Topology, gazetteer: Gazetteer): MapData {
+export function decodeMapData(coarse: Topology, fine: Topology, gazetteer: Gazetteer, areaTopology?: Topology | null): MapData {
   const countries = new Map<string, { id: string; label: [number, number] }>();
   for (const [id, names, lon, lat] of gazetteer.countries) {
     const entry = { id, label: [lon, mercY(lat)] as [number, number] };
@@ -149,7 +160,12 @@ export function decodeMapData(coarse: Topology, fine: Topology, gazetteer: Gazet
   }
   const places = new Map<string, [number, number]>();
   for (const [names, lon, lat] of gazetteer.places) for (const name of names.split("|")) if (!places.has(name)) places.set(name, [lon, mercY(lat)]);
-  return { coarse: decodeLevel(coarse), fine: decodeLevel(fine), countries, places };
+  const areas = new Map<string, { at: [number, number]; ref: string }>();
+  for (const [names, lon, lat, ref] of gazetteer.areas ?? []) {
+    const entry = { at: [lon, mercY(lat)] as [number, number], ref };
+    for (const name of names.split("|")) if (!areas.has(name)) areas.set(name, entry);
+  }
+  return { coarse: decodeLevel(coarse), fine: decodeLevel(fine), countries, places, areas, areaLevel: areaTopology ? decodeLevel(areaTopology) : null };
 }
 
 // -- loading --------------------------------------------------------------------------------------
@@ -195,8 +211,13 @@ export function loadMapData(): Promise<void> {
         if (!r.ok) throw new Error(`map data: ${r.status} ${url}`);
         return r.json() as Promise<T>;
       });
-    loading = Promise.all([get<Topology>(coarseUrl), get<Topology>(fineUrl), get<Gazetteer>(gazetteerUrl), loadRelief()]).then(
-      ([coarse, fine, gazetteer]) => installMapData(decodeMapData(coarse, fine, gazetteer)),
+    // Outlines of areas are a nicety: without them an area is shown as a point or a circle.
+    const areaTopology = get<Topology>(areasUrl).catch((e: unknown) => {
+      console.error("Map areas did not load", e);
+      return null;
+    });
+    loading = Promise.all([get<Topology>(coarseUrl), get<Topology>(fineUrl), get<Gazetteer>(gazetteerUrl), areaTopology, loadRelief()]).then(
+      ([coarse, fine, gazetteer, areas]) => installMapData(decodeMapData(coarse, fine, gazetteer, areas)),
       (e: unknown) => {
         console.error("Map data did not load", e);
         loading = null;
@@ -244,11 +265,40 @@ export function findPlace(d: MapData, query: string): [number, number] | null {
   const c = parseCoords(query);
   if (c) return [c[1], mercY(c[0])];
   const key = normName(query);
-  return d.places.get(key) ?? d.countries.get(key)?.label ?? null;
+  return d.places.get(key) ?? d.countries.get(key)?.label ?? d.areas.get(key)?.at ?? null;
 }
 
 /** A country by any of its names or codes. */
 export const findCountry = (d: MapData, query: string): { id: string; label: [number, number] } | null => d.countries.get(normName(query)) ?? null;
+
+/** Whether an outline reference is an area of the areas topology ("a12"), not a country. */
+export const isAreaRef = (ref: string): boolean => /^a\d+$/.test(ref);
+
+/** A territory with an outline: a country, or an area (state, island, peninsula… ADR 0091). */
+export interface Territory {
+  /** Where its name goes (map units). */
+  at: [number, number];
+  /** A country id, or an area id of the areas topology. */
+  ref: string;
+}
+
+/** A territory by name: a country first, then an area that has an outline; null if neither. */
+export function findTerritory(d: MapData, query: string): Territory | null {
+  const key = normName(query);
+  const country = d.countries.get(key);
+  if (country) return { at: country.label, ref: country.id };
+  const area = d.areas.get(key);
+  return area?.ref ? { at: area.at, ref: area.ref } : null;
+}
+
+/** The level of detail a territory is outlined from: the areas for an area, else the countries. */
+export const territoryLevel = (d: MapData, ref: string, fine: boolean): Level | null => (isAreaRef(ref) ? d.areaLevel : fine ? d.fine : d.coarse);
+
+/** The box to frame a territory with (its main part and the parts near it). */
+export function territoryFrame(d: MapData, ref: string): Bounds | null {
+  const level = territoryLevel(d, ref, false);
+  return level ? countryFrame(level, ref) : null;
+}
 
 /**
  * The lines of a list that cannot be found on the map (null while the data has not arrived):
@@ -260,7 +310,7 @@ export function unknownLines(kind: "places" | "regions" | "place", value: string
   const lines = value.split("\n").map((l) => l.trim()).filter(Boolean);
   return lines.filter((l) => {
     const { query } = parsePlaceLine(l);
-    return kind === "regions" ? !findCountry(d, query) : !findPlace(d, query);
+    return kind === "regions" ? !findTerritory(d, query) : !findPlace(d, query);
   });
 }
 

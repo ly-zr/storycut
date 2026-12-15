@@ -2,6 +2,7 @@ import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Job } from "../../engine/types";
 import { requireClient } from "../../state/engineStore";
+import { jobMessage } from "../../lib/jobText";
 
 /** A specific explanation for errors the user can act on, as an i18n key. */
 function errorHintKey(error: string): string | null {
@@ -57,7 +58,7 @@ export function JobLine({
       <div className="job-line">
         <span className="spinner small" />
         <span className="grow">
-          {job.status === "queued" ? t("jobs.status.queued") : job.message || t("jobs.status.running")}
+          {job.status === "queued" ? t("jobs.status.queued") : (job.message && jobMessage(job.message, t)) || t("jobs.status.running")}
         </span>
         <button className="btn ghost icon" title={t("jobs.cancel")} onClick={() => void requireClient().cancelJob(job.id)}>
           <X size={14} />

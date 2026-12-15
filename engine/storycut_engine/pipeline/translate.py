@@ -32,12 +32,15 @@ MAX_NEW_TERMS = 100
 WHAT = {
     "chapter": "one chapter of the voice-over script",
     "texts": "on-screen texts of motion graphics",
+    "gist": "working texts of a video project (story, script, scene notes, search queries)",
 }
 STYLE = {
     "chapter": "The narrator reads this chapter aloud. Keep the meaning, the facts, the tone and "
     "the length: do not add, drop or explain anything. It must sound natural, not translated.",
     "texts": "These are short on-screen texts: dates, captions, labels, list items. Keep them as "
     "short as the original; line breaks stay line breaks.",
+    "gist": "The author reads this only to understand the text in their own language. Translate "
+    "faithfully and plainly, keep names and numbers, add no comments.",
 }
 
 
@@ -69,7 +72,8 @@ class TranslateParams(BaseModel):
 
     source_language: str
     language: str
-    kind: Literal["chapter", "texts"] = "chapter"
+    # "gist": "Show translation" for the author, into the interface language (not a version).
+    kind: Literal["chapter", "texts", "gist"] = "chapter"
     context: str = ""
     title: str = ""
     glossary: list[Term] = Field(default_factory=list, max_length=MAX_TERMS)

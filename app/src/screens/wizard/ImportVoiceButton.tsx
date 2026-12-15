@@ -10,6 +10,7 @@ import { briefOf, scriptOf, withBrief } from "../../lib/wizard";
 import { requireClient, useEngine } from "../../state/engineStore";
 import { snapshotBefore, useProject } from "../../state/projectStore";
 import { JobLine } from "./JobLine";
+import { jobMessage } from "../../lib/jobText";
 
 const AUDIO_EXTENSIONS = ["mp3", "wav", "m4a", "aac", "ogg", "opus", "flac", "webm"];
 
@@ -64,7 +65,7 @@ export function ImportVoiceButton({ compact = false }: { compact?: boolean }) {
       {jobId ? (
         <span className="row small">
           <Loader2 size={14} className="spin" />
-          {t("importVoice.working")} {job?.progress !== undefined && `${Math.round(job.progress * 100)}%`} {job?.message}
+          {t("importVoice.working")} {job?.progress !== undefined && `${Math.round(job.progress * 100)}%`} {job?.message && jobMessage(job.message, t)}
           <button className="btn ghost icon small" title={t("voice.stop")} onClick={() => void requireClient().cancelJob(jobId).catch(() => undefined)}>
             <X size={13} />
           </button>

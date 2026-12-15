@@ -22,6 +22,7 @@ _PRIVATE_SECTIONS = (
     "variants",
     "translation",
     "shorts",
+    "reader_translations",
 )
 
 

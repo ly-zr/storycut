@@ -6,6 +6,9 @@ import { submitProjectJob, useJob } from "../../lib/jobs";
 import { briefOf, narrationOf, withBrief } from "../../lib/wizard";
 import { snapshotBefore, useProject } from "../../state/projectStore";
 import { JobLine } from "./JobLine";
+import { ReaderButton, ReaderText } from "../../components/ReaderTranslation";
+
+const outlineText = (c: Concept["chapters"][number]) => (c.beats.length ? `${c.title} — ${c.beats.join("; ")}` : c.title);
 
 export function PlotStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => void; onGoTo: (step: "direction") => void }) {
   const { t } = useTranslation();
@@ -72,6 +75,13 @@ export function PlotStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => voi
           </button>
         )}
         {concepts.length > 1 && <span className="faint small">{t("plot.mergeHint")}</span>}
+        {concepts.length > 0 && (
+          <ReaderButton
+            section="plot"
+            source={project.language}
+            texts={() => concepts.flatMap((c) => [c.title, c.logline, c.angle, ...c.chapters.map(outlineText)])}
+          />
+        )}
       </div>
       <JobLine job={conceptsJob} error={error ?? brief.errors?.concepts} onOpenSettings={onOpenSettings} />
 
@@ -88,13 +98,17 @@ export function PlotStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => voi
                   {selected ? t("plot.chosen") : t("plot.choose")}
                 </button>
               </div>
+              <ReaderText section="plot" text={concept.title} />
               <p>{concept.logline}</p>
+              <ReaderText section="plot" text={concept.logline} />
               {concept.angle && <p className="muted">{concept.angle}</p>}
+              {concept.angle && <ReaderText section="plot" text={concept.angle} />}
               <ol className="chapter-outline">
                 {concept.chapters.map((c, j) => (
                   <li key={j}>
                     <span>{c.title}</span>
                     {c.beats.length > 0 && <span className="faint"> — {c.beats.join("; ")}</span>}
+                    <ReaderText section="plot" text={outlineText(c)} />
                   </li>
                 ))}
               </ol>

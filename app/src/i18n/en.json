@@ -160,7 +160,9 @@
     "shuttle": "Shuttle {{speed}}×",
     "trimHint": "Clip edge: drag to trim, Shift to ripple, Alt to roll",
     "markerLabel": "Marker {{n}}",
-    "graphics": "Graphics"
+    "graphics": "Graphics",
+    "solo": "Solo: hear only this track (and other soloed tracks)",
+    "trackVolume": "Track volume: {{db}} dB (double-click resets to 0)"
   },
   "jobs": {
     "title": "Job queue",
@@ -172,6 +174,85 @@
       "done": "done",
       "failed": "failed",
       "cancelled": "cancelled"
+    },
+    "kind": {
+      "script_chapter_of": "Script chapter {{n}} of {{total}}",
+      "script_chapter_n": "Script chapter {{n}}",
+      "script_topics": "Video topics",
+      "script_concepts": "Story concepts",
+      "script_merge_concepts": "Merging concepts",
+      "script_refine_concept": "Refining a concept",
+      "script_chapter": "Script chapter",
+      "script_rewrite": "Rewriting text",
+      "script_translate": "Translation",
+      "facts_check": "Fact check",
+      "storyboard_describe": "Storyboard",
+      "voice_synthesize": "Voice-over",
+      "voice_download": "Voice download",
+      "voice_align": "Word timings",
+      "voice_import": "Voice-over import",
+      "media_search": "Visual search",
+      "media_download": "Media download",
+      "media_import": "File import",
+      "media_proxy": "Proxy files",
+      "media_trim": "Video trim",
+      "image_generate": "Image generation",
+      "image_animate": "Image animation",
+      "image_colorize": "Colorization",
+      "image_parallax": "Parallax",
+      "image_upscale": "Upscale",
+      "music_plan": "Music plan",
+      "music_search": "Music search",
+      "music_download": "Music download",
+      "music_generate": "Music generation",
+      "music_moments": "Music accents",
+      "sfx_search": "Sound search",
+      "sfx_download": "Sound download",
+      "sfx_ambience": "Ambience",
+      "sfx_spots": "Scene sound effects",
+      "overlays_suggest": "AI graphics director",
+      "maps_borders": "Historical borders",
+      "pronunciation_stress": "Stress marks",
+      "publish_youtube": "YouTube package",
+      "shorts_pick": "Picking Shorts moments",
+      "render_export": "Video export",
+      "render_exact": "Exact preview",
+      "debug_countdown": "Test job",
+      "debug_gpu_countdown": "Test job (GPU)",
+      "sfxpack_install": "Sound pack download",
+      "script_extend": "Extending the script"
+    },
+    "message": {
+      "ready": "ready",
+      "askingModel": "asking the text model",
+      "download": "downloading",
+      "decoding": "decoding",
+      "reading": "reading",
+      "writing": "writing",
+      "simplifying": "simplifying",
+      "writingWords": "writing ~{{count}} words",
+      "readingScenes_one": "reading {{count}} scene",
+      "readingScenes_other": "reading {{count}} scenes",
+      "readingChapters_one": "reading {{count}} chapter",
+      "readingChapters_other": "reading {{count}} chapters",
+      "planningScenes_one": "planning {{count}} scene",
+      "planningScenes_other": "planning {{count}} scenes",
+      "translating": "translating {{count}} item(s)",
+      "checkingClaims": "checking {{count}} claim(s)",
+      "findingClaims": "finding claims in {{count}} paragraph(s)",
+      "lookingUpClaim": "looking up claim {{n}}",
+      "scenes": "{{count}} scene(s)",
+      "fragments": "{{count}} fragment(s)",
+      "paragraphs": "{{count}} paragraph(s)",
+      "chapters": "{{count}} chapter(s)",
+      "files": "{{count}} file(s)",
+      "words": "{{count}} word(s)",
+      "kinds": "{{count}} kind(s)",
+      "states": "{{count}} state(s)",
+      "sceneOf": "scene {{n}} of {{total}}",
+      "chapterOf": "chapter {{n}} of {{total}}",
+      "fragmentOf": "fragment {{n}} of {{total}}",
+      "stepOf": "step {{n}} of {{total}}"
     }
   },
   "history": {
@@ -226,7 +307,8 @@
     "upscale": "Upscale picture",
     "colorize": "Colorize picture",
     "restoreOff": "Back to the original picture",
-    "closeSilence": "Shorten a pause"
+    "closeSilence": "Shorten a pause",
+    "solo": "Track solo"
   },
   "settings": {
     "title": "Settings",
@@ -442,7 +524,14 @@
         "teens": "Teens",
         "enthusiasts": "Topic enthusiasts"
       }
-    }
+    },
+    "rateSource": {
+      "voiceover": "The rate is measured from your voice-over.",
+      "voice": "The rate comes from the chosen voice and its voice-over speed.",
+      "language": "A typical narrator rate for this language; it gets exact after a voice preview or voice-over."
+    },
+    "noGraphics": "No graphics needed",
+    "noGraphicsHint": "The AI director will not suggest maps, dates and captions. Unticked, it works in the background as soon as scenes are described and voiced"
   },
   "plot": {
     "needTopic": "Choose a topic in the “Direction” step first.",
@@ -650,7 +739,15 @@
     },
     "browse": "All voices ({{count}}) — listen",
     "choose": "Choose",
-    "chosen": "chosen"
+    "chosen": "chosen",
+    "favorites": {
+      "title": "Favourites",
+      "add": "Add to favourites",
+      "remove": "Remove from favourites",
+      "settings": "Favourite voices",
+      "settingsHint": "Voices with a star ★ come first in every provider's list and are one click away on the Voice-over step in all projects.",
+      "empty": "None yet. Star a voice ★ on the Voice-over step."
+    }
   },
   "storyboard": {
     "needScript": "Write the script first: the storyboard splits its text into scenes.",
@@ -708,10 +805,11 @@
       "freesound": "Freesound",
       "ace_step": "ACE-Step",
       "comfyui": "generated (ComfyUI)",
-      "pollinations": "generated (Pollinations)"
+      "pollinations": "generated (Pollinations)",
+      "sfxpack": "StoryCut sound pack"
     },
     "openPage": "Open the file page",
-    "ownQuery": "Your own query",
+    "ownQuery": "Your own query (any language)…",
     "search": "Search",
     "errors": {
       "noSources": "No media source is enabled — turn them on in Settings.",
@@ -724,7 +822,14 @@
     "promptCopied": "Copied",
     "promptHint": "Copy the scene's prompt and search queries to find or generate the shot yourself",
     "generateMissing": "Generate missing ({{count}})",
-    "generateHint": "Draw a picture for every scene without one, from its image prompt (storyboard). Scenes of the “generated” kind are drawn by “Find missing” too."
+    "generateHint": "Draw a picture for every scene without one, from its image prompt (storyboard). Scenes of the “generated” kind are drawn by “Find missing” too.",
+    "more": "More",
+    "moreHint": "Find more: the next page of every source for all of the scene's queries; new finds join the candidates",
+    "moreNone": "No new results. Try another query",
+    "moreNoneShort": "No more",
+    "queryHint": "Search with this query only",
+    "allQueries": "Search all queries",
+    "ownQueryHint": "A query in another language is translated into English for the search and joins the scene's queries"
   },
   "player": {
     "play": "Play",
@@ -793,7 +898,9 @@
     },
     "download": "Download",
     "subtitles": "Subtitles (SRT):",
-    "hintWeb": "The video is rendered in the browser (WebCodecs: H.264, HEVC for 4K where the browser has it) from the saved project and kept in the site's storage until you download it; sound at −14 LUFS. Keep this tab open while it renders."
+    "hintWeb": "The video is rendered in the browser (WebCodecs: H.264, HEVC for 4K where the browser has it) from the saved project and kept in the site's storage until you download it; sound at −14 LUFS. Keep this tab open while it renders.",
+    "fade": "Fade in and out",
+    "fadeHint": "The video starts from black (0.5 s) and ends fading to black (1.5 s). The timeline itself has no fade"
   },
   "inspector": {
     "start": "Start",
@@ -1304,7 +1411,9 @@
       "times": "Moments they appear, s",
       "points_a": "Points of A",
       "points_b": "Points of B",
-      "view": "Map view"
+      "view": "Map view",
+      "highlight": "Highlight",
+      "tilt": "Tilt"
     },
     "addHint": "Add to the \"Text and graphics\" track at the playhead",
     "libraryHint": "Click a template to put it at the playhead. Edit its texts in the inspector; length and fades work as for any clip.",
@@ -1329,9 +1438,9 @@
       "steps": "One step per line, or in one line with →. Several causes of one step are joined by “ + ”. The last step stands out unless * marks another.",
       "area": "Left, top, width and height, in per cent of the frame.",
       "point": "Where the arrow points: left and top, in per cent of the frame. The label places itself, towards the middle.",
-      "regions": "One a line: a name or a code (FRA). \"Label — country\" to write it differently.",
+      "regions": "One a line: a country (a name or a code, FRA), region, state or island. \"Label — name\" to write it differently.",
       "places": "One a line: \"City\", \"Label — city\" or \"Label — latitude, longitude\". A sign goes first in brackets: [battle], [flag], [fort], [capital], [port], [death], [fire], [danger], [treaty], [star].",
-      "target": "A city or a country; \"latitude, longitude\" works too.",
+      "target": "A city, country, region, state, island, peninsula, sea or a historical name; \"latitude, longitude\" works too.",
       "map_date": "Empty: present-day borders. A year or a date (1812, 24.06.1812, 44 BC): the states of that date, from OpenHistoricalMap.",
       "date_before": "A year or a date (1801, 24.06.1812, 44 BC); written under the title.",
       "date_after": "The borders change to this date. Countries in the list: names of that time or present-day ones (France in 1812 is the French Empire).",
@@ -1344,7 +1453,9 @@
       "units": "Up to twelve, one unit a line: \"Side | arm | name | x y > x y > . > x y\". x y are km east and north of the battlefield: first where it stands, then where it goes in each phase; . holds it for a phase, × at the end routs it. The first side is ours, the second the enemy. Arms: infantry, cavalry (armour), artillery, fleet, aviation.",
       "times": "Comma-separated seconds from the clip start, when the narrator names each item (a list item, a place or a route). The AI director fills them; empty spreads them evenly.",
       "points_a": "One point a line",
-      "points_b": "One point a line"
+      "points_b": "One point a line",
+      "tilt": "0 is seen from above, 50 the usual tilt, 100 steep.",
+      "highlight": "Outline is for a country, region, state or island; a place without an outline gets a circle."
     },
     "position": {
       "x": "Left, %",
@@ -1400,6 +1511,11 @@
       "view": {
         "flat": "From above",
         "tilt": "Tilted"
+      },
+      "highlight": {
+        "point": "Point",
+        "circle": "Circle",
+        "outline": "Territory outline"
       }
     },
     "unitsUnreadable": "These lines cannot be read: {{lines}}. Write \"Side | arm | name | x y > x y\".",
@@ -1440,7 +1556,12 @@
         "steps": "steps",
         "versus": "A versus B",
         "chapter": "chapter"
-      }
+      },
+      "off": "“No graphics needed” is ticked (Narration step): the AI director does not run in the background, but the button can still suggest graphics.",
+      "suggested_one": "{{count}} graphic suggested",
+      "suggested_other": "{{count}} graphics suggested",
+      "acceptOne": "Accept",
+      "deleteOne": "Delete"
     }
   },
   "ambience": {
@@ -2070,5 +2191,53 @@
     "button": "Shorts",
     "page": "The Short's YouTube page",
     "descriptionPlaceholder": "Description of the Short"
+  },
+  "reader": {
+    "show": "Show translation",
+    "hide": "Hide translation",
+    "hint": "Translate the texts into {{language}} to read them. The translation is kept in the project; the video's text does not change."
+  },
+  "extend": {
+    "warning": "It came out {{voiced}} of {{target}}: the video is shorter than planned.",
+    "open": "Extend to duration",
+    "title": "Extend to duration",
+    "summary": "The voice-over is {{voiced}} of {{target}}, {{missing}} is missing (about {{words}} words).",
+    "modeParagraphs": "A small shortfall: new paragraphs go into the middle chapters.",
+    "modeChapters": "A large shortfall: new chapters go between existing ones.",
+    "stepParagraphs_one": "Chapter {{chapter}} “{{title}}”: +{{count}} paragraph (~{{words}} words)",
+    "stepParagraphs_other": "Chapter {{chapter}} “{{title}}”: +{{count}} paragraphs (~{{words}} words)",
+    "stepChapter": "A new chapter between chapters {{a}} and {{b}} (~{{words}} words)",
+    "finaleKept": "The finale stays as it is. Only the new paragraphs are voiced; a version of the script is saved first.",
+    "nothing": "Nothing to add.",
+    "progress": "{{done}} of {{total}} done…",
+    "run": "Extend"
+  },
+  "sfxPack": {
+    "title": "Sound effects pack",
+    "hint": "Thousands of CC0 sounds (Freesound, Kenney and others) by category. Downloaded separately, not part of the installer. Sounds are looked up in the pack first, then on Freesound. No attribution needed; the list of sources is inside the pack.",
+    "unavailable": "The pack is not available now ({{error}}). Sounds come from Freesound.",
+    "installed": "{{count}} installed",
+    "size": "{{count}} sounds, {{mb}} MB",
+    "update": "update available",
+    "updateButton": "Update",
+    "download": "Download",
+    "downloadAll": "Download all ({{count}})",
+    "remove": "Delete the category",
+    "removeConfirm": "Delete the “{{name}}” category from disk? Sounds already added to projects stay.",
+    "categories": {
+      "battle": "Battles and weapons",
+      "nature": "Nature and weather",
+      "people": "People and crowds",
+      "places": "Places and objects",
+      "documents": "Documents and machines",
+      "transitions": "Transitions"
+    }
+  },
+  "media": {
+    "loading": "Loading…",
+    "loadingShare": "Loading… {{percent}}%",
+    "notLoaded": "File not loaded",
+    "replace": "Replace",
+    "retry": "Try again"
   }
 }

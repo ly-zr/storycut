@@ -610,3 +610,27 @@ def test_music_clips_that_ask_for_it_duck(tmp_path: Path) -> None:
     assert duck["voice.wav0"] == 1
     assert duck["song.mp30"] == pytest.approx(0.1)
     assert duck["song.mp31000000"] == 1
+
+
+def test_end_fades_only_when_asked() -> None:
+    clips = [
+        Clip(asset_id="a", start_us=0, out_us=4_000_000),
+        Clip(asset_id="b", start_us=4_000_000, out_us=4_000_000),
+    ]
+    assert all(c.fade_in_us == 0 and c.fade_out_us == 0 for c in clips)
+    export_module.add_end_fades(clips)
+    assert clips[0].fade_in_us == export_module.FADE_IN_US
+    assert clips[1].fade_out_us == export_module.FADE_OUT_US
+    assert clips[0].fade_out_us == 0 and clips[1].fade_in_us == 0
+
+
+def test_solo_silences_the_other_tracks() -> None:
+    voice = Track(kind="voice", clips=[Clip(asset_id="v", start_us=0, out_us=2_000_000)])
+    music = Track(kind="music", solo=True)
+    timeline = Timeline(tracks=[voice, music])
+    solo = any(t.solo for t in timeline.tracks)
+    assert ducking.silenced(voice, solo)
+    assert not ducking.silenced(music, solo)
+    assert ducking.speech_spans(timeline) == []
+    music.solo = False
+    assert ducking.speech_spans(timeline) == [(0, 2_000_000)]

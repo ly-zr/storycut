@@ -10,6 +10,7 @@ import { pickPrompt } from "./shorts";
 import { translatePrompt } from "./translate";
 import {
   chapterPrompt,
+  extendPrompt,
   chapterRange,
   conceptsPrompt,
   mergePrompt,
@@ -27,6 +28,7 @@ const builders: Record<string, (p: Record<string, unknown>) => string> = {
   refine: refinePrompt,
   merge: mergePrompt,
   chapter: (p) => chapterPrompt(p)[0],
+  extend: (p) => extendPrompt(p)[0],
   rewrite: rewritePrompt,
   storyboard: describePrompt,
   overlays: suggestPrompt,

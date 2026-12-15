@@ -22,6 +22,7 @@ import {
 } from "../../lib/wizard";
 import { snapshotBefore, useProject } from "../../state/projectStore";
 import { JobLine } from "./JobLine";
+import { ReaderButton, ReaderText } from "../../components/ReaderTranslation";
 import { ImportScriptDialog } from "./ImportScriptDialog";
 import { ManualScriptDialog } from "./ManualScriptDialog";
 
@@ -222,6 +223,13 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
               <CircleX size={13} /> {counts.contradicts}
             </span>
           </span>
+        )}
+        {words > 0 && (
+          <ReaderButton
+            section="script"
+            source={project.language}
+            texts={() => script.chapters.flatMap((c) => [c.title, ...c.paragraphs.map((p) => p.text)])}
+          />
         )}
         <button
           className="btn"
@@ -457,6 +465,7 @@ function ParagraphView({
       <button className="btn ghost icon small paragraph-delete" title={t("script.deleteParagraph")} onClick={onDelete}>
         <Trash2 size={13} />
       </button>
+      <ReaderText section="script" text={paragraph.text} />
       {paragraph.pending && <JobLine job={job} />}
       {paragraph.error && !paragraph.pending && <p className="error-text small">{paragraph.error}</p>}
     </div>

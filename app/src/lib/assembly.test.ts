@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Paragraph, Project, Scene } from "../engine/types";
-import { applyAssembly, assemble, assemblyDiffers, FADE_OUT_US, isAssembled, LEAD_IN_US, TAIL_US } from "./assembly";
+import { applyAssembly, assemble, assemblyDiffers, isAssembled, LEAD_IN_US, TAIL_US } from "./assembly";
 import { chooseMotion, isKenBurns, motionRect, seededRandom, viewRect, type KenBurnsMotion } from "./kenBurns";
 import { framedTimes } from "./retime";
 import { buildScenes, narrationLayout, scenesOf } from "./storyboard";
@@ -226,8 +226,9 @@ describe("assembly", () => {
     expect(report.missingVisuals).toBe(0);
     expect(main).toHaveLength(scenes.length);
     expect(main[0]!.start_us).toBe(0);
-    expect(main[0]!.fade_in_us).toBeGreaterThan(0);
-    expect(main[main.length - 1]!.fade_out_us).toBe(FADE_OUT_US);
+    // No fade from or to black: an export option now (ADR 0091).
+    expect(main[0]!.fade_in_us).toBe(0);
+    expect(main[main.length - 1]!.fade_out_us).toBe(0);
     expect(end(main[main.length - 1]!)).toBe(timeline.duration_us);
     const layout = narrationLayout(project);
     expect(timeline.duration_us).toBe(LEAD_IN_US + layout.duration_us + TAIL_US);
