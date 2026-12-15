@@ -459,7 +459,7 @@ export interface Paragraph {
 
 // -- Step 5: voice-over (docs/audio.md, ADR 0004) ------------------------------------------
 
-export type VoiceProviderId = "edge" | "piper" | "chatterbox" | "kokoro" | "gemini_tts";
+export type VoiceProviderId = "edge" | "piper" | "chatterbox" | "kokoro" | "gemini_tts" | "google_tts";
 export type VoiceSplit = "paragraph" | "sentence";
 
 /** project.voices.narrator */

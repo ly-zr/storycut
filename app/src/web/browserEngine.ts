@@ -58,7 +58,7 @@ import { buildMediaProviders, type MediaProvider } from "./providers/media";
 import { buildImageProviders, type ImageOptions, type ImageProvider } from "./providers/image";
 import { imageHandlers, type ImageGeneratorList } from "./pipeline/images";
 import { ClipRanker, type Ranker, type RankerList } from "./providers/ranking";
-import { buildTtsProviders, isEdgeBrowser, LOCAL_TTS, TTS_LANGUAGES, type SocketFactory, type TtsProvider } from "./providers/tts";
+import { buildTtsProviders, isEdgeBrowser, TTS_LANGUAGES, TTS_SETTINGS, type SocketFactory, type TtsProvider } from "./providers/tts";
 import { newProject, nowSeconds, parseProject, redactProject } from "./project";
 import type { KeyValueStore } from "./storage";
 import { LUT_DIR, lutFileName, parseCube } from "../lib/filters";
@@ -195,6 +195,7 @@ export class BrowserEngine implements EngineApi {
         const entry = (this.providerSettings.tts ?? []).find((e) => e.id === id);
         return entry?.enabled ? { base_url: entry.base_url } : null;
       },
+      () => ((this.providerSettings.tts ?? []).find((e) => e.id === "google_tts")?.enabled ? (this.keys.get("google_tts") ?? null) : null),
     );
     const handlers = {
       ...writingHandlers(this.llm),
@@ -275,7 +276,7 @@ export class BrowserEngine implements EngineApi {
       [...this.media.keys()],
       [...this.images.keys()],
       [...this.rankers.keys()],
-      LOCAL_TTS,
+      TTS_SETTINGS,
     );
   }
 
@@ -664,7 +665,7 @@ export class BrowserEngine implements EngineApi {
         ...this.media.values(),
         ...this.images.values(),
         ...this.rankers.values(),
-        ...LOCAL_TTS.map((id) => this.tts.get(id)!),
+        ...TTS_SETTINGS.map((id) => this.tts.get(id)!),
       ].map((p) => ({
         ...p.info,
         has_key: this.keys.has(p.info.id) || (p.info.id === "kie_image" && this.keys.has("cloudflare")),
@@ -731,7 +732,7 @@ export class BrowserEngine implements EngineApi {
 
   async preflight(kind: "llm" | "image" | "tts", provider?: string): Promise<PreflightResult> {
     if (kind === "tts") {
-      if (!provider || !(LOCAL_TTS as string[]).includes(provider)) return { ok: true, worker: provider ?? "", problems: [] };
+      if (!provider || !(TTS_SETTINGS as string[]).includes(provider)) return { ok: true, worker: provider ?? "", problems: [] };
       const status = await this.testProvider(provider);
       return { ok: status.ok, worker: provider, problems: status.ok ? [] : [`${provider}: ${status.message}`] };
     }
@@ -753,7 +754,7 @@ export class BrowserEngine implements EngineApi {
   }
 
   async testProvider(providerId: string): Promise<HealthStatus> {
-    const voice = (LOCAL_TTS as string[]).includes(providerId) ? this.tts.get(providerId as VoiceProviderId) : undefined;
+    const voice = (TTS_SETTINGS as string[]).includes(providerId) ? this.tts.get(providerId as VoiceProviderId) : undefined;
     if (voice) {
       try {
         return await voice.health();

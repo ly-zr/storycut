@@ -10,6 +10,7 @@ from .base import TTS_LANGUAGES, Audio, TtsProvider, TtsVoice, VoiceStyle
 from .chatterbox import ChatterboxProvider
 from .edge import EdgeTtsProvider
 from .gemini import GeminiTtsProvider
+from .google_cloud import GoogleCloudTtsProvider
 from .kokoro import KokoroProvider
 from .piper import PiperProvider
 
@@ -31,6 +32,7 @@ def build_tts_providers(
     models_dir: Path,
     settings: Callable[[], ProviderSettings] | None = None,
     gemini_key: Callable[[], str | None] | None = None,
+    google_key: Callable[[], str | None] | None = None,
 ) -> dict[str, TtsProvider]:
     providers: list[TtsProvider] = [
         EdgeTtsProvider(),
@@ -41,6 +43,8 @@ def build_tts_providers(
         providers.append(KokoroProvider(http, local_voice_options(settings, "kokoro")))
     if gemini_key is not None:
         providers.append(GeminiTtsProvider(http, gemini_key))
+    if google_key is not None:
+        providers.append(GoogleCloudTtsProvider(http, google_key))
     return {p.info.id: p for p in providers}
 
 
@@ -50,6 +54,7 @@ __all__ = [
     "ChatterboxProvider",
     "EdgeTtsProvider",
     "GeminiTtsProvider",
+    "GoogleCloudTtsProvider",
     "KokoroProvider",
     "PiperProvider",
     "TtsProvider",

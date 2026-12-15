@@ -75,7 +75,7 @@ export function pcmToWav(pcm: Uint8Array, rate = RATE): Blob {
   return new Blob([header, pcm as BlobPart], { type: "audio/wav" });
 }
 
-function decode(base64: string): Uint8Array {
+export function decode(base64: string): Uint8Array {
   const raw = atob(base64);
   const out = new Uint8Array(raw.length);
   for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);

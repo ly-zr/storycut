@@ -108,6 +108,7 @@ class EngineContext:
             self.settings.data_dir / "models",
             self.provider_settings,
             lambda: self.secrets.get("gemini.api_key"),
+            self._google_tts_key,
         )
         self.stt = build_stt_chain(
             self.models, self.settings.data_dir / "models", self.http, self.secrets
@@ -138,10 +139,21 @@ class EngineContext:
             list(self.videos.providers),
         )
 
+    def _google_tts_key(self) -> str | None:
+        """The Google Cloud TTS key while the provider is enabled in the AI providers screen."""
+        entry = next((e for e in self.provider_settings().tts if e.id == "google_tts"), None)
+        return self.secrets.get("google_tts.api_key") if entry and entry.enabled else None
+
     def tts_servers(self) -> list[str]:
-        """Voice providers with settings in the AI providers screen (local servers)."""
+        """Voice providers with settings in the AI providers screen: local servers and voices
+        with a key of their own (Google Cloud TTS)."""
         tts: dict[str, TtsProvider] = getattr(self, "tts", {})
-        return [pid for pid, p in tts.items() if p.info.mode == "local" and p.info.vram_mb]
+        return [
+            pid
+            for pid, p in tts.items()
+            if (p.info.mode == "local" and p.info.vram_mb)
+            or (p.info.needs_key and not p.info.key_name)
+        ]
 
     def save_provider_settings(self, value: ProviderSettings) -> None:
         self._sync_custom_llm(value)

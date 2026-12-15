@@ -416,8 +416,8 @@
     "ollamaHint": "Install Ollama and pull a model: “ollama pull qwen3:8b”. Works offline.",
     "musicTitle": "Music generation",
     "musicHint": "Local models that make background music for the chapters. They run as a separate program on this computer; the music may be used commercially.",
-    "ttsTitle": "Voices on this computer",
-    "ttsHint": "Expressive voices and voice cloning that run as a separate program on this computer's graphics card. Edge TTS and Piper need no setup.",
+    "ttsTitle": "Voices with setup",
+    "ttsHint": "Expressive voices and voice cloning that run as a separate program on this computer's graphics card, and Google Cloud voices with your own key. Edge TTS and Piper need no setup.",
     "chatterboxHint": "Choose the Multilingual model in the server window (or model.repo_id: chatterbox-multilingual in config.yaml): only it speaks Russian, Spanish and German. The server listens at http://127.0.0.1:8004. StoryCut frees its own models from the GPU before voicing.",
     "serverFolder": "Server folder (auto start)",
     "serverFolderAuto": "Empty: StoryCut finds the install itself (drive roots, home, Downloads)",
@@ -448,7 +448,8 @@
     "setupRunPs1": "Run {{script}} in the unpacked folder (right-click → Run with PowerShell). The first start installs everything and downloads the model, which takes 10–20 minutes:",
     "setupDesktop": "After that StoryCut starts the server in the background on launch while the box is ticked. Press Check.",
     "setupWeb": "Keep the server window open, tick the box and press Check. The browser may ask for access to devices on your local network: allow it. This works only on the computer running the server.",
-    "kokoroHint": "The server listens at http://127.0.0.1:8880. Kokoro speaks only English and Spanish; for Russian and German the voice step offers Chatterbox, Edge TTS or Piper."
+    "kokoroHint": "The server listens at http://127.0.0.1:8880. Kokoro speaks only English and Spanish; for Russian and German the voice step offers Chatterbox, Edge TTS or Piper.",
+    "googleTtsHint": "How to get a key:\n1. In console.cloud.google.com choose a project with billing (a linked card) and enable the Cloud Text-to-Speech API.\n2. APIs & Services → Credentials → Create credentials → API key; restrict it to the Cloud Text-to-Speech API.\n3. Paste the key here and turn the provider on.\nFree every month: about 4 million characters for Standard and WaveNet voices, 1 million for Neural2 and Chirp 3 HD. Above that Google charges the card: set a budget alert in Billing."
   },
   "direction": {
     "placeholder": "For example: something about the Middle Ages",
@@ -623,7 +624,8 @@
       "piper": "Piper — on this computer, offline",
       "chatterbox": "Chatterbox — expressive, on the graphics card",
       "kokoro": "Kokoro — fast and natural, English and Spanish only",
-      "gemini_tts": "Gemini TTS — online, Gemini key (free tier)"
+      "gemini_tts": "Gemini TTS — online, Gemini key (free tier)",
+      "google_tts": "Google Cloud TTS — online, your Google Cloud key"
     },
     "limit": {
       "label": "Limit",
@@ -637,7 +639,8 @@
       "piper": "Runs on the processor without the internet. A voice is downloaded once (20–110 MB).",
       "chatterbox": "Expressive speech and voice cloning on the graphics card. Runs as a separate program (Chatterbox-TTS-Server) with the Multilingual model.",
       "kokoro": "A small Apache-2.0 model (82M): very natural English and Spanish on the graphics card or even the processor. Runs as a separate program (Kokoro-FastAPI). It does not speak Russian or German.",
-      "gemini_tts": "Google Gemini voices: very lively speech in all four languages. Uses the same free key as the text provider (aistudio.google.com). The free tier allows few requests a day: a long video may take several days or a paid key."
+      "gemini_tts": "Google Gemini voices: very lively speech in all four languages. Uses the same free key as the text provider (aistudio.google.com). The free tier allows few requests a day: a long video may take several days or a paid key.",
+      "google_tts": "Google Cloud voices (Chirp 3 HD, Neural2, WaveNet, Standard) in all four languages, with your own key. A monthly free quota per voice type; above it Google bills your card. Chirp 3 HD sounds the most natural."
     },
     "chatterbox": {
       "off": "Chatterbox is off. Install Chatterbox-TTS-Server and enable it in Settings → AI providers → Voices on this computer.",

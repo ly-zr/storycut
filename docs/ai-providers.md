@@ -57,6 +57,7 @@ class Provider(Protocol):
 | Chatterbox Multilingual | local (GPU) | en ru es de (+др.) | Выразительный, эмоции, клонирование голоса; MIT |
 | Kokoro-82M | local (GPU или CPU) | en es | Быстрый и естественный; Apache 2.0; отдельный сервер Kokoro-FastAPI ([ADR 0075](decisions/0075-kokoro.md)) |
 | Edge TTS | free_api | en ru es de | Качественные нейроголоса; неофициальный доступ, может пропасть |
+| Google Cloud TTS | user_key | en ru es de | Chirp 3 HD, Neural2, WaveNet, Standard по ключу пользователя; месячная бесплатная квота, сверх — платно ([ADR 0094](decisions/0094-google-cloud-tts.md)) |
 
 Подробнее о голосе → [audio.md](audio.md).
 

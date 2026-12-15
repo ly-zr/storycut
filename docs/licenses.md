@@ -36,6 +36,7 @@
 | Chatterbox | MIT | Модель Multilingual 0.5B (~4 ГБ VRAM); ставится пользователем отдельно вместе с Chatterbox-TTS-Server (MIT, `devnen/Chatterbox-TTS-Server`), [ADR 0038](decisions/0038-chatterbox.md). Клонировать можно только свой голос или голос, на который есть право |
 | Kokoro-82M | Apache 2.0 | ~1 ГБ VRAM или CPU; ставится пользователем вместе с Kokoro-FastAPI (Apache 2.0, `remsky/Kokoro-FastAPI`), [ADR 0075](decisions/0075-kokoro.md). XTTS v2 не используется: Coqui Public Model License — только некоммерческое |
 | Gemini TTS (Google, `gemini-2.5-flash-preview-tts`) | Условия Gemini API | Онлайн, VRAM не нужна; тот же ключ, что у текстового Gemini. Бесплатный тариф с малым дневным лимитом запросов; озвучка принадлежит пользователю по условиям Google. Работает и в веб-версии (CORS открыт) |
+| Google Cloud Text-to-Speech (`google_tts`) | Условия Google Cloud | Онлайн, VRAM не нужна; ключ пользователя (проект с биллингом). Месячная бесплатная квота по типам голосов (≈4 млн символов Standard/WaveNet, 1 млн Neural2/Chirp 3 HD), сверх — платно. Озвучка принадлежит пользователю. Работает и в веб-версии (ADR 0094) |
 | Edge TTS | Неофициальный доступ к сервису Microsoft | ⚠️ Может перестать работать; условия сервиса. Веб-версия обращается к нему напрямую по WebSocket (протокол edge-tts) |
 | faster-whisper / Whisper | MIT | — |
 | CTranslate2, PyAV | MIT / BSD-3-Clause | Зависимости faster-whisper; PyAV также декодирует миниатюры и волны таймлайна (колёса PyAV содержат FFmpeg под LGPL) |

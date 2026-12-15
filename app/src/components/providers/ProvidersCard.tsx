@@ -367,6 +367,7 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
           {SERVER_SETUP[info.id] && <ServerSetup setup={SERVER_SETUP[info.id]!} web={web} />}
           {info.id === "chatterbox" && <p className="muted small">{t("providers.chatterboxHint")}</p>}
           {info.id === "kokoro" && <p className="muted small">{t("providers.kokoroHint")}</p>}
+          {info.id === "google_tts" && <p className="muted small pre">{t("providers.googleTtsHint")}</p>}
           {info.id === "comfyui" && <p className="muted small pre">{t("providers.comfyuiHint")}</p>}
           {info.id === "comfyui_video" && <p className="muted small pre">{t("providers.comfyuiVideoHint")}</p>}
           {info.id === "pollinations" && <p className="muted small">{t("providers.pollinationsHint")}</p>}
