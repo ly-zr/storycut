@@ -1,9 +1,9 @@
-import { Shuffle } from "lucide-react";
+import { Focus, Shuffle } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Clip, Track } from "../engine/types";
 import { isShortProject } from "../lib/frame";
-import { EASINGS, MOTION_STRENGTHS, PICKABLE_PATTERNS, type Easing, type KenBurnsPattern, type Viewpoint } from "../lib/kenBurns";
-import { hasEditableMotion, motionOf, reshuffleMotion, setMotion, setMotionFrames, shared, type MotionChange } from "../lib/motionEdit";
+import { EASINGS, HANDHELD_LEVELS, MOTION_STRENGTHS, PICKABLE_PATTERNS, type Easing, type KenBurnsPattern, type Viewpoint } from "../lib/kenBurns";
+import { focusDetail, hasEditableMotion, motionOf, reshuffleMotion, setMotion, setMotionFrames, shared, type MotionChange } from "../lib/motionEdit";
 import { useProject } from "../state/projectStore";
 import { NumberField } from "./NumberField";
 
@@ -23,6 +23,7 @@ export function MotionFields({ clips, locked }: { clips: { clip: Clip; track: Tr
   const strength = shared(motions.map((m) => m?.strength ?? 1));
   const easing = shared(motions.map((m) => m?.easing ?? "linear"));
   const focus = shared(motions.map((m) => m?.focus ?? null));
+  const handheld = shared(motions.map((m) => m?.handheld ?? 0));
   const custom = pattern === "custom";
   const single = pictures.length === 1 ? motions[0] : null;
 
@@ -83,6 +84,22 @@ export function MotionFields({ clips, locked }: { clips: { clip: Clip; track: Tr
           ))}
         </select>
       </label>
+      <label className="inspector-field">
+        <span className="faint small">{t("kenBurns.handheld")}</span>
+        <select
+          className="select small"
+          disabled={locked}
+          value={handheld === undefined ? "" : String(handheld)}
+          onChange={(e) => e.target.value && change({ handheld: Number(e.target.value) })}
+        >
+          {handheld === undefined && <option value="">{t("kenBurns.mixed")}</option>}
+          {HANDHELD_LEVELS.map((h) => (
+            <option key={h} value={String(h)}>
+              {t(`kenBurns.handhelds.${String(h).replace(".", "_")}`)}
+            </option>
+          ))}
+        </select>
+      </label>
       {!custom && (
         <div className="inspector-field">
           <span className="faint small" title={t("kenBurns.focusHint")}>
@@ -115,6 +132,15 @@ export function MotionFields({ clips, locked }: { clips: { clip: Clip; track: Tr
           )}
         </div>
       )}
+      <button
+        className="btn small"
+        disabled={locked}
+        title={t("kenBurns.detailHint")}
+        onClick={() => edit("history.motion", (tl) => focusDetail(tl, ids, project.assets, options))}
+      >
+        <Focus size={13} />
+        {t("kenBurns.detail")}
+      </button>
       <button
         className="btn small"
         disabled={locked}

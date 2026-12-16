@@ -58,7 +58,7 @@ uniform vec3 u_lutMin;
 uniform vec3 u_lutMax;
 uniform vec4 u_eq;
 uniform vec2 u_color;
-uniform vec2 u_vignette;
+uniform vec4 u_vignette;
 uniform float u_grain;
 uniform uint u_frame;
 uniform bool u_placed;
@@ -127,7 +127,7 @@ void main() {
     if (u_eq.w != 1.0) c = pow(c, vec3(1.0 / u_eq.w));
     c = clamp(c * vec3(1.0 + ${COLOR_GAIN.toFixed(4)} * u_color.x, 1.0 - ${COLOR_GAIN.toFixed(4)} * u_color.y, 1.0 - ${COLOR_GAIN.toFixed(4)} * u_color.x), 0.0, 1.0);
     if (u_vignette.x > 0.0) {
-      float d = length(px - u_out / 2.0) / length(u_out / 2.0);
+      float d = length(px - u_vignette.zw * u_out) / length(u_out / 2.0);
       c *= 1.0 - u_vignette.x * smoothstep(u_vignette.y, 1.0, d);
     }
     if (u_grain > 0.0) {
@@ -568,7 +568,7 @@ export class GlCompositor implements PictureCompositor {
     }
     gl.uniform4f(uniforms.u_eq!, look.eq.brightness, look.eq.contrast, look.eq.saturation, look.eq.gamma);
     gl.uniform2f(uniforms.u_color!, look.color.temperature, look.color.tint);
-    gl.uniform2f(uniforms.u_vignette!, look.vignette.amount, look.vignette.size);
+    gl.uniform4f(uniforms.u_vignette!, look.vignette.amount, look.vignette.size, look.vignette.x, look.vignette.y);
     gl.uniform1f(uniforms.u_grain!, look.grain);
     gl.uniform1ui(uniforms.u_frame!, grainFrame(t) >>> 0);
     const tr = normalizeTransform(clip.transform);

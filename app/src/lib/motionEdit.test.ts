@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Clip, Project, Timeline, Track, TrackKind } from "../engine/types";
 import { clipEnd } from "./compositor";
 import { chooseMotion, type KenBurnsMotion } from "./kenBurns";
-import { motionOf, reshuffleMotion, setMotion, setMotionFrames, shared } from "./motionEdit";
+import { focusDetail, motionOf, reshuffleMotion, setMotion, setMotionFrames, shared } from "./motionEdit";
 
 const S = 1_000_000;
 const OPTIONS = { resolution: [1920, 1080] as [number, number] };
@@ -84,5 +84,30 @@ describe("shared", () => {
   it("gives the common value or undefined", () => {
     expect(shared([1, 1])).toBe(1);
     expect(shared([1, 2])).toBeUndefined();
+  });
+});
+
+describe("handheld", () => {
+  it("is set alone and survives a new pattern", () => {
+    let out = setMotion(tl(), new Set(["a"]), { handheld: 0.5 }, assets, OPTIONS)!;
+    expect(motion(out, "a")).toMatchObject({ pattern: start.pattern, handheld: 0.5 });
+    out = setMotion(out, new Set(["a"]), { pattern: "diagonal" }, assets, OPTIONS)!;
+    expect(motion(out, "a").handheld).toBe(0.5);
+    out = setMotion(out, new Set(["a"]), { handheld: 0 }, assets, OPTIONS)!;
+    expect(motion(out, "a").handheld).toBeUndefined();
+  });
+});
+
+describe("focusDetail", () => {
+  it("moves in to the focus and darkens around where it is seen", () => {
+    let out = setMotion(tl(), new Set(["a"]), { focus: { cx: 0.3, cy: 0.6 } }, assets, OPTIONS)!;
+    out = focusDetail(out, new Set(["a"]), assets, OPTIONS)!;
+    const clipA = out.tracks[0]!.clips[0]!;
+    expect(motion(out, "a")).toMatchObject({ pattern: "zoom_in", focus: { cx: 0.3, cy: 0.6 } });
+    const light = clipA.filters.find((f) => f.type === "vignette")!;
+    expect(light.params).toMatchObject({ amount: 0.65 });
+    expect(light.params.x as number).toBeLessThan(0.5);
+    expect(light.params.y as number).toBeGreaterThan(0.5);
+    expect(clipA.filters.filter((f) => f.type === "vignette")).toHaveLength(1);
   });
 });

@@ -38,6 +38,7 @@ function build() {
     { type: "ken_burns", pattern: "pan_up", from: { zoom: 1, cx: 0.5, cy: 0.75 }, to: { zoom: 1, cx: 0.5, cy: 0.25 }, easing: "linear" },
     { type: "ken_burns", pattern: "diagonal", from: { zoom: 1.2, cx: 0.42, cy: 0.58 }, to: { zoom: 1.2, cx: 0.58, cy: 0.42 }, easing: "ease" },
     { type: "ken_burns", pattern: "pan_zoom", from: { zoom: 1.1, cx: 0.45, cy: 0.5 }, to: { zoom: 1.3, cx: 0.62, cy: 0.5 }, easing: "ease" },
+    { type: "ken_burns", pattern: "zoom_out", from: { zoom: 1.2, cx: 0.5, cy: 0.5 }, to: { zoom: 1, cx: 0.5, cy: 0.5 }, easing: "linear", handheld: 1 },
   ];
   const motionCases = motions.flatMap((motion) =>
     sources.flatMap(([w, h]) =>
@@ -89,6 +90,7 @@ function build() {
     [{ type: "eq", params: { brightness: 0.1, contrast: 1.3, saturation: 0.4, gamma: 1.4 } }],
     [{ type: "color", params: { temperature: 0.6, tint: -0.4 } }],
     [{ type: "vignette", params: { amount: 0.8, size: 0.3 } }],
+    [{ type: "vignette", params: { amount: 0.7, size: 0.15, x: 0.3, y: 0.65 } }],
     [{ type: "grain", params: { amount: 1 } }],
     [{ type: "lut", params: { path: "luts/parity.cube", intensity: 0.7 } }],
     [{ type: "lut", params: { path: "luts/parity.cube" } }, { type: "eq", params: { contrast: 5, saturation: -1 } }],
@@ -132,7 +134,7 @@ function build() {
   const windowCases = [null, ...motions].flatMap((motion) =>
     transforms.slice(1, 4).flatMap((transform) =>
       [[1600, 1200] as const, [900, 1600] as const].flatMap(([w, h]) =>
-        [0, 2_500_000].map((t) => {
+        [0, 1_300_000, 2_500_000].map((t) => {
           const clip = { start_us: 0, in_us: 0, out_us: 5_000_000, speed: 1, motion, transform } as unknown as Clip;
           return { motion, transform, t, args: [w, h, 16 / 9], rect: rect(clipWindow(clip, t, { width: w, height: h }, 16 / 9)) };
         }),

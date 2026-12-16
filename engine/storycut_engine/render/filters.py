@@ -39,7 +39,7 @@ _SPECS: dict[str, dict[str, tuple[float, float, float]]] = {
         "gamma": (0.2, 5, 1),
     },
     "color": {"temperature": (-1, 1, 0), "tint": (-1, 1, 0)},
-    "vignette": {"amount": (0, 1, 0), "size": (0, 0.95, 0.5)},
+    "vignette": {"amount": (0, 1, 0), "size": (0, 0.95, 0.5), "x": (0, 1, 0.5), "y": (0, 1, 0.5)},
     "grain": {"amount": (0, 1, 0)},
 }
 
@@ -61,6 +61,8 @@ class Look:
     tint: float = 0.0
     vignette: float = 0.0
     vignette_size: float = 0.5
+    vignette_x: float = 0.5
+    vignette_y: float = 0.5
     grain: float = 0.0
 
     @property
@@ -113,6 +115,8 @@ def look_of(filters: list[Filter] | list[dict[str, Any]]) -> Look:
         tint=n("color", "tint"),
         vignette=n("vignette", "amount"),
         vignette_size=n("vignette", "size"),
+        vignette_x=n("vignette", "x"),
+        vignette_y=n("vignette", "y"),
         grain=n("grain", "amount"),
     )
 
@@ -303,7 +307,7 @@ def apply_pointwise(
     c = np.clip(c * gains, 0, 1)
     w, h = size
     if look.vignette > 0:
-        d = np.hypot(xs - w / 2, ys - h / 2) / math.hypot(w / 2, h / 2)
+        d = np.hypot(xs - look.vignette_x * w, ys - look.vignette_y * h) / math.hypot(w / 2, h / 2)
         f = 1 - look.vignette * _smoothstep(look.vignette_size, 1.0, d)
         c = c * f[..., None].astype(np.float32)
     if look.grain > 0:
@@ -334,7 +338,7 @@ class FrameFilter:
         self._ys, self._xs = np.mgrid[0:h, 0:w]
         self._lock = threading.Lock()
         self._colors: OrderedDict[Look, np.ndarray] = OrderedDict()
-        self._vignettes: dict[tuple[float, float], np.ndarray] = {}
+        self._vignettes: dict[tuple[float, float, float, float], np.ndarray] = {}
         self._grain_tables: dict[tuple[str, float], np.ndarray] = {}
         # Work buffers of each render thread: no 8 MB allocation per frame and step.
         self._local = threading.local()
@@ -374,12 +378,14 @@ class FrameFilter:
 
     def _vignette(self, look: Look) -> np.ndarray:
         """The vignette's gain of every pixel and channel in 1/256: flat (w * h * 3,) uint16."""
-        key = (look.vignette, look.vignette_size)
+        key = (look.vignette, look.vignette_size, look.vignette_x, look.vignette_y)
         with self._lock:
             found = self._vignettes.get(key)
             if found is None:
                 w, h = self.size
-                d = np.hypot(self._xs - w / 2, self._ys - h / 2) / math.hypot(w / 2, h / 2)
+                dx = self._xs - look.vignette_x * w
+                dy = self._ys - look.vignette_y * h
+                d = np.hypot(dx, dy) / math.hypot(w / 2, h / 2)
                 gain = 1 - look.vignette * _smoothstep(look.vignette_size, 1.0, d)
                 # Repeated per channel: a flat product is far faster than a broadcast one.
                 found = np.repeat(np.round(gain * 256).astype(np.uint16).ravel(), 3)

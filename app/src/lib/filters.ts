@@ -40,6 +40,9 @@ export const FILTER_PARAMS = {
   vignette: {
     amount: { min: 0, max: 1, step: 0.01, default: 0 },
     size: { min: 0, max: 0.95, step: 0.01, default: 0.5 },
+    /** Centre of the light, 0..1 of the frame: off-centre it focuses a detail (ADR 0102). */
+    x: { min: 0, max: 1, step: 0.01, default: 0.5 },
+    y: { min: 0, max: 1, step: 0.01, default: 0.5 },
   },
   grain: { amount: { min: 0, max: 1, step: 0.01, default: 0 } },
 } satisfies Record<FilterType, Record<string, ParamSpec>>;
@@ -61,7 +64,7 @@ export interface Look {
   lut: { path: string; intensity: number } | null;
   eq: { brightness: number; contrast: number; saturation: number; gamma: number };
   color: { temperature: number; tint: number };
-  vignette: { amount: number; size: number };
+  vignette: { amount: number; size: number; x: number; y: number };
   grain: number;
 }
 
@@ -88,7 +91,12 @@ export function lookOf(filters: readonly Filter[] | undefined): Look {
       gamma: num(p("eq").gamma, P.eq.gamma),
     },
     color: { temperature: num(p("color").temperature, P.color.temperature), tint: num(p("color").tint, P.color.tint) },
-    vignette: { amount: num(p("vignette").amount, P.vignette.amount), size: num(p("vignette").size, P.vignette.size) },
+    vignette: {
+      amount: num(p("vignette").amount, P.vignette.amount),
+      size: num(p("vignette").size, P.vignette.size),
+      x: num(p("vignette").x, P.vignette.x),
+      y: num(p("vignette").y, P.vignette.y),
+    },
     grain: num(p("grain").amount, P.grain.amount),
   };
 }
@@ -347,7 +355,7 @@ export function applyPixel(
   g = clamp01(g * (1 - COLOR_GAIN * tint));
   b = clamp01(b * (1 - COLOR_GAIN * temperature));
   if (look.vignette.amount > 0) {
-    const d = Math.hypot(x - w / 2, y - h / 2) / Math.hypot(w / 2, h / 2);
+    const d = Math.hypot(x - look.vignette.x * w, y - look.vignette.y * h) / Math.hypot(w / 2, h / 2);
     const f = 1 - look.vignette.amount * smoothstep(look.vignette.size, 1, d);
     r *= f;
     g *= f;

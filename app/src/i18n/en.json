@@ -968,6 +968,8 @@
     "pattern": "Pattern",
     "strength": "Strength",
     "easing": "Pace",
+    "handheld": "Handheld sway",
+    "handhelds": {"0": "None", "0_5": "Light", "1": "Noticeable"},
     "mixed": "— mixed —",
     "none": "— none —",
     "strengths": {
@@ -984,6 +986,8 @@
     "focusHint": "Where the camera moves in; for pans, the height it travels at",
     "focusAuto": "Pick the point automatically",
     "focusIsAuto": "The point is picked automatically",
+    "detail": "Focus on a detail",
+    "detailHint": "Moves in to the focus point and darkens the rest of the frame (the vignette in Colour and filters)",
     "reshuffle": "Pick again",
     "reshuffleHint": "Choose another motion for the selected pictures",
     "frames": "Start and end frames",
@@ -1106,7 +1110,9 @@
       },
       "vignette": {
         "amount": "Vignette",
-        "size": "Vignette size"
+        "size": "Vignette size",
+        "x": "Vignette centre X",
+        "y": "Vignette centre Y"
       },
       "grain": {
         "amount": "Film grain"

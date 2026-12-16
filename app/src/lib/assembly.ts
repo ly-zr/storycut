@@ -4,7 +4,7 @@
 // same project again gives the same timeline (ADR 0007).
 
 import type { Clip, Marker, MediaAsset, Project, Scene, Timeline, Track, TrackKind } from "../engine/types";
-import { chooseMotion, ensureMoving, isKenBurns, seededRandom, type KenBurnsMotion, type MotionContext } from "./kenBurns";
+import { chooseMotion, continueMotion, ensureMoving, isKenBurns, MATCH_CUT_SHARE, seededRandom, type KenBurnsMotion, type MotionContext } from "./kenBurns";
 import { hasVisual, narrationLayout, retimeScenes, type NarrationLayout } from "./storyboard";
 import { pickTransitions, SHORT_POOLS, toClipType } from "./transitions";
 import { assemblyLook, assemblyPools } from "./seriesPreset";
@@ -124,6 +124,7 @@ function mainClips(project: Project, scenes: Scene[], slots: Slot[], bookends: B
   );
   const look = assemblyLook(project);
   const ctx: MotionContext = { previous: null, lastZoom: null, lively: short };
+  let previousMotion: KenBurnsMotion | null = null;
   return slots.map((slot, i) => {
     const inPick = i > 0 ? picks[i - 1] : null;
     const outPick = i < slots.length - 1 ? picks[i] : null;
@@ -134,8 +135,17 @@ function mainClips(project: Project, scenes: Scene[], slots: Slot[], bookends: B
     const asset = project.assets[slot.assetId] as MediaAsset | undefined;
     const scene = byId.get(slot.sceneIds.find((id) => byId.get(id)?.chosen === slot.assetId) ?? slot.sceneIds[0]!);
     if (asset?.kind === "image") {
+      // Inside a chapter, after a cut or a dissolve, some pictures continue the previous one's motion.
+      const sameChapter = i > 0 && slot.chapterId === slots[i - 1]!.chapterId;
+      const plainJoint = !inPick || inPick.type === "fade";
+      const matchRandom = seededRandom(`match:${scene?.id ?? clip.id}`);
+      const match =
+        previousMotion && sameChapter && plainJoint && scene?.motion.type !== "static" && matchRandom() < MATCH_CUT_SHARE
+          ? continueMotion(previousMotion, end - start, asset.width || outW, asset.height || outH, aspect, matchRandom, short)
+          : null;
       const motion =
         sceneMotion(scene) ??
+        match ??
         chooseMotion(
           `motion:${scene?.id ?? clip.id}`,
           end - start,
@@ -146,8 +156,12 @@ function mainClips(project: Project, scenes: Scene[], slots: Slot[], bookends: B
           scene?.motion.type === "static" && !short ? "static" : "ken_burns",
         );
       ctx.previous = motion.pattern;
+      previousMotion = motion;
       if (motion.pattern === "zoom_in" || motion.pattern === "zoom_out") ctx.lastZoom = motion.pattern;
       clip.motion = motion as unknown as Record<string, unknown>;
+    } else {
+      // A video between two pictures breaks the camera's way.
+      previousMotion = null;
     }
     if (inPick) clip.transition_in = { type: toClipType(inPick.type), duration_us: inPick.duration_us };
     // The intro dissolves into the first picture, the last one into the outro.

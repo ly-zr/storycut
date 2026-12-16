@@ -39,6 +39,29 @@ export interface KenBurnsMotion {
   /** Set in the inspector: the strength and focus the motion was built with. */
   strength?: number;
   focus?: { cx: number; cy: number };
+  /** A light handheld sway on top of the motion: 0 none, 0.5 light, 1 noticeable. */
+  handheld?: number;
+}
+
+/** Handheld levels offered in the inspector. */
+export const HANDHELD_LEVELS = [0, 0.5, 1] as const;
+
+/**
+ * A light handheld sway (roadmap 2026-12-16): the window shrinks a little around its centre to
+ * get room, then drifts on a few slow sine waves (seconds of the clip, so it does not depend on
+ * the clip's length), kept inside the picture. The render repeats it (render/geometry.py).
+ */
+export function handheldRect(r: Rect, srcW: number, srcH: number, seconds: number, amount: number): Rect {
+  const a = clamp(amount, 0, 1);
+  if (a <= 0) return r;
+  const w = r.w / (1 + 0.02 * a);
+  const h = r.h / (1 + 0.02 * a);
+  const tau = 2 * Math.PI * seconds;
+  const dx = a * w * (0.005 * Math.sin(0.31 * tau) + 0.003 * Math.sin(0.73 * tau + 1.3));
+  const dy = a * h * (0.005 * Math.sin(0.27 * tau + 0.7) + 0.003 * Math.sin(0.61 * tau + 2.1));
+  const x = clamp(r.x + (r.w - w) / 2 + dx, 0, srcW - w);
+  const y = clamp(r.y + (r.h - h) / 2 + dy, 0, srcH - h);
+  return { x, y, w, h };
 }
 
 /** Share of the motion done at `k` (0..1): even, or smoothstep for a soft start and stop. */
@@ -336,4 +359,40 @@ export function chooseMotion(
   const allowed = options.filter((p) => p !== ctx.previous);
   const pattern = allowed[Math.floor(random() * allowed.length)] ?? zoomNext;
   return buildMotion({ pattern, lively: ctx.lively }, durationUs, srcW, srcH, outAspect, random);
+}
+
+/** Share of joints inside a chapter where the next picture continues the motion (a match cut). */
+export const MATCH_CUT_SHARE = 0.2;
+
+/**
+ * A match cut (roadmap 2026-12-16): the next picture goes on in the direction the previous
+ * one moved, so the camera seems to travel on through the cut. Null when the previous motion
+ * has no direction to continue (an almost still frame, own frames).
+ */
+export function continueMotion(
+  previous: KenBurnsMotion,
+  durationUs: number,
+  srcW: number,
+  srcH: number,
+  outAspect: number,
+  random: () => number,
+  lively = false,
+): KenBurnsMotion | null {
+  if (previous.pattern === "drift" || previous.pattern === "custom") return null;
+  const pattern = previous.pattern === "zoom_out" ? "zoom_in" : previous.pattern;
+  // A zoom out followed by a zoom out reads as a stutter; after one, push in instead.
+  const built = buildMotion({ pattern, lively, easing: "linear" }, durationUs, srcW, srcH, outAspect, random);
+  if (pattern !== "diagonal" && pattern !== "pan_zoom") return built;
+  // Diagonals and pans with zoom pick a direction at random: turn it to the previous one.
+  const flip = (sameSign: boolean, a: number, b: number): [number, number] => (sameSign ? [a, b] : [b, a]);
+  const sx = Math.sign(previous.to.cx - previous.from.cx) === Math.sign(built.to.cx - built.from.cx);
+  const sy = Math.sign(previous.to.cy - previous.from.cy) === Math.sign(built.to.cy - built.from.cy);
+  if (pattern === "pan_zoom") {
+    if (sx) return built;
+    // Mirror the way across the picture; the zoom still grows.
+    return { ...built, from: { ...built.from, cx: 1 - built.from.cx }, to: { ...built.to, cx: 1 - built.to.cx } };
+  }
+  const [fx, tx] = flip(sx, built.from.cx, built.to.cx);
+  const [fy, ty] = flip(sy, built.from.cy, built.to.cy);
+  return { ...built, from: { ...built.from, cx: fx, cy: fy }, to: { ...built.to, cx: tx, cy: ty } };
 }

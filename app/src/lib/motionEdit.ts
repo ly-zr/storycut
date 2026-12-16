@@ -4,8 +4,10 @@
 import type { Clip, MediaAsset, Project, Timeline, Track } from "../engine/types";
 import { clipLength } from "./compositor";
 import { finish } from "./edit";
+import type { Filter } from "./filters";
 import {
   buildMotion,
+  motionRect,
   chooseMotion,
   ensureMoving,
   isKenBurns,
@@ -31,7 +33,13 @@ export interface MotionChange {
   /** null: no fixed focus, the picture's thirds are used again. */
   focus?: { cx: number; cy: number } | null;
   easing?: Easing;
+  /** Handheld sway, 0..1 (0 = none). */
+  handheld?: number;
 }
+
+/** Keeps the handheld sway of `current` on a rebuilt motion. */
+const withHandheld = (motion: KenBurnsMotion, handheld: number | undefined): KenBurnsMotion =>
+  handheld ? { ...motion, handheld } : motion;
 
 /** The picture of a clip whose motion can be edited: a still image on a picture track. */
 function pictureOf(clip: Clip, track: Track, assets: Project["assets"]): MediaAsset | null {
@@ -82,17 +90,21 @@ export function setMotion(
   const [outW, outH] = options.resolution;
   return mapPictures(timeline, ids, assets, (clip, asset) => {
     const current = motionOf(clip);
-    const onlyEasing = change.pattern === undefined && change.strength === undefined && change.focus === undefined;
-    if (current && onlyEasing) {
-      // Own frames stay as they are; only the speed curve changes.
-      return change.easing && change.easing !== current.easing ? { ...current, easing: change.easing } : null;
+    const handheld = change.handheld ?? current?.handheld;
+    const onlyPace = change.pattern === undefined && change.strength === undefined && change.focus === undefined;
+    if (current && onlyPace) {
+      // The frames stay as they are; only the speed curve or the sway changes.
+      const next: KenBurnsMotion = { ...current, easing: change.easing ?? current.easing };
+      if (handheld) next.handheld = handheld;
+      else delete next.handheld;
+      return JSON.stringify(next) === JSON.stringify(current) ? null : next;
     }
     let pattern = change.pattern ?? current?.pattern ?? "zoom_in";
     // Strength and focus need a pattern to build from: own frames become a zoom in.
     if (pattern === "custom") pattern = "zoom_in";
     const focus = change.focus === null ? undefined : (change.focus ?? current?.focus);
     const [w, h] = size(asset, options.resolution);
-    return buildMotion(
+    const built = buildMotion(
       { pattern, strength: change.strength ?? current?.strength ?? 1, focus, easing: change.easing ?? current?.easing ?? "linear", lively: options.lively },
       clipLength(clip),
       w,
@@ -100,6 +112,7 @@ export function setMotion(
       outW / outH,
       seededRandom(`motion:${clip.id}`),
     );
+    return withHandheld(built, handheld);
   });
 }
 
@@ -121,7 +134,7 @@ export function reshuffleMotion(
       lastZoom,
       lively: options.lively,
     });
-    return { ...motion, easing: current?.easing ?? "linear" };
+    return withHandheld({ ...motion, easing: current?.easing ?? "linear" }, current?.handheld);
   });
 }
 
@@ -143,7 +156,7 @@ export function setMotionFrames(
     const current = motionOf(clip);
     const motion: KenBurnsMotion = { type: "ken_burns", pattern: "custom", from: clampView(from), to: clampView(to), easing: current?.easing ?? "linear" };
     // A still picture is never static: equal frames get a slow push.
-    return ensureMoving(motion);
+    return withHandheld(ensureMoving(motion), current?.handheld);
   });
 }
 
@@ -151,4 +164,58 @@ export function setMotionFrames(
 export function shared<T>(values: T[]): T | undefined {
   const first = values[0];
   return values.every((v) => JSON.stringify(v) === JSON.stringify(first)) ? first : undefined;
+}
+
+/** The darkening around a focused detail: strong, small, soft-edged. */
+export const DETAIL_LIGHT = { amount: 0.65, size: 0.18 };
+
+/**
+ * "Focus on a detail" (roadmap 2026-12-16): the camera moves in to the focus point and the
+ * rest of the frame darkens, through the vignette with its centre where the detail is seen
+ * half-way through the clip. Without a focus point, the centre of the picture.
+ */
+export function focusDetail(
+  timeline: Timeline,
+  ids: ReadonlySet<string>,
+  assets: Project["assets"],
+  options: MotionOptions,
+): Timeline | null {
+  const [outW, outH] = options.resolution;
+  const aspect = outW / outH;
+  const lights = new Map<string, Filter>();
+  const moved = mapPictures(timeline, ids, assets, (clip, asset) => {
+    const current = motionOf(clip);
+    const focus = current?.focus ?? { cx: 0.5, cy: 0.5 };
+    const [w, h] = size(asset, options.resolution);
+    const motion = withHandheld(
+      buildMotion(
+        { pattern: "zoom_in", strength: Math.max(1.5, current?.strength ?? 1), focus, easing: current?.easing ?? "ease", lively: options.lively },
+        clipLength(clip),
+        w,
+        h,
+        aspect,
+      ),
+      current?.handheld,
+    );
+    const r = motionRect(motion, 0.5, w, h, aspect);
+    const x = Math.min(1, Math.max(0, (focus.cx * w - r.x) / r.w));
+    const y = Math.min(1, Math.max(0, (focus.cy * h - r.y) / r.h));
+    lights.set(clip.id, { type: "vignette", params: { ...DETAIL_LIGHT, x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 } });
+    return motion;
+  });
+  if (!moved) return null;
+  return finish(
+    moved,
+    moved.tracks.map((track) =>
+      track.locked
+        ? track
+        : {
+            ...track,
+            clips: track.clips.map((clip) => {
+              const light = lights.get(clip.id);
+              return light ? { ...clip, filters: [...(clip.filters ?? []).filter((f) => f.type !== "vignette"), light] } : clip;
+            }),
+          },
+    ),
+  );
 }

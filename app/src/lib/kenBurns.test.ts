@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildMotion, chooseMotion, eased, ensureMoving, motionRect, MOTION_STRENGTHS, PICKABLE_PATTERNS, seededRandom, type KenBurnsMotion, type MotionContext } from "./kenBurns";
+import { buildMotion, chooseMotion, continueMotion, eased, handheldRect, ensureMoving, motionRect, MOTION_STRENGTHS, PICKABLE_PATTERNS, seededRandom, type KenBurnsMotion, type MotionContext } from "./kenBurns";
 
 const OUT = 16 / 9;
 const SIZES: [number, number][] = [
@@ -104,5 +104,41 @@ describe("ensureMoving", () => {
     expect(ensureMoving(frozen).to.zoom).toBeGreaterThan(1.15);
     const moving = { ...frozen, to: { zoom: 1.2, cx: 0.5, cy: 0.5 } };
     expect(ensureMoving(moving)).toBe(moving);
+  });
+});
+
+describe("handheldRect", () => {
+  it("sways a little inside the picture", () => {
+    const r = { x: 0, y: 0, w: 1920, h: 1080 };
+    const a = handheldRect(r, 1920, 1080, 0.4, 1);
+    const b = handheldRect(r, 1920, 1080, 1.9, 1);
+    expect(a.w).toBeLessThan(1920);
+    expect(a.x).toBeGreaterThanOrEqual(0);
+    expect(a.x + a.w).toBeLessThanOrEqual(1920 + 1e-9);
+    expect(Math.abs(a.x - b.x) + Math.abs(a.y - b.y)).toBeGreaterThan(1);
+    expect(handheldRect(r, 1920, 1080, 1, 0)).toBe(r);
+  });
+});
+
+describe("continueMotion", () => {
+  it("goes on in the direction of the previous picture", () => {
+    const ctx: MotionContext = { previous: null, lastZoom: null };
+    for (let i = 0; i < 30; i++) {
+      const prev = chooseMotion(`p${i}`, 6_000_000, 1920, 1080, OUT, ctx);
+      const next = continueMotion(prev, 6_000_000, 1600, 1200, OUT, seededRandom(`n${i}`));
+      if (prev.pattern === "drift") {
+        expect(next).toBeNull();
+        continue;
+      }
+      expect(next).not.toBeNull();
+      const dx = (m: KenBurnsMotion) => Math.sign(Math.round((m.to.cx - m.from.cx) * 1e6));
+      const dy = (m: KenBurnsMotion) => Math.sign(Math.round((m.to.cy - m.from.cy) * 1e6));
+      if (prev.pattern.startsWith("pan") || prev.pattern === "diagonal") {
+        if (dx(prev) !== 0 && dx(next!) !== 0) expect(dx(next!)).toBe(dx(prev));
+        if (prev.pattern === "diagonal") expect(dy(next!)).toBe(dy(prev));
+      }
+      if (prev.pattern === "zoom_out") expect(next!.pattern).toBe("zoom_in");
+      expectAlwaysMoving(next!, 1600, 1200);
+    }
   });
 });
