@@ -410,6 +410,8 @@ export interface Narration {
    * is counted from it. Older projects have none and use the rate of `pace`.
    */
   words_per_minute?: number;
+  /** A chapter count chosen in the wizard (3–20, ADR 0096); none = from the duration. */
+  chapters?: number;
   /** False: "No graphics needed" (ADR 0091), the AI director does not run in the background. */
   graphics?: boolean;
   /** Length of scenes; older projects have none and keep 5–8 s ("short"). */
@@ -429,6 +431,10 @@ export interface Concept {
   title: string;
   logline: string;
   angle: string;
+  /** What the first 30 seconds open with (older concepts have none). */
+  hook?: string;
+  /** What the viewer finally learns or feels at the end. */
+  payoff?: string;
   chapters: ConceptChapter[];
 }
 

@@ -12,6 +12,7 @@ import {
   chapterPrompt,
   extendPrompt,
   chapterRange,
+  strictConcepts,
   conceptsPrompt,
   mergePrompt,
   messages,
@@ -53,9 +54,16 @@ describe("prompts", () => {
   });
 
   it("computes chapter ranges with integer math", () => {
-    expect(chapterRange({ ...DEFAULT_NARRATION, duration_min: 60 })).toEqual([11, 12]);
-    expect(chapterRange({ ...DEFAULT_NARRATION, duration_min: 10 })).toEqual([3, 4]);
-    expect(chapterRange({ ...DEFAULT_NARRATION, duration_min: 13 })).toEqual([2 + 1, 4]);
+    expect(chapterRange({ ...DEFAULT_NARRATION, duration_min: 60 })).toEqual([19, 20]);
+    expect(chapterRange({ ...DEFAULT_NARRATION, duration_min: 10 })).toEqual([3, 5]);
+    expect(chapterRange({ ...DEFAULT_NARRATION, duration_min: 13 })).toEqual([4, 6]);
+    expect(chapterRange({ ...DEFAULT_NARRATION, duration_min: 30, chapters: 6 })).toEqual([6, 6]);
+  });
+
+  it("rejects concepts with too few chapters", () => {
+    const concept = (n: number) => ({ title: "A", chapters: Array.from({ length: n }, () => ({ title: "x" })) });
+    expect(() => strictConcepts(7, 9)({ concepts: [concept(3)] })).toThrow(/at least 7/);
+    expect(strictConcepts(7, 9)({ concepts: [concept(8)] })).toHaveLength(1);
   });
 
   it("cleans topics", () => {

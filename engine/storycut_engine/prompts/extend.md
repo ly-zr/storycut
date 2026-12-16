@@ -18,6 +18,8 @@ Requirements:
   been there, joining the text before and the text after smoothly.
 - Do not repeat what the script already tells and do not touch the ending of the video.
 - Use well-known, checkable facts about the topic; do not invent facts.
+- No clichés and filler ("let's dive in", "but that's not all" and the like), no summary of what was
+  already said.
 - Spoken language for a voice-over: clear sentences, no headings, lists, stage
   directions or emojis. Write numbers and dates the way they are read.
 - Split the text into paragraphs of 2–5 sentences; one paragraph is one thought.

@@ -80,6 +80,8 @@ CASES: list[tuple[str, str, dict[str, Any]]] = [
     ("concepts", "ru", {"topic": TOPIC, "narration": SHORT}),
     ("concepts", "ru", {"topic": TOPIC, "narration": NARRATION_RATE}),
     ("concepts", "en", {"topic": TOPIC, "narration": SHORT_MYTH}),
+    # A chapter count chosen in the wizard (ADR 0096).
+    ("concepts", "en", {"topic": TOPIC, "narration": {"duration_min": 30, "chapters": 6}}),
     (
         "chapter",
         "en",
@@ -94,6 +96,16 @@ CASES: list[tuple[str, str, dict[str, Any]]] = [
         "chapter",
         "ru",
         {"topic": TOPIC, "concept": CONCEPT, "chapter_index": 2, "previous_ending": "И тогда…"},
+    ),
+    (
+        "chapter",
+        "ru",
+        {
+            "topic": TOPIC,
+            "concept": {**CONCEPT, "hook": "Цепь", "payoff": "Конец империи"},
+            "chapter_index": 1,
+            "earlier": ["Стены стояли тысячу лет."],
+        },
     ),
     ("rewrite", "ru", {"mode": "shorten", "text": "Текст.", "context": "Фильм"}),
     # "Extend to duration": new paragraphs inside a chapter and a new chapter between two.

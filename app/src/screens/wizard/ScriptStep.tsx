@@ -91,6 +91,8 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
 
   const chapterJob = async (chapters: ScriptChapter[], index: number, extra: Record<string, unknown> = {}) => {
     const previous = chapters[index - 1]?.paragraphs.at(-1)?.text ?? "";
+    // The gist of every chapter written so far: the first sentence of each paragraph.
+    const earlier = chapters.slice(0, index).map((c) => c.paragraphs.map((p) => firstSentence(p.text)).join(" "));
     return submitProjectJob("script.chapter", {
       ...extra,
       language: project.language,
@@ -99,6 +101,7 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
       concept: conceptForScript(concept, { chapters }),
       chapter_index: index,
       previous_ending: previous,
+      earlier,
     });
   };
 
@@ -567,4 +570,9 @@ function SourcesPanel({ sources }: { sources: FactSource[] }) {
       </ol>
     </section>
   );
+}
+
+function firstSentence(text: string): string {
+  const match = /^.*?[.!?…](\s|$)/s.exec(text.trim());
+  return (match ? match[0] : text).trim();
 }
