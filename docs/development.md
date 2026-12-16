@@ -93,7 +93,9 @@ cd ../engine && uv run pytest tests/test_render.py
 - оболочку и интерфейс;
 - `uv.exe` (запускает движок, ставит Python и зависимости при первом старте);
 - исходники движка, `pyproject.toml`, `uv.lock`;
-- `ffmpeg.exe`, `ffprobe.exe` (сборка BtbN ветки n8.1, GPL, с NVENC SDK 13.0 — работает с
+- FFmpeg в установщик не входит ([ADR 0097](decisions/0097-ffmpeg-outside-installer.md)):
+  установщик один раз скачивает `ffmpeg.exe`, `ffprobe.exe` в `%LOCALAPPDATA%\StoryCut\ffmpeg`
+  (сборка BtbN ветки n8.1, GPL, с NVENC SDK 13.0 — работает с
   драйвером NVIDIA 570+; сборки master/9.x требуют 610+, см. [ADR 0008](decisions/0008-export.md)).
   После обновления драйвера до 610+ ничего менять не нужно: n8.1 работает и с ним. Переход на
   9.x откладывается, пока драйверы 610+ не станут обычными у пользователей.
