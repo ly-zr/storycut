@@ -553,6 +553,54 @@ export function setTransition(
   return replace(timeline, at.track, clips);
 }
 
+/**
+ * "Apply to the whole track": the other clips of the clip's track take its look and sound —
+ * fades, volume and ducking; on picture tracks also filters, transform, opacity and the
+ * transition (a cut when the clip has none; skipped where it does not fit). Speed, motion and
+ * the clips' own content stay as they are. One undo step; null when nothing changes.
+ */
+export function applyToTrack(timeline: Timeline, id: string, limit: SourceLimit): Timeline | null {
+  const at = locate(timeline, id);
+  if (!at) return null;
+  const track = timeline.tracks[at.track]!;
+  if (track.locked) return null;
+  const source = track.clips[at.index]!;
+  const audioTrack = AUDIO_KINDS.has(track.kind);
+  const picture = PICTURE_TRACKS.has(track.kind);
+  const clips = track.clips.map((clip) => {
+    if (clip.id === id) return clip;
+    let next: Clip = { ...clip, fade_in_us: source.fade_in_us, fade_out_us: source.fade_out_us };
+    if (audioTrack) {
+      const from = source.audio ?? defaultAudio;
+      next.audio = { ...(clip.audio ?? defaultAudio), volume_db: from.volume_db, fade_in_us: from.fade_in_us, fade_out_us: from.fade_out_us, ducking: from.ducking };
+    } else if (clip.audio && source.audio) {
+      next.audio = { ...clip.audio, volume_db: source.audio.volume_db };
+    }
+    if (picture) {
+      next = {
+        ...next,
+        filters: source.filters.map((f) => ({ type: f.type, params: { ...f.params } })),
+        transform: normalizeTransform(source.transform),
+        opacity: source.opacity,
+      };
+    }
+    return clampFades(next);
+  });
+  const replaced = replace(timeline, at.track, clips);
+  if (!replaced) return null;
+  let out = replaced;
+  if (picture) {
+    const type = source.transition_in?.type ?? null;
+    const duration = source.transition_in?.duration_us ?? 0;
+    for (const clip of clips) {
+      if (clip.id === id) continue;
+      if (type === (clip.transition_in?.type ?? null) && duration === (clip.transition_in?.duration_us ?? 0)) continue;
+      out = setTransition(out, clip.id, type, duration, limit) ?? out;
+    }
+  }
+  return out;
+}
+
 // -- markers and tracks -----------------------------------------------------------------------
 
 export function addMarker(timeline: Timeline, atUs: number, label: string, id: string): Timeline {

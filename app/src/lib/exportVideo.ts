@@ -4,10 +4,15 @@
 import type { Job, Project } from "../engine/types";
 import { oriented } from "./frame";
 
-export type ExportPreset = "youtube_1080p" | "youtube_1440p" | "youtube_4k" | "master" | "draft_720p";
-export const EXPORT_PRESETS: ExportPreset[] = ["youtube_1080p", "youtube_1440p", "youtube_4k", "master", "draft_720p"];
-/** Frame size of each preset (render/encode.py PRESETS). */
-export const PRESET_SIZE: Record<ExportPreset, [number, number]> = {
+export type VideoPreset = "youtube_1080p" | "youtube_1440p" | "youtube_4k" | "master" | "draft_720p";
+/** Only the sound, for another video editor (ADR 0098): the voice-over alone or everything. */
+export type AudioPreset = "audio_voice" | "audio_mix";
+export type ExportPreset = VideoPreset | AudioPreset;
+export type AudioFormat = "wav" | "mp3";
+export const EXPORT_PRESETS: ExportPreset[] = ["youtube_1080p", "youtube_1440p", "youtube_4k", "master", "draft_720p", "audio_voice", "audio_mix"];
+export const isAudioPreset = (preset: ExportPreset): preset is AudioPreset => preset === "audio_voice" || preset === "audio_mix";
+/** Frame size of each video preset (render/encode.py PRESETS). */
+export const PRESET_SIZE: Record<VideoPreset, [number, number]> = {
   youtube_1080p: [1920, 1080],
   youtube_1440p: [2560, 1440],
   youtube_4k: [3840, 2160],
@@ -16,7 +21,7 @@ export const PRESET_SIZE: Record<ExportPreset, [number, number]> = {
 };
 
 /** The frame a preset renders for a project: turned to 9:16 for a Short (ADR 0087). */
-export const presetSize = (preset: ExportPreset, project: Project): [number, number] => oriented(PRESET_SIZE[preset], project.settings.resolution);
+export const presetSize = (preset: VideoPreset, project: Project): [number, number] => oriented(PRESET_SIZE[preset], project.settings.resolution);
 
 /** Presets the engine can render: the master copy (ProRes, PCM) needs FFmpeg (ADR 0067). */
 export const presetsFor = (masterCopy: boolean): ExportPreset[] => EXPORT_PRESETS.filter((id) => masterCopy || id !== "master");
@@ -30,6 +35,9 @@ export function encoderLabel(encoder: string): string {
     libx264: "x264",
     libx265: "x265",
     prores_ks: "ProRes 422 HQ",
+    pcm_s24le: "WAV 24 bit",
+    pcm_f32le: "WAV 32 bit float",
+    libmp3lame: "MP3 320",
   };
   return names[encoder] ?? encoder;
 }
@@ -59,6 +67,8 @@ export interface RenderState {
   preset?: ExportPreset;
   /** The voice, music and effects are written apart too (ADR 0067). */
   stems?: boolean;
+  /** File of the audio-only presets (ADR 0098). */
+  audioFormat?: AudioFormat;
   /** "Fade in and out" of the last export (ADR 0091): from and to black at the video's ends. */
   fade?: boolean;
   last?: RenderResult | null;

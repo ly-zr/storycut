@@ -2,13 +2,13 @@
 
 The mix is built for the whole timeline at once (no clicks at the joints of video parts,
 docs/export.md): clips are decoded by FFmpeg, mixed block by block with numpy and written to
-a FLAC file. A two-pass `loudnorm` then brings it to -14 LUFS, -1 dBTP and encodes AAC.
+a FLAC file. The same FFmpeg process measures its loudness (`ebur128`, ADR 0099), and the
+encoding raises it to -14 LUFS with one gain and a limiter that keeps peaks under -1 dBFS.
 """
 
 from __future__ import annotations
 
 import functools
-import json
 import math
 import re
 import subprocess
@@ -31,7 +31,6 @@ BLOCK = RATE * 10
 HEADROOM = 0.5
 TARGET_LUFS = -14.0
 TARGET_TP = -1.0
-TARGET_LRA = 11.0
 AUDIO_TRACKS = ("voice", "music", "sfx")
 # Stems of the export (ADR 0067): each audio clip goes to the stem of its track; the sound of
 # video clips and of graphics counts as effects.
@@ -299,15 +298,20 @@ def mix(
     progress: Callable[[float], None],
     stop: Callable[[], bool],
     duck: list[tuple[float, float]] | None = None,
-) -> None:
-    """Mixes the items into a 24-bit FLAC file `duration_us` long.
+) -> dict[str, str] | None:
+    """Mixes the items into a 24-bit FLAC file `duration_us` long; returns its loudness.
 
     `duck` is the ducking curve of the timeline (`ducking.points`): clips that duck are
-    multiplied by it.
+    multiplied by it. The loudness is measured on the way (`ebur128` at 48 kHz, no extra pass
+    over the file, ADR 0099): `{"input_i": LUFS, "input_tp": sample peak in dBFS}`, None when
+    the mix is silent.
     """
     total = math.ceil(duration_us * RATE / 1e6)
-    cmd = [str(ffmpeg), "-v", "error", "-y", "-f", "f32le", "-ar", str(RATE)]
-    cmd += ["-ac", str(CHANNELS), "-i", "-", "-c:a", "flac", "-sample_fmt", "s32", str(out)]
+    # Info level for the ebur128 summary; frames are not logged, so stderr stays small.
+    cmd = [str(ffmpeg), "-hide_banner", "-nostats", "-v", "info", "-y", "-f", "f32le"]
+    cmd += ["-ar", str(RATE), "-ac", str(CHANNELS), "-i", "-"]
+    cmd += ["-af", "ebur128=peak=sample:framelog=quiet"]
+    cmd += ["-c:a", "flac", "-sample_fmt", "s32", str(out)]
     proc = subprocess.Popen(
         cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=NO_WINDOW
     )
@@ -339,47 +343,42 @@ def mix(
             proc.stdin.write(block.tobytes())
             progress(b1 / total)
         proc.stdin.close()
+        log = (proc.stderr.read() if proc.stderr else b"").decode("utf-8", "replace")
         if proc.wait() != 0:
-            error = (proc.stderr.read() if proc.stderr else b"").decode("utf-8", "replace")
-            raise RenderError(f"audio mix failed: {error.strip()[-300:]}")
+            raise RenderError(f"audio mix failed: {log.strip()[-300:]}")
+        return parse_loudness(log)
     finally:
         if proc.poll() is None:
             proc.kill()
             proc.wait()
 
 
-def _loudnorm_filter(measured: dict[str, str] | None) -> str:
-    base = f"loudnorm=I={TARGET_LUFS}:TP={TARGET_TP}:LRA={TARGET_LRA}"
-    if measured is None:
-        return base + ":print_format=json"
-    return (
-        f"{base}:measured_I={measured['input_i']}:measured_TP={measured['input_tp']}"
-        f":measured_LRA={measured['input_lra']}:measured_thresh={measured['input_thresh']}"
-        f":offset={measured['target_offset']}:linear=true"
-    )
-
-
-def measure_loudness(ffmpeg: Path, source: Path) -> dict[str, str] | None:
-    """The first loudnorm pass; None when the mix is silent (nothing to normalise)."""
-    result = subprocess.run(
-        [
-            *(str(ffmpeg), "-hide_banner", "-nostdin", "-i", str(source)),
-            *("-af", _loudnorm_filter(None), "-f", "null", "-"),
-        ],
-        capture_output=True,
-        text=True,
-        timeout=3600,
-        creationflags=NO_WINDOW,
-    )
-    found = re.findall(r"\{[^{}]*\"input_i\"[^{}]*\}", result.stderr)
-    if result.returncode != 0 or not found:
-        raise RenderError(f"loudness measurement failed: {result.stderr.strip()[-300:]}")
-    measured: dict[str, str] = json.loads(found[-1])
+def parse_loudness(log: str) -> dict[str, str] | None:
+    """The summary of FFmpeg's ebur128 filter: integrated loudness and sample peak."""
+    level = re.findall(r"^\s*I:\s*(-?[\d.]+|-inf|nan)\s*LUFS", log, re.MULTILINE)
+    peak = re.findall(r"^\s*Peak:\s*(-?[\d.]+|-inf|nan)\s*dBFS", log, re.MULTILINE)
+    if not level:
+        raise RenderError(f"loudness measurement failed: {log.strip()[-300:]}")
     try:
-        level = float(measured["input_i"])
+        value = float(level[-1])
     except ValueError:
         return None
-    return measured if math.isfinite(level) and level > -70 else None
+    if not math.isfinite(value) or value <= -70:
+        return None
+    return {"input_i": level[-1], "input_tp": peak[-1] if peak else "-inf"}
+
+
+def loudness_filter(measured: dict[str, str] | None) -> str:
+    """The gain to the target loudness and a limiter for the peaks it would push over -1 dBFS.
+
+    Replaces the two-pass loudnorm (ADR 0099): the same level, without resampling to 192 kHz
+    and with no dynamic compression of quiet passages.
+    """
+    if measured is None:
+        return f"volume={1 / HEADROOM}"
+    gain_db = TARGET_LUFS - float(measured["input_i"])
+    limit = 10 ** (TARGET_TP / 20)
+    return f"volume={gain_db:.3f}dB,alimiter=limit={limit:.4f}:level=false:latency=true"
 
 
 def encode_aac(
@@ -389,18 +388,25 @@ def encode_aac(
     kbps: int,
     measured: dict[str, str] | None,
     pcm: bool = False,
+    mp3: bool = False,
 ) -> None:
-    """The second pass: normalised loudness, AAC at 48 kHz (or 24-bit PCM with `pcm`)."""
-    # loudnorm resamples to 192 kHz internally: bring it back to 48 kHz.
-    gain = "" if measured else f"volume={1 / HEADROOM},"
-    filters = f"{gain}{_loudnorm_filter(measured)}," if measured else gain
+    """The second pass: normalised loudness at 48 kHz.
+
+    AAC by default, 24-bit PCM with `pcm`, MP3 with `mp3`.
+    """
     cmd = [str(ffmpeg), "-hide_banner", "-v", "error", "-nostdin", "-y", "-i", str(source)]
-    codec = ["-c:a", "pcm_s24le"] if pcm else ["-c:a", "aac", "-b:a", f"{kbps}k"]
-    cmd += ["-af", f"{filters}aresample={RATE}", *codec, str(out)]
+    if pcm:
+        codec = ["-c:a", "pcm_s24le"]
+    elif mp3:
+        codec = ["-c:a", "libmp3lame", "-b:a", f"{kbps}k"]
+    else:
+        codec = ["-c:a", "aac", "-b:a", f"{kbps}k"]
+    cmd += ["-af", f"{loudness_filter(measured)},aresample={RATE}", *codec, str(out)]
     result = subprocess.run(
         cmd, capture_output=True, text=True, timeout=3600, creationflags=NO_WINDOW
     )
     if result.returncode != 0:
+        out.unlink(missing_ok=True)
         raise RenderError(f"audio encoding failed: {result.stderr.strip()[-300:]}")
 
 

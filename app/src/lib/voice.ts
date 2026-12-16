@@ -4,6 +4,7 @@
 
 import type {
   AudioAsset,
+  Clip,
   Job,
   Language,
   Paragraph,
@@ -602,9 +603,52 @@ export function applyVoiceJob(project: Project, job: Job): Project | null {
         }),
       },
     }));
-    return { ...next, assets };
+    const done = findParagraph(next, (p) => p.id === paragraph.id)?.[1].audio?.segments.find((s) => s.asset_id && s.job_id === null && items.has(s.id));
+    return withRevoicedClip({ ...next, assets }, done);
   }
   return null;
+}
+
+/** Id of the timeline clip of a voice-over fragment (lib/assembly.ts). */
+export const voiceClipId = (segmentId: string): string => `voice_${segmentId}`;
+
+/** The fragment a voice clip of the timeline plays, with its paragraph. */
+export function segmentOfClip(project: Project, clipId: string): { paragraph: Paragraph; segment: VoiceSegment } | null {
+  if (!clipId.startsWith("voice_")) return null;
+  const id = clipId.slice("voice_".length);
+  for (const chapter of scriptOf(project).chapters) {
+    for (const paragraph of chapter.paragraphs) {
+      const segment = paragraph.audio?.segments.find((s) => s.id === id);
+      if (segment) return { paragraph, segment };
+    }
+  }
+  return null;
+}
+
+/**
+ * A fragment voiced again (in the editor or in step 5) replaces its clip on the timeline: same
+ * start, the new audio and length. When the new audio is longer than the room before the next
+ * clip of the voice track, the later clips of that track move by the overlap; pictures stay.
+ */
+export function withRevoicedClip(project: Project, segment: VoiceSegment | undefined): Project {
+  if (!segment?.asset_id) return project;
+  const clipId = voiceClipId(segment.id);
+  // Before the video is assembled there is no timeline clip to replace.
+  const trackIndex = (project.timeline?.tracks ?? []).findIndex((t) => t.clips.some((c) => c.id === clipId));
+  if (trackIndex < 0) return project;
+  const track = project.timeline.tracks[trackIndex]!;
+  const index = track.clips.findIndex((c) => c.id === clipId);
+  const clip = track.clips[index]!;
+  if (clip.asset_id === segment.asset_id) return project;
+  const win = segmentWindow(segment, false);
+  const changed: Clip = { ...clip, asset_id: segment.asset_id, in_us: win.in_us, out_us: win.out_us };
+  const end = changed.start_us + Math.round((changed.out_us - changed.in_us) / changed.speed);
+  const next = track.clips[index + 1];
+  const overlap = next ? Math.max(0, end - next.start_us) : 0;
+  const clips = track.clips.map((c, i) => (i === index ? changed : i > index ? { ...c, start_us: c.start_us + overlap } : c));
+  const tracks = project.timeline.tracks.map((t, i) => (i === trackIndex ? { ...t, clips } : t));
+  const duration = Math.max(project.timeline.duration_us, ...clips.map((c) => c.start_us + Math.round((c.out_us - c.in_us) / c.speed)));
+  return { ...project, timeline: { ...project.timeline, tracks, duration_us: duration } };
 }
 
 // -- Word timings (voice.align, ADR 0005) ----------------------------------------------------

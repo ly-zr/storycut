@@ -2,7 +2,7 @@ import { Clapperboard, Download, FolderOpen, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isAssembled } from "../lib/assembly";
-import { encoderLabel, exportStage, formatSize, presetSize, presetsFor, renderOf, withRender, type ExportPreset } from "../lib/exportVideo";
+import { encoderLabel, exportStage, formatSize, isAudioPreset, presetSize, presetsFor, renderOf, withRender, type AudioFormat, type ExportPreset } from "../lib/exportVideo";
 import { submitProjectJob, useJob } from "../lib/jobs";
 import { isTauri, revealPath } from "../lib/platform";
 import { shortFileName } from "../lib/shortCuts";
@@ -13,7 +13,7 @@ import { requireClient, useEngine } from "../state/engineStore";
 import { useProject } from "../state/projectStore";
 import { bakeSounds, type SoundKeys } from "../motion/sound/sound";
 
-/** Export of the assembled video to MP4: preset, progress, and the finished file. */
+/** Export of the assembled video to MP4, or of its sound alone (ADR 0098): preset, progress, and the finished file. */
 export function ExportPanel() {
   const { t } = useTranslation();
   const project = useProject((s) => s.project)!;
@@ -21,12 +21,15 @@ export function ExportPanel() {
   const canRender = useEngine((s) => s.client?.capabilities.render ?? false);
   const web = useEngine((s) => s.client?.kind === "browser");
   const masterCopy = useEngine((s) => s.client?.capabilities.masterCopy ?? false);
+  const mp3 = useEngine((s) => s.client?.capabilities.audioMp3 ?? false);
   const state = renderOf(project);
   const job = useJob(state.job_id);
   const presets = presetsFor(masterCopy);
   const [preset, setPreset] = useState<ExportPreset>(state.preset && presets.includes(state.preset) ? state.preset : "youtube_1080p");
   const [stems, setStems] = useState(state.stems ?? false);
   const [fade, setFade] = useState(state.fade ?? false);
+  const [audioFormat, setAudioFormat] = useState<AudioFormat>(mp3 && state.audioFormat === "mp3" ? "mp3" : "wav");
+  const audioOnly = isAudioPreset(preset);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [baking, setBaking] = useState<BakeProgress | null>(null);
@@ -46,10 +49,13 @@ export function ExportPanel() {
       // the picture (ADR 0018). Frames already drawn are kept by the engine.
       const abort = new AbortController();
       bakeAbort.current = abort;
-      let graphics: GraphicsKeys;
+      let graphics: GraphicsKeys = {};
       let sounds: SoundKeys;
       try {
-        graphics = await bakeGraphics(requireClient(), directory, useProject.getState().project!, presetSize(preset, useProject.getState().project!), setBaking, abort.signal);
+        // Audio-only presets draw no picture (ADR 0098).
+        if (!isAudioPreset(preset)) {
+          graphics = await bakeGraphics(requireClient(), directory, useProject.getState().project!, presetSize(preset, useProject.getState().project!), setBaking, abort.signal);
+        }
         // Sounds of graphics are synthesized here too and written to the engine's cache (ADR 0030).
         sounds = await bakeSounds(requireClient(), directory, useProject.getState().project!, abort.signal);
       } finally {
@@ -58,8 +64,9 @@ export function ExportPanel() {
       }
       // A Short gets its own file next to the long video's (ADR 0088).
       const name = shortFileName(useProject.getState().project!);
-      const submitted = await submitProjectJob("render.export", { directory, preset, graphics, sounds, stems, fade, ...(name ? { name } : {}) });
-      update((p) => withRender(p, (r) => ({ ...r, job_id: submitted.id, preset, stems, fade, error: null })));
+      const params = audioOnly ? { directory, preset, sounds, audio_format: audioFormat } : { directory, preset, graphics, sounds, stems, fade };
+      const submitted = await submitProjectJob("render.export", { ...params, ...(name ? { name } : {}) });
+      update((p) => withRender(p, (r) => ({ ...r, job_id: submitted.id, preset, stems, fade, audioFormat, error: null })));
     } catch (e) {
       if (!(e instanceof DOMException && e.name === "AbortError")) setSubmitError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -104,14 +111,31 @@ export function ExportPanel() {
             </option>
           ))}
         </select>
-        <label className="check small" title={t("export.stemsHint")}>
-          <input type="checkbox" checked={stems} disabled={running} onChange={(e) => setStems(e.target.checked)} />
-          {t("export.stems")}
-        </label>
-        <label className="check small" title={t("export.fadeHint")}>
-          <input type="checkbox" checked={fade} disabled={running} onChange={(e) => setFade(e.target.checked)} />
-          {t("export.fade")}
-        </label>
+        {audioOnly ? (
+          mp3 && (
+            <select
+              className="select small"
+              value={audioFormat}
+              disabled={running}
+              onChange={(e) => setAudioFormat(e.target.value as AudioFormat)}
+              aria-label={t("export.audioFormat")}
+            >
+              <option value="wav">WAV</option>
+              <option value="mp3">MP3 320</option>
+            </select>
+          )
+        ) : (
+          <>
+            <label className="check small" title={t("export.stemsHint")}>
+              <input type="checkbox" checked={stems} disabled={running} onChange={(e) => setStems(e.target.checked)} />
+              {t("export.stems")}
+            </label>
+            <label className="check small" title={t("export.fadeHint")}>
+              <input type="checkbox" checked={fade} disabled={running} onChange={(e) => setFade(e.target.checked)} />
+              {t("export.fade")}
+            </label>
+          </>
+        )}
         <button className="btn primary" disabled={running || submitting || !isAssembled(project)} onClick={() => void start()}>
           <Clapperboard size={15} />
           {t("export.start")}

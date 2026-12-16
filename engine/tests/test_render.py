@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import math
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -42,6 +43,7 @@ from storycut_engine.render.export import (
     safe_name,
 )
 from storycut_engine.render.filters import (
+    GRAIN_SPREAD,
     FrameFilter,
     LutError,
     LutStore,
@@ -190,6 +192,39 @@ def test_frame_filter_uses_the_full_lut_table(tmp_path: Path) -> None:
     assert np.abs(out - np.round(want * 255)).max() <= 1
     with pytest.raises(LutError):
         store.load("../outside.cube")
+
+
+def test_frame_filter_fast_paths_match_the_reference(tmp_path: Path) -> None:
+    """The export's fast filters (ADR 0101) stay within two 8-bit levels of apply_pointwise."""
+    rng = np.random.default_rng(2)
+    pixels = rng.integers(0, 256, (24, 40, 3), dtype=np.uint8)
+    frame = Image.fromarray(pixels, "RGB")
+    rgb = pixels.astype(np.float32) / 255
+    ys, xs = np.mgrid[0:24, 0:40]
+    store = LutStore(tmp_path.resolve())
+    colour = [
+        {
+            "type": "eq",
+            "params": {"brightness": 0.05, "contrast": 1.2, "saturation": 0.7, "gamma": 1.3},
+        },
+        {"type": "color", "params": {"temperature": 0.3, "tint": -0.2}},
+    ]
+    vignette = [{"type": "vignette", "params": {"amount": 0.6, "size": 0.3}}]
+    for filters in (colour, vignette, colour + vignette):
+        look = look_of(filters)
+        out = np.asarray(FrameFilter((40, 24), store).apply(frame, look, 0, 0.8)).astype(int)
+        want = apply_pointwise(look, rgb, xs, ys, (40, 24), 0) * 0.8
+        assert np.abs(out - np.round(want * 255)).max() <= 2, filters
+
+    # Grain: zero-mean noise of the preview's strength, a new pattern for each grain frame.
+    flat = Image.new("RGB", (40, 24), (128, 128, 128))
+    look = look_of([{"type": "grain", "params": {"amount": 1}}])
+    grain = FrameFilter((40, 24), store)
+    a = np.asarray(grain.apply(flat, look, 0, 1.0)).astype(int) - 128
+    b = np.asarray(grain.apply(flat, look, 1_000_000, 1.0)).astype(int) - 128
+    spread = GRAIN_SPREAD * 255
+    assert abs(a.mean()) < 3 and a.std() == pytest.approx(spread / math.sqrt(12), rel=0.15)
+    assert (a[..., 0] == a[..., 1]).all() and not (a == b).all()
 
 
 def test_clip_timing() -> None:
@@ -432,6 +467,44 @@ def test_master_copy_is_prores_with_pcm_and_stems(
     assert again["stems"] == result["stems"]
 
 
+@needs_ffmpeg
+def test_audio_only_export_writes_a_wav_without_video(tmp_path: Path) -> None:
+    _project(tmp_path)
+    params = ExportParams(directory=str(tmp_path), preset="audio_voice")
+    result = export(tmp_path, params, None, lambda *_: None, lambda: False)
+
+    assert result["path"] == "renders/Render test/Render test_voice.wav"
+    assert result["preset"] == "audio_voice" and result["parts"] == 0
+    info = _probe(tmp_path / result["path"])
+    assert [s["codec_type"] for s in info["streams"]] == ["audio"]
+    stream = info["streams"][0]
+    assert stream["codec_name"] == "pcm_s24le" and stream["sample_rate"] == "48000"
+    # As long as the timeline, so it lines up with the picture at 0:00.
+    assert float(info["format"]["duration"]) == pytest.approx(4.0, abs=0.05)
+    assert not list((tmp_path / "cache" / "render").glob("part_*"))
+    # Brought to -14 LUFS by the gain and limiter (ADR 0099), peaks under -1 dBFS.
+    assert FFMPEG is not None
+    log = subprocess.run(
+        [str(FFMPEG), "-hide_banner", "-nostats", "-i", str(tmp_path / result["path"]),
+         "-af", "ebur128=peak=sample:framelog=quiet", "-f", "null", "-"],
+        capture_output=True, text=True, check=True,
+    ).stderr  # fmt: skip
+    measured = audio_module.parse_loudness(log)
+    assert measured is not None
+    assert float(measured["input_i"]) == pytest.approx(-14.0, abs=1.0)
+    assert float(measured["input_tp"]) <= -0.9
+
+    mix = export(tmp_path, ExportParams(directory=str(tmp_path), preset="audio_mix"), None,
+                 lambda *_: None, lambda: False)  # fmt: skip
+    assert mix["path"] == "renders/Render test/Render test_audio.wav"
+
+    params = ExportParams(directory=str(tmp_path), preset="audio_voice", audio_format="mp3")
+    mp3 = export(tmp_path, params, None, lambda *_: None, lambda: False)
+    assert mp3["path"] == "renders/Render test/Render test_voice.mp3"
+    stream = _probe(tmp_path / mp3["path"])["streams"][0]
+    assert stream["codec_name"] == "mp3" and stream["sample_rate"] == "48000"
+
+
 def test_presets_pick_codecs_and_names(monkeypatch: pytest.MonkeyPatch) -> None:
     presets = export_module.PRESETS
     assert presets["youtube_4k"].codec == "hevc" and presets["youtube_4k"].width == 3840
@@ -453,6 +526,26 @@ def test_presets_pick_codecs_and_names(monkeypatch: pytest.MonkeyPatch) -> None:
     prores = encode_module.video_args(presets["master"], "prores_ks", 30)
     assert prores[prores.index("-profile:v") + 1] == "3"
     assert "yuv422p10le" in prores and "-b:v" not in prores
+
+
+def test_loudness_comes_from_the_ebur128_summary() -> None:
+    log = """[Parsed_ebur128_0 @ 0x1] Summary:
+
+  Integrated loudness:
+    I:         -23.4 LUFS
+    Threshold: -33.6 LUFS
+
+  Sample peak:
+    Peak:       -4.2 dBFS
+"""
+    assert audio_module.parse_loudness(log) == {"input_i": "-23.4", "input_tp": "-4.2"}
+    assert audio_module.parse_loudness(log.replace("-23.4", "-70.0")) is None
+    assert audio_module.parse_loudness(log.replace("-23.4", "-inf")) is None
+    with pytest.raises(RenderError):
+        audio_module.parse_loudness("no summary")
+    gain = audio_module.loudness_filter({"input_i": "-23.4", "input_tp": "-4.2"})
+    assert gain.startswith("volume=9.400dB,alimiter=limit=0.8913")
+    assert audio_module.loudness_filter(None) == "volume=2.0"
 
 
 def test_stem_gain_follows_the_mix_loudness() -> None:

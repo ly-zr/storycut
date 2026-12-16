@@ -8,7 +8,31 @@
 !define STORYCUT_PY_VERSION "3.12.10"
 !define STORYCUT_PY_URL "https://www.python.org/ftp/python/${STORYCUT_PY_VERSION}/python-${STORYCUT_PY_VERSION}-amd64.exe"
 
+; FFmpeg is not part of the installer (ADR 0097): it is put once into the data folder, which
+; updates leave alone, so each update does not unpack it again. A copy from an older install
+; (bundled next to the app before 0.10.2) is moved there instead of being downloaded.
+; A release branch, not master: BtbN builds FFmpeg 8.x with NVENC SDK 13.0 (NVIDIA driver 570+),
+; master and 9.x with SDK 13.1, which needs driver 610+ (ADR 0008).
+!define STORYCUT_FFMPEG_URL "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-gpl-8.1.zip"
+!define STORYCUT_FFMPEG_DIR "$LOCALAPPDATA\StoryCut\ffmpeg"
+
 !macro NSIS_HOOK_POSTINSTALL
+  IfFileExists "${STORYCUT_FFMPEG_DIR}\ffmpeg.exe" storycut_ff_done 0
+  CreateDirectory "${STORYCUT_FFMPEG_DIR}"
+  IfFileExists "$INSTDIR\ffmpeg\ffmpeg.exe" 0 storycut_ff_download
+    DetailPrint "Moving FFmpeg to the data folder..."
+    CopyFiles /SILENT "$INSTDIR\ffmpeg\*.*" "${STORYCUT_FFMPEG_DIR}"
+    Goto storycut_ff_done
+  storycut_ff_download:
+    DetailPrint "Downloading FFmpeg (BtbN n8.1 GPL)..."
+    nsExec::ExecToLog `powershell -NoProfile -ExecutionPolicy Bypass -Command "$$ProgressPreference='SilentlyContinue'; $$ErrorActionPreference='Stop'; $$zip=Join-Path $$env:TEMP 'storycut-ffmpeg.zip'; $$tmp=Join-Path $$env:TEMP 'storycut-ffmpeg'; Invoke-WebRequest -UseBasicParsing '${STORYCUT_FFMPEG_URL}' -OutFile $$zip; Remove-Item -Recurse -Force $$tmp -ErrorAction SilentlyContinue; Expand-Archive $$zip -DestinationPath $$tmp; Get-ChildItem $$tmp -Recurse -Include ffmpeg.exe,ffprobe.exe | Copy-Item -Destination '${STORYCUT_FFMPEG_DIR}'; Get-ChildItem $$tmp -Recurse -Filter LICENSE.txt | Select-Object -First 1 | Copy-Item -Destination '${STORYCUT_FFMPEG_DIR}\LICENSE.txt'; Remove-Item -Recurse -Force $$tmp, $$zip"`
+    Pop $0
+    IfFileExists "${STORYCUT_FFMPEG_DIR}\ffmpeg.exe" storycut_ff_done 0
+    DetailPrint "FFmpeg was not downloaded; StoryCut will use FFmpeg from PATH if there is one."
+  storycut_ff_done:
+  ; The copy an older version bundled is no longer used.
+  RMDir /r "$INSTDIR\ffmpeg"
+
   IfFileExists "$LOCALAPPDATA\Programs\Python\Python312\python.exe" storycut_py_done 0
   IfFileExists "$PROGRAMFILES64\Python312\python.exe" storycut_py_done 0
     DetailPrint "Downloading Python ${STORYCUT_PY_VERSION} (python.org)..."

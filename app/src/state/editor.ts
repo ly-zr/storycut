@@ -18,6 +18,9 @@ interface EditorState {
   /** The dialog's tab to open first ("generate", "manual", "search"…); null = its own choice. */
   replaceTab: string | null;
   setReplacing: (clipId: string | null, tab?: string) => void;
+  /** The voice clip whose "Re-voice the fragment" panel was opened from its menu (ADR 0100). */
+  revoicing: string | null;
+  setRevoicing: (clipId: string | null) => void;
   /** The "Subtitles" dialog (ADR 0016). */
   subtitlesOpen: boolean;
   setSubtitlesOpen: (open: boolean) => void;
@@ -45,6 +48,8 @@ export const useEditor = create<EditorState>((set) => ({
   replacing: null,
   replaceTab: null,
   setReplacing: (replacing, tab) => set({ replacing, replaceTab: tab ?? null }),
+  revoicing: null,
+  setRevoicing: (revoicing) => set({ revoicing }),
   subtitlesOpen: false,
   setSubtitlesOpen: (subtitlesOpen) => set({ subtitlesOpen }),
   licensesOpen: false,

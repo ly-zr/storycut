@@ -53,6 +53,12 @@ export const PRESETS: Record<string, Preset> = {
 
 const RESERVED = new Set(["CON", "PRN", "AUX", "NUL", ...[1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((n) => [`COM${n}`, `LPT${n}`])]);
 
+/** Audio-only presets (ADR 0098): the stem they keep (null: everything) and the file suffix. */
+export const AUDIO_PRESETS: Record<string, { stem: string | null; suffix: string }> = {
+  audio_voice: { stem: "voice", suffix: "_voice" },
+  audio_mix: { stem: null, suffix: "_audio" },
+};
+
 /** A file name Windows accepts, made from the project title (as in the Python engine). */
 export function safeName(title: string): string {
   let name = title.replace(/[<>:"/\\|?*\x00-\x1f]/g, " ").replace(/\s+/g, " ").trim();
@@ -378,10 +384,12 @@ export function exportHandler(
     const check = () => {
       if (ctx.signal.aborted) throw new CancelledError();
     };
+    const projectId = projectIdOf(String(ctx.params.directory ?? ""));
+    const audioOnly = AUDIO_PRESETS[String(ctx.params.preset ?? "")];
+    if (audioOnly) return exportAudio(ctx, store, await loadProject(projectId), projectId, audioOnly, started, check);
     if (typeof VideoEncoder === "undefined" || typeof AudioEncoder === "undefined") {
       throw new Error("this browser has no WebCodecs: export works in Chrome or Edge");
     }
-    const projectId = projectIdOf(String(ctx.params.directory ?? ""));
     const named = PRESETS[String(ctx.params.preset ?? "youtube_1080p")];
     if (!named) throw new Error(`unknown preset: ${String(ctx.params.preset)}`);
     const project = await loadProject(projectId);
@@ -395,32 +403,13 @@ export function exportHandler(
     if (!(duration > 0) || !clips.length) throw new Error("the timeline is empty: assemble the video first");
     if (ctx.params.fade === true) addEndFades(clips);
 
-    // 1. Loudness of the whole mix (the first pass, like loudnorm's).
+    // 1. Loudness of the whole mix (measured while mixing, like ebur128 in the desktop export).
     const items = audioItems(project);
     const duck = timelineDuck(project.timeline);
     const totalSamples = Math.ceil((duration * RATE) / 1e6);
     const blockSamples = RATE * BLOCK_S;
-    const meter = new LoudnessMeter(RATE);
-    let peak = 0;
-    {
-      const mixer = new Mixer(store, projectId, items, duck);
-      for (let b0 = 0; b0 < totalSamples; b0 += blockSamples) {
-        check();
-        const b1 = Math.min(totalSamples, b0 + blockSamples);
-        const [left, right] = await mixer.block(b0, b1);
-        meter.add(left, right);
-        for (let i = 0; i < left.length; i++) peak = Math.max(peak, Math.abs(left[i]!), Math.abs(right[i]!));
-        ctx.progress((0.06 * b1) / totalSamples, "audio");
-      }
-    }
+    const gain = await mixGain(new Mixer(store, projectId, items, duck), totalSamples, blockSamples, (f) => ctx.progress(0.06 * f, "audio"), check);
     ctx.progress(0.06, "loudness");
-    const lufs = integratedLoudness(meter.energies());
-    // Gain to -14 LUFS, limited so the sample peak stays under -1 dBFS; a silent mix stays silent.
-    let gain = 1 / HEADROOM;
-    if (Number.isFinite(lufs) && lufs > -70) {
-      gain = 10 ** ((TARGET_LUFS - lufs) / 20);
-      if (peak > 0) gain = Math.min(gain, 10 ** (TARGET_PEAK_DB / 20) / peak);
-    }
 
     // 2. Encoders and the file.
     const [vConfig, aSetup] = await Promise.all([videoConfig(preset, fps), audioConfig(preset)]);
@@ -589,6 +578,81 @@ export function exportHandler(
       subtitles_path: subtitlesPath,
       stems,
     };
+  };
+}
+
+/**
+ * The first pass over a mix: the gain to -14 LUFS, limited so the sample peak stays under
+ * -1 dBFS; a silent mix stays silent.
+ */
+async function mixGain(mixer: Mixer, totalSamples: number, blockSamples: number, progress: (f: number) => void, check: () => void): Promise<number> {
+  const meter = new LoudnessMeter(RATE);
+  let peak = 0;
+  for (let b0 = 0; b0 < totalSamples; b0 += blockSamples) {
+    check();
+    const b1 = Math.min(totalSamples, b0 + blockSamples);
+    const [left, right] = await mixer.block(b0, b1);
+    meter.add(left, right);
+    for (let i = 0; i < left.length; i++) peak = Math.max(peak, Math.abs(left[i]!), Math.abs(right[i]!));
+    progress(b1 / totalSamples);
+  }
+  const lufs = integratedLoudness(meter.energies());
+  let gain = 1 / HEADROOM;
+  if (Number.isFinite(lufs) && lufs > -70) {
+    gain = 10 ** ((TARGET_LUFS - lufs) / 20);
+    if (peak > 0) gain = Math.min(gain, 10 ** (TARGET_PEAK_DB / 20) / peak);
+  }
+  return gain;
+}
+
+/**
+ * Only the sound, for another video editor (ADR 0098): a 32-bit float WAV file the length of
+ * the timeline at -14 LUFS. MP3 needs FFmpeg: the desktop engine writes it.
+ */
+async function exportAudio(
+  ctx: Parameters<JobHandler>[0],
+  store: KeyValueStore,
+  project: Project,
+  projectId: string,
+  preset: { stem: string | null; suffix: string },
+  started: number,
+  check: () => void,
+): Promise<Record<string, unknown>> {
+  const duration = timelineDuration(project);
+  if (!(duration > 0)) throw new Error("the timeline is empty: assemble the video first");
+  const items = audioItems(project).filter((item) => preset.stem === null || item.stem === preset.stem);
+  if (!items.length) throw new Error(preset.stem ? "there is no voice-over on the timeline" : "the timeline has no sound");
+  const duck = timelineDuck(project.timeline);
+  const totalSamples = Math.ceil((duration * RATE) / 1e6);
+  const blockSamples = RATE * BLOCK_S;
+  const gain = await mixGain(new Mixer(store, projectId, items, duck), totalSamples, blockSamples, (f) => ctx.progress(0.5 * f, "audio"), check);
+  ctx.progress(0.5, "loudness");
+  const name = safeName(String(ctx.params.name ?? "") || project.title);
+  const dir = await opfsDir(["storycut", projectId, RENDERS_DIR, name], true);
+  const file = `${name}${preset.suffix}.wav`;
+  await writeStem(dir, file, new Mixer(store, projectId, items, duck), totalSamples, blockSamples, gain, check);
+  const srt = toSrt(project.timeline);
+  const srtFile = `${name}${preset.suffix}.srt`;
+  if (srt) {
+    const srtWritable = await (await dir.getFileHandle(srtFile, { create: true })).createWritable();
+    await srtWritable.write(new Blob([srt], { type: "application/x-subrip" }));
+    await srtWritable.close();
+  } else {
+    await dir.removeEntry(srtFile).catch(() => undefined);
+  }
+  return {
+    path: `${RENDERS_DIR}/${name}/${file}`,
+    absolute_path: "",
+    preset: String(ctx.params.preset),
+    encoder: "pcm_f32le",
+    encoder_note: null,
+    duration_us: duration,
+    size_bytes: (await (await dir.getFileHandle(file)).getFile()).size,
+    parts: 0,
+    reused_parts: 0,
+    seconds: Math.round((performance.now() - started) / 100) / 10,
+    subtitles_path: srt ? `${RENDERS_DIR}/${name}/${srtFile}` : null,
+    stems: [],
   };
 }
 

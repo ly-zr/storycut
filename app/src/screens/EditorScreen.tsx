@@ -1,4 +1,4 @@
-import { Captions, Clapperboard, Copy, Gauge, Keyboard, Redo2, Replace, Scissors, ShieldCheck, Trash2, Undo2, ZoomIn, ZoomOut } from "lucide-react";
+import { Captions, Clapperboard, Copy, Gauge, Keyboard, Mic, Redo2, Replace, Scissors, ShieldCheck, Trash2, Undo2, ZoomIn, ZoomOut } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ClipInspector } from "../components/ClipInspector";
@@ -23,6 +23,8 @@ import { useProxies } from "../lib/proxies";
 import { replaceable } from "../lib/library";
 import { clampZoom } from "../lib/timelineView";
 import { useEditor } from "../state/editor";
+import { useEngine } from "../state/engineStore";
+import { segmentOfClip } from "../lib/voice";
 import { usePlayhead } from "../state/playhead";
 import { useProject } from "../state/projectStore";
 import { ShortPage } from "../components/ShortsDialog";
@@ -76,6 +78,7 @@ export function EditorScreen() {
   const shuttle = useEditor((s) => s.shuttle);
   const replacing = useEditor((s) => s.replacing);
   const subtitlesOpen = useEditor((s) => s.subtitlesOpen);
+  const canVoice = useEngine((s) => s.client?.capabilities.voice ?? false);
   const [menu, setMenu] = useState<{ clipId: string; x: number; y: number } | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const [zoom, setZoom] = useState(8); // pixels per second
@@ -321,6 +324,9 @@ export function EditorScreen() {
               disabled: !replaceable(project, menu.clipId),
               onSelect: () => useEditor.getState().setReplacing(menu.clipId),
             },
+            ...(project && canVoice && segmentOfClip(project, menu.clipId)
+              ? [{ label: t("revoice.menu"), icon: <Mic size={14} />, onSelect: () => useEditor.getState().setRevoicing(menu.clipId) }]
+              : []),
             { label: t("editor.split"), icon: <Scissors size={14} />, hint: keymap.split[0], onSelect: () => act("split") },
             { label: t("editor.duplicate"), icon: <Copy size={14} />, hint: keymap.duplicate[0], onSelect: () => act("duplicate") },
             { label: t("editor.delete"), icon: <Trash2 size={14} />, hint: keymap.delete[0], onSelect: () => act("delete") },

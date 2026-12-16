@@ -70,8 +70,10 @@ class ExportParams(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     directory: str
+    # audio_voice / audio_mix: only the sound, as a WAV file (ADR 0098).
     preset: str = Field(
-        "youtube_1080p", pattern=r"^(youtube_1080p|youtube_1440p|youtube_4k|master|draft_720p)$"
+        "youtube_1080p",
+        pattern=r"^(youtube_1080p|youtube_1440p|youtube_4k|master|draft_720p|audio_voice|audio_mix)$",
     )
     encoder: str = Field("auto", pattern=r"^(auto|h264_nvenc|libx264)$")
     name: str | None = Field(None, max_length=120)
@@ -81,6 +83,8 @@ class ExportParams(BaseModel):
     sounds: dict[str, str] = Field(default_factory=dict)
     # Also write the voice, music and effects as separate WAV files (ADR 0067).
     stems: bool = False
+    # File of the audio-only presets (ADR 0098): 24-bit WAV or MP3 320 kbit/s.
+    audio_format: str = Field("wav", pattern=r"^(wav|mp3)$")
     # "Fade in and out" (ADR 0091): the video starts from black and ends in black. Off by
     # default: the timeline itself has no fades at its ends any more.
     fade: bool = False
@@ -333,6 +337,8 @@ def export(
     stop: Stop,
 ) -> dict[str, Any]:
     """The whole export; runs in a worker thread."""
+    if params.preset in AUDIO_PRESETS:
+        return export_audio(folder, params, ffmpeg_dir, report, stop)
     started = time.monotonic()
     ffmpeg = find_tool("ffmpeg", ffmpeg_dir)
     if ffmpeg is None:
@@ -386,7 +392,7 @@ def export(
         sound.unlink(missing_ok=True)
     if not sound.is_file():
         mix_file = cache / f"mix_{sound_key}.flac"
-        audio.mix(
+        measured = audio.mix(
             ffmpeg,
             folder,
             items,
@@ -397,7 +403,6 @@ def export(
             duck,
         )
         report(0.06, "loudness")
-        measured = audio.measure_loudness(ffmpeg, mix_file)
         tmp = sound.with_name(sound.stem + ".tmp" + sound.suffix)
         audio.encode_aac(ffmpeg, mix_file, tmp, preset.audio_kbps, measured, preset.pcm)
         os.replace(tmp, sound)
@@ -485,6 +490,95 @@ def export(
         "seconds": round(time.monotonic() - started, 1),
         "subtitles_path": srt_file.relative_to(folder).as_posix() if srt else None,
         "stems": [p.relative_to(folder).as_posix() for p in stems],
+    }
+
+
+# Audio-only presets (ADR 0098): the stem of the timeline they keep (None: everything) and the
+# suffix of the file name.
+AUDIO_PRESETS: dict[str, tuple[str | None, str]] = {
+    "audio_voice": ("voice", "_voice"),
+    "audio_mix": (None, "_audio"),
+}
+
+
+def export_audio(
+    folder: Path,
+    params: ExportParams,
+    ffmpeg_dir: Path | None,
+    report: Report,
+    stop: Stop,
+) -> dict[str, Any]:
+    """Only the sound, for another video editor (ADR 0098).
+
+    A 24-bit WAV or 320 kbit/s MP3 file at 48 kHz, the full length of the timeline (it lines
+    up with the picture when placed at 0:00), normalised to -14 LUFS like the video's mix.
+    `audio_voice` keeps the voice-over track alone, `audio_mix` everything the video would
+    sound like.
+    """
+    started = time.monotonic()
+    ffmpeg = find_tool("ffmpeg", ffmpeg_dir)
+    if ffmpeg is None:
+        raise RenderError("FFmpeg was not found")
+    project = load_project(folder)
+    duration = timeline_duration(project)
+    if duration <= 0:
+        raise RenderError("the timeline is empty: assemble the video first")
+    stem, suffix = AUDIO_PRESETS[params.preset]
+    items = audio.audio_items(project, folder, params.sounds)
+    if stem is not None:
+        items = [item for item in items if item.stem == stem]
+    if not items:
+        raise RenderError(
+            "there is no voice-over on the timeline" if stem else "the timeline has no sound"
+        )
+    duck = ducking.points(ducking.speech_spans(project.timeline))
+    cache = folder / CACHE_DIR
+    cache.mkdir(parents=True, exist_ok=True)
+    name = safe_name(params.name or project.title)
+    out_dir = folder / RENDERS_DIR / name
+    out_dir.mkdir(parents=True, exist_ok=True)
+    mp3 = params.audio_format == "mp3"
+    out = out_dir / f"{name}{suffix}.{params.audio_format}"
+
+    mix_file = cache / f"mix_{params.preset}.flac"
+    tmp = out.with_name(f"{out.stem}.tmp{out.suffix}")
+    try:
+        measured = audio.mix(
+            ffmpeg, folder, items, duration, mix_file,
+            lambda f: report(0.85 * f, "audio"), stop, duck,
+        )  # fmt: skip
+        report(0.85, "loudness")
+        audio.encode_aac(ffmpeg, mix_file, tmp, 320, measured, pcm=not mp3, mp3=mp3)
+        try:
+            os.replace(tmp, out)
+        except PermissionError as exc:
+            raise RenderError(
+                f"{out.name} is open in another program: close it and export again"
+            ) from exc
+    finally:
+        mix_file.unlink(missing_ok=True)
+        tmp.unlink(missing_ok=True)
+
+    srt = to_srt(project)
+    srt_file = out.with_suffix(".srt")
+    if srt:
+        srt_file.write_text(srt, encoding="utf-8", newline="\n")
+    else:
+        srt_file.unlink(missing_ok=True)
+    graphic_sounds.keep_only(folder, set(params.sounds.values()))
+    return {
+        "path": out.relative_to(folder).as_posix(),
+        "absolute_path": str(out),
+        "preset": params.preset,
+        "encoder": "libmp3lame" if mp3 else "pcm_s24le",
+        "encoder_note": None,
+        "duration_us": duration,
+        "size_bytes": out.stat().st_size,
+        "parts": 0,
+        "reused_parts": 0,
+        "seconds": round(time.monotonic() - started, 1),
+        "subtitles_path": srt_file.relative_to(folder).as_posix() if srt else None,
+        "stems": [],
     }
 
 

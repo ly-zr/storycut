@@ -1,9 +1,9 @@
-import { Captions, Check, Replace } from "lucide-react";
+import { Captions, Check, CopyCheck, Replace } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Clip, MediaAsset, Track } from "../engine/types";
 import { clipLength } from "../lib/compositor";
 import { duckSettings, MAX_DEPTH_DB, MIN_DEPTH_DB } from "../lib/ducking";
-import { MAX_SPEED, MIN_SPEED, maxTransition, muteVideoSound, setDucking, setFades, setSpeed, setTrackDuck, setTransition, setVolume, sourceLimit } from "../lib/edit";
+import { applyToTrack, MAX_SPEED, MIN_SPEED, maxTransition, muteVideoSound, setDucking, setFades, setSpeed, setTrackDuck, setTransition, setVolume, sourceLimit } from "../lib/edit";
 import { isKenBurns } from "../lib/kenBurns";
 import { musicMarkOf } from "../lib/music";
 import { replaceable } from "../lib/library";
@@ -20,6 +20,7 @@ import { NumberField } from "./NumberField";
 import { ParallaxFields } from "./ParallaxFields";
 import { AnimateFields } from "./AnimateFields";
 import { RestoreFields } from "./RestoreFields";
+import { RevoicePanel } from "./RevoicePanel";
 import { SubtitleTextField } from "./SubtitlePanel";
 import { TransformPanel } from "./TransformPanel";
 
@@ -78,6 +79,7 @@ export function ClipInspector({ clips, fps }: { clips: { clip: Clip; track: Trac
         </button>
       )}
       {subtitles && single && <SubtitleTextField clip={clip} locked={locked} />}
+      {single && track.kind === "voice" && <RevoicePanel clip={clip} locked={locked} />}
       {graphics && <SuggestionNote clips={clips.map((c) => c.clip)} locked={locked} />}
       {graphics && single && <GraphicsFields clip={clip} locked={locked} />}
       {subtitles && (
@@ -169,6 +171,16 @@ export function ClipInspector({ clips, fps }: { clips: { clip: Clip; track: Trac
               <TransformPanel clips={clips.map((c) => c.clip)} />
               <FilterPanel clips={clips.map((c) => c.clip)} />
             </>
+          )}
+          {single && track.clips.length > 1 && (
+            <button
+              className="btn small"
+              title={t(PICTURE_KINDS.has(track.kind) ? "inspector.applyToTrackPictureHint" : "inspector.applyToTrackHint")}
+              onClick={() => edit("history.applyToTrack", (tl) => applyToTrack(tl, clip.id, limit))}
+            >
+              <CopyCheck size={13} />
+              {t("inspector.applyToTrack")}
+            </button>
           )}
         </div>
       )}
