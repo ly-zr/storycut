@@ -151,8 +151,46 @@ def test_chapter_prompt_numbers() -> None:
     prompt, words = writing.chapter_prompt(params)
     assert words == 20 * 145 // 4
     assert "chapter 1 of 4" in prompt and "hook" in prompt
-    assert writing.chapter_range(writing.Narration(duration_min=60)) == (11, 12)
-    assert writing.chapter_range(writing.Narration(duration_min=10)) == (3, 4)
+    assert writing.chapter_range(writing.Narration(duration_min=60)) == (19, 20)
+    assert writing.chapter_range(writing.Narration(duration_min=20)) == (7, 9)
+    assert writing.chapter_range(writing.Narration(duration_min=10)) == (3, 5)
+    assert writing.chapter_range(writing.Narration(duration_min=10, chapters=6)) == (6, 6)
+    assert writing.chapter_range(writing.Narration(format="short")) == (1, 1)
+    assert writing.chapter_values(writing.Narration(duration_min=20))["chapter_minutes"] == 2
+
+
+def test_chapter_prompt_context() -> None:
+    concept = {
+        "title": "Fall",
+        "hook": "The chain across the Horn",
+        "payoff": "An empire ends",
+        "chapters": [{"title": f"C{i}", "beats": [f"beat {i}"]} for i in range(4)],
+    }
+    params = {
+        "topic": {"title": "Constantinople"},
+        "narration": {"duration_min": 20},
+        "concept": concept,
+        "chapter_index": 2,
+        "earlier": ["The walls stood for a thousand years."],
+    }
+    prompt, words = writing.chapter_prompt(params)
+    assert "Already told in earlier chapters" in prompt
+    assert "1. C0: The walls stood" in prompt and "2. C1: beat 1" in prompt
+    assert 'The next chapter, "C3", opens with: beat 3' in prompt
+    assert "Hook of the video" not in prompt
+    assert f"{words * writing.OVERSHOOT_PERCENT // 100} words or a little more" in prompt
+    final, _ = writing.chapter_prompt({**params, "chapter_index": 3})
+    assert "Payoff of the video: An empire ends" in final and "The next chapter" not in final
+    first, _ = writing.chapter_prompt({**params, "chapter_index": 0})
+    assert "Hook of the video: The chain" in first and "Already told" not in first
+
+
+def test_strict_concepts_reject_too_few_chapters() -> None:
+    few = {"concepts": [{"title": "A", "chapters": [{"title": "x"}] * 3}]}
+    with pytest.raises(ValueError, match="at least 7"):
+        writing.strict_concepts(7, 9).model_validate(few)
+    many = {"concepts": [{"title": "A", "chapters": [{"title": "x"}] * 8}]}
+    assert writing.strict_concepts(7, 9).model_validate(many).concepts[0].title == "A"
 
 
 def test_measured_rate_sets_the_script_length() -> None:

@@ -17,12 +17,18 @@ from pydantic import BaseModel, Field, field_validator
 from ..jobs.models import JobPool
 from ..jobs.queue import JobContext, JobQueue
 from ..prompts import render
+from ..providers.base import ProviderError
 from ..providers.llm import LlmChain, Message
 from ..providers.llm.structured import generate_structured, manual_prompt_text, parse_manual
 from .genres import genre, script_lines
 
 LANGUAGE_NAMES = {"en": "English", "ru": "Russian", "es": "Spanish", "de": "German"}
 WORDS_PER_MINUTE = {"slow": 120, "medium": 145, "fast": 165}
+MIN_CHAPTERS = 3
+MAX_CHAPTERS = 20
+# The script asks for a little more text than planned: models write 20-40% short.
+OVERSHOOT_PERCENT = 110
+WORDS_PER_PARAGRAPH = 70
 
 
 # -- data -----------------------------------------------------------------------------------
@@ -54,6 +60,8 @@ class Narration(BaseModel):
     # The narrator's real speech rate (words per minute at the chosen speed), measured from
     # the voice; when given it replaces the rate of `pace` (older projects have none).
     words_per_minute: int | None = Field(None, ge=60, le=260)
+    # A chapter count the user chose in the wizard; none = from the duration.
+    chapters: int | None = Field(None, ge=MIN_CHAPTERS, le=MAX_CHAPTERS)
 
 
 class ConceptChapter(BaseModel):
@@ -65,7 +73,9 @@ class Concept(BaseModel):
     title: str = Field(min_length=1)
     logline: str = ""
     angle: str = ""
-    chapters: list[ConceptChapter] = Field(min_length=1, max_length=20)
+    hook: str = ""
+    payoff: str = ""
+    chapters: list[ConceptChapter] = Field(min_length=1, max_length=MAX_CHAPTERS)
 
 
 class TopicsAnswer(BaseModel):
@@ -144,12 +154,71 @@ SHORT_POSITION = (
 )
 
 
+def chapter_target(narration: Narration) -> int:
+    """About one chapter per 3 minutes, or the count the user chose (ADR 0096)."""
+    if narration.format == "short":
+        return 1
+    if narration.chapters:
+        return narration.chapters
+    # Integer math only, so the web engine gets the same numbers (no rounding differences).
+    return min(MAX_CHAPTERS, max(MIN_CHAPTERS, (narration.duration_min + 4) // 3))
+
+
 def chapter_range(narration: Narration) -> tuple[int, int]:
+    n = chapter_target(narration)
     if narration.format == "short":
         return 1, 1
-    # Integer math only, so the web engine gets the same numbers (no rounding differences).
-    n = min(12, max(3, (narration.duration_min + 2) // 5))
-    return max(3, n - 1), min(12, n + 1)
+    if narration.chapters:
+        return n, n
+    return max(MIN_CHAPTERS, n - 1), min(MAX_CHAPTERS, n + 1)
+
+
+def chapter_values(narration: Narration) -> dict[str, Any]:
+    """The chapter numbers every concept prompt is told."""
+    low, high = chapter_range(narration)
+    n = chapter_target(narration)
+    return {
+        "target_chapters": n,
+        "min_chapters": low,
+        "max_chapters": high,
+        "chapter_minutes": max(1, narration.duration_min // n),
+    }
+
+
+def concept_fits(concept: Concept, low: int, high: int) -> None:
+    count = len(concept.chapters)
+    if count < low:
+        raise ValueError(
+            f"the concept has {count} chapters, it needs at least {low}: "
+            "split chapters or add the parts of the story that are missing"
+        )
+    if count > high:
+        raise ValueError(f"the concept has {count} chapters, at most {high} are allowed")
+
+
+def strict_concepts(low: int, high: int) -> type[ConceptsAnswer]:
+    """ConceptsAnswer that rejects a wrong chapter count, so the model is asked again."""
+
+    class Strict(ConceptsAnswer):
+        @field_validator("concepts")
+        @classmethod
+        def _count(cls, value: list[Concept]) -> list[Concept]:
+            for concept in value:
+                concept_fits(concept, low, high)
+            return value
+
+    return Strict
+
+
+def strict_concept(low: int, high: int) -> type[ConceptAnswer]:
+    class Strict(ConceptAnswer):
+        @field_validator("concept")
+        @classmethod
+        def _count(cls, value: Concept) -> Concept:
+            concept_fits(value, low, high)
+            return value
+
+    return Strict
 
 
 def duration_line(narration: Narration) -> str:
@@ -238,20 +307,17 @@ def topics_prompt(params: dict[str, Any]) -> str:
 
 def concepts_prompt(params: dict[str, Any]) -> str:
     narration = Narration(**params.get("narration", {}))
-    low, high = chapter_range(narration)
     return render(
         "concepts",
         topic=topic_block(Topic(**params["topic"])),
         narration=narration_block(narration),
         count=min(6, max(1, int(params.get("count", 5)))),
-        min_chapters=low,
-        max_chapters=high,
+        **chapter_values(narration),
     )
 
 
 def refine_prompt(params: dict[str, Any]) -> str:
     narration = Narration(**params.get("narration", {}))
-    low, high = chapter_range(narration)
     instruction = str(params.get("instruction", "")).strip()
     if not instruction:
         raise ValueError("instruction is empty")
@@ -261,14 +327,12 @@ def refine_prompt(params: dict[str, Any]) -> str:
         narration=narration_block(narration),
         concept=concept_json(Concept(**params["concept"])),
         instruction=instruction,
-        min_chapters=low,
-        max_chapters=high,
+        **chapter_values(narration),
     )
 
 
 def merge_prompt(params: dict[str, Any]) -> str:
     narration = Narration(**params.get("narration", {}))
-    low, high = chapter_range(narration)
     a, b = (Concept(**c) for c in params["concepts"][:2])
     return render(
         "merge_concepts",
@@ -276,8 +340,7 @@ def merge_prompt(params: dict[str, Any]) -> str:
         narration=narration_block(narration),
         concept_a=concept_json(a),
         concept_b=concept_json(b),
-        min_chapters=low,
-        max_chapters=high,
+        **chapter_values(narration),
     )
 
 
@@ -308,9 +371,7 @@ def chapter_prompt(params: dict[str, Any]) -> tuple[str, int]:
             "End the chapter with a mini-climax or an open question that leads to the next one."
         )
     previous = str(params.get("previous_ending", "")).strip()
-    outline = "\n".join(
-        f"{i + 1}. {c.title}: " + "; ".join(c.beats) for i, c in enumerate(concept.chapters)
-    )
+    asked = words * OVERSHOOT_PERCENT // 100
     prompt = render(
         "chapter",
         topic=topic_block(Topic(**params["topic"])),
@@ -318,19 +379,72 @@ def chapter_prompt(params: dict[str, Any]) -> tuple[str, int]:
         title=concept.title,
         logline=concept.logline,
         angle=concept.angle,
-        outline=outline,
+        hook_payoff=hook_payoff(concept, index, total),
+        outline=outline_text(concept),
         number=index + 1,
         total=total,
         chapter_title=chapter.title,
         beats="\n".join(f"- {b}" for b in chapter.beats) or "- (free)",
-        target_words=words,
+        target_words=asked,
+        paragraphs=max(2, (asked + WORDS_PER_PARAGRAPH // 2) // WORDS_PER_PARAGRAPH),
         wpm=words_per_minute(narration),
+        language_name=language_name(str(params.get("language", "en"))),
         position=position,
+        earlier=earlier_block(concept, index, params.get("earlier")),
         previous=(
             f'The previous chapter ends with:\n"""\n{previous[-1500:]}\n"""\n' if previous else ""
         ),
+        next=next_block(concept, index),
     )
     return prompt, words
+
+
+def outline_text(concept: Concept) -> str:
+    return "\n".join(
+        f"{i + 1}. {c.title}: " + "; ".join(c.beats) for i, c in enumerate(concept.chapters)
+    )
+
+
+def hook_payoff(concept: Concept, index: int, total: int) -> str:
+    """The concept's hook for the opening and its payoff for the ending (older ones have none)."""
+    lines = []
+    if concept.hook and index == 0:
+        lines.append(f"Hook of the video: {concept.hook}")
+    if concept.payoff and (index == total - 1 or index == 0):
+        lines.append(f"Payoff of the video: {concept.payoff}")
+    return "\n".join(lines) + ("\n" if lines else "")
+
+
+EARLIER_CHARS = 600
+
+
+def earlier_block(concept: Concept, index: int, written: Any) -> str:
+    """What earlier chapters already told: their written gist, else their beats.
+
+    Chapters written in parallel have no text yet, so the beats stand in for it.
+    """
+    texts = [str(t).strip() for t in written] if isinstance(written, list) else []
+    lines = []
+    for i in range(index):
+        text = texts[i] if i < len(texts) else ""
+        gist = text[:EARLIER_CHARS] if text else "; ".join(concept.chapters[i].beats)
+        if gist:
+            lines.append(f"{i + 1}. {concept.chapters[i].title}: {gist}")
+    if not lines:
+        return ""
+    return "Already told in earlier chapters (do not repeat it):\n" + "\n".join(lines) + "\n"
+
+
+def next_block(concept: Concept, index: int) -> str:
+    """A bridge: the chapter's ending leads into what the next chapter opens with."""
+    if index + 1 >= len(concept.chapters):
+        return ""
+    after = concept.chapters[index + 1]
+    first = after.beats[0] if after.beats else after.title
+    return (
+        f'The next chapter, "{after.title}", opens with: {first}. '
+        "Lead towards it without telling it.\n"
+    )
 
 
 EXTEND_PARAGRAPHS_ANSWER = '{"paragraphs": ["first new paragraph", "..."]}'
@@ -387,9 +501,7 @@ def extend_prompt(params: dict[str, Any]) -> tuple[str, int]:
         title=concept.title,
         logline=concept.logline,
         angle=concept.angle,
-        outline="\n".join(
-            f"{i + 1}. {c.title}: " + "; ".join(c.beats) for i, c in enumerate(concept.chapters)
-        ),
+        outline=outline_text(concept),
         task=task,
         wpm=words_per_minute(narration),
         before=before[-1500:] or "(the beginning)",
@@ -462,6 +574,29 @@ async def ask[T: BaseModel](
     return await generate_structured(chain, msgs, model, **options)
 
 
+async def ask_counted[T: BaseModel](
+    chain: LlmChain,
+    ctx: JobContext,
+    msgs: list[Message],
+    strict: type[T],
+    lenient: type[T],
+    **options: Any,
+) -> tuple[T, str]:
+    """Asks with the chapter count checked; a model that never gets it right is not a failure.
+
+    A pasted (manual) answer is taken as it is.
+    """
+    if isinstance(ctx.params.get("manual_answer"), str):
+        return await ask(chain, ctx, msgs, lenient)
+    try:
+        return await generate_structured(chain, msgs, strict, **options)
+    except ProviderError as exc:
+        if exc.kind != "bad_response":
+            raise
+        ctx.progress(0.5, "the chapter count is off; taking the answer as it is")
+        return await generate_structured(chain, msgs, lenient, **options)
+
+
 # -- job handlers ---------------------------------------------------------------------------
 def make_handlers(chain: LlmChain) -> dict[str, Any]:
     def lang(ctx: JobContext) -> str:
@@ -480,7 +615,10 @@ def make_handlers(chain: LlmChain) -> dict[str, Any]:
         if (manual := manual_request(ctx, msgs)) is not None:
             return manual
         ctx.progress(0.05, "asking the text model")
-        answer, provider = await ask(chain, ctx, msgs, ConceptsAnswer, max_tokens=12000)
+        low, high = chapter_range(Narration(**ctx.params.get("narration", {})))
+        answer, provider = await ask_counted(
+            chain, ctx, msgs, strict_concepts(low, high), ConceptsAnswer, max_tokens=16000
+        )
         return {"concepts": [c.model_dump() for c in answer.concepts], "provider": provider}
 
     async def refine(ctx: JobContext) -> dict[str, Any]:
@@ -488,6 +626,7 @@ def make_handlers(chain: LlmChain) -> dict[str, Any]:
         if (manual := manual_request(ctx, msgs)) is not None:
             return manual
         ctx.progress(0.05, "asking the text model")
+        # The user may ask for another number of chapters here: no count check.
         answer, provider = await ask(chain, ctx, msgs, ConceptAnswer)
         return {"concept": answer.concept.model_dump(), "provider": provider}
 
@@ -496,7 +635,10 @@ def make_handlers(chain: LlmChain) -> dict[str, Any]:
         if (manual := manual_request(ctx, msgs)) is not None:
             return manual
         ctx.progress(0.05, "asking the text model")
-        answer, provider = await ask(chain, ctx, msgs, ConceptAnswer)
+        low, high = chapter_range(Narration(**ctx.params.get("narration", {})))
+        answer, provider = await ask_counted(
+            chain, ctx, msgs, strict_concept(low, high), ConceptAnswer
+        )
         return {"concept": answer.concept.model_dump(), "provider": provider}
 
     async def chapter(ctx: JobContext) -> dict[str, Any]:

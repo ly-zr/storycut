@@ -63,3 +63,38 @@ def test_bad_answers_are_explained() -> None:
         parse_manual("  ", ChapterAnswer, plain_paragraphs)
     with pytest.raises(ProviderError, match="not the expected JSON"):
         parse_manual("just words", ChapterAnswer)
+
+
+class ScriptedChain:
+    """Answers in turn; counts the calls."""
+
+    def __init__(self, answers: list[str]) -> None:
+        self.answers = answers
+        self.calls = 0
+
+    async def generate(self, *_: Any, **__: Any) -> tuple[str, str]:
+        self.calls += 1
+        return self.answers[min(self.calls, len(self.answers)) - 1], "fake"
+
+
+def concepts_json(chapters: int) -> str:
+    chapter = '{"title": "x", "beats": ["b"]}'
+    return '{"concepts": [{"title": "A", "chapters": [' + ",".join([chapter] * chapters) + "]}]}"
+
+
+def run_concepts(chain: ScriptedChain) -> dict[str, Any]:
+    handler = make_handlers(chain)["script.concepts"]  # type: ignore[arg-type]
+    params = {**PARAMS, "narration": {"duration_min": 20}}
+    return asyncio.run(handler(FakeCtx(params)))
+
+
+def test_concepts_ask_again_for_too_few_chapters() -> None:
+    chain = ScriptedChain([concepts_json(3), concepts_json(8)])
+    result = run_concepts(chain)
+    assert len(result["concepts"][0]["chapters"]) == 8 and chain.calls == 2
+
+
+def test_concepts_with_a_stubborn_model_are_still_taken() -> None:
+    chain = ScriptedChain([concepts_json(3)])
+    result = run_concepts(chain)
+    assert len(result["concepts"][0]["chapters"]) == 3 and chain.calls == 4

@@ -4,9 +4,10 @@
 
 import type { Concept, ConceptChapter, Narration, Topic } from "../../engine/types";
 import type { JobContext, JobHandler } from "../jobQueue";
+import { chapterTarget, MAX_CHAPTERS, MIN_CHAPTERS } from "../../lib/chapters";
 import { genreOf, scriptLines } from "../../lib/genres";
 import { render } from "../prompts";
-import { generateStructured, manualPromptText, parseManual, type GenerateOptions, type LlmChain, type Message, type Validator } from "../providers/llm";
+import { generateStructured, manualPromptText, parseManual, ProviderError, type GenerateOptions, type LlmChain, type Message, type Validator } from "../providers/llm";
 
 export const LANGUAGE_NAMES: Record<string, string> = {
   en: "English",
@@ -15,6 +16,10 @@ export const LANGUAGE_NAMES: Record<string, string> = {
   de: "German",
 };
 export const WORDS_PER_MINUTE = { slow: 120, medium: 145, fast: 165 } as const;
+/** The script asks for a little more text than planned: models write 20-40% short. */
+export const OVERSHOOT_PERCENT = 110;
+const WORDS_PER_PARAGRAPH = 70;
+const EARLIER_CHARS = 600;
 
 export const DEFAULT_NARRATION: Narration = {
   genre: "documentary",
@@ -64,6 +69,9 @@ export function toNarration(value: unknown): Narration {
   const rate = v.words_per_minute == null ? null : Number(v.words_per_minute);
   if (rate !== null && (!Number.isInteger(rate) || rate < 60 || rate > 260)) throw new Error("words_per_minute: 60–260");
   if (!Number.isInteger(seconds) || seconds < 15 || seconds > 90) throw new Error("duration_s: 15–90");
+  const chapters = v.chapters == null ? null : Number(v.chapters);
+  if (chapters !== null && (!Number.isInteger(chapters) || chapters < MIN_CHAPTERS || chapters > MAX_CHAPTERS))
+    throw new Error(`chapters: ${MIN_CHAPTERS}–${MAX_CHAPTERS}`);
   return {
     ...(v.format === "short" ? { format: "short" as const, duration_s: seconds } : {}),
     genre: str(v.genre ?? DEFAULT_NARRATION.genre),
@@ -73,6 +81,7 @@ export function toNarration(value: unknown): Narration {
     audience: str(v.audience ?? DEFAULT_NARRATION.audience),
     duration_min: duration,
     ...(rate ? { words_per_minute: rate } : {}),
+    ...(chapters ? { chapters } : {}),
   };
 }
 
@@ -84,11 +93,13 @@ function toChapter(value: unknown): ConceptChapter {
 export function toConcept(value: unknown): Concept {
   if (!isObj(value) || !str(value.title).trim()) throw new Error("concept: title is required");
   const chapters = list(value.chapters, "concept.chapters");
-  if (chapters.length > 20) throw new Error("concept.chapters: at most 20");
+  if (chapters.length > MAX_CHAPTERS) throw new Error(`concept.chapters: at most ${MAX_CHAPTERS}`);
   return {
     title: str(value.title),
     logline: str(value.logline),
     angle: str(value.angle),
+    hook: str(value.hook),
+    payoff: str(value.payoff),
     chapters: chapters.map(toChapter),
   };
 }
@@ -96,6 +107,17 @@ export function toConcept(value: unknown): Concept {
 const topicsAnswer = (v: unknown) => list(isObj(v) ? v.topics : undefined, "topics").map(toTopic);
 const conceptsAnswer = (v: unknown) => list(isObj(v) ? v.concepts : undefined, "concepts").map(toConcept);
 const conceptAnswer = (v: unknown) => toConcept(isObj(v) ? v.concept : undefined);
+
+function conceptFits(concept: Concept, low: number, high: number): Concept {
+  const count = concept.chapters.length;
+  if (count < low)
+    throw new Error(`the concept has ${count} chapters, it needs at least ${low}: split chapters or add the parts of the story that are missing`);
+  if (count > high) throw new Error(`the concept has ${count} chapters, at most ${high} are allowed`);
+  return concept;
+}
+/** Rejects a wrong chapter count, so the model is asked again. */
+export const strictConcepts = (low: number, high: number) => (v: unknown) => conceptsAnswer(v).map((c) => conceptFits(c, low, high));
+const strictConcept = (low: number, high: number) => (v: unknown) => conceptFits(conceptAnswer(v), low, high);
 function chapterAnswer(v: unknown): string[] {
   const paragraphs = list(isObj(v) ? v.paragraphs : undefined, "paragraphs")
     .map((p) => str(p).trim())
@@ -144,11 +166,11 @@ const SHORT_POSITION =
   "This is the whole Short: open with the hook in the first sentence, keep every sentence " +
   "short and new, and let the last sentence lead back into the first so the video loops.";
 
-/** Integer math only, so both engines get the same numbers. */
 export function chapterRange(n: Narration): [number, number] {
+  const count = chapterTarget(n);
   if (isShort(n)) return [1, 1];
-  const count = Math.min(12, Math.max(3, Math.floor((n.duration_min + 2) / 5)));
-  return [Math.max(3, count - 1), Math.min(12, count + 1)];
+  if (n.chapters) return [count, count];
+  return [Math.max(MIN_CHAPTERS, count - 1), Math.min(MAX_CHAPTERS, count + 1)];
 }
 
 const words = (s: string) => s.replace(/_/g, " ");
@@ -220,8 +242,10 @@ function common(params: Params) {
     values: {
       topic: topicBlock(toTopic(params.topic)),
       narration: narrationBlock(narration),
+      target_chapters: chapterTarget(narration),
       min_chapters: low,
       max_chapters: high,
+      chapter_minutes: Math.max(1, Math.floor(narration.duration_min / chapterTarget(narration))),
     },
   };
 }
@@ -250,6 +274,37 @@ export function mergePrompt(params: Params): string {
   });
 }
 
+const outlineText = (concept: Concept): string =>
+  concept.chapters.map((c, i) => `${i + 1}. ${c.title}: ${c.beats.join("; ")}`).join("\n");
+
+/** The concept's hook for the opening and its payoff for the ending (older ones have none). */
+function hookPayoff(concept: Concept, index: number, total: number): string {
+  const lines: string[] = [];
+  if (concept.hook && index === 0) lines.push(`Hook of the video: ${concept.hook}`);
+  if (concept.payoff && (index === total - 1 || index === 0)) lines.push(`Payoff of the video: ${concept.payoff}`);
+  return lines.length ? `${lines.join("\n")}\n` : "";
+}
+
+/** What earlier chapters already told: their written gist, else their beats (parallel writing). */
+function earlierBlock(concept: Concept, index: number, written: unknown): string {
+  const texts = Array.isArray(written) ? written.map((t) => str(t).trim()) : [];
+  const lines: string[] = [];
+  for (let i = 0; i < index; i++) {
+    const text = texts[i] ?? "";
+    const gist = text ? text.slice(0, EARLIER_CHARS) : concept.chapters[i]!.beats.join("; ");
+    if (gist) lines.push(`${i + 1}. ${concept.chapters[i]!.title}: ${gist}`);
+  }
+  return lines.length ? `Already told in earlier chapters (do not repeat it):\n${lines.join("\n")}\n` : "";
+}
+
+/** A bridge: the chapter's ending leads into what the next chapter opens with. */
+function nextBlock(concept: Concept, index: number): string {
+  const after = concept.chapters[index + 1];
+  if (!after) return "";
+  const first = after.beats[0] ?? after.title;
+  return `The next chapter, "${after.title}", opens with: ${first}. Lead towards it without telling it.\n`;
+}
+
 export function chapterPrompt(params: Params): [string, number] {
   const { narration, values } = common(params);
   const concept = toConcept(params.concept);
@@ -268,21 +323,27 @@ export function chapterPrompt(params: Params): [string, number] {
           "memorable ending."
         : "End the chapter with a mini-climax or an open question that leads to the next one.";
   const previous = str(params.previous_ending).trim();
+  const asked = Math.floor((target * OVERSHOOT_PERCENT) / 100);
   const prompt = render("chapter", {
     topic: values.topic,
     narration: values.narration,
     title: concept.title,
     logline: concept.logline,
     angle: concept.angle,
-    outline: concept.chapters.map((c, i) => `${i + 1}. ${c.title}: ${c.beats.join("; ")}`).join("\n"),
+    hook_payoff: hookPayoff(concept, index, total),
+    outline: outlineText(concept),
     number: index + 1,
     total,
     chapter_title: chapter.title,
     beats: chapter.beats.map((b) => `- ${b}`).join("\n") || "- (free)",
-    target_words: target,
+    target_words: asked,
+    paragraphs: Math.max(2, Math.floor((asked + Math.floor(WORDS_PER_PARAGRAPH / 2)) / WORDS_PER_PARAGRAPH)),
     wpm: wordsPerMinute(narration),
+    language_name: languageName(str(params.language || "en")),
     position,
+    earlier: earlierBlock(concept, index, params.earlier),
     previous: previous ? `The previous chapter ends with:\n"""\n${previous.slice(-1500)}\n"""\n` : "",
+    next: nextBlock(concept, index),
   });
   return [prompt, target];
 }
@@ -333,7 +394,7 @@ export function extendPrompt(params: Params): [string, number] {
     title: concept.title,
     logline: concept.logline,
     angle: concept.angle,
-    outline: concept.chapters.map((c, i) => `${i + 1}. ${c.title}: ${c.beats.join("; ")}`).join("\n"),
+    outline: outlineText(concept),
     task,
     wpm: wordsPerMinute(narration),
     before: before.slice(-1500) || "(the beginning)",
@@ -398,6 +459,25 @@ async function ask<T>(
   return generateStructured(chain, msgs, validate, { ...options, signal: ctx.signal });
 }
 
+/** Asks with the chapter count checked; a model that never gets it right is not a failure. */
+async function askCounted<T>(
+  chain: LlmChain,
+  ctx: JobContext,
+  msgs: Message[],
+  strict: Validator<T>,
+  lenient: Validator<T>,
+  options: GenerateOptions = {},
+): Promise<[T, string]> {
+  if (typeof ctx.params.manual_answer === "string") return ask(chain, ctx, msgs, lenient);
+  try {
+    return await generateStructured(chain, msgs, strict, { ...options, signal: ctx.signal });
+  } catch (e) {
+    if (!(e instanceof ProviderError) || e.kind !== "bad_response") throw e;
+    ctx.progress(0.5, "the chapter count is off; taking the answer as it is");
+    return generateStructured(chain, msgs, lenient, { ...options, signal: ctx.signal });
+  }
+}
+
 // -- job handlers ---------------------------------------------------------------------------
 const lang = (ctx: JobContext) => str(ctx.params.language || "en");
 
@@ -416,7 +496,8 @@ export function writingHandlers(chain: LlmChain): Record<string, JobHandler> {
       const manual = manualRequest(ctx, msgs);
       if (manual) return manual;
       ctx.progress(0.05, "asking the text model");
-      const [concepts, provider] = await ask(chain, ctx, msgs, conceptsAnswer, { maxTokens: 12000 });
+      const [low, high] = chapterRange(toNarration(ctx.params.narration));
+      const [concepts, provider] = await askCounted(chain, ctx, msgs, strictConcepts(low, high), conceptsAnswer, { maxTokens: 16000 });
       return { concepts, provider };
     },
     "script.refine_concept": async (ctx) => {
@@ -432,7 +513,7 @@ export function writingHandlers(chain: LlmChain): Record<string, JobHandler> {
       const manual = manualRequest(ctx, msgs);
       if (manual) return manual;
       ctx.progress(0.05, "asking the text model");
-      const [concept, provider] = await ask(chain, ctx, msgs, conceptAnswer);
+      const [concept, provider] = await askCounted(chain, ctx, msgs, strictConcept(...chapterRange(toNarration(ctx.params.narration))), conceptAnswer);
       return { concept, provider };
     },
     "script.chapter": async (ctx) => {

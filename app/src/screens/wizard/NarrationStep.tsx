@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { LANGUAGES, type Language, type Narration } from "../../engine/types";
+import { CHAPTER_CHOICES, chapterTarget } from "../../lib/chapters";
 import { genreOf, genreTheme, narrationWithGenre } from "../../lib/genres";
 import { isShort, NARRATION_OPTIONS, narrationOf, narrationRate, narrationWords, SHORT_GENRES, SHORT_SECONDS, SHORT_SHOT_LENGTHS, withBrief } from "../../lib/wizard";
 import { voiceRate } from "../../lib/voiceRate";
@@ -100,6 +101,22 @@ export function NarrationStep() {
             value={narration.duration_min}
             onChange={(e) => set({ duration_min: Number(e.target.value) })}
           />
+        </label>
+      )}
+      {!short && (
+        <label className="field" title={t("narration.chaptersHint")}>
+          <span>{t("narration.chapters")}</span>
+          <select
+            value={narration.chapters ?? ""}
+            onChange={(e) => set({ chapters: e.target.value ? Number(e.target.value) : undefined })}
+          >
+            <option value="">{t("narration.chaptersAuto", { count: chapterTarget({ ...narration, chapters: undefined }) })}</option>
+            {CHAPTER_CHOICES.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
         </label>
       )}
       <label className="row" title={t("narration.noGraphicsHint")}>
