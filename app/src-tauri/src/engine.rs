@@ -111,9 +111,10 @@ fn resolve_plan(app: &AppHandle) -> Result<LaunchPlan, String> {
     let resources = dunce::simplified(&resources).to_path_buf();
     // FFmpeg is not bundled (ADR 0097): the installer puts it into the data folder once, so
     // updates do not ship it again. Installs from before 0.10.2 still have it in resources.
+    let ffmpeg_exe = if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" };
     let ffmpeg_dir = [data_dir.join("ffmpeg"), resources.join("ffmpeg")]
         .into_iter()
-        .find(|dir| dir.join(if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" }).is_file());
+        .find(|dir| dir.join(ffmpeg_exe).is_file());
     Ok(LaunchPlan {
         uv: bundled_uv,
         engine_dir: resources.join("engine"),
