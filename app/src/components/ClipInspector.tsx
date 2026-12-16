@@ -15,6 +15,7 @@ import { useProject } from "../state/projectStore";
 import { ClipCandidates } from "./ClipCandidates";
 import { FilterPanel } from "./FilterPanel";
 import { GraphicsFields } from "./GraphicsFields";
+import { MotionFields } from "./MotionFields";
 import { MusicChoice } from "./MusicChoice";
 import { NumberField } from "./NumberField";
 import { ParallaxFields } from "./ParallaxFields";
@@ -163,6 +164,7 @@ export function ClipInspector({ clips, fps }: { clips: { clip: Clip; track: Trac
               )}
             </>
           )}
+          {clips.every((c) => PICTURE_KINDS.has(c.track.kind)) && <MotionFields clips={clips} locked={locked} />}
           {single && PICTURE_KINDS.has(track.kind) && <RestoreFields clip={clip} locked={locked} />}
           {single && PICTURE_KINDS.has(track.kind) && <ParallaxFields clip={clip} locked={locked} />}
           {single && PICTURE_KINDS.has(track.kind) && <AnimateFields clip={clip} locked={locked} />}

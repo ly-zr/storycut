@@ -1,0 +1,152 @@
+import { Shuffle } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import type { Clip, Track } from "../engine/types";
+import { isShortProject } from "../lib/frame";
+import { EASINGS, MOTION_STRENGTHS, PICKABLE_PATTERNS, type Easing, type KenBurnsPattern, type Viewpoint } from "../lib/kenBurns";
+import { hasEditableMotion, motionOf, reshuffleMotion, setMotion, setMotionFrames, shared, type MotionChange } from "../lib/motionEdit";
+import { useProject } from "../state/projectStore";
+import { NumberField } from "./NumberField";
+
+const percent = (v: number) => Math.round(v * 1000) / 10;
+
+/** Motion of the selected pictures, set by hand (roadmap 2026-12-16). */
+export function MotionFields({ clips, locked }: { clips: { clip: Clip; track: Track }[]; locked: boolean }) {
+  const { t } = useTranslation();
+  const project = useProject((s) => s.project)!;
+  const edit = useProject((s) => s.edit);
+  const pictures = clips.filter((c) => hasEditableMotion(c.clip, c.track, project.assets));
+  if (!pictures.length) return null;
+  const ids = new Set(pictures.map((c) => c.clip.id));
+  const motions = pictures.map((c) => motionOf(c.clip));
+  const options = { resolution: project.settings.resolution, lively: isShortProject(project) };
+  const pattern = shared(motions.map((m) => m?.pattern ?? ""));
+  const strength = shared(motions.map((m) => m?.strength ?? 1));
+  const easing = shared(motions.map((m) => m?.easing ?? "linear"));
+  const focus = shared(motions.map((m) => m?.focus ?? null));
+  const custom = pattern === "custom";
+  const single = pictures.length === 1 ? motions[0] : null;
+
+  const change = (c: MotionChange) => edit("history.motion", (tl) => setMotion(tl, ids, c, project.assets, options));
+  const frames = (from: Viewpoint, to: Viewpoint) =>
+    edit("history.motion", (tl) => setMotionFrames(tl, pictures[0]!.clip.id, from, to, project.assets));
+
+  return (
+    <div className="inspector-field motion-fields">
+      <span className="faint small">{t("kenBurns.title")}</span>
+      <label className="inspector-field">
+        <span className="faint small">{t("kenBurns.pattern")}</span>
+        <select
+          className="select small"
+          disabled={locked}
+          value={pattern ?? ""}
+          onChange={(e) => e.target.value && change({ pattern: e.target.value as KenBurnsPattern })}
+        >
+          {pattern === undefined && <option value="">{t("kenBurns.mixed")}</option>}
+          {pattern === "" && <option value="">{t("kenBurns.none")}</option>}
+          {PICKABLE_PATTERNS.map((p) => (
+            <option key={p} value={p}>
+              {t(`inspector.patterns.${p}`)}
+            </option>
+          ))}
+          {custom && <option value="custom">{t("inspector.patterns.custom")}</option>}
+        </select>
+      </label>
+      <label className="inspector-field">
+        <span className="faint small">{t("kenBurns.strength")}</span>
+        <select
+          className="select small"
+          disabled={locked || custom}
+          value={strength === undefined ? "" : String(strength)}
+          onChange={(e) => e.target.value && change({ strength: Number(e.target.value) })}
+        >
+          {strength === undefined && <option value="">{t("kenBurns.mixed")}</option>}
+          {MOTION_STRENGTHS.map((s) => (
+            <option key={s} value={String(s)}>
+              {t(`kenBurns.strengths.${String(s).replace(".", "_")}`)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="inspector-field">
+        <span className="faint small">{t("kenBurns.easing")}</span>
+        <select
+          className="select small"
+          disabled={locked}
+          value={easing ?? ""}
+          onChange={(e) => e.target.value && change({ easing: e.target.value as Easing })}
+        >
+          {easing === undefined && <option value="">{t("kenBurns.mixed")}</option>}
+          {EASINGS.map((x) => (
+            <option key={x} value={x}>
+              {t(`kenBurns.easings.${x}`)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {!custom && (
+        <div className="inspector-field">
+          <span className="faint small" title={t("kenBurns.focusHint")}>
+            {t("kenBurns.focus")}
+          </span>
+          <div className="row">
+            <NumberField
+              value={focus ? percent(focus.cx) : 50}
+              step={5}
+              min={0}
+              max={100}
+              suffix="% X"
+              onCommit={(v) => change({ focus: { cx: v / 100, cy: focus?.cy ?? 0.5 } })}
+            />
+            <NumberField
+              value={focus ? percent(focus.cy) : 50}
+              step={5}
+              min={0}
+              max={100}
+              suffix="% Y"
+              onCommit={(v) => change({ focus: { cx: focus?.cx ?? 0.5, cy: v / 100 } })}
+            />
+          </div>
+          {focus ? (
+            <button className="btn link small" disabled={locked} onClick={() => change({ focus: null })}>
+              {t("kenBurns.focusAuto")}
+            </button>
+          ) : (
+            <span className="faint small">{t("kenBurns.focusIsAuto")}</span>
+          )}
+        </div>
+      )}
+      <button
+        className="btn small"
+        disabled={locked}
+        title={t("kenBurns.reshuffleHint")}
+        onClick={() => edit("history.motion", (tl) => reshuffleMotion(tl, ids, project.assets, options, String(Date.now())))}
+      >
+        <Shuffle size={13} />
+        {t("kenBurns.reshuffle")}
+      </button>
+      {single && (
+        <details className="motion-frames">
+          <summary className="small">{t("kenBurns.frames")}</summary>
+          {(["from", "to"] as const).map((end) => {
+            const view = single[end];
+            const set = (patch: Partial<Viewpoint>) => {
+              const next = { ...view, ...patch };
+              frames(end === "from" ? next : single.from, end === "to" ? next : single.to);
+            };
+            return (
+              <div key={end} className="inspector-field">
+                <span className="faint small">{t(`kenBurns.${end}`)}</span>
+                <div className="row">
+                  <NumberField value={Math.round(view.zoom * 100)} step={5} min={100} max={400} suffix="%" onCommit={(v) => set({ zoom: v / 100 })} />
+                  <NumberField value={percent(view.cx)} step={5} min={0} max={100} suffix="% X" onCommit={(v) => set({ cx: v / 100 })} />
+                  <NumberField value={percent(view.cy)} step={5} min={0} max={100} suffix="% Y" onCommit={(v) => set({ cy: v / 100 })} />
+                </div>
+              </div>
+            );
+          })}
+          <p className="faint small">{t("kenBurns.framesHint")}</p>
+        </details>
+      )}
+    </div>
+  );
+}

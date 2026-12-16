@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import type { Clip, Project, Timeline, Track, TrackKind } from "../engine/types";
+import { clipEnd } from "./compositor";
+import { chooseMotion, type KenBurnsMotion } from "./kenBurns";
+import { motionOf, reshuffleMotion, setMotion, setMotionFrames, shared } from "./motionEdit";
+
+const S = 1_000_000;
+const OPTIONS = { resolution: [1920, 1080] as [number, number] };
+
+function clip(id: string, assetId: string, start: number, motion: KenBurnsMotion | null): Clip {
+  return {
+    id,
+    asset_id: assetId,
+    template_id: null,
+    start_us: start,
+    in_us: 0,
+    out_us: 6 * S,
+    speed: 1,
+    transform: { scale: 1, x: 0, y: 0, rotation: 0, crop: [0, 0, 0, 0] },
+    motion: motion as unknown as Clip["motion"],
+    opacity: 1,
+    fade_in_us: 0,
+    fade_out_us: 0,
+    filters: [],
+    transition_in: null,
+    audio: null,
+    params: {},
+  };
+}
+
+const track = (id: string, kind: TrackKind, clips: Clip[]): Track => ({ id, kind, name: "", muted: false, locked: false, hidden: false, volume_db: 0, clips });
+const timeline = (...tracks: Track[]): Timeline => ({ duration_us: Math.max(0, ...tracks.flatMap((t) => t.clips.map(clipEnd))), tracks, markers: [] });
+const assets = {
+  img: { id: "img", kind: "image", path: "a.jpg", width: 1920, height: 1080 },
+  vid: { id: "vid", kind: "video", path: "b.mp4", width: 1920, height: 1080 },
+} as unknown as Project["assets"];
+
+const start = chooseMotion("x", 6 * S, 1920, 1080, 16 / 9, { previous: null, lastZoom: "zoom_out" });
+const tl = () => timeline(track("m", "main_video", [clip("a", "img", 0, start), clip("b", "img", 6 * S, start), clip("v", "vid", 12 * S, null)]));
+const motion = (t: Timeline, id: string) => motionOf(t.tracks[0]!.clips.find((c) => c.id === id)!)!;
+
+describe("setMotion", () => {
+  it("rebuilds the pattern of every selected picture and leaves videos alone", () => {
+    const out = setMotion(tl(), new Set(["a", "b", "v"]), { pattern: "pan_left" }, assets, OPTIONS)!;
+    expect(motion(out, "a").pattern).toBe("pan_left");
+    expect(motion(out, "b").pattern).toBe("pan_left");
+    expect(out.tracks[0]!.clips[2]!.motion).toBeNull();
+  });
+
+  it("keeps strength, focus and easing when the pattern changes", () => {
+    let out = setMotion(tl(), new Set(["a"]), { strength: 2, focus: { cx: 0.3, cy: 0.6 }, easing: "ease" }, assets, OPTIONS)!;
+    out = setMotion(out, new Set(["a"]), { pattern: "zoom_in" }, assets, OPTIONS)!;
+    expect(motion(out, "a")).toMatchObject({ pattern: "zoom_in", strength: 2, focus: { cx: 0.3, cy: 0.6 }, easing: "ease" });
+    out = setMotion(out, new Set(["a"]), { focus: null }, assets, OPTIONS)!;
+    expect(motion(out, "a").focus).toBeUndefined();
+  });
+
+  it("changes only the easing of own frames", () => {
+    const own = setMotionFrames(tl(), "a", { zoom: 1, cx: 0.2, cy: 0.5 }, { zoom: 1.3, cx: 0.7, cy: 0.4 }, assets)!;
+    const out = setMotion(own, new Set(["a"]), { easing: "ease" }, assets, OPTIONS)!;
+    expect(motion(out, "a")).toMatchObject({ pattern: "custom", easing: "ease", from: { cx: 0.2 }, to: { zoom: 1.3 } });
+  });
+});
+
+describe("setMotionFrames", () => {
+  it("clamps the frames and never leaves the picture static", () => {
+    const out = setMotionFrames(tl(), "a", { zoom: 0.5, cx: -1, cy: 2 }, { zoom: 0.5, cx: -1, cy: 2 }, assets)!;
+    const m = motion(out, "a");
+    expect(m.from).toEqual({ zoom: 1, cx: 0, cy: 1 });
+    expect(m.to.zoom).toBeGreaterThan(1.05);
+  });
+});
+
+describe("reshuffleMotion", () => {
+  it("picks another pattern than the current one", () => {
+    for (let i = 0; i < 10; i++) {
+      const out = reshuffleMotion(tl(), new Set(["a"]), assets, OPTIONS, String(i))!;
+      expect(motion(out, "a").pattern).not.toBe(start.pattern);
+    }
+  });
+});
+
+describe("shared", () => {
+  it("gives the common value or undefined", () => {
+    expect(shared([1, 1])).toBe(1);
+    expect(shared([1, 2])).toBeUndefined();
+  });
+});

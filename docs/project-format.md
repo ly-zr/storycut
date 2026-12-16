@@ -304,10 +304,12 @@ Clip {
                                 // prompt, seed, model, size, boomerang? } (ADR 0061, 0062)
 }
 MotionKenBurns {
-  "type": "ken_burns", "pattern": "zoom_in|zoom_out|pan_left|pan_right|pan_up|pan_down|drift",
+  "type": "ken_burns",
+  "pattern": "zoom_in|zoom_out|pan_left|pan_right|pan_up|pan_down|diagonal|pan_zoom|drift|custom",
   "from": { "zoom": 1.0, "cx": 0.5, "cy": 0.5 },   // окно 16:9; zoom 1 = cover, центр в долях картинки
   "to":   { "zoom": 1.18, "cx": 0.38, "cy": 0.4 },
-  "easing": "linear"
+  "easing": "linear|ease",                         // ease — плавный разгон и торможение (ADR 0102)
+  "strength"?: 1.5, "focus"?: { "cx": 0.3, "cy": 0.6 }  // заданы вручную в инспекторе
 }
 ```
 

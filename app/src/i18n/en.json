@@ -272,6 +272,7 @@
     "preflightCpu": "Chatterbox runs on the processor (CPU), not on the graphics card: voice-over will be 10–30 times slower.\n\nHow to switch it to the GPU: Settings → AI providers → Chatterbox → Check.\n\nStart the voice-over anyway?"
   },
   "history": {
+    "motion": "Picture motion",
     "applyToTrack": "Apply to the whole track",
     "beatCuts": "Cuts on the beat",
     "assembly": "Auto assembly",
@@ -961,6 +962,34 @@
     "unchanged": "The stress marks have not changed: the voice reads the fragment the same way, though the intonation may differ.",
     "start": "Re-voice",
     "working": "Voicing…"
+  },
+  "kenBurns": {
+    "title": "Picture motion",
+    "pattern": "Pattern",
+    "strength": "Strength",
+    "easing": "Pace",
+    "mixed": "— mixed —",
+    "none": "— none —",
+    "strengths": {
+      "0_5": "Gentle",
+      "1": "Normal",
+      "1_5": "Stronger",
+      "2": "Strong"
+    },
+    "easings": {
+      "linear": "Even",
+      "ease": "Soft start and stop"
+    },
+    "focus": "Focus point",
+    "focusHint": "Where the camera moves in; for pans, the height it travels at",
+    "focusAuto": "Pick the point automatically",
+    "focusIsAuto": "The point is picked automatically",
+    "reshuffle": "Pick again",
+    "reshuffleHint": "Choose another motion for the selected pictures",
+    "frames": "Start and end frames",
+    "from": "Start: zoom, X, Y",
+    "to": "End: zoom, X, Y",
+    "framesHint": "Zoom 100% shows the whole picture; X and Y are the centre of the frame on the picture."
   },
   "inspector": {
     "applyToTrack": "Apply to the whole track",
