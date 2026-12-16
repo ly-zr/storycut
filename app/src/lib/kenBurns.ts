@@ -19,15 +19,32 @@ export type KenBurnsPattern =
   | "pan_right"
   | "pan_up"
   | "pan_down"
-  | "drift";
+  | "diagonal"
+  | "pan_zoom"
+  | "drift"
+  /** Start and end frames set by hand in the inspector. */
+  | "custom";
+
+/** Speed curve of a motion: even, or a soft start and stop (ease in and out). */
+export type Easing = "linear" | "ease";
+export const EASINGS: Easing[] = ["linear", "ease"];
 
 export interface KenBurnsMotion {
   type: "ken_burns";
   pattern: KenBurnsPattern;
   from: Viewpoint;
   to: Viewpoint;
-  /** Speed curve over the clip; linear keeps the motion going through transitions. */
-  easing: "linear";
+  /** Speed curve over the clip; linear (the default) keeps the motion going through transitions. */
+  easing: Easing;
+  /** Set in the inspector: the strength and focus the motion was built with. */
+  strength?: number;
+  focus?: { cx: number; cy: number };
+}
+
+/** Share of the motion done at `k` (0..1): even, or smoothstep for a soft start and stop. */
+export function eased(easing: string | undefined, k: number): number {
+  const t = clamp(k, 0, 1);
+  return easing === "ease" ? t * t * (3 - 2 * t) : t;
 }
 
 export interface Rect {
@@ -65,9 +82,9 @@ export function viewRect(view: Viewpoint, srcW: number, srcH: number, outAspect:
   return { x, y, w, h };
 }
 
-/** The window at `t` (0..1 of the clip). Zoom and centre move linearly. */
+/** The window at `t` (0..1 of the clip). Zoom and centre move along the motion's easing. */
 export function motionRect(motion: KenBurnsMotion, t: number, srcW: number, srcH: number, outAspect: number): Rect {
-  const k = clamp(t, 0, 1);
+  const k = eased(motion.easing, t);
   const lerp = (a: number, b: number) => a + (b - a) * k;
   return viewRect(
     { zoom: lerp(motion.from.zoom, motion.to.zoom), cx: lerp(motion.from.cx, motion.to.cx), cy: lerp(motion.from.cy, motion.to.cy) },
@@ -136,6 +153,159 @@ export interface MotionContext {
   lively?: boolean;
 }
 
+/** What the inspector lets one set by hand; everything else follows from the picture. */
+export interface MotionSpec {
+  pattern: KenBurnsPattern;
+  /** 1 = the usual amount; 0.5 calmer, 2 twice as much. */
+  strength?: number;
+  /** The point the camera moves towards (zooms) or keeps level with (pans), 0..1. */
+  focus?: { cx: number; cy: number };
+  easing?: Easing;
+  /** A Short: stronger motion. */
+  lively?: boolean;
+}
+
+/** Strengths offered in the inspector. */
+export const MOTION_STRENGTHS = [0.5, 1, 1.5, 2] as const;
+/** Patterns one can pick in the inspector ("custom" comes from editing the frames). */
+export const PICKABLE_PATTERNS: KenBurnsPattern[] = [
+  "zoom_in",
+  "zoom_out",
+  "pan_left",
+  "pan_right",
+  "pan_up",
+  "pan_down",
+  "diagonal",
+  "pan_zoom",
+  "drift",
+];
+
+/** The least zoom that gives a window of the output's shape `travel` room along each axis. */
+function zoomForTravel(srcW: number, srcH: number, outAspect: number, x: boolean, y: boolean): number {
+  const coverW = coverWidth(srcW, srcH, outAspect);
+  const coverH = coverW / outAspect;
+  const room = 1 + 2 * MIN_TRAVEL;
+  return Math.max(1, x ? (coverW * room) / srcW : 1, y ? (coverH * room) / srcH : 1);
+}
+
+/** The reachable centres of a window at `zoom` along x and y. */
+function ranges(zoom: number, srcW: number, srcH: number, outAspect: number): { x: [number, number]; y: [number, number] } {
+  const w = coverWidth(srcW, srcH, outAspect) / zoom;
+  return { x: centreRange(w, srcW), y: centreRange(w / outAspect, srcH) };
+}
+
+/**
+ * A part of [lo, hi] of `share` of its length, as close to `around` as fits, never shorter
+ * than `least` (a calm pan still travels).
+ */
+function span([lo, hi]: [number, number], share: number, around: number, least = 0): [number, number] {
+  const len = Math.min(hi - lo, Math.max((hi - lo) * clamp(share, 0, 1), least));
+  const start = clamp(around - len / 2, lo, hi - len);
+  return [start, start + len];
+}
+
+/**
+ * Builds the motion of a pattern for a picture: the same formulas serve the automatic choice
+ * and the inspector, so a hand-picked "pan left" moves exactly like an automatic one.
+ * `random` decides only what the spec leaves open (the focus, a pan's height, a diagonal's
+ * corner).
+ */
+export function buildMotion(
+  spec: MotionSpec,
+  durationUs: number,
+  srcW: number,
+  srcH: number,
+  outAspect: number,
+  random: () => number = () => 0.5,
+): KenBurnsMotion {
+  const strength = clamp(spec.strength ?? 1, 0.25, 3);
+  const easing: Easing = spec.easing ?? "linear";
+  const extra = { easing, ...(spec.strength !== undefined && spec.strength !== 1 ? { strength } : {}), ...(spec.focus ? { focus: spec.focus } : {}) };
+  const make = (pattern: KenBurnsPattern, from: Viewpoint, to: Viewpoint): KenBurnsMotion => ({ type: "ken_burns", pattern, from, to, ...extra });
+  const aspect = srcW / srcH;
+  const amount = (spec.lively ? livelyZoomAmount(durationUs) : zoomAmount(durationUs)) * strength;
+  const pickedFocus = spec.focus ?? FOCUS[Math.floor(random() * FOCUS.length)]!;
+  const centre = { cx: 0.5, cy: 0.5 };
+  const pattern = spec.pattern;
+
+  switch (pattern) {
+    case "drift":
+    case "custom": {
+      // An almost still frame, yet never frozen: a slow push keeps archive photos alive.
+      const at = spec.focus ?? centre;
+      return make("drift", { zoom: 1, ...at }, { zoom: 1 + STILL_PUSH * Math.max(1, strength), ...at });
+    }
+    case "zoom_in":
+    case "zoom_out": {
+      const wide = { zoom: 1, ...centre };
+      const close = { zoom: 1 + amount, ...pickedFocus };
+      return pattern === "zoom_in" ? make(pattern, wide, close) : make(pattern, close, wide);
+    }
+    case "pan_left":
+    case "pan_right": {
+      // A picture wider than the frame pans at zoom 1; a 16:9 one needs a little zoom first.
+      const base = aspect > outAspect * 1.25 ? 1 : 1 + Math.max(0.12, (amount / strength) * 0.8);
+      // More strength: a closer window, so a longer way to travel.
+      const wanted = base + Math.max(0, strength - 1) * 0.1;
+      // The window must have room to travel, or the frame would stand still.
+      const zoom = Math.max(wanted, zoomForTravel(srcW, srcH, outAspect, true, false));
+      const jitter = 0.5 + (random() - 0.5) * 0.1;
+      const cy = spec.focus?.cy ?? jitter;
+      // The centre goes from one reachable edge to the other, so the motion lasts the whole
+      // clip instead of waiting against the border of the picture (roadmap 2026-12-16).
+      const w = coverWidth(srcW, srcH, outAspect) / zoom;
+      const least = (2 * MIN_TRAVEL * w) / srcW;
+      const [lo, hi] = span(ranges(zoom, srcW, srcH, outAspect).x, Math.max(0.35, Math.min(1, strength)), spec.focus?.cx ?? 0.5, least);
+      const left = { zoom, cx: lo, cy };
+      const right = { zoom, cx: hi, cy };
+      // pan_left: the camera moves left (from the right edge to the left one).
+      return pattern === "pan_left" ? make(pattern, right, left) : make(pattern, left, right);
+    }
+    case "pan_up":
+    case "pan_down": {
+      const zoom = Math.max(1 + Math.max(0, strength - 1) * 0.1, zoomForTravel(srcW, srcH, outAspect, false, true));
+      const h = coverWidth(srcW, srcH, outAspect) / outAspect / zoom;
+      const [lo, hi] = ranges(zoom, srcW, srcH, outAspect).y;
+      // Vertical pans keep away from the very top and bottom (sky, captions of old photos)
+      // while there is room for it; otherwise they use all the height there is.
+      const calmLo = Math.max(lo, 0.25);
+      const calmHi = Math.min(hi, 0.75);
+      const calm = (calmHi - calmLo) * srcH >= MIN_TRAVEL * h;
+      const [a, b] = span(calm ? [calmLo, calmHi] : [lo, hi], Math.max(0.35, Math.min(1, strength)), spec.focus?.cy ?? 0.5, (2 * MIN_TRAVEL * h) / srcH);
+      const cx = spec.focus?.cx ?? 0.5;
+      const top = { zoom, cx, cy: a };
+      const bottom = { zoom, cx, cy: b };
+      return pattern === "pan_up" ? make(pattern, bottom, top) : make(pattern, top, bottom);
+    }
+    case "diagonal": {
+      // From one corner of the reachable area to the opposite one.
+      const wanted = 1 + Math.max(0.14, (amount / strength) * 0.9) + Math.max(0, strength - 1) * 0.1;
+      const zoom = Math.max(wanted, zoomForTravel(srcW, srcH, outAspect, true, true));
+      const r = ranges(zoom, srcW, srcH, outAspect);
+      const share = Math.max(0.35, Math.min(1, strength));
+      const w = coverWidth(srcW, srcH, outAspect) / zoom;
+      const [x0, x1] = span(r.x, share, spec.focus?.cx ?? 0.5, (2 * MIN_TRAVEL * w) / srcW);
+      const [y0, y1] = span(r.y, share, spec.focus?.cy ?? 0.5, (2 * MIN_TRAVEL * w) / outAspect / srcH);
+      const corner = Math.floor(random() * 4);
+      const from = { zoom, cx: corner & 1 ? x1 : x0, cy: corner & 2 ? y1 : y0 };
+      const to = { zoom, cx: corner & 1 ? x0 : x1, cy: corner & 2 ? y0 : y1 };
+      return make(pattern, from, to);
+    }
+    case "pan_zoom": {
+      // A pan that comes closer as it goes: edge to edge, the window shrinking on the way.
+      const start = Math.max(1 + 0.08, zoomForTravel(srcW, srcH, outAspect, true, false));
+      const end = start + amount;
+      const leftward = random() < 0.5;
+      const a = ranges(start, srcW, srcH, outAspect).x;
+      const b = ranges(end, srcW, srcH, outAspect).x;
+      const cy = spec.focus?.cy ?? 0.5;
+      return leftward
+        ? make(pattern, { zoom: start, cx: a[1], cy }, { zoom: end, cx: b[0], cy })
+        : make(pattern, { zoom: start, cx: a[0], cy }, { zoom: end, cx: b[1], cy });
+    }
+  }
+}
+
 /**
  * Picks a Ken Burns motion for a picture. Patterns alternate: never the same one twice in a
  * row, zoom in and zoom out take turns, and a picture taller than the frame is panned
@@ -151,69 +321,19 @@ export function chooseMotion(
   kind: "ken_burns" | "static" = "ken_burns",
 ): KenBurnsMotion {
   const random = seededRandom(seed);
-  const centre = { cx: 0.5, cy: 0.5 };
-  if (kind === "static") {
-    // An almost still frame, yet never frozen: a slow push into the centre keeps archive photos alive.
-    return { type: "ken_burns", pattern: "drift", from: { zoom: 1, ...centre }, to: { zoom: 1 + STILL_PUSH, ...centre }, easing: "linear" };
-  }
+  if (kind === "static") return buildMotion({ pattern: "drift" }, durationUs, srcW, srcH, outAspect, random);
   const aspect = srcW / srcH;
-  const amount = ctx.lively ? livelyZoomAmount(durationUs) : zoomAmount(durationUs);
   const options: KenBurnsPattern[] = [];
   const zoomNext = ctx.lastZoom === "zoom_in" ? "zoom_out" : "zoom_in";
   if (aspect < outAspect * 0.85) {
     // Taller than the frame: there is room to travel up or down without zooming.
     options.push("pan_up", "pan_down", zoomNext);
   } else if (aspect > outAspect * 1.25) {
-    options.push("pan_left", "pan_right", zoomNext);
+    options.push("pan_left", "pan_right", zoomNext, "pan_zoom");
   } else {
-    options.push(zoomNext, zoomNext, "pan_left", "pan_right");
+    options.push(zoomNext, zoomNext, "pan_left", "pan_right", "diagonal", "pan_zoom");
   }
   const allowed = options.filter((p) => p !== ctx.previous);
   const pattern = allowed[Math.floor(random() * allowed.length)] ?? zoomNext;
-  const focus = FOCUS[Math.floor(random() * FOCUS.length)]!;
-
-  switch (pattern) {
-    case "zoom_in":
-    case "zoom_out": {
-      const wide = { zoom: 1, ...centre };
-      const close = { zoom: 1 + amount, ...focus };
-      return pattern === "zoom_in"
-        ? { type: "ken_burns", pattern, from: wide, to: close, easing: "linear" }
-        : { type: "ken_burns", pattern, from: close, to: wide, easing: "linear" };
-    }
-    case "pan_left":
-    case "pan_right": {
-      // A picture wider than the frame pans at zoom 1; a 16:9 one needs a little zoom first.
-      const wanted = aspect > outAspect * 1.25 ? 1 : 1 + Math.max(0.12, amount * 0.8);
-      const coverW = coverWidth(srcW, srcH, outAspect);
-      // The window must have room to travel, or the frame would stand still.
-      const zoom = Math.max(wanted, (coverW * (1 + MIN_TRAVEL)) / srcW);
-      const [lo, hi] = centreRange(coverW / zoom, srcW);
-      const cy = 0.5 + (random() - 0.5) * 0.1;
-      // The centre goes from one reachable edge to the other, so the motion lasts the whole
-      // clip instead of waiting against the border of the picture (roadmap 2026-12-16).
-      const left = { zoom, cx: lo, cy };
-      const right = { zoom, cx: hi, cy };
-      // pan_left: the camera moves left (from the right edge to the left one).
-      return pattern === "pan_left"
-        ? { type: "ken_burns", pattern, from: right, to: left, easing: "linear" }
-        : { type: "ken_burns", pattern, from: left, to: right, easing: "linear" };
-    }
-    default: {
-      const coverH = coverWidth(srcW, srcH, outAspect) / outAspect;
-      const zoom = Math.max(1, (coverH * (1 + MIN_TRAVEL)) / srcH);
-      const h = coverH / zoom;
-      const [lo, hi] = centreRange(h, srcH);
-      // Vertical pans keep away from the very top and bottom (sky, captions of old photos)
-      // while there is room for it; otherwise they use all the height there is.
-      const calmLo = Math.max(lo, 0.25);
-      const calmHi = Math.min(hi, 0.75);
-      const calm = (calmHi - calmLo) * srcH >= MIN_TRAVEL * h;
-      const top = { zoom, cx: 0.5, cy: calm ? calmLo : lo };
-      const bottom = { zoom, cx: 0.5, cy: calm ? calmHi : hi };
-      return pattern === "pan_up"
-        ? { type: "ken_burns", pattern, from: bottom, to: top, easing: "linear" }
-        : { type: "ken_burns", pattern, from: top, to: bottom, easing: "linear" };
-    }
-  }
+  return buildMotion({ pattern, lively: ctx.lively }, durationUs, srcW, srcH, outAspect, random);
 }

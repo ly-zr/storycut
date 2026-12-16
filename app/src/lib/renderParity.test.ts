@@ -36,6 +36,8 @@ function build() {
     { type: "ken_burns", pattern: "zoom_in", from: { zoom: 1, cx: 0.5, cy: 0.5 }, to: { zoom: 1.18, cx: 0.42, cy: 0.55 }, easing: "linear" },
     { type: "ken_burns", pattern: "pan_left", from: { zoom: 1, cx: 1, cy: 0.52 }, to: { zoom: 1, cx: 0, cy: 0.52 }, easing: "linear" },
     { type: "ken_burns", pattern: "pan_up", from: { zoom: 1, cx: 0.5, cy: 0.75 }, to: { zoom: 1, cx: 0.5, cy: 0.25 }, easing: "linear" },
+    { type: "ken_burns", pattern: "diagonal", from: { zoom: 1.2, cx: 0.42, cy: 0.58 }, to: { zoom: 1.2, cx: 0.58, cy: 0.42 }, easing: "ease" },
+    { type: "ken_burns", pattern: "pan_zoom", from: { zoom: 1.1, cx: 0.45, cy: 0.5 }, to: { zoom: 1.3, cx: 0.62, cy: 0.5 }, easing: "ease" },
   ];
   const motionCases = motions.flatMap((motion) =>
     sources.flatMap(([w, h]) =>

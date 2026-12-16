@@ -48,6 +48,7 @@ def view_rect(view: Viewpoint, src_w: float, src_h: float, out_aspect: float) ->
 class KenBurns:
     start: Viewpoint
     end: Viewpoint
+    easing: str = "linear"
 
     @property
     def max_zoom(self) -> float:
@@ -63,14 +64,21 @@ def ken_burns_of(motion: dict[str, Any] | None) -> KenBurns | None:
         return KenBurns(
             Viewpoint(float(a["zoom"]), float(a.get("cx", 0.5)), float(a.get("cy", 0.5))),
             Viewpoint(float(b["zoom"]), float(b.get("cx", 0.5)), float(b.get("cy", 0.5))),
+            "ease" if motion.get("easing") == "ease" else "linear",
         )
     except (KeyError, TypeError, ValueError):
         return None
 
 
-def motion_rect(motion: KenBurns, t: float, src_w: float, src_h: float, out_aspect: float) -> Rect:
-    """The window at `t` (0..1 of the clip). Zoom and centre move linearly."""
+def eased(easing: str, t: float) -> float:
+    """Share of the motion done at t (0..1): even, or smoothstep (eased in TypeScript)."""
     k = _clamp(t, 0, 1)
+    return k * k * (3 - 2 * k) if easing == "ease" else k
+
+
+def motion_rect(motion: KenBurns, t: float, src_w: float, src_h: float, out_aspect: float) -> Rect:
+    """The window at `t` (0..1 of the clip). Zoom and centre move along the easing."""
+    k = eased(motion.easing, t)
 
     def lerp(a: float, b: float) -> float:
         return a + (b - a) * k

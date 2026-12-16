@@ -3,7 +3,7 @@
 // can be taken back; preview and render both play the same video.
 
 import type { Clip, MediaAsset, Project, Timeline } from "../engine/types";
-import { isKenBurns, type KenBurnsPattern } from "./kenBurns";
+import { isKenBurns, type KenBurnsMotion, type KenBurnsPattern } from "./kenBurns";
 import { replaceClipAsset } from "./library";
 
 export const PARALLAX_STRENGTHS = ["low", "medium", "high"] as const;
@@ -36,6 +36,26 @@ export function parallaxOf(clip: Clip): ParallaxMark | null {
 const sourceSpan = (clip: Clip): number => clip.out_us - clip.in_us;
 
 /** Parameters of the image.parallax job for a picture clip: its length, motion and centre. */
+/** The engine's parallax knows the basic patterns; the newer ones map to the closest. */
+export function parallaxPattern(motion: KenBurnsMotion | null): KenBurnsPattern {
+  if (!motion) return "drift";
+  const dx = motion.to.cx - motion.from.cx;
+  const dy = motion.to.cy - motion.from.cy;
+  switch (motion.pattern) {
+    case "pan_zoom":
+      return "zoom_in";
+    case "diagonal":
+    case "custom":
+      if (motion.pattern === "custom" && Math.abs(motion.to.zoom - motion.from.zoom) > Math.max(Math.abs(dx), Math.abs(dy)))
+        return motion.to.zoom > motion.from.zoom ? "zoom_in" : "zoom_out";
+      if (Math.abs(dx) >= Math.abs(dy) && dx !== 0) return dx < 0 ? "pan_left" : "pan_right";
+      if (dy !== 0) return dy < 0 ? "pan_up" : "pan_down";
+      return "drift";
+    default:
+      return motion.pattern;
+  }
+}
+
 export function parallaxParams(
   project: Project,
   directory: string,
@@ -46,7 +66,7 @@ export function parallaxParams(
   if (!asset || asset.kind !== "image") return null;
   const [width, height] = project.settings.resolution;
   const motion = isKenBurns(clip.motion) ? clip.motion : null;
-  const pattern: KenBurnsPattern = motion?.pattern ?? "drift";
+  const pattern = parallaxPattern(motion);
   // The Ken Burns window travels between two centres; the parallax keeps the middle one.
   const center = motion ? [(motion.from.cx + motion.to.cx) / 2, (motion.from.cy + motion.to.cy) / 2] : [0.5, 0.5];
   return {

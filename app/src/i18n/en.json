@@ -979,6 +979,9 @@
       "pan_right": "Pan right",
       "pan_up": "Pan up",
       "pan_down": "Pan down",
+      "diagonal": "Diagonal pass",
+      "pan_zoom": "Pan with zoom in",
+      "custom": "Own frames",
       "drift": "Nearly still"
     },
     "transitions": {
