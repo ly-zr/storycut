@@ -1,5 +1,5 @@
 // Integrated loudness (ITU-R BS.1770-4, EBU R128) of a stereo mix, measured block by block:
-// the web twin of the first pass of FFmpeg's loudnorm in the desktop export.
+// the web twin of the ebur128 measurement in the desktop export (ADR 0099).
 
 /** K-weighting at 48 kHz: a high shelf, then a high pass (coefficients from BS.1770). */
 const STAGES_48K: [number[], number[]][] = [

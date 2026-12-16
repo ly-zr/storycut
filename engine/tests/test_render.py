@@ -447,6 +447,17 @@ def test_audio_only_export_writes_a_wav_without_video(tmp_path: Path) -> None:
     # As long as the timeline, so it lines up with the picture at 0:00.
     assert float(info["format"]["duration"]) == pytest.approx(4.0, abs=0.05)
     assert not list((tmp_path / "cache" / "render").glob("part_*"))
+    # Brought to -14 LUFS by the gain and limiter (ADR 0099), peaks under -1 dBFS.
+    assert FFMPEG is not None
+    log = subprocess.run(
+        [str(FFMPEG), "-hide_banner", "-nostats", "-i", str(tmp_path / result["path"]),
+         "-af", "ebur128=peak=sample:framelog=quiet", "-f", "null", "-"],
+        capture_output=True, text=True, check=True,
+    ).stderr  # fmt: skip
+    measured = audio_module.parse_loudness(log)
+    assert measured is not None
+    assert float(measured["input_i"]) == pytest.approx(-14.0, abs=1.0)
+    assert float(measured["input_tp"]) <= -0.9
 
     mix = export(tmp_path, ExportParams(directory=str(tmp_path), preset="audio_mix"), None,
                  lambda *_: None, lambda: False)  # fmt: skip
@@ -480,6 +491,26 @@ def test_presets_pick_codecs_and_names(monkeypatch: pytest.MonkeyPatch) -> None:
     prores = encode_module.video_args(presets["master"], "prores_ks", 30)
     assert prores[prores.index("-profile:v") + 1] == "3"
     assert "yuv422p10le" in prores and "-b:v" not in prores
+
+
+def test_loudness_comes_from_the_ebur128_summary() -> None:
+    log = """[Parsed_ebur128_0 @ 0x1] Summary:
+
+  Integrated loudness:
+    I:         -23.4 LUFS
+    Threshold: -33.6 LUFS
+
+  Sample peak:
+    Peak:       -4.2 dBFS
+"""
+    assert audio_module.parse_loudness(log) == {"input_i": "-23.4", "input_tp": "-4.2"}
+    assert audio_module.parse_loudness(log.replace("-23.4", "-70.0")) is None
+    assert audio_module.parse_loudness(log.replace("-23.4", "-inf")) is None
+    with pytest.raises(RenderError):
+        audio_module.parse_loudness("no summary")
+    gain = audio_module.loudness_filter({"input_i": "-23.4", "input_tp": "-4.2"})
+    assert gain.startswith("volume=9.400dB,alimiter=limit=0.8913")
+    assert audio_module.loudness_filter(None) == "volume=2.0"
 
 
 def test_stem_gain_follows_the_mix_loudness() -> None:

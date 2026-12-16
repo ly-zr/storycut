@@ -403,7 +403,7 @@ export function exportHandler(
     if (!(duration > 0) || !clips.length) throw new Error("the timeline is empty: assemble the video first");
     if (ctx.params.fade === true) addEndFades(clips);
 
-    // 1. Loudness of the whole mix (the first pass, like loudnorm's).
+    // 1. Loudness of the whole mix (measured while mixing, like ebur128 in the desktop export).
     const items = audioItems(project);
     const duck = timelineDuck(project.timeline);
     const totalSamples = Math.ceil((duration * RATE) / 1e6);

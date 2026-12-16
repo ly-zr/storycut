@@ -392,7 +392,7 @@ def export(
         sound.unlink(missing_ok=True)
     if not sound.is_file():
         mix_file = cache / f"mix_{sound_key}.flac"
-        audio.mix(
+        measured = audio.mix(
             ffmpeg,
             folder,
             items,
@@ -403,7 +403,6 @@ def export(
             duck,
         )
         report(0.06, "loudness")
-        measured = audio.measure_loudness(ffmpeg, mix_file)
         tmp = sound.with_name(sound.stem + ".tmp" + sound.suffix)
         audio.encode_aac(ffmpeg, mix_file, tmp, preset.audio_kbps, measured, preset.pcm)
         os.replace(tmp, sound)
@@ -544,12 +543,11 @@ def export_audio(
     mix_file = cache / f"mix_{params.preset}.flac"
     tmp = out.with_name(f"{out.stem}.tmp{out.suffix}")
     try:
-        audio.mix(
+        measured = audio.mix(
             ffmpeg, folder, items, duration, mix_file,
             lambda f: report(0.85 * f, "audio"), stop, duck,
         )  # fmt: skip
         report(0.85, "loudness")
-        measured = audio.measure_loudness(ffmpeg, mix_file)
         audio.encode_aac(ffmpeg, mix_file, tmp, 320, measured, pcm=not mp3, mp3=mp3)
         try:
             os.replace(tmp, out)
