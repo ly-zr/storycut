@@ -458,7 +458,17 @@
     "chunkChars": "Characters per generation chunk",
     "chunkCharsHint": "150–600, empty: 400. Bigger chunks mean fewer generations and faster voice-over; smaller ones help if the voice starts to drift on long sentences.",
     "parallel": "Experimental: send 2 requests at once",
-    "parallelHint": "May speed up voice-over on a strong graphics card. On 6 GB it may run out of video memory or become slower: check the speed in the voice-over job before keeping it on."
+    "parallelHint": "May speed up voice-over on a strong graphics card. On 6 GB it may run out of video memory or become slower: check the speed in the voice-over job before keeping it on.",
+    "hint": {
+      "quota": "The free tier limit is used up or the model is temporarily overloaded. Try again later or pick another model under Configure.",
+      "billing": "The service account has no plan or budget for this API. Enable the free plan on the service's site.",
+      "billingMistral": "The Mistral account has no free Experiment plan. Enable it at console.mistral.ai (plans).",
+      "auth": "The key is wrong or revoked. Create a new key on the service's site and save it under Configure.",
+      "noKey": "No key. Get a free key on the service's site and save it under Configure.",
+      "notRunning": "The program is not running or not installed on this computer. Start it, or untick it if you don't need it.",
+      "unavailable": "The service is down or overloaded right now. Check again in a few minutes.",
+      "badAnswer": "The service gave an unexpected answer. Try again later or pick another model."
+    }
   },
   "direction": {
     "placeholder": "For example: something about the Middle Ages",
