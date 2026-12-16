@@ -432,6 +432,33 @@ def test_master_copy_is_prores_with_pcm_and_stems(
     assert again["stems"] == result["stems"]
 
 
+@needs_ffmpeg
+def test_audio_only_export_writes_a_wav_without_video(tmp_path: Path) -> None:
+    _project(tmp_path)
+    params = ExportParams(directory=str(tmp_path), preset="audio_voice")
+    result = export(tmp_path, params, None, lambda *_: None, lambda: False)
+
+    assert result["path"] == "renders/Render test/Render test_voice.wav"
+    assert result["preset"] == "audio_voice" and result["parts"] == 0
+    info = _probe(tmp_path / result["path"])
+    assert [s["codec_type"] for s in info["streams"]] == ["audio"]
+    stream = info["streams"][0]
+    assert stream["codec_name"] == "pcm_s24le" and stream["sample_rate"] == "48000"
+    # As long as the timeline, so it lines up with the picture at 0:00.
+    assert float(info["format"]["duration"]) == pytest.approx(4.0, abs=0.05)
+    assert not list((tmp_path / "cache" / "render").glob("part_*"))
+
+    mix = export(tmp_path, ExportParams(directory=str(tmp_path), preset="audio_mix"), None,
+                 lambda *_: None, lambda: False)  # fmt: skip
+    assert mix["path"] == "renders/Render test/Render test_audio.wav"
+
+    params = ExportParams(directory=str(tmp_path), preset="audio_voice", audio_format="mp3")
+    mp3 = export(tmp_path, params, None, lambda *_: None, lambda: False)
+    assert mp3["path"] == "renders/Render test/Render test_voice.mp3"
+    stream = _probe(tmp_path / mp3["path"])["streams"][0]
+    assert stream["codec_name"] == "mp3" and stream["sample_rate"] == "48000"
+
+
 def test_presets_pick_codecs_and_names(monkeypatch: pytest.MonkeyPatch) -> None:
     presets = export_module.PRESETS
     assert presets["youtube_4k"].codec == "hevc" and presets["youtube_4k"].width == 3840

@@ -42,6 +42,8 @@ export interface EngineCapabilities {
   render: boolean;
   /** The "Master copy" export preset: ProRes 422 HQ with PCM sound (FFmpeg only, ADR 0067). */
   masterCopy?: boolean;
+  /** MP3 files of the audio-only export (FFmpeg only; the web writes WAV, ADR 0098). */
+  audioMp3?: boolean;
   /** Light copies of media for the preview: media.proxy jobs (ADR 0010). */
   proxies: boolean;
   /**

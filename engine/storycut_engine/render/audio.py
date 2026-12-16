@@ -389,18 +389,28 @@ def encode_aac(
     kbps: int,
     measured: dict[str, str] | None,
     pcm: bool = False,
+    mp3: bool = False,
 ) -> None:
-    """The second pass: normalised loudness, AAC at 48 kHz (or 24-bit PCM with `pcm`)."""
+    """The second pass: normalised loudness at 48 kHz.
+
+    AAC by default, 24-bit PCM with `pcm`, MP3 with `mp3`.
+    """
     # loudnorm resamples to 192 kHz internally: bring it back to 48 kHz.
     gain = "" if measured else f"volume={1 / HEADROOM},"
     filters = f"{gain}{_loudnorm_filter(measured)}," if measured else gain
     cmd = [str(ffmpeg), "-hide_banner", "-v", "error", "-nostdin", "-y", "-i", str(source)]
-    codec = ["-c:a", "pcm_s24le"] if pcm else ["-c:a", "aac", "-b:a", f"{kbps}k"]
+    if pcm:
+        codec = ["-c:a", "pcm_s24le"]
+    elif mp3:
+        codec = ["-c:a", "libmp3lame", "-b:a", f"{kbps}k"]
+    else:
+        codec = ["-c:a", "aac", "-b:a", f"{kbps}k"]
     cmd += ["-af", f"{filters}aresample={RATE}", *codec, str(out)]
     result = subprocess.run(
         cmd, capture_output=True, text=True, timeout=3600, creationflags=NO_WINDOW
     )
     if result.returncode != 0:
+        out.unlink(missing_ok=True)
         raise RenderError(f"audio encoding failed: {result.stderr.strip()[-300:]}")
 
 

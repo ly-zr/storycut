@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Job, Project } from "../engine/types";
-import { applyRenderJob, encoderLabel, exportStage, formatSize, PRESET_SIZE, presetsFor, renderJobIds, renderOf, withRender } from "./exportVideo";
+import { applyRenderJob, encoderLabel, exportStage, formatSize, isAudioPreset, PRESET_SIZE, presetsFor, renderJobIds, renderOf, withRender } from "./exportVideo";
 import { applyJob, pendingJobIds } from "./wizard";
 
 const project = (): Project =>
@@ -42,6 +42,10 @@ describe("export state", () => {
     expect(presetsFor(true)).toContain("master");
     expect(presetsFor(false)).not.toContain("master");
     expect(presetsFor(false)).toContain("youtube_4k");
+    // Audio-only presets work everywhere (ADR 0098).
+    expect(presetsFor(false)).toEqual(expect.arrayContaining(["audio_voice", "audio_mix"]));
+    expect(isAudioPreset("audio_voice")).toBe(true);
+    expect(isAudioPreset("master")).toBe(false);
     expect(PRESET_SIZE.youtube_4k).toEqual([3840, 2160]);
   });
 

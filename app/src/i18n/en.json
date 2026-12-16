@@ -891,12 +891,17 @@
       "youtube_1440p": "YouTube 1440p",
       "youtube_4k": "YouTube 4K",
       "master": "Master copy (ProRes)",
-      "draft_720p": "Draft 720p"
+      "draft_720p": "Draft 720p",
+      "audio_voice": "Voice-over only (no video)",
+      "audio_mix": "All sound (no video)"
     },
+    "audioFormat": "Audio format",
     "presetHints": {
       "youtube_1440p": "2560×1440, H.264 ~24 Mbit/s. YouTube gives 1440p and 4K uploads better-quality streams, even to viewers watching at 1080p. Rendering takes about twice as long as 1080p.",
       "youtube_4k": "3840×2160, HEVC ~45 Mbit/s (NVENC or x265). Rendering takes about four times as long as 1080p; without NVENC an hour of video can take several hours. Old archive pictures are not sharper in 4K: the gain is in text, graphics and maps.",
-      "master": "A file for archiving and further editing in other programs: ProRes 422 HQ in .mov, sound in 24-bit PCM, 1920×1080. About 1.6 GB per minute."
+      "master": "A file for archiving and further editing in other programs: ProRes 422 HQ in .mov, sound in 24-bit PCM, 1920×1080. About 1.6 GB per minute.",
+      "audio_voice": "The voice-over track alone, without music or effects, to edit the video in another editor. The file is as long as the timeline: place it at 0:00 and it lines up with the picture. Loudness -14 LUFS, SRT subtitles next to it. No video is rendered, so the export takes seconds.",
+      "audio_mix": "All the sound of the video (voice-over, music and effects with ducking) in one file, without video. As long as the timeline, loudness -14 LUFS, SRT subtitles next to it."
     },
     "stems": "Stems",
     "stemsHint": "Also save the voice, music and effects as separate WAV files (32-bit float, 48 kHz, full length of the video). Placed together at 0:00 they sound like the video; for mixing in another program.",
@@ -923,6 +928,8 @@
       "noFfmpeg": "FFmpeg was not found. Reinstall StoryCut or put FFmpeg on PATH.",
       "fileOpen": "The previous export is open in a player. Close it and export again.",
       "empty": "The timeline is empty: assemble the video first.",
+      "noVoice": "There is no voice-over on the timeline: create it in the Voice-over step first.",
+      "noSound": "The timeline has no sound.",
       "missingFile": "A media file of the project is missing. Pick the picture again in the Visuals step."
     },
     "download": "Download",
