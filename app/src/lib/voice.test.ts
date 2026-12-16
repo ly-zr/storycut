@@ -13,6 +13,7 @@ import {
   respokenSegments,
   rolesIn,
   segmentJob,
+  segmentOfClip,
   speakerSettings,
   spokenText,
   voiceContext,
@@ -126,6 +127,42 @@ describe("voice jobs", () => {
     expect(regenerated.audio!.segments[0]!.asset_id).toBe(voiced.audio!.segments[0]!.asset_id);
     expect(regenerated.audio!.segments[1]!.duration_us).toBe(1_500_000);
     expect(Object.keys(current.assets)).toHaveLength(3);
+  });
+
+  it("puts a re-voiced fragment on the timeline in place of its clip (ADR 0100)", () => {
+    const p = paragraph("Замок. Конец.");
+    const request = paragraphJob(p, ctx)!;
+    const items = request.segments.map((s, i) => ({ id: s.id, path: `generated/voice/${i}.mp3`, duration_us: 1_000_000 }));
+    let current = applyJobs(markVoiceJob(project(p), "p1", "j1"), { j1: job("j1", request.params, { items }) })!;
+    const [first, second] = scriptOf(current).chapters[0]!.paragraphs[0]!.audio!.segments;
+    const voiceClip = (segment: typeof first, start: number) => ({
+      id: `voice_${segment!.id}`, asset_id: segment!.asset_id, start_us: start, in_us: 0, out_us: 1_000_000, speed: 1, params: { paragraph_id: "p1" },
+    });
+    const picture = { id: "main_1", asset_id: "img", start_us: 0, in_us: 0, out_us: 2_200_000, speed: 1 };
+    current = {
+      ...current,
+      timeline: {
+        duration_us: 2_200_000,
+        markers: [],
+        tracks: [
+          { id: "main", kind: "main_video", clips: [picture] },
+          { id: "voice", kind: "voice", clips: [voiceClip(first, 0), voiceClip(second, 1_100_000)] },
+        ],
+      },
+    } as unknown as Project;
+    expect(segmentOfClip(current, `voice_${first!.id}`)?.segment.id).toBe(first!.id);
+    expect(segmentOfClip(current, "main_1")).toBeNull();
+
+    // The first fragment comes back 0.3 s longer: the next voice clip moves by the overlap.
+    current = markVoiceJob(current, "p1", "j2", first!.id);
+    const item = { id: first!.id, path: "generated/voice/again.mp3", duration_us: 1_300_000 };
+    current = applyJobs(current, { j2: job("j2", segmentJob(scriptOf(current).chapters[0]!.paragraphs[0]!, first!, ctx).params, { items: [item] }) })!;
+    const [a, b] = current.timeline.tracks[1]!.clips;
+    const again = scriptOf(current).chapters[0]!.paragraphs[0]!.audio!.segments[0]!;
+    expect(a).toMatchObject({ asset_id: again.asset_id, start_us: 0, out_us: 1_300_000 });
+    expect(b!.start_us).toBe(1_300_000);
+    // Pictures stay where they were.
+    expect(current.timeline.tracks[0]!.clips[0]!.start_us).toBe(0);
   });
 
   it("keeps the old audio when a job fails or is lost", () => {

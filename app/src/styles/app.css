@@ -679,3 +679,9 @@ body.dragging-asset, body.dragging-asset * { cursor: copy !important; }
 .media-state.failed { color: var(--warning); }
 .media-state-bar { width: 160px; height: 4px; border-radius: 2px; background: var(--bg-3); overflow: hidden; }
 .media-state-bar > span { display: block; height: 100%; background: var(--accent); }
+
+/* "Re-voice the fragment" in the inspector (ADR 0100): the step 5 word list and editor, narrow. */
+.revoice { gap: 6px; }
+.revoice .voice-words { padding-left: 0; }
+.revoice .word-editor { margin-left: 0; }
+.revoice .word-editor .row { flex-wrap: wrap; }

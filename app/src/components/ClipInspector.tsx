@@ -20,6 +20,7 @@ import { NumberField } from "./NumberField";
 import { ParallaxFields } from "./ParallaxFields";
 import { AnimateFields } from "./AnimateFields";
 import { RestoreFields } from "./RestoreFields";
+import { RevoicePanel } from "./RevoicePanel";
 import { SubtitleTextField } from "./SubtitlePanel";
 import { TransformPanel } from "./TransformPanel";
 
@@ -78,6 +79,7 @@ export function ClipInspector({ clips, fps }: { clips: { clip: Clip; track: Trac
         </button>
       )}
       {subtitles && single && <SubtitleTextField clip={clip} locked={locked} />}
+      {single && track.kind === "voice" && <RevoicePanel clip={clip} locked={locked} />}
       {graphics && <SuggestionNote clips={clips.map((c) => c.clip)} locked={locked} />}
       {graphics && single && <GraphicsFields clip={clip} locked={locked} />}
       {subtitles && (
