@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Clip, Timeline, Track, TrackKind } from "../engine/types";
 import { clipEnd, clipLength } from "./compositor";
 import {
+  applyToTrack,
   clipsInBox,
   copy,
   duplicate,
@@ -287,5 +288,42 @@ describe("navigation and selection", () => {
 
   it("selects clips in a box, not on locked tracks", () => {
     expect(clipsInBox(tl, 1.5 * S, 3.5 * S, 0, 1)).toEqual(["a", "b"]);
+  });
+});
+
+describe("applyToTrack", () => {
+  it("gives every picture clip of the track the clip's look, fades and transition", () => {
+    const look = [{ type: "color", params: { saturation: 0.5 } }];
+    const tl = timeline(
+      track("m", "main_video", [
+        clip("a", 0, 4 * S),
+        clip("b", 4 * S, 4 * S, { filters: look, fade_in_us: S / 2, transform: { scale: 1.2, x: 0, y: 0, rotation: 0, crop: [0, 0, 0, 0] } }),
+        clip("c", 8 * S, 4 * S, { motion: { pattern: "zoom_in" } }),
+      ]),
+    );
+    const withTransition = setTransition(tl, "b", "xfade:fade", S, limit)!;
+    const out = applyToTrack(withTransition, "b", limit)!;
+    const [a, b, c] = out.tracks[0]!.clips;
+    expect(a!.filters).toEqual(look);
+    expect(c!.filters).toEqual(look);
+    expect(c!.filters).not.toBe(b!.filters);
+    expect(a!.fade_in_us).toBe(S / 2);
+    expect(c!.transform.scale).toBe(1.2);
+    expect(c!.transition_in).toEqual({ type: "xfade:fade", duration_us: S });
+    // The first clip has nothing before it; motion stays each clip's own.
+    expect(a!.transition_in).toBeNull();
+    expect(c!.motion).toEqual({ pattern: "zoom_in" });
+  });
+
+  it("copies volume, fades and ducking on sound tracks", () => {
+    const sound = { volume_db: -6, fade_in_us: S / 4, fade_out_us: S / 4, ducking: true };
+    const tl = timeline(track("s", "music", [clip("a", 0, 4 * S, { audio: sound }), clip("b", 5 * S, 4 * S)]));
+    const out = applyToTrack(tl, "a", limit)!;
+    expect(out.tracks[0]!.clips[1]!.audio).toMatchObject(sound);
+  });
+
+  it("does nothing on a locked track", () => {
+    const tl = timeline(track("s", "music", [clip("a", 0, S), clip("b", S, S)], { locked: true }));
+    expect(applyToTrack(tl, "a", limit)).toBeNull();
   });
 });
