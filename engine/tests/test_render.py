@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import math
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -42,6 +43,7 @@ from storycut_engine.render.export import (
     safe_name,
 )
 from storycut_engine.render.filters import (
+    GRAIN_SPREAD,
     FrameFilter,
     LutError,
     LutStore,
@@ -190,6 +192,39 @@ def test_frame_filter_uses_the_full_lut_table(tmp_path: Path) -> None:
     assert np.abs(out - np.round(want * 255)).max() <= 1
     with pytest.raises(LutError):
         store.load("../outside.cube")
+
+
+def test_frame_filter_fast_paths_match_the_reference(tmp_path: Path) -> None:
+    """The export's fast filters (ADR 0101) stay within two 8-bit levels of apply_pointwise."""
+    rng = np.random.default_rng(2)
+    pixels = rng.integers(0, 256, (24, 40, 3), dtype=np.uint8)
+    frame = Image.fromarray(pixels, "RGB")
+    rgb = pixels.astype(np.float32) / 255
+    ys, xs = np.mgrid[0:24, 0:40]
+    store = LutStore(tmp_path.resolve())
+    colour = [
+        {
+            "type": "eq",
+            "params": {"brightness": 0.05, "contrast": 1.2, "saturation": 0.7, "gamma": 1.3},
+        },
+        {"type": "color", "params": {"temperature": 0.3, "tint": -0.2}},
+    ]
+    vignette = [{"type": "vignette", "params": {"amount": 0.6, "size": 0.3}}]
+    for filters in (colour, vignette, colour + vignette):
+        look = look_of(filters)
+        out = np.asarray(FrameFilter((40, 24), store).apply(frame, look, 0, 0.8)).astype(int)
+        want = apply_pointwise(look, rgb, xs, ys, (40, 24), 0) * 0.8
+        assert np.abs(out - np.round(want * 255)).max() <= 2, filters
+
+    # Grain: zero-mean noise of the preview's strength, a new pattern for each grain frame.
+    flat = Image.new("RGB", (40, 24), (128, 128, 128))
+    look = look_of([{"type": "grain", "params": {"amount": 1}}])
+    grain = FrameFilter((40, 24), store)
+    a = np.asarray(grain.apply(flat, look, 0, 1.0)).astype(int) - 128
+    b = np.asarray(grain.apply(flat, look, 1_000_000, 1.0)).astype(int) - 128
+    spread = GRAIN_SPREAD * 255
+    assert abs(a.mean()) < 3 and a.std() == pytest.approx(spread / math.sqrt(12), rel=0.15)
+    assert (a[..., 0] == a[..., 1]).all() and not (a == b).all()
 
 
 def test_clip_timing() -> None:
