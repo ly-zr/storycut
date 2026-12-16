@@ -47,6 +47,32 @@ const int = (v: unknown): number => {
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** Python's round(): halves go to the even neighbour. */
+/** API error codes meaning "overloaded, ask again shortly"; retried after these pauses (ms). */
+const WIKIMEDIA_BUSY = ["too-busy", "ratelimited", "maxlag", "readonly"];
+export const wikimediaRetry = { delaysMs: [2000, 5000] };
+
+async function wikimediaQueryOnce(fetchFn: typeof fetch, url: string, signal?: AbortSignal): Promise<Record<string, unknown>> {
+  const data = await getJson(fetchFn, "wikimedia", url, { "Api-User-Agent": API_USER_AGENT }, signal);
+  if (!("error" in data)) return data;
+  const code = isObj(data.error) ? String(data.error.code ?? "") : String(data.error);
+  if (WIKIMEDIA_BUSY.some((busy) => code.includes(busy))) {
+    throw new ProviderError("wikimedia", "unavailable", "Commons search is overloaded right now, try again in a few minutes");
+  }
+  throw new ProviderError("wikimedia", "bad_request", JSON.stringify(data.error).slice(0, 300));
+}
+
+async function wikimediaQuery(fetchFn: typeof fetch, url: string, signal?: AbortSignal): Promise<Record<string, unknown>> {
+  for (const delay of wikimediaRetry.delaysMs) {
+    try {
+      return await wikimediaQueryOnce(fetchFn, url, signal);
+    } catch (error) {
+      if (signal?.aborted || !(error instanceof ProviderError) || error.kind !== "unavailable") throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, delay));
+  }
+  return wikimediaQueryOnce(fetchFn, url, signal);
+}
+
 export function pyRound(value: number): number {
   const floor = Math.floor(value);
   const diff = value - floor;
@@ -302,8 +328,7 @@ export function wikimedia(fetchFn: FetchFn): MediaProvider {
         iiurlwidth: String(WIKIMEDIA_WIDTH),
         iiextmetadatafilter: "LicenseShortName|LicenseUrl|Artist|ObjectName|Credit",
           };
-      const data = await getJson(fetchFn, "wikimedia", `${WIKIMEDIA_API}?${query(params)}`, { "Api-User-Agent": API_USER_AGENT }, signal);
-      if ("error" in data) throw new ProviderError("wikimedia", "bad_request", JSON.stringify(data.error).slice(0, 300));
+      const data = await wikimediaQuery(fetchFn, `${WIKIMEDIA_API}?${query(params)}`, signal);
       const pages = (isObj(data.query) && Array.isArray(data.query.pages) ? data.query.pages : [])
         .filter(isObj)
         .sort((a, b) => int(a.index) - int(b.index));

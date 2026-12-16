@@ -148,6 +148,32 @@ def test_search_cache(tmp_path: Path) -> None:
     assert SearchCache(tmp_path, ttl_s=-1).get("wikimedia", request) is None
 
 
+async def test_wikimedia_retries_a_busy_search(monkeypatch: pytest.MonkeyPatch) -> None:
+    from storycut_engine.providers.media import wikimedia
+
+    monkeypatch.setattr(wikimedia, "RETRY_DELAYS", (0.0, 0.0))
+    busy = {"error": {"code": "cirrussearch-too-busy-error", "info": "Search is too busy"}}
+    answers = [busy, WIKI_ANSWER]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=answers.pop(0))
+
+    found = await WikimediaProvider(mock_http(handler)).search(SearchRequest(query="x"), key=None)
+    assert len(found) == 4
+
+    calls = 0
+
+    def always_busy(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(200, json=busy)
+
+    with pytest.raises(ProviderError) as caught:
+        await WikimediaProvider(mock_http(always_busy)).search(SearchRequest(query="x"), key=None)
+    assert calls == 3 and caught.value.kind == "unavailable"
+    assert "overloaded" in caught.value.message
+
+
 # -- providers -------------------------------------------------------------------------------
 def mock_http(handler: Any) -> httpx.AsyncClient:
     return httpx.AsyncClient(transport=httpx.MockTransport(handler))
