@@ -4,7 +4,7 @@
 // same project again gives the same timeline (ADR 0007).
 
 import type { Clip, Marker, MediaAsset, Project, Scene, Timeline, Track, TrackKind } from "../engine/types";
-import { chooseMotion, isKenBurns, seededRandom, type KenBurnsMotion, type MotionContext } from "./kenBurns";
+import { chooseMotion, ensureMoving, isKenBurns, seededRandom, type KenBurnsMotion, type MotionContext } from "./kenBurns";
 import { hasVisual, narrationLayout, retimeScenes, type NarrationLayout } from "./storyboard";
 import { pickTransitions, SHORT_POOLS, toClipType } from "./transitions";
 import { assemblyLook, assemblyPools } from "./seriesPreset";
@@ -105,7 +105,7 @@ const baseClip = (id: string, assetId: string, start: number, length: number): C
 function sceneMotion(scene: Scene | undefined): KenBurnsMotion | null {
   const params = scene?.motion.params as Record<string, unknown> | undefined;
   const own = params && { type: "ken_burns", pattern: "drift", easing: "linear", ...params };
-  return isKenBurns(own) ? own : null;
+  return isKenBurns(own) ? ensureMoving(own) : null;
 }
 
 function mainClips(project: Project, scenes: Scene[], slots: Slot[], bookends: Bookends): Clip[] {

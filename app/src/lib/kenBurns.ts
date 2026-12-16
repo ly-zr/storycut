@@ -39,10 +39,24 @@ export interface Rect {
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
+/** The cover window's width: the largest rectangle of the output's shape inside the picture. */
+export const coverWidth = (srcW: number, srcH: number, outAspect: number): number =>
+  srcW / srcH > outAspect ? srcH * outAspect : srcW;
+
+/** The window centres (0..1) along one axis that keep a window of `size` inside `srcSize`. */
+export function centreRange(size: number, srcSize: number): [number, number] {
+  const half = size / 2 / srcSize;
+  return half >= 0.5 ? [0.5, 0.5] : [half, 1 - half];
+}
+
+/** The least travel of a pan, as a share of the window: a pan never looks frozen. */
+export const MIN_TRAVEL = 0.08;
+/** The push of an "almost still" picture: calm, but always visible (roadmap 2026-12-16). */
+export const STILL_PUSH = 0.06;
+
 /** The window of the picture shown at `view`, in picture pixels, kept inside the picture. */
 export function viewRect(view: Viewpoint, srcW: number, srcH: number, outAspect: number): Rect {
-  // The cover window: the largest rectangle of the output's shape inside the picture.
-  const coverW = srcW / srcH > outAspect ? srcH * outAspect : srcW;
+  const coverW = coverWidth(srcW, srcH, outAspect);
   const zoom = Math.max(1, view.zoom);
   const w = coverW / zoom;
   const h = w / outAspect;
@@ -69,6 +83,16 @@ export const isKenBurns = (motion: unknown): motion is KenBurnsMotion =>
   (motion as { type?: unknown }).type === "ken_burns" &&
   typeof (motion as KenBurnsMotion).from?.zoom === "number" &&
   typeof (motion as KenBurnsMotion).to?.zoom === "number";
+
+/**
+ * A motion that would leave the picture frozen gets a slow push instead: a still picture is
+ * never static (roadmap 2026-12-16).
+ */
+export function ensureMoving(motion: KenBurnsMotion): KenBurnsMotion {
+  const { from, to } = motion;
+  const moves = Math.abs(to.zoom - from.zoom) >= 0.02 || Math.hypot(to.cx - from.cx, to.cy - from.cy) >= 0.02;
+  return moves ? motion : { ...motion, to: { ...to, zoom: Math.max(1, from.zoom) + STILL_PUSH } };
+}
 
 // -- choosing motions -----------------------------------------------------------------------
 
@@ -129,8 +153,8 @@ export function chooseMotion(
   const random = seededRandom(seed);
   const centre = { cx: 0.5, cy: 0.5 };
   if (kind === "static") {
-    // An almost still frame: a slow 3% push keeps archive photos alive.
-    return { type: "ken_burns", pattern: "drift", from: { zoom: 1, ...centre }, to: { zoom: 1.03, ...centre }, easing: "linear" };
+    // An almost still frame, yet never frozen: a slow push into the centre keeps archive photos alive.
+    return { type: "ken_burns", pattern: "drift", from: { zoom: 1, ...centre }, to: { zoom: 1 + STILL_PUSH, ...centre }, easing: "linear" };
   }
   const aspect = srcW / srcH;
   const amount = ctx.lively ? livelyZoomAmount(durationUs) : zoomAmount(durationUs);
@@ -160,19 +184,33 @@ export function chooseMotion(
     case "pan_left":
     case "pan_right": {
       // A picture wider than the frame pans at zoom 1; a 16:9 one needs a little zoom first.
-      const zoom = aspect > outAspect * 1.25 ? 1 : 1 + Math.max(0.12, amount * 0.8);
+      const wanted = aspect > outAspect * 1.25 ? 1 : 1 + Math.max(0.12, amount * 0.8);
+      const coverW = coverWidth(srcW, srcH, outAspect);
+      // The window must have room to travel, or the frame would stand still.
+      const zoom = Math.max(wanted, (coverW * (1 + MIN_TRAVEL)) / srcW);
+      const [lo, hi] = centreRange(coverW / zoom, srcW);
       const cy = 0.5 + (random() - 0.5) * 0.1;
-      const left = { zoom, cx: 0, cy };
-      const right = { zoom, cx: 1, cy };
+      // The centre goes from one reachable edge to the other, so the motion lasts the whole
+      // clip instead of waiting against the border of the picture (roadmap 2026-12-16).
+      const left = { zoom, cx: lo, cy };
+      const right = { zoom, cx: hi, cy };
       // pan_left: the camera moves left (from the right edge to the left one).
       return pattern === "pan_left"
         ? { type: "ken_burns", pattern, from: right, to: left, easing: "linear" }
         : { type: "ken_burns", pattern, from: left, to: right, easing: "linear" };
     }
     default: {
-      // Vertical pans keep away from the very top and bottom (sky, captions of old photos).
-      const top = { zoom: 1, cx: 0.5, cy: 0.25 };
-      const bottom = { zoom: 1, cx: 0.5, cy: 0.75 };
+      const coverH = coverWidth(srcW, srcH, outAspect) / outAspect;
+      const zoom = Math.max(1, (coverH * (1 + MIN_TRAVEL)) / srcH);
+      const h = coverH / zoom;
+      const [lo, hi] = centreRange(h, srcH);
+      // Vertical pans keep away from the very top and bottom (sky, captions of old photos)
+      // while there is room for it; otherwise they use all the height there is.
+      const calmLo = Math.max(lo, 0.25);
+      const calmHi = Math.min(hi, 0.75);
+      const calm = (calmHi - calmLo) * srcH >= MIN_TRAVEL * h;
+      const top = { zoom, cx: 0.5, cy: calm ? calmLo : lo };
+      const bottom = { zoom, cx: 0.5, cy: calm ? calmHi : hi };
       return pattern === "pan_up"
         ? { type: "ken_burns", pattern, from: bottom, to: top, easing: "linear" }
         : { type: "ken_burns", pattern, from: top, to: bottom, easing: "linear" };

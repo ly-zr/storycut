@@ -8,7 +8,7 @@
 import type { AudioAsset, Clip, LibraryAsset, MediaAsset, Project, Scene, Timeline, Track, TrackKind } from "../engine/types";
 import { clipEnd, clipLength } from "./compositor";
 import { finish, MIN_CLIP_US, type NewId } from "./edit";
-import { chooseMotion, isKenBurns, type KenBurnsMotion } from "./kenBurns";
+import { STILL_PUSH, chooseMotion, isKenBurns, type KenBurnsMotion } from "./kenBurns";
 import { patchScenes, scenesOf } from "./storyboard";
 
 /** A picture dropped on the timeline lasts this long (the length of a scene). */
@@ -137,7 +137,7 @@ const baseTransform = (): Clip["transform"] => ({ scale: 1, x: 0, y: 0, rotation
 
 /** The "static" motion of chooseMotion: a slow push into the centre. */
 const isStill = (m: KenBurnsMotion): boolean =>
-  m.pattern === "drift" && Math.abs(m.to.zoom - m.from.zoom) <= 0.05 && m.from.cx === m.to.cx && m.from.cy === m.to.cy;
+  m.pattern === "drift" && Math.abs(m.to.zoom - m.from.zoom) <= STILL_PUSH + 0.01 && m.from.cx === m.to.cx && m.from.cy === m.to.cy;
 
 /** Ken Burns motion for a picture on the main track, seeded so the result is reproducible. */
 function pictureMotion(seed: string, lengthUs: number, asset: MediaAsset, resolution: [number, number], still: boolean): Clip["motion"] {
