@@ -210,7 +210,8 @@ def test_frame_filter_fast_paths_match_the_reference(tmp_path: Path) -> None:
         {"type": "color", "params": {"temperature": 0.3, "tint": -0.2}},
     ]
     vignette = [{"type": "vignette", "params": {"amount": 0.6, "size": 0.3}}]
-    for filters in (colour, vignette, colour + vignette):
+    area = [{"type": "area", "params": {"amount": 0.7, "x": 0.3, "y": 0.6, "w": 0.3, "h": 0.4}}]
+    for filters in (colour, vignette, colour + vignette, area, vignette + area):
         look = look_of(filters)
         out = np.asarray(FrameFilter((40, 24), store).apply(frame, look, 0, 0.8)).astype(int)
         want = apply_pointwise(look, rgb, xs, ys, (40, 24), 0) * 0.8

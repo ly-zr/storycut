@@ -4,7 +4,7 @@
 import type { Clip, MediaAsset, Project, Timeline, Track } from "../engine/types";
 import { clipLength } from "./compositor";
 import { finish } from "./edit";
-import type { Filter } from "./filters";
+import { lookOf, normalizeFilters, type Filter } from "./filters";
 import {
   buildMotion,
   motionRect,
@@ -255,4 +255,65 @@ export function focusDetail(
           },
     ),
   );
+}
+
+/** An area highlight: centre and size as shares of the frame (ADR 0115). */
+export interface AreaBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** How much a new area highlight darkens the rest of the frame. */
+export const AREA_DIM = 0.6;
+
+/** The area highlight of a clip, or null without one. */
+export function areaOf(clip: Clip): (AreaBox & { amount: number }) | null {
+  const look = lookOf(clip.filters);
+  return look.area.amount > 0 ? { x: look.area.x, y: look.area.y, w: look.area.w, h: look.area.h, amount: look.area.amount } : null;
+}
+
+const round3 = (v: number) => Math.round(v * 1000) / 1000;
+
+/** The box kept inside the frame and at least 2 % in each direction. */
+export function clampArea(box: AreaBox): AreaBox {
+  const w = Math.min(1, Math.max(0.02, box.w));
+  const h = Math.min(1, Math.max(0.02, box.h));
+  return {
+    x: round3(Math.min(1 - w / 2, Math.max(w / 2, box.x))),
+    y: round3(Math.min(1 - h / 2, Math.max(h / 2, box.y))),
+    w: round3(w),
+    h: round3(h),
+  };
+}
+
+/**
+ * Sets (or, with null, removes) the area highlight of clips: the box stays as it is, the rest
+ * of the frame darkens by `amount` (the clip's current one, else AREA_DIM).
+ */
+export function setArea(timeline: Timeline, ids: ReadonlySet<string>, box: AreaBox | null, amount?: number): Timeline | null {
+  let changed = false;
+  const tracks = timeline.tracks.map((track) =>
+    track.locked
+      ? track
+      : {
+          ...track,
+          clips: track.clips.map((clip) => {
+            if (!ids.has(clip.id)) return clip;
+            changed = true;
+            const rest = (clip.filters ?? []).filter((f) => f.type !== "area");
+            if (!box) return { ...clip, filters: rest };
+            const params = { ...clampArea(box), amount: round3(amount ?? areaOf(clip)?.amount ?? AREA_DIM) };
+            return { ...clip, filters: normalizeFilters([...rest, { type: "area", params }]) };
+          }),
+        },
+  );
+  return changed ? finish(timeline, tracks) : null;
+}
+
+/** The area as the "area" parameter of a graphics template: left, top, width, height in per cent. */
+export function areaParam(box: AreaBox): string {
+  const r = (v: number) => Math.round(v * 1000) / 10;
+  return [r(box.x - box.w / 2), r(box.y - box.h / 2), r(box.w), r(box.h)].join(" ");
 }

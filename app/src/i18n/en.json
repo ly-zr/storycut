@@ -330,7 +330,8 @@
     "closeSilence": "Shorten a pause",
     "solo": "Track solo",
     "cinemagraph": "Animated photo",
-    "cinemagraphOff": "Remove photo animation"
+    "cinemagraphOff": "Remove photo animation",
+    "area": "Area"
   },
   "settings": {
     "title": "Settings",
@@ -2450,5 +2451,19 @@
       "medium": "medium",
       "high": "high"
     }
+  },
+  "area": {
+    "title": "Highlight an area",
+    "onPreview": "Area on preview",
+    "done": "Done with area",
+    "hint": "Outline a part of the frame with the mouse; the rest darkens",
+    "drawHint": "Drag across the frame to outline a part",
+    "dragHint": "Drag to move; the corner resizes",
+    "dim": "Darkening",
+    "remove": "Remove highlight",
+    "caption": "Caption",
+    "captionPlaceholder": "What is shown here",
+    "addCaption": "Add callout",
+    "addCaptionHint": "An outline and a caption beside the area on the graphics track"
   }
 }

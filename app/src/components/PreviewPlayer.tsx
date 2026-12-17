@@ -20,6 +20,7 @@ import { usePlayhead } from "../state/playhead";
 import { useProject } from "../state/projectStore";
 import { ExactPreview } from "./ExactPreview";
 import { FocusPicker } from "./FocusPicker";
+import { AreaEditor } from "./AreaEditor";
 import { FramesEditor } from "./FramesEditor";
 import { TransformFrame } from "./TransformFrame";
 import { isVertical, oriented } from "../lib/frame";
@@ -392,6 +393,7 @@ function Player({ inline, vertical }: { inline: boolean; vertical: boolean }) {
           {!inline && <TransformFrame w={PREVIEW_W} h={PREVIEW_H} />}
           {!inline && <FocusPicker w={PREVIEW_W} h={PREVIEW_H} />}
           {!inline && <FramesEditor w={PREVIEW_W} h={PREVIEW_H} />}
+          {!inline && <AreaEditor w={PREVIEW_W} h={PREVIEW_H} />}
           {hasMedia && (
             <MediaStateOverlay
               time={time}

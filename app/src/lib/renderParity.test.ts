@@ -91,6 +91,7 @@ function build() {
     [{ type: "color", params: { temperature: 0.6, tint: -0.4 } }],
     [{ type: "vignette", params: { amount: 0.8, size: 0.3 } }],
     [{ type: "vignette", params: { amount: 0.7, size: 0.15, x: 0.3, y: 0.65 } }],
+    [{ type: "area", params: { amount: 0.6, x: 0.4, y: 0.45, w: 0.3, h: 0.5, soft: 0.1 } }],
     [{ type: "grain", params: { amount: 1 } }],
     [{ type: "lut", params: { path: "luts/parity.cube", intensity: 0.7 } }],
     [{ type: "lut", params: { path: "luts/parity.cube" } }, { type: "eq", params: { contrast: 5, saturation: -1 } }],

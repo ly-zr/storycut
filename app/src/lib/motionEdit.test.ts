@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Clip, Project, Timeline, Track, TrackKind } from "../engine/types";
 import { clipEnd } from "./compositor";
 import { chooseMotion, type KenBurnsMotion } from "./kenBurns";
-import { focusDetail, motionOf, reshuffleMotion, setMotion, setMotionFrames, shared } from "./motionEdit";
+import { AREA_DIM, areaOf, areaParam, focusDetail, motionOf, reshuffleMotion, setArea, setMotion, setMotionFrames, shared } from "./motionEdit";
 
 const S = 1_000_000;
 const OPTIONS = { resolution: [1920, 1080] as [number, number] };
@@ -133,5 +133,24 @@ describe("rectToView", () => {
     expect(back.zoom).toBeCloseTo(1.5, 2);
     expect(back.cx).toBeCloseTo(0.4, 2);
     expect(back.cy).toBeCloseTo(0.6, 2);
+  });
+});
+
+describe("area highlight (ADR 0115)", () => {
+  const pic = (): Timeline => timeline(track("m", "main_video", [clip("a", "img", 0, start)]));
+
+  it("sets, keeps the strength and removes the area", () => {
+    const tl = setArea(pic(), new Set(["a"]), { x: 0.1, y: 0.5, w: 0.4, h: 0.2 })!;
+    const clip = tl.tracks[0]!.clips[0]!;
+    expect(areaOf(clip)).toEqual({ x: 0.2, y: 0.5, w: 0.4, h: 0.2, amount: AREA_DIM });
+    const moved = setArea(tl, new Set(["a"]), { x: 0.5, y: 0.5, w: 0.3, h: 0.3 }, 0.8)!;
+    expect(areaOf(moved.tracks[0]!.clips[0]!)?.amount).toBe(0.8);
+    const again = setArea(moved, new Set(["a"]), { x: 0.6, y: 0.5, w: 0.3, h: 0.3 })!;
+    expect(areaOf(again.tracks[0]!.clips[0]!)?.amount).toBe(0.8);
+    expect(areaOf(setArea(again, new Set(["a"]), null)!.tracks[0]!.clips[0]!)).toBeNull();
+  });
+
+  it("writes the area as a graphics position", () => {
+    expect(areaParam({ x: 0.5, y: 0.5, w: 0.2, h: 0.4 })).toBe("40 30 20 40");
   });
 });

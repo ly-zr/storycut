@@ -6,6 +6,7 @@ import { EASINGS, HANDHELD_LEVELS, MOTION_STRENGTHS, PICKABLE_PATTERNS, type Eas
 import { focusDetail, hasEditableMotion, motionOf, reshuffleMotion, setMotion, setMotionFrames, shared, type MotionChange } from "../lib/motionEdit";
 import { useEditor } from "../state/editor";
 import { useProject } from "../state/projectStore";
+import { AreaFields } from "./AreaFields";
 import { NumberField } from "./NumberField";
 
 const percent = (v: number) => Math.round(v * 1000) / 10;
@@ -193,6 +194,7 @@ export function MotionFields({ clips, locked }: { clips: { clip: Clip; track: Tr
           <p className="faint small">{t("kenBurns.framesHint")}</p>
         </details>
       )}
+      {pictures.length === 1 && <AreaFields clip={pictures[0]!.clip} locked={locked} />}
     </div>
   );
 }
