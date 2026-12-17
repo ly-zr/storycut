@@ -30,6 +30,7 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     atmo_glints: { amount: "60" },
     atmo_fog: { amount: "60" },
     atmo_snow: { amount: "60" },
+    atmo_night: { amount: "60" },
     chapter_title: { kicker: "Chapter 1", title: "The fall of the city" },
     big_date: { date: "29 May 1453", caption: "The last day of Constantinople" },
     place_caption: { place: "Constantinople", year: "1453" },

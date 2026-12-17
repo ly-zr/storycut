@@ -16,9 +16,9 @@ export const LOOP_S = 8;
 /** Slow layers (smoke, fog, light leaks) change this many times a second: fewer frames to bake. */
 const SLOW_RATE = 10;
 
-export type AtmosphereKind = "dust" | "embers" | "smoke" | "glints" | "fog" | "snow";
-export const ATMOSPHERE_KINDS: readonly AtmosphereKind[] = ["dust", "embers", "smoke", "glints", "fog", "snow"];
-const SLOW = new Set<AtmosphereKind>(["smoke", "glints", "fog"]);
+export type AtmosphereKind = "dust" | "embers" | "smoke" | "glints" | "fog" | "snow" | "night";
+export const ATMOSPHERE_KINDS: readonly AtmosphereKind[] = ["dust", "embers", "smoke", "glints", "fog", "snow", "night"];
+const SLOW = new Set<AtmosphereKind>(["smoke", "glints", "fog", "night"]);
 
 /** Amount of a new layer, per cent. */
 export const DEFAULT_AMOUNT = 60;
@@ -236,6 +236,26 @@ function snow(ctx: Ctx2D, W: number, H: number, phase: number, a: number, s: num
   }
 }
 
+/**
+ * Night: the picture darkens and turns cold blue towards the edges, with a faint moonlight
+ * from above that slowly breathes (ADR 0111).
+ */
+function night(ctx: Ctx2D, W: number, H: number, phase: number, a: number): void {
+  ctx.fillStyle = `rgba(6,12,32,${0.22 + 0.3 * a})`;
+  ctx.fillRect(0, 0, W, H);
+  const edge = ctx.createRadialGradient(W / 2, H * 0.45, Math.min(W, H) * 0.25, W / 2, H * 0.45, Math.hypot(W, H) * 0.6);
+  edge.addColorStop(0, "rgba(2,4,14,0)");
+  edge.addColorStop(1, `rgba(2,4,14,${0.3 + 0.4 * a})`);
+  ctx.fillStyle = edge;
+  ctx.fillRect(0, 0, W, H);
+  const breath = 0.85 + 0.15 * Math.sin(TAU * phase);
+  const moon = ctx.createLinearGradient(0, 0, 0, H * 0.6);
+  moon.addColorStop(0, `rgba(150,175,230,${(0.05 + 0.07 * a) * breath})`);
+  moon.addColorStop(1, "rgba(150,175,230,0)");
+  ctx.fillStyle = moon;
+  ctx.fillRect(0, 0, W, H);
+}
+
 const DRAW: Record<AtmosphereKind, (ctx: Ctx2D, W: number, H: number, phase: number, a: number, s: number) => void> = {
   dust,
   embers,
@@ -243,6 +263,7 @@ const DRAW: Record<AtmosphereKind, (ctx: Ctx2D, W: number, H: number, phase: num
   glints,
   fog,
   snow,
+  night,
 };
 
 /** Draws a layer at template frame `frame` over a transparent W×H context. */

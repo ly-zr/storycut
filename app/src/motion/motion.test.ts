@@ -209,6 +209,7 @@ describe("graphics clips", () => {
       "atmo_glints",
       "atmo_fog",
       "atmo_snow",
+      "atmo_night",
     ]);
     for (const id of TEMPLATE_IDS) {
       for (const dict of [en, ru]) {
