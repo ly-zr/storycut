@@ -150,7 +150,8 @@ export const globePlace: Template = {
       const y = cy + r * 1.12 + 70 + cap.px;
       const all = cap.lines[0] ?? "";
       layers.push({
-        sound: "appear",
+        sound: "type",
+        soundFor: Math.min(4, all.length * 0.07),
         props: { ...appear(m, t1 - 0.1, end) },
         draw: (c, _p, f) => {
           // A typewriter: letters come one by one, a caret blinks after the last one.

@@ -116,6 +116,7 @@ export const oldLetter: Template = {
     const layers: Layer[] = [
       backdropLayer(theme, end),
       {
+        sound: "paper",
         props: { opacity: inOut(0.1, end, 0.6, theme.motion.out, 0, 1, "out", "in"), lift: tween(0.1, 0.9, 1, 0, "expoOut") },
         draw: (c, p) => around(c, cx, cy + p.lift! * 120, -0.02 - p.lift! * 0.06, 1, () => paper(c, cx, cy + p.lift! * 120, w, h, 1)),
       },
@@ -127,7 +128,7 @@ export const oldLetter: Template = {
       });
     }
     layers.push({
-      sound: "draw",
+      sound: "pen",
       props: { opacity: inOut(writeFrom, end, 0.05, theme.motion.out, 0, 1, "linear", "in"), write: tween(writeFrom, writeTo, 0, 1, "linear") },
       draw: (c, p) => {
         let left2 = Math.round(p.write! * letters);
@@ -146,7 +147,7 @@ export const oldLetter: Template = {
       });
     }
     layers.push({
-      sound: "hit",
+      sound: "stamp",
       props: { opacity: inOut(sealAt, end, 0.01, theme.motion.out, 0, 1, "linear", "in"), press: tween(sealAt, sealAt + 0.35, 0, 1, "in") },
       draw: (c, p) => seal(c, theme, left + inner - 50, signY - 20, 52, p.press!),
     });
@@ -190,7 +191,7 @@ export const newspaper: Template = {
     const layers: Layer[] = [
       backdropLayer(theme, end),
       {
-        sound: "swell",
+        sound: "paper",
         props: { opacity: inOut(0.15, end, 0.2, theme.motion.out, 0, 1, "out", "in"), spin },
         draw: (c, p) =>
           around(c, cx, cy, -0.04 + p.spin! * Math.PI * 4, 1 - p.spin! * 0.92, () => {
@@ -270,6 +271,7 @@ export const dossier: Template = {
     const layers: Layer[] = [
       backdropLayer(theme, end),
       {
+        sound: "paper",
         props: { opacity: inOut(0.1, end, 0.5, m.out, 0, 1, "out", "in"), slide: tween(0.1, 0.8, 1, 0, "expoOut") },
         draw: (c, p) =>
           around(c, cx - p.slide! * 400, cy, 0.015, 1, () => {
@@ -319,7 +321,7 @@ export const dossier: Template = {
     });
     const stampAt = 1.3 + factFits.length * m.stagger * 1.4 + 0.3;
     layers.push({
-      sound: "hit",
+      sound: "stamp",
       props: { opacity: inOut(stampAt, end, 0.01, m.out, 0, 1, "linear", "in"), press: tween(stampAt, stampAt + 0.3, 0, 1, "in") },
       draw: (c, p) => seal(c, theme, left + w - 90, top + 90, 46, p.press!),
     });
@@ -512,7 +514,7 @@ export const countdown: Template = {
         },
       },
       {
-        sound: "draw",
+        sound: "tick",
         props: { ...appear(m, 0.3, end), run: tween(runFrom, runTo, 0, 1, "linear") },
         draw: (c, p) => {
           const n = Math.max(0, Math.ceil(from * (1 - progress(p.run!, 0, 1, "linear"))));

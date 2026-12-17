@@ -77,7 +77,7 @@ export const calendarFlip: Template = {
     const layers: Layer[] = [
       backdropLayer(theme, end),
       {
-        sound: "draw",
+        sound: "page",
         props: { ...appear(m, 0.2, end), run: tween(t0, t1, 0, years.length - 1, "inOut") },
         draw: (c, p) => {
           const run = p.run!;
@@ -314,7 +314,7 @@ export const chronicle: Template = {
       const date = e.value ? e.label : "";
       const last = i === n - 1;
       layers.push({
-        sound: "appear",
+        sound: "paper",
         // Each card slaps down over the one before; all but the last leave with the next.
         props: { opacity: last ? [{ t: 0, v: 0 }, { t: at, v: 0 }, { t: at + 0.1, v: 1 }, { t: end - 0.4, v: 1 }, { t: end, v: 0 }] : [{ t: 0, v: 0 }, { t: at, v: 0 }, { t: at + 0.1, v: 1 }, { t: at + each + 0.3, v: 1 }, { t: at + each + 0.4, v: 0 }], s: tween(at, at + 0.25, 1.3, 1, "out") },
         draw: (c, p) => {
@@ -372,7 +372,7 @@ export const fillVessel: Template = {
     const layers: Layer[] = [
       backdropLayer(theme, end),
       {
-        sound: "draw",
+        sound: "pour",
         props: { ...appear(m, 0.2, end), level: tween(t0, t1, 0, share / 100, "inOut") },
         draw: (c, p, f) => {
           const lvl = p.level!;

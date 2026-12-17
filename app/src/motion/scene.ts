@@ -5,6 +5,7 @@
 // scales the context to the output size.
 
 import { valueAt, type Prop } from "./keys";
+import type { PropSound } from "./sound/props";
 
 /**
  * The design space a scene is built and drawn in. Live bindings: `withDesign` sets them while a
@@ -64,7 +65,7 @@ export interface FrameEnv {
  * The moments a graphic sounds at (ADR 0030): an element appears, a line is drawn, something
  * lands, a full-frame graphic opens, the graphic leaves. Each theme voices them its own way.
  */
-export type CueKind = "appear" | "draw" | "hit" | "swell" | "out";
+export type CueKind = "appear" | "draw" | "hit" | "swell" | "out" | PropSound;
 
 export interface Layer {
   /** Template time the layer exists in (default: the whole template). */
@@ -81,6 +82,8 @@ export interface Layer {
    * "none" keeps it silent.
    */
   sound?: CueKind | "none";
+  /** Seconds a lasting prop sound (pen, typewriter…) goes on, when no animated property shows it. */
+  soundFor?: number;
 }
 
 export interface Scene {
