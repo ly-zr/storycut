@@ -30,11 +30,16 @@ def script_lines(genre_id: str) -> list[str]:
     g = genre(genre_id)
     if not g:
         return []
-    return [
+    lines = [
         f"- structure: {g['structure']}",
         f"- opening: {g['opening']}",
         f"- ending: {g['ending']}",
     ]
+    if g.get("hook"):
+        lines.append(f"- kind of hook: {g['hook']}")
+    if g.get("turns"):
+        lines.append(f"- rhythm of turns: {g['turns']}")
+    return lines
 
 
 def music_line(genre_id: str) -> str:

@@ -13,5 +13,5 @@ chapter is about {{chapter_minutes}} minutes and has 3–6 concrete beats (event
 reveals with dates, names, places or numbers).
 
 Answer in JSON with the full updated concept:
-{"concept": {"title": "...", "logline": "...", "angle": "...", "hook": "...", "payoff": "...",
+{"concept": {"title": "...", "logline": "...", "angle": "...", "hook": "...", "payoff": "...", "stakes": "...", "question": "...", "ring": "...",
              "chapters": [{"title": "...", "beats": ["..."]}]}}

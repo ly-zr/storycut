@@ -580,6 +580,9 @@
     "noGraphicsHint": "The AI director will not suggest maps, dates and captions. Unticked, it works in the background as soon as scenes are described and voiced"
   },
   "plot": {
+    "manualHint": "Get the concepts in your own free chat (claude.ai, ChatGPT, Gemini…) and paste the answer here",
+    "manualTitle": "Concepts via a web chat",
+    "manualDialogHint": "StoryCut copies a ready prompt for five concepts and opens the chat. Paste it into a new chat, copy the whole answer (JSON) and paste it below.",
     "needTopic": "Choose a topic in the “Direction” step first.",
     "topic": "Topic",
     "generate": "Suggest 5 concepts",
@@ -602,6 +605,9 @@
     "addChapter": "Add chapter"
   },
   "script": {
+    "showable": "Make paragraphs showable",
+    "showableHint": "Find paragraphs with nothing to show on screen (no number with a comparison, place, date, quotation or detail) and rewrite only them. Runs only by this button: one text-model request per chapter.",
+    "showableBusy": "Showable: {{chapter}}…",
     "needConcept": "Choose a concept in the “Plot” step first.",
     "replaceConfirm": "Write the script again? The current text will be replaced but kept in Version history.",
     "stats": "{{words}} of ~{{target}} words · voice-over ≈ {{duration}}",
@@ -2220,6 +2226,10 @@
     }
   },
   "manualScript": {
+    "wholeButton": "Whole script in one request",
+    "wholeButtonHint": "One prompt for all chapters: useful in chats with long answers (claude.ai, Gemini)",
+    "wholeTitle": "Whole script via a web chat",
+    "wholeHint": "StoryCut copies one prompt for the whole script. Paste it into a new chat, copy the whole answer and paste it below: it is split into the chapters of the plan. If the answer is cut off, ask the chat to continue and paste all parts together.",
     "button": "Via Claude manually",
     "buttonHint": "Write chapters in your own free chat (claude.ai, ChatGPT, Gemini…) and paste the answers here",
     "title": "Script via a web chat",

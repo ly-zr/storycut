@@ -435,6 +435,10 @@ export interface Concept {
   hook?: string;
   /** What the viewer finally learns or feels at the end. */
   payoff?: string;
+  /** Script craft (docs/script-craft.md): what is at risk, the open loop, the ring image. */
+  stakes?: string;
+  question?: string;
+  ring?: string;
   chapters: ConceptChapter[];
 }
 

@@ -38,6 +38,15 @@ For every scene give:
   right, top, bottom, top_left, top_right, bottom_left, bottom_right; "highlight": true only
   when the rest of the frame should darken to point at the detail (rare)}.
 
+Take the visual from what the narration itself gives, instead of guessing:
+- a route, march, voyage or distance → shot_type "map";
+- a place named for the first time → the place itself or a map of it;
+- a number compared with something familiar → show the familiar thing at that scale;
+- a date or era → a picture typical of that moment;
+- a quotation → the person quoted (portrait) or the document;
+- a detail of a picture, object or document → that picture, with "camera" pointing at it;
+- "then and now" → the same place or thing in the era being told.
+
 Vary the shots: alternate wide views, people, objects and documents, and do not repeat the
 same picture in neighbouring scenes. Show things of the right era, without anachronisms.
 

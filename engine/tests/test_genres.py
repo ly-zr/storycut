@@ -24,7 +24,7 @@ def test_every_genre_has_the_parts_the_llm_reads():
 def test_narration_block_carries_the_genre_template():
     block = writing.narration_block(writing.Narration(genre="investigation"))
     assert "- structure: an investigation" in block
-    assert block.splitlines()[-1].startswith("- ending: ")
+    assert "- ending: " in block and block.splitlines()[-1].startswith("- rhythm of turns: ")
     plain = writing.narration_block(writing.Narration(genre="custom"))
     assert "structure" not in plain
 

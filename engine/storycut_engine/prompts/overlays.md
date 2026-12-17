@@ -18,6 +18,10 @@ Rules:
 - There is no limit on how often graphics appear: give a graphic to every scene where one
   really fits what is said at that moment, even in consecutive scenes. Skip a scene only
   when nothing fits; never add a graphic just to fill a scene.
+- First look for what the script was written to show: a route or distance (map), a number
+  compared with something familiar (comparison), a date or span (date, timeline), a family
+  tie or succession (family tree), a quotation (quote), a "then and now" contrast. When a
+  scene says one of these, use the matching graphic rather than a generic caption.
 - At most one graphic per scene. Pick the template that matches the meaning: a list for
   things the narrator enumerates, steps for a process in order, versus for two sides set
   against each other, a map when places matter.
