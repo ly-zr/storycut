@@ -15,6 +15,10 @@
 //   POST /image {prompt, model?, width?, height?, seed?, steps?}
 //                                     → the picture (image/jpeg or image/png); FLUX.1-schnell
 //                                       answers a square picture, the caller cuts the 16:9 band.
+//   Text (ADR 0125), OpenAI-compatible, for the "Cloudflare Workers AI" text provider:
+//   GET  /v1/models                   → {"data": [{"id": "@cf/…"}]}
+//   POST /v1/chat/completions {model, messages, max_tokens?, temperature?}
+//                                     → {"choices": [{"message": {"content": "…"}}]}
 //   kie.ai (paid, ADR 0076): the kie.ai key is the Worker secret `KIE_API_KEY`, never on the page.
 //   GET  /kie/credit                  → {"credits": 123.5}
 //   POST /kie/task {model, input}     → {"taskId": "…"}
@@ -22,13 +26,21 @@
 //   GET  /kie/file?url=https://…      → the result file (kie.ai's file hosts answer no CORS)
 // Errors: {"error": "...", "kind": "auth" | "bad_request" | "quota" | "unavailable" | "no_key"}.
 
-export const VERSION = 2;
+export const VERSION = 3;
 export const KIE_API = "https://api.kie.ai/api/v1";
 const MAX_FILE = 60 * 1024 * 1024;
 export const SCHNELL = "@cf/black-forest-labs/flux-1-schnell";
 export const KLEIN = "@cf/black-forest-labs/flux-2-klein-4b";
 export const MODELS = [SCHNELL, KLEIN];
 const MAX_PROMPT = 2048;
+/** Text models the free daily quota covers (the engine has the same list). */
+export const TEXT_MODELS = [
+  "@cf/openai/gpt-oss-120b",
+  "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+  "@cf/mistralai/mistral-small-3.1-24b-instruct",
+  "@cf/qwen/qwen3-30b-a3b-fp8",
+  "@cf/openai/gpt-oss-20b",
+];
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -137,6 +149,56 @@ export async function makePicture(ai, body) {
       "Access-Control-Expose-Headers": "X-StoryCut-Model, X-StoryCut-Seed",
     },
   });
+}
+
+/** The text of a Workers AI answer: OpenAI choices, `response`, or Responses-style `output`. @param {any} answer */
+export function answerText(answer) {
+  if (typeof answer === "string") return answer;
+  const choice = answer?.choices?.[0];
+  if (choice) return String(choice.message?.content ?? choice.text ?? "");
+  if (typeof answer?.response === "string") return answer.response;
+  if (answer?.response && typeof answer.response === "object") return JSON.stringify(answer.response);
+  if (Array.isArray(answer?.output)) {
+    return answer.output
+      .filter((/** @type {any} */ item) => item?.type === "message")
+      .flatMap((/** @type {any} */ item) => (Array.isArray(item.content) ? item.content : []))
+      .map((/** @type {any} */ part) => String(part?.text ?? ""))
+      .join("");
+  }
+  return "";
+}
+
+/** An OpenAI-style error, so the engine reads its kind from the HTTP status. @param {string} kind @param {string} message */
+function chatFail(kind, message) {
+  const status = kind === "quota" ? 429 : kind === "bad_request" ? 400 : 502;
+  return json({ error: { message, type: kind }, kind }, status);
+}
+
+/**
+ * One chat answer from a Workers AI text model.
+ * @param {{ run(model: string, input: unknown): Promise<unknown> }} ai
+ * @param {Record<string, unknown>} body
+ */
+export async function chat(ai, body) {
+  const model = String(body.model ?? "").trim() || TEXT_MODELS[0];
+  if (!/^@cf\/[A-Za-z0-9._\/-]{1,100}$/.test(model)) return chatFail("bad_request", "model must be a Workers AI text model (@cf/…)");
+  const messages = Array.isArray(body.messages) ? body.messages : [];
+  if (!messages.length) return chatFail("bad_request", "messages are empty");
+  /** @type {Record<string, unknown>} */
+  const input = { messages, max_tokens: int(body.max_tokens, 1, 32768, 8192) };
+  if (typeof body.temperature === "number") input.temperature = body.temperature;
+  if (model.includes("gpt-oss")) input.reasoning = { effort: "low" };
+  /** @type {unknown} */
+  let answer;
+  try {
+    answer = await ai.run(model, input);
+  } catch (error) {
+    const text = error instanceof Error ? error.message : String(error);
+    return chatFail(kindOf(text), text.slice(0, 300));
+  }
+  const content = answerText(answer);
+  if (!content) return chatFail("unavailable", "empty answer");
+  return json({ model, choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }] });
 }
 
 /** kie.ai answer code → StoryCut error kind and HTTP status. @param {number} code */
@@ -252,7 +314,7 @@ export async function handle(request, env, fetchFn = fetch) {
   const given = (request.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
   if (!given || !same(given, env.STORYCUT_TOKEN)) return fail("auth", "wrong or missing token", 401);
   if (path === "/health" && request.method === "GET") {
-    return json({ ok: true, models: env.AI ? MODELS : [], ai: !!env.AI, kie: !!env.KIE_API_KEY, version: VERSION });
+    return json({ ok: true, models: env.AI ? MODELS : [], text: env.AI ? TEXT_MODELS : [], ai: !!env.AI, kie: !!env.KIE_API_KEY, version: VERSION });
   }
   if (path.startsWith("/kie/")) {
     if (!env.KIE_API_KEY) return fail("no_key", "the Worker has no KIE_API_KEY secret: add it in Settings → Variables and Secrets", 500);
@@ -270,7 +332,16 @@ export async function handle(request, env, fetchFn = fetch) {
     if (!body || typeof body !== "object") return fail("bad_request", "the body is not an object", 400);
     return makePicture(env.AI, /** @type {Record<string, unknown>} */ (body));
   }
-  return fail("bad_request", "unknown path: use GET /health, POST /image or /kie/…", 404);
+  if (path === "/v1/models" && request.method === "GET") {
+    return json({ object: "list", data: TEXT_MODELS.map((id) => ({ id, object: "model" })) });
+  }
+  if (path === "/v1/chat/completions" && request.method === "POST") {
+    /** @type {unknown} */
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object") return chatFail("bad_request", "the body is not a JSON object");
+    return chat(env.AI, /** @type {Record<string, unknown>} */ (body));
+  }
+  return fail("bad_request", "unknown path: use GET /health, POST /image, /v1/chat/completions or /kie/…", 404);
 }
 
 export default {

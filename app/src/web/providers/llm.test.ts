@@ -65,6 +65,27 @@ describe("LLM chain", () => {
     expect(body.generationConfig.responseMimeType).toBe("application/json");
   });
 
+  it("sends Workers AI text through the Cloudflare picture Worker with the shared key", async () => {
+    const calls: [string, RequestInit][] = [];
+    const settings: ProviderSettings = {
+      llm: [{ id: "workers_ai", enabled: true, model: "", base_url: "" }],
+      media: [],
+      image: [{ id: "cloudflare", enabled: true, model: "", base_url: "https://w.example.dev/" }],
+    };
+    const c = chain(
+      (url, init) => {
+        calls.push([url, init]);
+        return openAiAnswer("hi");
+      },
+      { cloudflare: "worker-secret" },
+      settings,
+    );
+    expect(await c.generate([{ role: "user", content: "x" }])).toEqual(["hi", "workers_ai"]);
+    expect(calls[0]![0]).toBe("https://w.example.dev/v1/chat/completions");
+    expect((calls[0]![1].headers as Record<string, string>).Authorization).toBe("Bearer worker-secret");
+    expect(JSON.parse(String(calls[0]![1].body)).model).toBe("@cf/openai/gpt-oss-120b");
+  });
+
   it("falls back to the next provider on quota errors", async () => {
     const c = chain((url) => (url.includes("googleapis") ? json(429, {}) : openAiAnswer("hello")));
     expect(await c.generate([{ role: "user", content: "x" }])).toEqual(["hello", "groq"]);
@@ -75,7 +96,7 @@ describe("LLM chain", () => {
     const error = await c.generate([{ role: "user", content: "x" }]).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(NoProviderError);
     const kinds = (error as NoProviderError).errors.map((e) => `${e.provider}:${e.kind}`);
-    expect(kinds).toEqual(["gemini:auth", "groq:no_key", "mistral:no_key", "cerebras:no_key", "openrouter:no_key"]);
+    expect(kinds).toEqual(["gemini:auth", "groq:no_key", "mistral:no_key", "cerebras:no_key", "workers_ai:no_key", "openrouter:no_key"]);
   });
 
   it("treats a network (CORS) failure as unavailable", async () => {

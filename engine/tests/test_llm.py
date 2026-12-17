@@ -250,6 +250,8 @@ def test_provider_routes_and_jobs(mocked_client: TestClient) -> None:
             "groq",
             "mistral",
             "cerebras",
+            "nvidia",
+            "workers_ai",
             "openrouter",
             "ollama",
             "anthropic",
@@ -268,6 +270,8 @@ def test_provider_routes_and_jobs(mocked_client: TestClient) -> None:
             "gemini",
             "mistral",
             "cerebras",
+            "nvidia",
+            "workers_ai",
             "openrouter",
             "ollama",
             "anthropic",
@@ -395,6 +399,63 @@ async def test_groq_retries_without_strict_json() -> None:
     assert await provider.generate(messages, key="k", options={}, json_mode=True) == '{"ok": true}'
     assert ["response_format" in b for b in bodies] == [True, False]
     assert bodies[0]["reasoning_effort"] == "low"
+
+
+async def test_workers_ai_direct_and_through_the_worker() -> None:
+    seen: list[tuple[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((str(request.url), request.headers["Authorization"]))
+        if request.url.path.endswith("/models/search"):
+            return httpx.Response(200, json={"result": [{"name": "@cf/openai/gpt-oss-120b"}]})
+        return openai_answer("hello")
+
+    settings = ProviderSettings(
+        llm=[ChainEntry(id="workers_ai")],
+        image=[ChainEntry(id="cloudflare", base_url="https://w.example.dev/")],
+    )
+    # The Cloudflare picture key is shared; the FLUX Worker serves the text too.
+    chain = make_chain(handler, settings, keys={"cloudflare": "worker-secret"})
+    text, provider = await chain.generate([{"role": "user", "content": "x"}])
+    assert (text, provider) == ("hello", "workers_ai")
+    assert seen[-1] == ("https://w.example.dev/v1/chat/completions", "Bearer worker-secret")
+
+    direct = ProviderSettings(llm=[ChainEntry(id="workers_ai")])
+    chain = make_chain(handler, direct, keys={"cloudflare": "acc123:tok"})
+    await chain.generate([{"role": "user", "content": "x"}])
+    assert seen[-1] == (
+        "https://api.cloudflare.com/client/v4/accounts/acc123/ai/v1/chat/completions",
+        "Bearer tok",
+    )
+    status = await chain.providers["workers_ai"].health(key="acc123:tok", options={})
+    assert status.ok
+    assert "/accounts/acc123/ai/models/search" in seen[-1][0]
+
+
+async def test_workers_ai_needs_an_account_id_without_a_worker() -> None:
+    chain = make_chain(lambda r: openai_answer("x"), keys={"cloudflare": "just-a-token"})
+    provider = chain.providers["workers_ai"]
+    with pytest.raises(ProviderError) as info:
+        await provider.generate([{"role": "user", "content": "x"}], key="just-a-token", options={})
+    assert info.value.kind == "no_key"
+
+
+async def test_nvidia_request() -> None:
+    from storycut_engine.providers.llm.openai_compat import nvidia
+
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return openai_answer("ok")
+
+    provider = nvidia(httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    messages: list[Any] = [{"role": "user", "content": "x"}]
+    assert await provider.generate(messages, key="nvapi-k", options={}, json_mode=True) == "ok"
+    body = json.loads(seen[0].content)
+    assert str(seen[0].url) == "https://integrate.api.nvidia.com/v1/chat/completions"
+    assert body["model"] == "openai/gpt-oss-120b"
+    assert "response_format" not in body
 
 
 async def test_anthropic_request_and_answer() -> None:

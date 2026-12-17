@@ -1,7 +1,7 @@
 // Tests of the StoryCut Worker without Cloudflare: `node --test worker/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { handle, KLEIN, SCHNELL } from "./storycut-worker.js";
+import { answerText, handle, KLEIN, SCHNELL, TEXT_MODELS } from "./storycut-worker.js";
 
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString("base64");
 
@@ -127,4 +127,30 @@ test("kie.ai: errors keep their kind", async () => {
   assert.deepEqual(await failed.json(), { state: "fail", error: "nsfw" });
   const http = await handle(call("/kie/file?url=http://x"), env, fakeKie([]).fetchFn);
   assert.equal(http.status, 400);
+});
+
+test("text: OpenAI-compatible chat through the AI binding", async () => {
+  const ai = fakeAi({ response: "Once upon a time" });
+  const env = { AI: ai, STORYCUT_TOKEN: "secret" };
+  const models = await (await handle(call("/v1/models"), env)).json();
+  assert.deepEqual(models.data.map((m) => m.id), TEXT_MODELS);
+  const body = { model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", messages: [{ role: "user", content: "hi" }], max_tokens: 100, temperature: 0.5 };
+  const answer = await handle(call("/v1/chat/completions", { method: "POST", body: JSON.stringify(body) }), env);
+  assert.equal(answer.status, 200);
+  assert.equal((await answer.json()).choices[0].message.content, "Once upon a time");
+  assert.deepEqual(ai.calls[0], { model: body.model, input: { messages: body.messages, max_tokens: 100, temperature: 0.5 } });
+  const bad = await handle(call("/v1/chat/completions", { method: "POST", body: JSON.stringify({ model: "gpt-4", messages: [] }) }), env);
+  assert.equal(bad.status, 400);
+  const quota = await handle(
+    call("/v1/chat/completions", { method: "POST", body: JSON.stringify({ messages: [{ role: "user", content: "x" }] }) }),
+    { AI: fakeAi(new Error("4006: daily free allocation of neurons used up")), STORYCUT_TOKEN: "secret" },
+  );
+  assert.equal(quota.status, 429);
+});
+
+test("text: answers in every Workers AI shape", () => {
+  assert.equal(answerText({ choices: [{ message: { content: "a" } }] }), "a");
+  assert.equal(answerText({ response: "b" }), "b");
+  assert.equal(answerText({ output: [{ type: "reasoning", content: [{ text: "think" }] }, { type: "message", content: [{ type: "output_text", text: "c" }] }] }), "c");
+  assert.equal(answerText(null), "");
 });

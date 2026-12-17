@@ -14,7 +14,17 @@ from pydantic import BaseModel, Field, ValidationError
 
 log = logging.getLogger(__name__)
 
-DEFAULT_LLM_CHAIN = ("gemini", "groq", "mistral", "cerebras", "openrouter", "ollama", "anthropic")
+DEFAULT_LLM_CHAIN = (
+    "gemini",
+    "groq",
+    "mistral",
+    "cerebras",
+    "nvidia",
+    "workers_ai",
+    "openrouter",
+    "ollama",
+    "anthropic",
+)
 # Off until the user turns them on: a separate install (Ollama) or a paid key (Claude, ADR 0081).
 OFF_BY_DEFAULT_LLM = ("ollama", "anthropic")
 # Search order of media sources: archives first (docs/pipeline.md, step 7). Music sources

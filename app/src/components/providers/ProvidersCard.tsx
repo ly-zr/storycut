@@ -329,12 +329,12 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
             </datalist>
           </label>
           )}
-          {info.id === "cloudflare" && (
+          {(info.id === "cloudflare" || info.id === "workers_ai") && (
             <label className="field">
               <span>{t("providers.workerUrl")}</span>
               <input
                 className="input"
-                placeholder="https://storycut-flux.<you>.workers.dev"
+                placeholder={info.id === "workers_ai" ? t("providers.workerUrlShared") : "https://storycut-flux.<you>.workers.dev"}
                 value={baseUrl}
                 onChange={(e) => setBaseUrl(e.target.value)}
                 onBlur={() => baseUrl !== entry.base_url && onPatch({ base_url: baseUrl.trim() })}
@@ -377,6 +377,8 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
           {info.id === "comfyui_video" && <p className="muted small pre">{t("providers.comfyuiVideoHint")}</p>}
           {info.id === "pollinations" && <p className="muted small">{t("providers.pollinationsHint")}</p>}
           {info.id === "cloudflare" && <p className="muted small pre">{t(web ? "providers.cloudflareWebHint" : "providers.cloudflareHint")}</p>}
+          {info.id === "workers_ai" && <p className="muted small pre">{t(web ? "providers.workersAiWebHint" : "providers.workersAiHint")}</p>}
+          {info.id === "nvidia" && <p className="muted small pre">{t("providers.nvidiaHint")}</p>}
           {info.key_name === "kie" && <p className="muted small pre">{t("providers.kieHint")}</p>}
           {info.vram_mb && <p className="faint small">{t("providers.vram", { gb: (info.vram_mb / 1024).toFixed(1) })}</p>}
         </div>

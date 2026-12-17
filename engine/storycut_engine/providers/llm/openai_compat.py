@@ -1,4 +1,5 @@
-"""Services with an OpenAI-compatible chat API: Groq, Mistral, Cerebras, OpenRouter (free)."""
+"""Services with an OpenAI-compatible chat API: Groq, Mistral, Cerebras, OpenRouter (free),
+NVIDIA NIM and Cloudflare Workers AI (ADR 0125)."""
 
 from __future__ import annotations
 
@@ -30,8 +31,15 @@ class OpenAiCompatibleProvider:
         self._model_filter = model_filter
         self._auto = AutoModel(info, preferred, self._models, prefer)
 
+    def _endpoint(self, key: str) -> tuple[str, str]:
+        """The API's base address and the bearer token for this key."""
+        return self._base_url, key
+
+    def _remember(self, key: str, options: LlmOptions) -> None:
+        """Keeps the request's server address for `_models` (a Worker, Workers AI)."""
+
     def _headers(self, key: str) -> dict[str, str]:
-        headers = {"Authorization": f"Bearer {key}"}
+        headers = {"Authorization": f"Bearer {self._endpoint(key)[1]}"}
         if self.info.id == "openrouter":
             headers["X-Title"] = "StoryCut"
         return headers
@@ -47,6 +55,7 @@ class OpenAiCompatibleProvider:
         max_tokens: int = 8192,
     ) -> str:
         api_key = require_key(self.info, key)
+        self._remember(api_key, options)
 
         async def call(model: str) -> str:
             body: dict[str, Any] = {
@@ -58,7 +67,7 @@ class OpenAiCompatibleProvider:
             # Reasoning models spend the answer's tokens on thinking: keep it short.
             if "gpt-oss" in model:
                 body["reasoning_effort"] = "low"
-            url = f"{self._base_url}/chat/completions"
+            url = f"{self._endpoint(api_key)[0]}/chat/completions"
             headers = self._headers(api_key)
             if json_mode and self._json_mode:
                 body["response_format"] = {"type": "json_object"}
@@ -81,7 +90,7 @@ class OpenAiCompatibleProvider:
 
     async def _models(self, api_key: str) -> list[str]:
         data = await get_json(
-            self._http, self.info.id, f"{self._base_url}/models", self._headers(api_key)
+            self._http, self.info.id, f"{self._endpoint(api_key)[0]}/models", self._headers(api_key)
         )
         models = [str(m.get("id")) for m in data.get("data", [])]  # type: ignore[union-attr]
         if self._model_filter:
@@ -90,6 +99,7 @@ class OpenAiCompatibleProvider:
 
     async def health(self, *, key: str | None, options: LlmOptions) -> HealthStatus:
         api_key = require_key(self.info, key)
+        self._remember(api_key, options)
         return self._auto.health(options, api_key, await self._models(api_key))
 
 
@@ -135,6 +145,23 @@ CEREBRAS_MODELS = [
     "qwen-3-32b",
     "llama3.1-8b",
 ]
+
+NVIDIA_MODELS = [
+    "openai/gpt-oss-120b",
+    "deepseek-ai/deepseek-v4-flash",
+    "qwen/qwen3-next-80b-a3b-instruct",
+    "meta/llama-3.3-70b-instruct",
+    "nvidia/llama-3.3-nemotron-super-49b-v1.5",
+]
+# Models the free daily quota of Workers AI covers (some newer ones need the paid plan).
+WORKERS_AI_MODELS = [
+    "@cf/openai/gpt-oss-120b",
+    "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    "@cf/mistralai/mistral-small-3.1-24b-instruct",
+    "@cf/qwen/qwen3-30b-a3b-fp8",
+    "@cf/openai/gpt-oss-20b",
+]
+CLOUDFLARE_API = "https://api.cloudflare.com/client/v4"
 
 
 def groq(http: httpx.AsyncClient) -> OpenAiCompatibleProvider:
@@ -221,6 +248,97 @@ def cerebras(http: httpx.AsyncClient) -> OpenAiCompatibleProvider:
         preferred=CEREBRAS_MODELS,
         prefer=re.compile("gpt-oss|qwen|llama"),
     )
+
+
+def nvidia(http: httpx.AsyncClient) -> OpenAiCompatibleProvider:
+    return OpenAiCompatibleProvider(
+        http,
+        ProviderInfo(
+            id="nvidia",
+            category="llm",
+            mode="free_api",
+            name="NVIDIA NIM",
+            license="nvidia",
+            needs_key=True,
+            key_url="https://build.nvidia.com/settings/api-keys",
+            languages=["en", "ru", "es", "de"],
+            default_model=NVIDIA_MODELS[0],
+        ),
+        "https://integrate.api.nvidia.com/v1",
+        # JSON mode differs between the hosted models; the prompt asks for JSON instead.
+        supports_json_mode=False,
+        preferred=NVIDIA_MODELS,
+        prefer=re.compile("gpt-oss|deepseek|qwen|llama|nemotron"),
+    )
+
+
+class WorkersAiProvider(OpenAiCompatibleProvider):
+    """Cloudflare Workers AI text models: the free daily quota shared with FLUX pictures.
+
+    The key is the Cloudflare image key (key_name "cloudflare"): `ACCOUNT_ID:TOKEN` for the
+    OpenAI-compatible REST API, or the StoryCut Worker's own secret when a Worker address is
+    set (worker/storycut-worker.js serves /v1/chat/completions through its AI binding).
+    """
+
+    def __init__(self, http: httpx.AsyncClient) -> None:
+        super().__init__(
+            http,
+            ProviderInfo(
+                id="workers_ai",
+                category="llm",
+                mode="free_api",
+                name="Cloudflare Workers AI",
+                license="cloudflare",
+                needs_key=True,
+                key_name="cloudflare",
+                key_url="https://dash.cloudflare.com/?to=/:account/ai/workers-ai",
+                languages=["en", "ru", "es", "de"],
+                default_model=WORKERS_AI_MODELS[0],
+            ),
+            CLOUDFLARE_API,
+            supports_json_mode=False,
+            preferred=WORKERS_AI_MODELS,
+            prefer=re.compile("gpt-oss|llama-3.3|mistral-small|qwen3"),
+            model_filter="@cf/",
+        )
+        self._workers: dict[str, str] = {}
+
+    def _remember(self, key: str, options: LlmOptions) -> None:
+        worker = (options.get("base_url") or "").strip().rstrip("/")
+        if worker:
+            self._workers[key] = worker
+        else:
+            self._workers.pop(key, None)
+
+    def _endpoint(self, key: str) -> tuple[str, str]:
+        if worker := self._workers.get(key):
+            return f"{worker}/v1", key
+        account, _, token = key.strip().partition(":")
+        if not account or not token:
+            raise ProviderError(
+                self.info.id,
+                "no_key",
+                "save the Cloudflare key as ACCOUNT_ID:API_TOKEN or set the Worker address",
+            )
+        return f"{CLOUDFLARE_API}/accounts/{account.strip()}/ai/v1", token.strip()
+
+    async def _models(self, api_key: str) -> list[str]:
+        if api_key in self._workers:
+            return await super()._models(api_key)
+        base, token = self._endpoint(api_key)
+        account_url = base.removesuffix("/ai/v1")
+        data = await get_json(
+            self._http,
+            self.info.id,
+            f"{account_url}/ai/models/search?task=Text%20Generation&per_page=100",
+            {"Authorization": f"Bearer {token}"},
+        )
+        found = data.get("result") or []
+        return [str(m.get("name")) for m in found if isinstance(m, dict)]  # type: ignore[union-attr]
+
+
+def workers_ai(http: httpx.AsyncClient) -> WorkersAiProvider:
+    return WorkersAiProvider(http)
 
 
 def custom(http: httpx.AsyncClient, service: CustomLlm) -> OpenAiCompatibleProvider:

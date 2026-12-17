@@ -7,7 +7,7 @@ from .base import LlmOptions, LlmProvider, Message
 from .chain import LlmChain, NoProviderError
 from .gemini import GeminiProvider
 from .ollama import OllamaProvider
-from .openai_compat import cerebras, groq, mistral, openrouter
+from .openai_compat import cerebras, groq, mistral, nvidia, openrouter, workers_ai
 
 
 def build_llm_providers(http: httpx.AsyncClient) -> dict[str, LlmProvider]:
@@ -16,6 +16,8 @@ def build_llm_providers(http: httpx.AsyncClient) -> dict[str, LlmProvider]:
         groq(http),
         mistral(http),
         cerebras(http),
+        nvidia(http),
+        workers_ai(http),
         openrouter(http),
         OllamaProvider(http),
         AnthropicProvider(http),

@@ -461,6 +461,57 @@ export const cerebras = (fetchFn: FetchFn) =>
     /gpt-oss|qwen|llama/,
   );
 
+// -- Cloudflare Workers AI (ADR 0125) -------------------------------------------------------
+// The browser cannot call the Cloudflare API (no CORS): the text goes through the user's
+// StoryCut Worker, the same one that makes FLUX pictures, with its STORYCUT_TOKEN as the key.
+export const WORKERS_AI_MODELS = [
+  "@cf/openai/gpt-oss-120b",
+  "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+  "@cf/mistralai/mistral-small-3.1-24b-instruct",
+  "@cf/qwen/qwen3-30b-a3b-fp8",
+  "@cf/openai/gpt-oss-20b",
+];
+
+export function workersAi(fetchFn: FetchFn): LlmProvider {
+  const providerInfo = info({
+    id: "workers_ai",
+    name: "Cloudflare Workers AI",
+    mode: "free_api",
+    key_url: "https://dash.cloudflare.com/?to=/:account/workers-and-pages",
+    default_model: WORKERS_AI_MODELS[0]!,
+  });
+  providerInfo.key_name = "cloudflare";
+  const byWorker = new Map<string, LlmProvider>();
+  const through = (options: LlmOptions): LlmProvider => {
+    const base = (options.base_url ?? "").trim().replace(/\/+$/, "");
+    if (!base) throw new ProviderError("workers_ai", "bad_request", "set the StoryCut Worker address (Settings → AI providers → Cloudflare)");
+    if (!base.startsWith("https://")) throw new ProviderError("workers_ai", "bad_request", "the Worker address must start with https://");
+    let provider = byWorker.get(base);
+    if (!provider) {
+      provider = openAiCompatible(fetchFn, providerInfo, `${base}/v1`, false, WORKERS_AI_MODELS, /gpt-oss|llama-3.3|mistral-small|qwen3/);
+      byWorker.set(base, provider);
+    }
+    return provider;
+  };
+  return {
+    info: providerInfo,
+    generate: (messages, key, options, gen) => through(options).generate(messages, key, options, gen),
+    health: (key, options) => through(options).health(key, options),
+  };
+}
+
+/** The saved key a provider uses: its own, or a shared one (Workers AI uses the Cloudflare key). */
+export function keyIdOf(provider: LlmProvider | undefined, providerId: string): string {
+  return provider?.info.key_name ?? providerId;
+}
+
+/** A text provider's options; Workers AI falls back to the Cloudflare picture Worker. */
+export function llmOptions(entry: ChainEntry | undefined, settings: ProviderSettings): LlmOptions {
+  let base = entry?.base_url ?? "";
+  if (entry?.id === "workers_ai" && !base.trim()) base = (settings.image ?? []).find((e) => e.id === "cloudflare")?.base_url ?? "";
+  return { model: entry?.model, base_url: base };
+}
+
 // -- Ollama ---------------------------------------------------------------------------------
 export const OLLAMA_URL = "http://127.0.0.1:11434";
 
@@ -607,11 +658,12 @@ export function customLlm(fetchFn: FetchFn, service: CustomLlm): LlmProvider {
 }
 
 export function buildLlmProviders(fetchFn: FetchFn): Map<string, LlmProvider> {
-  return new Map([gemini(fetchFn), groq(fetchFn), mistral(fetchFn), cerebras(fetchFn), openrouter(fetchFn), ollama(fetchFn), anthropic(fetchFn)].map((p) => [p.info.id, p]));
+  return new Map([gemini(fetchFn), groq(fetchFn), mistral(fetchFn), cerebras(fetchFn), workersAi(fetchFn), openrouter(fetchFn), ollama(fetchFn), anthropic(fetchFn)].map((p) => [p.info.id, p]));
 }
 
 // -- settings and chain ---------------------------------------------------------------------
-export const DEFAULT_LLM_CHAIN = ["gemini", "groq", "mistral", "cerebras", "openrouter", "ollama", "anthropic"];
+// NVIDIA NIM is desktop only: its API answers no CORS, so the browser cannot call it.
+export const DEFAULT_LLM_CHAIN = ["gemini", "groq", "mistral", "cerebras", "workers_ai", "openrouter", "ollama", "anthropic"];
 /** Off until the user turns them on: a separate install (Ollama) or a paid key (Claude). */
 const OFF_BY_DEFAULT_LLM = ["ollama", "anthropic"];
 /** Search order of media sources: archives first (docs/pipeline.md, step 7). */
@@ -691,7 +743,7 @@ export class LlmChain {
     for (const entry of this.settings().llm) {
       const provider = this.providers.get(entry.id);
       if (!provider || !entry.enabled) continue;
-      const key = this.keyFor(entry.id);
+      const key = this.keyFor(keyIdOf(provider, entry.id));
       if (provider.info.needs_key && !key) {
         errors.push(new ProviderError(entry.id, "no_key", "API key is not set"));
         continue;
@@ -701,7 +753,7 @@ export class LlmChain {
         errors.push(new ProviderError(entry.id, "quota", remembered));
         continue;
       }
-      const options = { model: entry.model, base_url: entry.base_url };
+      const options = llmOptions(entry, this.settings());
       try {
         const text = await provider.generate(messages, key, options, gen);
         const passed = errors.filter((e) => e.kind !== "no_key");

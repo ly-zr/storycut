@@ -93,6 +93,8 @@ const PROVIDER_NAMES: Record<string, string> = {
   groq: "Groq",
   mistral: "Mistral",
   cerebras: "Cerebras",
+  nvidia: "NVIDIA NIM",
+  workers_ai: "Cloudflare Workers AI",
   openrouter: "OpenRouter",
   ollama: "Ollama",
   anthropic: "Claude",
