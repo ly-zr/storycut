@@ -31,6 +31,7 @@ from ..jobs.models import JobPool
 from ..jobs.queue import JobContext, JobQueue
 from ..pipeline.voice import project_folder
 from ..proc import NO_WINDOW
+from .gpu import gpu_decode
 
 log = logging.getLogger(__name__)
 
@@ -232,10 +233,15 @@ def make_image_proxy(folder: Path, path: str) -> str:
     return rel
 
 
-def video_proxy_command(ffmpeg: Path, source: Path, out: Path) -> list[str]:
-    """540p all-intra H.264 (every frame a keyframe), AAC sound kept for later tracks."""
+def video_proxy_command(ffmpeg: Path, source: Path, out: Path, gpu: bool = False) -> list[str]:
+    """540p all-intra H.264 (every frame a keyframe), AAC sound kept for later tracks.
+
+    With `gpu` the source is decoded by NVDEC (ADR 0121); FFmpeg's plain `-hwaccel cuda`
+    falls back to the CPU decoder by itself for a codec the GPU cannot read.
+    """
+    decode = ["-hwaccel", "cuda"] if gpu else []
     return [
-        str(ffmpeg), "-hide_banner", "-v", "error", "-nostdin", "-y", "-i", str(source),
+        str(ffmpeg), "-hide_banner", "-v", "error", "-nostdin", "-y", *decode, "-i", str(source),
         "-map", "0:v:0", "-map", "0:a:0?",
         "-vf", f"scale=-2:'min({PROXY_VIDEO_HEIGHT},ih)':flags=bilinear,format=yuv420p",
         "-c:v", "libx264", "-preset", "veryfast", "-tune", "fastdecode", "-crf", "26",
@@ -253,7 +259,7 @@ def make_video_proxy(folder: Path, path: str, ffmpeg: Path, stop: Callable[[], b
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_name(f".{out.stem}.tmp.mp4")
     proc = subprocess.Popen(
-        video_proxy_command(ffmpeg, source, tmp),
+        video_proxy_command(ffmpeg, source, tmp, gpu_decode(ffmpeg)),
         stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, creationflags=NO_WINDOW,
     )  # fmt: skip
     try:

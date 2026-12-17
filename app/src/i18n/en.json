@@ -2300,7 +2300,8 @@
       "nvenc": "NVENC hardware encoding",
       "ram": "Memory",
       "storage": "Browser storage",
-      "text": "Text model"
+      "text": "Text model",
+      "gpuDecode": "Video decoding on the graphics card"
     },
     "reason": {
       "ok": "works",
@@ -2319,7 +2320,8 @@
       "unavailable": "the server does not answer.",
       "starting": "the server is still starting.",
       "failed": "error.",
-      "noText": "none answers. Add a free key (Gemini, Groq) or write the script in Claude by hand."
+      "noText": "none answers. Add a free key (Gemini, Groq) or write the script in Claude by hand.",
+      "noGpuDecode": "no: export reads video on the CPU, which is slower. Cause: {{note}}"
     }
   },
   "trim": {

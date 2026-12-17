@@ -33,7 +33,7 @@ from ..jobs.queue import JobContext, JobQueue
 from ..pipeline.voice import project_folder
 from ..proc import NO_WINDOW
 from ..project.migrations import migrate
-from ..project.schema import Clip, Project
+from ..project.schema import Asset, Clip, Project
 from ..project.store import PROJECT_FILE
 from . import audio, ducking
 from . import sounds as graphic_sounds
@@ -50,6 +50,7 @@ from .encode import (
 )
 from .filters import look_of
 from .geometry import clip_end
+from .gpu import gpu_decode_problem
 from .graphics import GraphicsError, GraphicsRenderer, keep_only
 from .subtitles import SubtitleRenderer, to_srt
 
@@ -92,6 +93,11 @@ class ExportParams(BaseModel):
 
 _RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(10))}
 _RESERVED |= {f"LPT{i}" for i in range(10)}
+
+
+def _has_video(clips: list[Clip], assets: dict[str, Asset]) -> bool:
+    """Whether a clip of the main track is a video (pictures need no video decoding)."""
+    return any((a := assets.get(c.asset_id or "")) is not None and a.kind == "video" for c in clips)
 
 
 def safe_name(title: str) -> str:
@@ -363,9 +369,13 @@ def export(
     size = (preset.width, preset.height)
     subtitles = SubtitleRenderer.of(project, size)
     graphics = graphics_of(project, folder, size, params.graphics)
+    # Video clips are decoded and scaled on the GPU where it works (ADR 0121).
+    videos = _has_video(clips, project.assets)
+    decode_note = gpu_decode_problem(ffmpeg) if videos else None
+    gpu = videos and decode_note is None
     renderer = MainTrackRenderer(
         folder, clips, project.assets, size, fps, ffmpeg, ffprobe,
-        subtitles=subtitles, graphics=graphics,
+        subtitles=subtitles, graphics=graphics, gpu=gpu,
     )  # fmt: skip
     renderer.check_sources()
 
@@ -483,6 +493,8 @@ def export(
         "preset": preset.id,
         "encoder": encoder,
         "encoder_note": encoder_note,
+        "decode": "gpu" if gpu else "cpu",
+        "decode_note": decode_note,
         "duration_us": duration,
         "size_bytes": out.stat().st_size,
         "parts": len(parts),

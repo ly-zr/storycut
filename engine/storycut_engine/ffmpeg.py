@@ -45,4 +45,15 @@ def ffmpeg_info(ffmpeg_dir: Path | None) -> dict[str, object]:
     except (OSError, subprocess.SubprocessError, IndexError) as exc:
         return {"found": True, "path": str(path), "error": str(exc)}
     nvenc = [e for e in ("h264_nvenc", "hevc_nvenc", "av1_nvenc") if e in encoders]
-    return {"found": True, "path": str(path), "version": version, "nvenc_encoders": nvenc}
+    info: dict[str, object] = {
+        "found": True, "path": str(path), "version": version, "nvenc_encoders": nvenc,
+    }  # fmt: skip
+    if nvenc:
+        # Video read and scaled on the GPU in the export (ADR 0121); checked by running it.
+        from .render.gpu import gpu_decode_problem
+
+        note = gpu_decode_problem(path)
+        info["gpu_decode"] = note is None
+        if note:
+            info["gpu_decode_note"] = note
+    return info

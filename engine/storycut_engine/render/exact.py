@@ -35,6 +35,7 @@ from .export import (
     timeline_duration,
 )
 from .geometry import clip_end
+from .gpu import gpu_decode
 from .subtitles import SubtitleRenderer
 
 EXACT_DIR = "cache/exact"
@@ -95,6 +96,7 @@ def exact_preview(
             find_tool("ffprobe", ffmpeg_dir),
             subtitles=subtitles,
             graphics=graphics,
+            gpu=gpu_decode(ffmpeg),
         )
         renderer.check_sources()
         count = last - first
