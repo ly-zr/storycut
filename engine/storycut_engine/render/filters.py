@@ -1,7 +1,8 @@
 """Colour filters of picture clips, as app/src/lib/filters.ts draws them (ADR 0013).
 
 The same maths on sRGB values 0..1 and in the same fixed order: blur (on the scaled frame),
-LUT, eq, colour balance, vignette, grain. tests/fixtures/render_parity.json holds what the
+LUT, eq, colour balance, vignette, area highlight (ADR 0115), grain.
+tests/fixtures/render_parity.json holds what the
 TypeScript code computes for sample pixels; test_render.py checks these functions against it.
 """
 
@@ -39,7 +40,15 @@ _SPECS: dict[str, dict[str, tuple[float, float, float]]] = {
         "gamma": (0.2, 5, 1),
     },
     "color": {"temperature": (-1, 1, 0), "tint": (-1, 1, 0)},
-    "vignette": {"amount": (0, 1, 0), "size": (0, 0.95, 0.5)},
+    "vignette": {"amount": (0, 1, 0), "size": (0, 0.95, 0.5), "x": (0, 1, 0.5), "y": (0, 1, 0.5)},
+    "area": {
+        "amount": (0, 1, 0),
+        "x": (0, 1, 0.5),
+        "y": (0, 1, 0.5),
+        "w": (0.02, 1, 0.4),
+        "h": (0.02, 1, 0.4),
+        "soft": (0.005, 0.3, 0.06),
+    },
     "grain": {"amount": (0, 1, 0)},
 }
 
@@ -61,6 +70,14 @@ class Look:
     tint: float = 0.0
     vignette: float = 0.0
     vignette_size: float = 0.5
+    vignette_x: float = 0.5
+    vignette_y: float = 0.5
+    area: float = 0.0
+    area_x: float = 0.5
+    area_y: float = 0.5
+    area_w: float = 0.4
+    area_h: float = 0.4
+    area_soft: float = 0.06
     grain: float = 0.0
 
     @property
@@ -74,6 +91,7 @@ class Look:
             and self.temperature == 0
             and self.tint == 0
             and self.vignette == 0
+            and self.area == 0
             and self.grain == 0
         )
 
@@ -113,6 +131,14 @@ def look_of(filters: list[Filter] | list[dict[str, Any]]) -> Look:
         tint=n("color", "tint"),
         vignette=n("vignette", "amount"),
         vignette_size=n("vignette", "size"),
+        vignette_x=n("vignette", "x"),
+        vignette_y=n("vignette", "y"),
+        area=n("area", "amount"),
+        area_x=n("area", "x"),
+        area_y=n("area", "y"),
+        area_w=n("area", "w"),
+        area_h=n("area", "h"),
+        area_soft=n("area", "soft"),
         grain=n("grain", "amount"),
     )
 
@@ -271,6 +297,14 @@ def _smoothstep(e0: float, e1: float, x: np.ndarray) -> np.ndarray:
     return t * t * (3 - 2 * t)
 
 
+def area_gain(look: Look, xs: np.ndarray, ys: np.ndarray, size: tuple[int, int]) -> np.ndarray:
+    """The area highlight's gain: 1 inside the rectangle, 1 - amount beyond its soft edge."""
+    w, h = size
+    dx = np.maximum(np.abs(xs - look.area_x * w) - look.area_w * w / 2, 0) / h
+    dy = np.maximum(np.abs(ys - look.area_y * h) - look.area_h * h / 2, 0) / h
+    return 1 - look.area * _smoothstep(0.0, look.area_soft, np.hypot(dx, dy))
+
+
 def apply_pointwise(
     look: Look,
     rgb: np.ndarray,
@@ -303,9 +337,11 @@ def apply_pointwise(
     c = np.clip(c * gains, 0, 1)
     w, h = size
     if look.vignette > 0:
-        d = np.hypot(xs - w / 2, ys - h / 2) / math.hypot(w / 2, h / 2)
+        d = np.hypot(xs - look.vignette_x * w, ys - look.vignette_y * h) / math.hypot(w / 2, h / 2)
         f = 1 - look.vignette * _smoothstep(look.vignette_size, 1.0, d)
         c = c * f[..., None].astype(np.float32)
+    if look.area > 0:
+        c = c * area_gain(look, xs, ys, size)[..., None].astype(np.float32)
     if look.grain > 0:
         n = (grain_noise(xs, ys, frame) - 0.5) * GRAIN_SPREAD * look.grain
         c = np.clip(c + n[..., None].astype(np.float32), 0, 1)
@@ -313,7 +349,7 @@ def apply_pointwise(
 
 
 def _without_spatial(look: Look) -> Look:
-    return replace(look, vignette=0.0, grain=0.0, blur=0.0)
+    return replace(look, vignette=0.0, area=0.0, grain=0.0, blur=0.0)
 
 
 class FrameFilter:
@@ -334,7 +370,7 @@ class FrameFilter:
         self._ys, self._xs = np.mgrid[0:h, 0:w]
         self._lock = threading.Lock()
         self._colors: OrderedDict[Look, np.ndarray] = OrderedDict()
-        self._vignettes: dict[tuple[float, float], np.ndarray] = {}
+        self._vignettes: dict[tuple[float, ...], np.ndarray] = {}
         self._grain_tables: dict[tuple[str, float], np.ndarray] = {}
         # Work buffers of each render thread: no 8 MB allocation per frame and step.
         self._local = threading.local()
@@ -373,14 +409,32 @@ class FrameFilter:
             return table
 
     def _vignette(self, look: Look) -> np.ndarray:
-        """The vignette's gain of every pixel and channel in 1/256: flat (w * h * 3,) uint16."""
-        key = (look.vignette, look.vignette_size)
+        """Vignette and area highlight gain of every pixel and channel in 1/256.
+
+        Flat (w * h * 3,) uint16.
+        """
+        key = (
+            look.vignette,
+            look.vignette_size,
+            look.vignette_x,
+            look.vignette_y,
+            look.area,
+            look.area_x,
+            look.area_y,
+            look.area_w,
+            look.area_h,
+            look.area_soft,
+        )
         with self._lock:
             found = self._vignettes.get(key)
             if found is None:
                 w, h = self.size
-                d = np.hypot(self._xs - w / 2, self._ys - h / 2) / math.hypot(w / 2, h / 2)
+                dx = self._xs - look.vignette_x * w
+                dy = self._ys - look.vignette_y * h
+                d = np.hypot(dx, dy) / math.hypot(w / 2, h / 2)
                 gain = 1 - look.vignette * _smoothstep(look.vignette_size, 1.0, d)
+                if look.area > 0:
+                    gain = gain * area_gain(look, self._xs, self._ys, self.size)
                 # Repeated per channel: a flat product is far faster than a broadcast one.
                 found = np.repeat(np.round(gain * 256).astype(np.uint16).ravel(), 3)
                 if len(self._vignettes) > 3:
@@ -454,14 +508,15 @@ class FrameFilter:
             return frame
         if not _without_spatial(look).pointwise_identity:
             frame = self._color(frame, look)
-        if look.vignette <= 0 and look.grain <= 0:
+        shaded = look.vignette > 0 or look.area > 0
+        if not shaded and look.grain <= 0:
             return frame.point(_alpha_lut(alpha)) if alpha < 1 else frame
         # Flat, contiguous 16-bit maths: NumPy releases the GIL for it, so the render threads
         # run it in parallel (Pillow's ImageChops does not), and nothing is broadcast.
         # uint16 for the vignette (255 * 256 fits), int16 for the signed grain.
         w, h = self.size
         c = np.asarray(frame, dtype=np.uint8).astype(np.uint16).reshape(h, w * 3)
-        if look.vignette > 0:
+        if shaded:
             c *= self._vignette(look).reshape(h, w * 3)
             c += 128
             c >>= 8

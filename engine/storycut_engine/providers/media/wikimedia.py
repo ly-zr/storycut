@@ -10,6 +10,7 @@ classical music (Musopen, military bands). Commons keeps an MP3 copy of every re
 
 from __future__ import annotations
 
+import asyncio
 import re
 from typing import Any
 
@@ -36,6 +37,15 @@ AUDIO_EXT = (".mp3", ".ogg", ".oga")
 # Shorter recordings are fragments, signals and spoken word, not a bed for a chapter.
 MIN_MUSIC_S = 60
 META_FILTER = "LicenseShortName|LicenseUrl|Artist|ObjectName|Credit"
+# API error codes that mean "overloaded, ask again shortly" (search cluster busy, rate limit,
+# replication lag, read-only maintenance). They are retried after these pauses (seconds).
+BUSY_CODES = ("too-busy", "ratelimited", "maxlag", "readonly")
+RETRY_DELAYS: tuple[float, ...] = (2.0, 5.0)
+
+
+def is_busy(error: Any) -> bool:
+    code = str(error.get("code", "")) if isinstance(error, dict) else str(error)
+    return any(busy in code for busy in BUSY_CODES)
 
 
 class WikimediaProvider:
@@ -54,6 +64,16 @@ class WikimediaProvider:
         self._http = http
 
     async def _query(self, params: dict[str, Any]) -> dict[str, Any]:
+        for delay in RETRY_DELAYS:
+            try:
+                return await self._query_once(params)
+            except ProviderError as exc:
+                if exc.kind != "unavailable":
+                    raise
+            await asyncio.sleep(delay)
+        return await self._query_once(params)
+
+    async def _query_once(self, params: dict[str, Any]) -> dict[str, Any]:
         try:
             response = await self._http.get(
                 API,
@@ -72,6 +92,12 @@ class WikimediaProvider:
         except ValueError as exc:
             raise ProviderError(self.info.id, "bad_response", "not JSON") from exc
         if "error" in data:
+            if is_busy(data["error"]):
+                raise ProviderError(
+                    self.info.id,
+                    "unavailable",
+                    "Commons search is overloaded right now, try again in a few minutes",
+                )
             raise ProviderError(self.info.id, "bad_request", str(data["error"])[:300])
         return data
 

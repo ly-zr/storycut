@@ -11,11 +11,12 @@ import { graphicsTrack, loadGraphicsAssets, measureContext, paramsOf, sceneOf, T
 import type { Theme, ThemeId } from "../types";
 import { sceneCues, type Cue } from "./cues";
 import { mixInto, RATE } from "./dsp";
+import { isPropSound, propSound } from "./props";
 import { SOUND_SETS } from "./themes";
 
 export const SOUND_TEMPLATE = "motion_sound";
 /** Bump when the sounds change, so the files written for the render are made again. */
-export const SOUND_VERSION = 1;
+export const SOUND_VERSION = 2;
 /** Where the desktop engine keeps the written sounds (inside the project folder). */
 export const SOUNDS_DIR = "cache/sounds";
 /** The level of graphics sounds by default: well under the voice (24–30 dB quieter). */
@@ -124,8 +125,9 @@ export function renderCues(cues: readonly Cue[], themeId: ThemeId, lengthUs: num
   const set = SOUND_SETS[themeId];
   cues.forEach((cue, i) => {
     const seed = 1 + i * 31 + Math.round(cue.t * 100);
-    const sound =
-      cue.kind === "draw" ? set.draw(seed, cue.dur) : cue.kind === "appear" ? set.appear(seed) : cue.kind === "hit" ? set.hit(seed) : cue.kind === "swell" ? set.swell(seed) : set.out(seed);
+    const sound = isPropSound(cue.kind)
+      ? propSound(cue.kind, seed, cue.dur)
+      : cue.kind === "draw" ? set.draw(seed, cue.dur) : cue.kind === "appear" ? set.appear(seed) : cue.kind === "hit" ? set.hit(seed) : cue.kind === "swell" ? set.swell(seed) : set.out(seed);
     mixInto(out, sound, Math.round(cue.t * rate), cue.gain);
   });
   // Cues that meet are softly limited rather than clipped; the end fades so nothing is cut short.

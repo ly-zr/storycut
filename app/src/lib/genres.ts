@@ -16,6 +16,9 @@ export interface GenreTemplate {
   structure: string;
   opening: string;
   ending: string;
+  /** The kind of hook and the rhythm of turns (docs/script-craft.md); long genres only. */
+  hook?: string;
+  turns?: string;
   music: string;
   theme: ThemeId;
   transitions: { soft: Pool; chapter: Pool };
@@ -41,7 +44,14 @@ export const genreOf = (id: string): GenreTemplate | null => GENRES[id] ?? null;
 /** Lines added to the narration block of the script prompts (same as Python's script_lines). */
 export function scriptLines(id: string): string[] {
   const g = genreOf(id);
-  return g ? [`- structure: ${g.structure}`, `- opening: ${g.opening}`, `- ending: ${g.ending}`] : [];
+  if (!g) return [];
+  return [
+    `- structure: ${g.structure}`,
+    `- opening: ${g.opening}`,
+    `- ending: ${g.ending}`,
+    ...(g.hook ? [`- kind of hook: ${g.hook}`] : []),
+    ...(g.turns ? [`- rhythm of turns: ${g.turns}`] : []),
+  ];
 }
 
 /** The genre's kind of music for the music plan prompt (same as Python's music_line). */

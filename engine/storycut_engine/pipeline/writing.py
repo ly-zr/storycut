@@ -75,6 +75,10 @@ class Concept(BaseModel):
     angle: str = ""
     hook: str = ""
     payoff: str = ""
+    # Script craft (docs/script-craft.md): the stakes, the open loop and the ring image.
+    stakes: str = ""
+    question: str = ""
+    ring: str = ""
     chapters: list[ConceptChapter] = Field(min_length=1, max_length=MAX_CHAPTERS)
 
 
@@ -107,6 +111,24 @@ class ExtendChapterAnswer(ChapterAnswer):
 
     title: str = Field(min_length=1)
     beats: list[str] = Field(default_factory=list)
+
+
+class ShowableRewrite(BaseModel):
+    n: int
+    text: str = Field(min_length=1)
+
+
+class ShowableAnswer(BaseModel):
+    rewrites: list[ShowableRewrite] = Field(default_factory=list)
+
+
+class FullChapter(BaseModel):
+    title: str = ""
+    paragraphs: list[str] = Field(min_length=1)
+
+
+class FullScriptAnswer(BaseModel):
+    chapters: list[FullChapter] = Field(min_length=1)
 
 
 class RewriteAnswer(BaseModel):
@@ -358,18 +380,18 @@ def chapter_prompt(params: dict[str, Any]) -> tuple[str, int]:
         position = SHORT_POSITION
     elif index == 0:
         position = (
-            "This is the opening: hook the viewer in the first 2-3 sentences (within 30 seconds) "
-            "with the most intriguing question or moment, then promise what the video will reveal."
+            "This is the opening: start cold with a concrete scene in the middle of events (no "
+            'greeting, no "in this video"), hook the viewer within 30 seconds, say what is at '
+            "stake, ask the open question the video will answer, then step back to how it began."
         )
     elif index == total - 1:
         position = (
-            "This is the final chapter: resolve the open questions, give the payoff and a short "
+            "This is the final chapter: answer the open question, give the payoff and close the "
+            "ring: return to the image of the opening, now with a new meaning, in a short "
             "memorable ending."
         )
     else:
-        position = (
-            "End the chapter with a mini-climax or an open question that leads to the next one."
-        )
+        position = "End the chapter with a turn or an open question that leads to the next one."
     previous = str(params.get("previous_ending", "")).strip()
     asked = words * OVERSHOOT_PERCENT // 100
     prompt = render(
@@ -406,12 +428,24 @@ def outline_text(concept: Concept) -> str:
 
 
 def hook_payoff(concept: Concept, index: int, total: int) -> str:
-    """The concept's hook for the opening and its payoff for the ending (older ones have none)."""
+    """The concept's hook, stakes, open question and ring for the chapters that use them.
+
+    Older concepts have none of them.
+    """
+    first, last = index == 0, index == total - 1
     lines = []
-    if concept.hook and index == 0:
-        lines.append(f"Hook of the video: {concept.hook}")
-    if concept.payoff and (index == total - 1 or index == 0):
+    if concept.hook and first:
+        lines.append(f"Hook of the video (cold open): {concept.hook}")
+    if concept.stakes and first:
+        lines.append(f"Stakes (say them within the first 30 seconds): {concept.stakes}")
+    if concept.question and (first or last):
+        lines.append(f"Open question (asked at the start, answered at the end): {concept.question}")
+    if concept.payoff and (first or last):
         lines.append(f"Payoff of the video: {concept.payoff}")
+    if concept.ring and (first or last):
+        lines.append(
+            f"Ring image (shown in the opening, returns in the final scene): {concept.ring}"
+        )
     return "\n".join(lines) + ("\n" if lines else "")
 
 
@@ -528,6 +562,101 @@ def rewrite_prompt(params: dict[str, Any]) -> str:
         task=task,
         language_name=language_name(str(params.get("language", "en"))),
     )
+
+
+def full_prompt(params: dict[str, Any]) -> tuple[str, int]:
+    """The whole script in one request (manual mode for a web chat with a long answer)."""
+    narration = Narration(**params.get("narration", {}))
+    concept = Concept(**params["concept"])
+    total = len(concept.chapters)
+    words = target_words(narration)
+    asked = words * OVERSHOOT_PERCENT // 100
+    prompt = render(
+        "full_script",
+        topic=topic_block(Topic(**params["topic"])),
+        narration=narration_block(narration),
+        title=concept.title,
+        logline=concept.logline,
+        angle=concept.angle,
+        hook_payoff=full_hook_payoff(concept),
+        outline="\n".join(
+            f"{i + 1}. {c.title}\n" + ("\n".join(f"   - {b}" for b in c.beats) or "   - (free)")
+            for i, c in enumerate(concept.chapters)
+        ),
+        total=total,
+        target_words=asked,
+        chapter_words=max(80, asked // total),
+        wpm=words_per_minute(narration),
+        language_name=language_name(str(params.get("language", "en"))),
+    )
+    return prompt, words
+
+
+def full_hook_payoff(concept: Concept) -> str:
+    """Every craft field at once: the whole script is one answer."""
+    pairs = [
+        ("Hook of the video (cold open)", concept.hook),
+        ("Stakes", concept.stakes),
+        ("Open question (asked at the start, answered at the end)", concept.question),
+        ("Payoff of the video", concept.payoff),
+        ("Ring image (shown in the opening, returns in the final scene)", concept.ring),
+    ]
+    lines = [f"{label}: {value}" for label, value in pairs if value]
+    return "\n".join(lines) + ("\n" if lines else "")
+
+
+_CHAPTER_HEADING = re.compile(
+    r"^\s*(#+\s+.*|\*\*[^*]+\*\*\s*|(chapter|глава|capítulo|capitulo|kapitel)\s+\d+.*)$",
+    re.IGNORECASE,
+)
+
+
+def plain_chapters(text: str) -> dict[str, Any]:
+    """A whole script pasted as text: chapters under heading lines, paragraphs by blank lines."""
+    chapters: list[dict[str, Any]] = []
+    block: list[str] = []
+    title = ""
+
+    def flush() -> None:
+        paragraphs = plain_paragraphs("\n".join(block))["paragraphs"]
+        if paragraphs:
+            chapters.append({"title": title, "paragraphs": paragraphs})
+
+    for line in text.strip().splitlines():
+        if _CHAPTER_HEADING.match(line):
+            flush()
+            block = []
+            title = line.strip().strip("#*").strip()
+        else:
+            block.append(line)
+    flush()
+    return {"chapters": chapters}
+
+
+def showable_prompt(params: dict[str, Any]) -> tuple[str, list[str]]:
+    """ "Make paragraphs showable": only the paragraphs with nothing to show are rewritten."""
+    paragraphs = [str(p).strip() for p in params.get("paragraphs", []) if str(p).strip()]
+    if not paragraphs:
+        raise ValueError("paragraphs are empty")
+    context = str(params.get("context", "")).strip()
+    prompt = render(
+        "showable",
+        context=f"Video: {context}\n" if context else "",
+        paragraphs="\n\n".join(f"{i + 1}. {p}" for i, p in enumerate(paragraphs)),
+        language_name=language_name(str(params.get("language", "en"))),
+    )
+    return prompt, paragraphs
+
+
+def showable_rewrites(answer: ShowableAnswer, paragraphs: list[str]) -> list[dict[str, Any]]:
+    """Valid rewrites by 0-based index; numbers out of range and unchanged texts are dropped."""
+    out: dict[int, str] = {}
+    for item in answer.rewrites:
+        index = item.n - 1
+        text = item.text.strip()
+        if 0 <= index < len(paragraphs) and text and text != paragraphs[index]:
+            out[index] = text
+    return [{"index": i, "text": out[i]} for i in sorted(out)]
 
 
 def count_words(paragraphs: list[str]) -> int:
@@ -699,7 +828,48 @@ def make_handlers(chain: LlmChain) -> dict[str, Any]:
         answer, provider = await ask(chain, ctx, msgs, RewriteAnswer, plain_text, temperature=0.7)
         return {"text": answer.text.strip(), "provider": provider}
 
+    async def showable(ctx: JobContext) -> dict[str, Any]:
+        prompt, paragraphs = showable_prompt(ctx.params)
+        msgs = messages(lang(ctx), prompt)
+        if (manual := manual_request(ctx, msgs)) is not None:
+            return manual
+        ctx.progress(0.05, "looking for paragraphs with nothing to show")
+        answer, provider = await ask(
+            chain, ctx, msgs, ShowableAnswer, temperature=0.6, max_tokens=8000
+        )
+        return {"rewrites": showable_rewrites(answer, paragraphs), "provider": provider}
+
+    async def full(ctx: JobContext) -> dict[str, Any]:
+        prompt, words = full_prompt(ctx.params)
+        msgs = messages(lang(ctx), prompt)
+        if (manual := manual_request(ctx, msgs)) is not None:
+            return manual
+        ctx.progress(0.05, f"writing ~{words} words")
+        answer, provider = await ask(
+            chain,
+            ctx,
+            msgs,
+            FullScriptAnswer,
+            plain_chapters,
+            temperature=0.85,
+            max_tokens=max(8192, words * 4),
+        )
+        expected = len(Concept(**ctx.params["concept"]).chapters)
+        if len(answer.chapters) != expected:
+            raise ValueError(
+                f"the answer has {len(answer.chapters)} chapters, the script has {expected}: "
+                "ask the chat to keep the chapters of the plan"
+            )
+        chapters = [[p.strip() for p in c.paragraphs if p.strip()] for c in answer.chapters]
+        return {
+            "chapters": [{"paragraphs": p, "words": count_words(p)} for p in chapters],
+            "words": sum(count_words(p) for p in chapters),
+            "provider": provider,
+        }
+
     return {
+        "script.full": full,
+        "script.showable": showable,
         "script.topics": topics,
         "script.concepts": concepts,
         "script.refine_concept": refine,

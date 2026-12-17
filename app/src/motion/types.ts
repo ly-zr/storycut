@@ -3,6 +3,7 @@
 // shape of every element and the character of motion. No element shape repeats across themes.
 
 import type { Silhouette } from "./army/silhouettes";
+import type { AtmosphereKind } from "./templates/atmosphere";
 import type { Key } from "./keys";
 import type { View } from "./map/geo";
 import type { Ctx2D, FrameEnv, Scene, TextStyle } from "./scene";
@@ -271,7 +272,7 @@ export interface Theme {
   overrides?: Partial<Record<string, Template["build"]>>;
 }
 
-export type TemplateCategory = "dates" | "text" | "maps" | "data" | "schemes" | "accents";
+export type TemplateCategory = "dates" | "text" | "maps" | "data" | "schemes" | "accents" | "atmosphere";
 
 /**
  * text and multiline are texts; point is a place on the frame, "x y" in per cent of its width
@@ -282,7 +283,7 @@ export type TemplateCategory = "dates" | "text" | "maps" | "data" | "schemes" | 
  * ADR 0029); choice one of `options` (the first is the default); range a number in `range` (a
  * slider, ADR 0091).
  */
-export type ParamKind = "text" | "multiline" | "point" | "area" | "place" | "places" | "regions" | "routes" | "battle" | "choice" | "range";
+export type ParamKind = "text" | "multiline" | "point" | "area" | "place" | "places" | "regions" | "routes" | "battle" | "choice" | "range" | "picture";
 
 export interface ParamSpec {
   key: string;
@@ -323,6 +324,11 @@ export interface Template {
   fullFrame?: boolean;
   /** Has a layout of its own for a tall frame (a Short): built in 1080×1920 there (ADR 0089). */
   tall?: boolean;
+  /**
+   * An atmosphere layer (ADR 0103): drawn straight into the frame as a seamless loop, on the
+   * atmosphere track under the other graphics.
+   */
+  atmosphere?: AtmosphereKind;
   /** Template time shown on the library card (default 2.6 s). */
   thumbAt?: number;
   /** Values of a new clip; texts come from i18n (`motion.defaults.<id>.<key>`). */

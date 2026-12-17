@@ -147,7 +147,8 @@
       "sfx": "Sound effects",
       "subtitles": "Subtitles",
       "ambience": "Ambience",
-      "spots": "Effects"
+      "spots": "Effects",
+      "atmosphere": "Atmosphere (picture)"
     },
     "mute": "Mute",
     "hide": "Hide",
@@ -272,6 +273,8 @@
     "preflightCpu": "Chatterbox runs on the processor (CPU), not on the graphics card: voice-over will be 10–30 times slower.\n\nHow to switch it to the GPU: Settings → AI providers → Chatterbox → Check.\n\nStart the voice-over anyway?"
   },
   "history": {
+    "subtitlesFollow": "Subtitles follow the voice",
+    "motion": "Picture motion",
     "applyToTrack": "Apply to the whole track",
     "beatCuts": "Cuts on the beat",
     "assembly": "Auto assembly",
@@ -315,6 +318,7 @@
     "clearGraphics": "Remove graphics suggestions",
     "autoMusic": "Music by chapters",
     "clearMusic": "Remove music",
+    "autoAtmosphere": "Atmosphere from the script",
     "autoAmbience": "Ambience",
     "clearAmbience": "Remove ambience",
     "musicAccents": "Swells and pauses of the music",
@@ -325,7 +329,13 @@
     "colorize": "Colorize picture",
     "restoreOff": "Back to the original picture",
     "closeSilence": "Shorten a pause",
-    "solo": "Track solo"
+    "solo": "Track solo",
+    "cinemagraph": "Animated photo",
+    "cinemagraphOff": "Remove photo animation",
+    "area": "Area",
+    "graphicReplace": "Replace insert",
+    "graphicVariant": "Another insert variant",
+    "graphicRemove": "Remove insert"
   },
   "settings": {
     "title": "Settings",
@@ -458,7 +468,17 @@
     "chunkChars": "Characters per generation chunk",
     "chunkCharsHint": "150–600, empty: 400. Bigger chunks mean fewer generations and faster voice-over; smaller ones help if the voice starts to drift on long sentences.",
     "parallel": "Experimental: send 2 requests at once",
-    "parallelHint": "May speed up voice-over on a strong graphics card. On 6 GB it may run out of video memory or become slower: check the speed in the voice-over job before keeping it on."
+    "parallelHint": "May speed up voice-over on a strong graphics card. On 6 GB it may run out of video memory or become slower: check the speed in the voice-over job before keeping it on.",
+    "hint": {
+      "quota": "The free tier limit is used up or the model is temporarily overloaded. Try again later or pick another model under Configure.",
+      "billing": "The service account has no plan or budget for this API. Enable the free plan on the service's site.",
+      "billingMistral": "The Mistral account has no free Experiment plan. Enable it at console.mistral.ai (plans).",
+      "auth": "The key is wrong or revoked. Create a new key on the service's site and save it under Configure.",
+      "noKey": "No key. Get a free key on the service's site and save it under Configure.",
+      "notRunning": "The program is not running or not installed on this computer. Start it, or untick it if you don't need it.",
+      "unavailable": "The service is down or overloaded right now. Check again in a few minutes.",
+      "badAnswer": "The service gave an unexpected answer. Try again later or pick another model."
+    }
   },
   "direction": {
     "placeholder": "For example: something about the Middle Ages",
@@ -560,6 +580,9 @@
     "noGraphicsHint": "The AI director will not suggest maps, dates and captions. Unticked, it works in the background as soon as scenes are described and voiced"
   },
   "plot": {
+    "manualHint": "Get the concepts in your own free chat (claude.ai, ChatGPT, Gemini…) and paste the answer here",
+    "manualTitle": "Concepts via a web chat",
+    "manualDialogHint": "StoryCut copies a ready prompt for five concepts and opens the chat. Paste it into a new chat, copy the whole answer (JSON) and paste it below.",
     "needTopic": "Choose a topic in the “Direction” step first.",
     "topic": "Topic",
     "generate": "Suggest 5 concepts",
@@ -582,6 +605,9 @@
     "addChapter": "Add chapter"
   },
   "script": {
+    "showable": "Make paragraphs showable",
+    "showableHint": "Find paragraphs with nothing to show on screen (no number with a comparison, place, date, quotation or detail) and rewrite only them. Runs only by this button: one text-model request per chapter.",
+    "showableBusy": "Showable: {{chapter}}…",
     "needConcept": "Choose a concept in the “Plot” step first.",
     "replaceConfirm": "Write the script again? The current text will be replaced but kept in Version history.",
     "stats": "{{words}} of ~{{target}} words · voice-over ≈ {{duration}}",
@@ -865,6 +891,9 @@
     "play": "Play",
     "pause": "Pause",
     "toStart": "To start",
+    "beforeAfter": "Hold to see the frame without effects (or hold \\)",
+    "before": "Before",
+    "sceneOnly": "Play only this scene: about 5 s around the playhead",
     "empty": "Assemble the video in the “Final edit” step to see the preview here.",
     "noMedia": "The web version has no project pictures yet: the preview shows only the edit layout."
   },
@@ -952,6 +981,53 @@
     "start": "Re-voice",
     "working": "Voicing…"
   },
+  "kenBurns": {
+    "title": "Picture motion",
+    "pattern": "Pattern",
+    "strength": "Strength",
+    "easing": "Pace",
+    "handheld": "Handheld sway",
+    "handhelds": {
+      "0": "None",
+      "0_5": "Light",
+      "1": "Noticeable"
+    },
+    "mixed": "— mixed —",
+    "none": "— none —",
+    "strengths": {
+      "0_5": "Gentle",
+      "1": "Normal",
+      "1_5": "Stronger",
+      "2": "Strong"
+    },
+    "easings": {
+      "linear": "Even",
+      "ease": "Soft start and stop"
+    },
+    "focus": "Focus point",
+    "focusHint": "Where the camera moves in; for pans, the height it travels at",
+    "focusAuto": "Pick the point automatically",
+    "focusIsAuto": "The point is picked automatically",
+    "pick": "Point on the preview",
+    "pickCancel": "Cancel picking",
+    "pickHint": "Click the preview: the camera moves in towards that point",
+    "detail": "Focus on a detail",
+    "detailHint": "Moves in to the focus point and darkens the rest of the frame (the vignette in Colour and filters)",
+    "reshuffle": "Pick again",
+    "reshuffleHint": "Choose another motion for the selected pictures",
+    "frames": "Start and end frames",
+    "from": "Start: zoom, X, Y",
+    "to": "End: zoom, X, Y",
+    "framesHint": "Zoom 100% shows the whole picture; X and Y are the centre of the frame on the picture.",
+    "framesOnPreview": "Frames on the preview",
+    "framesOnPreviewDone": "Done with frames",
+    "framesOnPreviewHint": "The whole picture with the start and end frames: drag a frame, or its corner to resize",
+    "framesDragHint": "Drag to move; the corner resizes",
+    "smart": "Find the main thing",
+    "smartBusy": "Looking…",
+    "smartHint": "Find a face or the main object of the picture and move in to it",
+    "smartFailed": "Could not read the picture"
+  },
   "inspector": {
     "applyToTrack": "Apply to the whole track",
     "applyToTrackHint": "Copy this clip's volume, fades and ducking to every clip of the track.",
@@ -969,6 +1045,9 @@
       "pan_right": "Pan right",
       "pan_up": "Pan up",
       "pan_down": "Pan down",
+      "diagonal": "Diagonal pass",
+      "pan_zoom": "Pan with zoom in",
+      "custom": "Own frames",
       "drift": "Nearly still"
     },
     "transitions": {
@@ -1064,7 +1143,9 @@
       },
       "vignette": {
         "amount": "Vignette",
-        "size": "Vignette size"
+        "size": "Vignette size",
+        "x": "Vignette centre X",
+        "y": "Vignette centre Y"
       },
       "grain": {
         "amount": "Film grain"
@@ -1391,6 +1472,17 @@
       "timeline_events": "Timeline",
       "quote": "Quote",
       "key_term": "Key term",
+      "old_letter": "Old letter",
+      "newspaper": "Newspaper page",
+      "dossier": "Dossier",
+      "artifact_card": "Museum label",
+      "key_phrase": "Key phrase",
+      "countdown": "Countdown",
+      "calendar_flip": "Calendar flip",
+      "era_scale": "Era scale",
+      "people_field": "Field of people",
+      "chronicle": "Chronicle cards",
+      "fill_vessel": "Filling vessel",
       "lower_third": "Lower third",
       "bar_chart": "Bar chart",
       "line_chart": "Line chart",
@@ -1412,9 +1504,36 @@
       "map_route": "Route",
       "battle_scheme": "Battle scheme",
       "bullet_list": "List / steps",
-      "versus": "A versus B"
+      "versus": "A versus B",
+      "atmo_dust": "Dust in the light",
+      "atmo_embers": "Embers and sparks",
+      "atmo_smoke": "Smoke",
+      "atmo_glints": "Light leaks",
+      "atmo_fog": "Fog",
+      "atmo_snow": "Snow",
+      "atmo_night": "Night",
+      "globe_place": "Globe and place",
+      "portrait_quote": "Quote with portrait",
+      "battle_front": "Battle front",
+      "picture_magnifier": "Magnifier on a picture",
+      "then_now": "Then and now",
+      "portrait_alive": "Portrait comes alive"
     },
     "params": {
+      "heading": "Heading",
+      "eras": "Eras",
+      "here": "We are here",
+      "total": "How many in all",
+      "part": "How many stand out",
+      "body": "Text",
+      "signature": "Signature",
+      "headline": "Headline",
+      "years": "Years",
+      "facts": "Facts",
+      "material": "Material",
+      "location": "Kept at",
+      "phrase": "Phrase",
+      "accent": "Main word",
       "kicker": "Line above the title",
       "title": "Title",
       "date": "Date",
@@ -1466,7 +1585,17 @@
       "points_b": "Points of B",
       "view": "Map view",
       "highlight": "Highlight",
-      "tilt": "Tilt"
+      "tilt": "Tilt",
+      "amount": "Amount",
+      "coords": "Coordinates (lat lon)",
+      "side_a": "First side",
+      "side_b": "Second side",
+      "winner": "Who wins",
+      "picture": "Picture",
+      "picture_now": "Picture today",
+      "then_label": "Caption: then",
+      "now_label": "Caption: now",
+      "power": "Magnification"
     },
     "addHint": "Add to the \"Text and graphics\" track at the playhead",
     "libraryHint": "Click a template to put it at the playhead. Edit its texts in the inspector; length and fades work as for any clip.",
@@ -1478,7 +1607,8 @@
       "maps": "Maps",
       "data": "Data",
       "schemes": "Schemes",
-      "accents": "Accents"
+      "accents": "Accents",
+      "atmosphere": "Atmosphere"
     },
     "paramHints": {
       "events": "One event per line: \"date — event\", up to six.",
@@ -1508,7 +1638,9 @@
       "points_a": "One point a line",
       "points_b": "One point a line",
       "tilt": "0 is seen from above, 50 the usual tilt, 100 steep.",
-      "highlight": "Outline is for a country, region, state or island; a place without an outline gets a circle."
+      "highlight": "Outline is for a country, region, state or island; a place without an outline gets a circle.",
+      "amount": "How thick the layer is: 10 — barely there, 100 — dense.",
+      "picture": "A picture from the project's media library. Empty: a toned placeholder."
     },
     "position": {
       "x": "Left, %",
@@ -1615,6 +1747,26 @@
       "suggested_other": "{{count}} graphics suggested",
       "acceptOne": "Accept",
       "deleteOne": "Delete"
+    },
+    "atmosphereHint": "Drawn over the picture by StoryCut itself, as a seamless loop. A card adds the layer over the scene under the playhead on the “Atmosphere (picture)” track, under the other graphics; stretch or move it like any clip.",
+    "atmosphereByWords": "Atmosphere from the script",
+    "atmosphereByWordsHint": "StoryCut reads the words of every scene and lays a layer: winter brings snow, fire brings embers, a battle smoke, night darkness. The chosen ambience is taken into account. Layers laid by hand stay.",
+    "atmosphereClear": "Remove",
+    "atmosphereByWordsDone": "Layers laid: {{count}}",
+    "atmosphereAddHint": "Add over the scene at the playhead, on the \"Atmosphere (picture)\" track",
+    "pictureNone": "— no picture —",
+    "pictureFromClip": "Take from the clip under it",
+    "pictureMissing": "The picture is not in the project any more",
+    "replace": {
+      "label": "Replace with…",
+      "choose": "Choose an insert",
+      "carried_one": "{{count}} value carries over",
+      "carried_other": "{{count}} values carry over",
+      "variant": "Another variant",
+      "variantHint": "The same kind of insert in another style or animation",
+      "back": "Back to: {{name}}",
+      "remove": "Remove insert",
+      "hint": "Texts and data move into the new insert; the change shows in the preview at once, Ctrl+Z undoes it."
     }
   },
   "ambience": {
@@ -2074,6 +2226,10 @@
     }
   },
   "manualScript": {
+    "wholeButton": "Whole script in one request",
+    "wholeButtonHint": "One prompt for all chapters: useful in chats with long answers (claude.ai, Gemini)",
+    "wholeTitle": "Whole script via a web chat",
+    "wholeHint": "StoryCut copies one prompt for the whole script. Paste it into a new chat, copy the whole answer and paste it below: it is split into the chapters of the plan. If the answer is cut off, ask the chat to continue and paste all parts together.",
     "button": "Via Claude manually",
     "buttonHint": "Write chapters in your own free chat (claude.ai, ChatGPT, Gemini…) and paste the answers here",
     "title": "Script via a web chat",
@@ -2155,7 +2311,9 @@
       "nvenc": "NVENC hardware encoding",
       "ram": "Memory",
       "storage": "Browser storage",
-      "text": "Text model"
+      "text": "Text model",
+      "gpuDecode": "Video decoding on the graphics card",
+      "gpuCompose": "Composing frames on the graphics card"
     },
     "reason": {
       "ok": "works",
@@ -2174,7 +2332,9 @@
       "unavailable": "the server does not answer.",
       "starting": "the server is still starting.",
       "failed": "error.",
-      "noText": "none answers. Add a free key (Gemini, Groq) or write the script in Claude by hand."
+      "noText": "none answers. Add a free key (Gemini, Groq) or write the script in Claude by hand.",
+      "noGpuDecode": "no: export reads video on the CPU, which is slower. Cause: {{note}}",
+      "noGpuCompose": "no: export composes frames on the CPU, which is slower. Cause: {{note}}"
     }
   },
   "trim": {
@@ -2292,5 +2452,54 @@
     "notLoaded": "File not loaded",
     "replace": "Replace",
     "retry": "Try again"
+  },
+  "autoParallax": {
+    "title": "2.5D parallax for suitable shots",
+    "hint": "Picks photos and paintings with a clear foreground (the storyboard marks them) and every third other suitable shot. Near layers move more than far ones. Runs on the CPU, one clip at a time; undo it in the clip inspector.",
+    "button_one": "Make parallax ({{count}} clip)",
+    "button_other": "Make parallax ({{count}} clips)",
+    "progress": "Done {{done}} of {{total}}",
+    "stop": "Stop",
+    "report": "Done: {{done}}, failed: {{failed}}"
+  },
+  "cinemagraph": {
+    "title": "Animated photo",
+    "make": "Animate by mask",
+    "making": "Making the animation…",
+    "hint": "Finds clouds, water or fire in the picture by colour and position and moves them in a seamless loop; the rest stays still while the camera slowly pushes in. Makes a video of the same length.",
+    "made": "Animation: {{kind}}, {{strength}}",
+    "remove": "Back to the picture",
+    "changed": "The clip changed while the animation was being made — try again",
+    "kinds": {
+      "clouds": "drifting clouds",
+      "water": "rippling water",
+      "fire": "flickering fire"
+    },
+    "areas": {
+      "auto": "wherever found",
+      "top": "top only",
+      "bottom": "bottom only",
+      "left": "left half only",
+      "right": "right half only"
+    },
+    "strengths": {
+      "low": "low",
+      "medium": "medium",
+      "high": "high"
+    }
+  },
+  "area": {
+    "title": "Highlight an area",
+    "onPreview": "Area on preview",
+    "done": "Done with area",
+    "hint": "Outline a part of the frame with the mouse; the rest darkens",
+    "drawHint": "Drag across the frame to outline a part",
+    "dragHint": "Drag to move; the corner resizes",
+    "dim": "Darkening",
+    "remove": "Remove highlight",
+    "caption": "Caption",
+    "captionPlaceholder": "What is shown here",
+    "addCaption": "Add callout",
+    "addCaptionHint": "An outline and a caption beside the area on the graphics track"
   }
 }

@@ -186,6 +186,30 @@ describe("graphics clips", () => {
       "map_borders",
       "map_route",
       "battle_scheme",
+      "old_letter",
+      "newspaper",
+      "dossier",
+      "artifact_card",
+      "key_phrase",
+      "countdown",
+      "calendar_flip",
+      "era_scale",
+      "people_field",
+      "chronicle",
+      "fill_vessel",
+      "globe_place",
+      "portrait_quote",
+      "battle_front",
+      "picture_magnifier",
+      "then_now",
+      "portrait_alive",
+      "atmo_dust",
+      "atmo_embers",
+      "atmo_smoke",
+      "atmo_glints",
+      "atmo_fog",
+      "atmo_snow",
+      "atmo_night",
     ]);
     for (const id of TEMPLATE_IDS) {
       for (const dict of [en, ru]) {
@@ -201,8 +225,10 @@ describe("graphics clips", () => {
       for (const lang of ["en", "ru", "es", "de"] as const) {
         const params = defaultParams(id, lang);
         expect(Object.keys(params)).toEqual(TEMPLATES[id]!.params.map((p) => p.key));
-        // A map's date is optional (empty means present-day borders); empty item times spread the items evenly.
-        expect(Object.entries(params).every(([k, v]) => v.length > 0 || k === "map_date" || k === "times")).toBe(true);
+        // A map's date is optional (empty means present-day borders); empty item times spread the items evenly;
+        // a picture is the user's own choice (empty: a placeholder, ADR 0110).
+        const pictures = new Set(TEMPLATES[id]!.params.filter((p) => p.kind === "picture").map((p) => p.key));
+        expect(Object.entries(params).every(([k, v]) => v.length > 0 || k === "map_date" || k === "times" || pictures.has(k))).toBe(true);
       }
     }
   });

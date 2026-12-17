@@ -1,10 +1,11 @@
-import { CircleCheck, FileUp, MessageSquareText, CircleQuestionMark, CircleX, Copy, ExternalLink, EyeOff, Plus, RefreshCw, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
+import { CircleCheck, Clapperboard, FileUp, Loader2, MessageSquareText, CircleQuestionMark, CircleX, Copy, ExternalLink, EyeOff, Plus, RefreshCw, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import { confirmProviders } from "../../lib/preflight";
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { FactClaim, FactSource, FactStatus, Paragraph, ScriptChapter } from "../../engine/types";
 import { factCounts, factsOf, factsParams, isStale, projectSources, sourcesText, withFacts, withFactsJob } from "../../lib/facts";
-import { submitProjectJob, useJob } from "../../lib/jobs";
+import { submitProjectJob, useJob, waitForJob } from "../../lib/jobs";
+import { ManualPromptDialog } from "../../components/ManualPromptDialog";
 import { retranslate } from "../../lib/languages";
 import { openUrl } from "../../lib/platform";
 import { formatDuration, seconds } from "../../lib/time";
@@ -15,6 +16,7 @@ import {
   conceptForScript,
   narrationOf,
   newId,
+  paragraphsFrom,
   scriptOf,
   scriptWords,
   spokenSeconds,
@@ -48,6 +50,8 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
   const [error, setError] = useState<string | null>(null);
   const [manualFrom, setManualFrom] = useState<number | null>(null);
   const [importing, setImporting] = useState(false);
+  const [wholeManual, setWholeManual] = useState(false);
+  const [showing, setShowing] = useState<string | null>(null);
 
   // Claims of each chapter, and stable handlers: typing in a paragraph renders only its chapter.
   const claimsByChapter = useMemo(() => {
@@ -134,6 +138,67 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
         chapters: s.chapters.map((c, i) => (i === index ? { ...c, job_id: job.id, error: null } : c)),
       })),
     );
+
+  // The whole script in one manual request: one long answer split into the plan's chapters.
+  const wholeParams = () => ({
+    language: project.language,
+    topic: brief.topic,
+    narration,
+    concept: conceptForScript(concept, { chapters: script.chapters }),
+  });
+  const insertWhole = async (answer: string) => {
+    const job = await waitForJob((await submitProjectJob("script.full", { ...wholeParams(), manual_answer: answer })).id);
+    if (job.status !== "done") throw new Error(job.error ?? job.status);
+    const written = (job.result as { chapters: { paragraphs: string[] }[] }).chapters;
+    if (words > 0) await snapshotBefore("script");
+    update((p) =>
+      withScript(p, (s) => {
+        const base = s.chapters.length ? s.chapters : chaptersFromConcept(concept);
+        return {
+          chapters: base.map((c, i) => ({ ...c, job_id: null, error: null, paragraphs: paragraphsFrom(written[i]?.paragraphs ?? []) })),
+        };
+      }),
+    );
+  };
+
+  // "Make paragraphs showable" (docs/script-craft.md): only by the button, one request per
+  // chapter, and only the paragraphs with nothing to show are rewritten.
+  const makeShowable = async () => {
+    if (!(await confirmProviders("llm"))) return;
+    setError(null);
+    try {
+      await snapshotBefore("script");
+      for (const chapter of script.chapters) {
+        if (!chapter.paragraphs.length) continue;
+        setShowing(chapter.title);
+        const texts = chapter.paragraphs.map((p) => p.text);
+        const job = await waitForJob(
+          (
+            await submitProjectJob("script.showable", {
+              language: project.language,
+              context: `${concept.title}. ${concept.logline}`,
+              paragraphs: texts,
+            })
+          ).id,
+        );
+        if (job.status !== "done") throw new Error(job.error ?? job.status);
+        const rewrites = (job.result as { rewrites: { index: number; text: string }[] }).rewrites;
+        const byId = new Map(rewrites.map((r) => [chapter.paragraphs[r.index]?.id, { text: r.text, was: texts[r.index] }]));
+        // A paragraph the user edited meanwhile keeps their text.
+        patchChapter(chapter.id, (c) => ({
+          ...c,
+          paragraphs: c.paragraphs.map((p) => {
+            const r = byId.get(p.id);
+            return r && p.text === r.was ? { ...p, text: r.text } : p;
+          }),
+        }));
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setShowing(null);
+    }
+  };
 
   // A translated version (ADR 0063) is not written: its chapters are translated again.
   const translation = project.translation ?? null;
@@ -256,6 +321,15 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
               <FileUp size={15} />
               {t("importScript.button")}
             </button>
+            <button
+              className="btn"
+              disabled={writing || words === 0 || showing !== null}
+              title={t("script.showableHint")}
+              onClick={() => void makeShowable()}
+            >
+              {showing !== null ? <Loader2 size={15} className="spin" /> : <Clapperboard size={15} />}
+              {showing !== null ? t("script.showableBusy", { chapter: showing }) : t("script.showable")}
+            </button>
             <button className="btn" disabled={writing} onClick={writeManually} title={t("manualScript.buttonHint")}>
               <MessageSquareText size={15} />
               {t("manualScript.button")}
@@ -273,7 +347,25 @@ export function ScriptStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => v
       {error && <JobLine error={error} onOpenSettings={onOpenSettings} />}
       {importing && <ImportScriptDialog onClose={() => setImporting(false)} />}
       {manualFrom !== null && (
-        <ManualScriptDialog startIndex={manualFrom} chapterJob={chapterJob} onAnswerJob={manualAnswerJob} onClose={() => setManualFrom(null)} />
+        <ManualScriptDialog
+          startIndex={manualFrom}
+          chapterJob={chapterJob}
+          onAnswerJob={manualAnswerJob}
+          onWhole={() => {
+            setManualFrom(null);
+            setWholeManual(true);
+          }}
+          onClose={() => setManualFrom(null)}
+        />
+      )}
+      {wholeManual && (
+        <ManualPromptDialog
+          title={t("manualScript.wholeTitle")}
+          hint={t("manualScript.wholeHint")}
+          promptJob={() => submitProjectJob("script.full", { ...wholeParams(), manual: "prompt" })}
+          insert={insertWhole}
+          onClose={() => setWholeManual(false)}
+        />
       )}
 
       {script.chapters.length > 0 && (

@@ -16,6 +16,7 @@ from ..models.gpu_servers import free_gpu_servers
 from ..pipeline.align import register_align
 from ..pipeline.animate import register_animate
 from ..pipeline.borders import register_borders
+from ..pipeline.cinemagraph import register_cinemagraph
 from ..pipeline.facts import register_facts
 from ..pipeline.images import register_images
 from ..pipeline.library import register_library
@@ -251,6 +252,7 @@ class EngineContext:
         register_images(queue, ctx.images, ctx.http, ctx.models)
         cache = settings.data_dir / "cache"
         register_parallax(queue, build_depth(ctx.http, cache))
+        register_cinemagraph(queue)
         register_animate(queue, ctx.videos, ctx.http, ctx.models)
         register_restore(queue, build_upscalers(ctx.http, cache), build_colorizers(ctx.http, cache))
         register_library(queue)

@@ -1,5 +1,5 @@
-import { Pause, Play, SkipBack } from "lucide-react";
-import { useCallback, useEffect, useRef } from "react";
+import { Pause, Play, SkipBack, SplitSquareHorizontal, Focus } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { EngineApi } from "../engine/api";
 import type { MediaAsset, Project } from "../engine/types";
@@ -9,8 +9,11 @@ import { AudioMixer } from "../lib/audioMixer";
 import { stopPlayback } from "../lib/audioPlayer";
 import { clipEnd, clipsAt, Compositor, sourceTime, type FrameSource } from "../lib/compositor";
 import { LutCache } from "../lib/filters";
+import { bareClip } from "../lib/bareClip";
+import { sceneWindow } from "../lib/sceneWindow";
 import { GlCompositor, type PictureCompositor } from "../lib/glCompositor";
 import { drawSubtitles, hasSubtitles, loadSubtitleFonts } from "../lib/subtitles";
+import { onPicturesChange } from "../motion/pictures";
 import { drawGraphics, graphicClips, hasGraphics, loadMaps, loadThemeFonts, themeOf, usesMaps } from "../motion/graphics";
 import { onBordersChange } from "../motion/map/history";
 import { formatTimecode } from "../lib/time";
@@ -18,6 +21,9 @@ import { useEngine } from "../state/engineStore";
 import { usePlayhead } from "../state/playhead";
 import { useProject } from "../state/projectStore";
 import { ExactPreview } from "./ExactPreview";
+import { FocusPicker } from "./FocusPicker";
+import { AreaEditor } from "./AreaEditor";
+import { FramesEditor } from "./FramesEditor";
 import { TransformFrame } from "./TransformFrame";
 import { isVertical, oriented } from "../lib/frame";
 import { isSoundPath, soundFile } from "../motion/sound/sound";
@@ -195,13 +201,29 @@ function Player({ inline, vertical }: { inline: boolean; vertical: boolean }) {
   const main = trackOf(project, "main_video");
   const hasMedia = !!client?.readMedia;
 
+  // "Before and after" (ADR 0117): while held, the picture is drawn without its effects.
+  const [bare, setBare] = useState(false);
+  const bareRef = useRef(false);
+  // "This scene only" (ADR 0118): plays ~5 s around the playhead, then returns to it.
+  const sceneRef = useRef<{ anchor: number; end: number } | null>(null);
+  const playScene = () => {
+    const at = clock.current;
+    const { start, end } = sceneWindow(at, duration);
+    setPlaying(false);
+    sceneRef.current = { anchor: at, end };
+    clock.current = start;
+    seek(start);
+    requestAnimationFrame(() => setPlaying(true));
+  };
+
   const draw = useCallback((at: number) => {
     const p = projectRef.current;
     const ctx = compositor.current;
     const media = cache.current;
     if (!ctx || !media) return;
     const track = trackOf(p, "main_video");
-    const clips = track && !track.hidden ? track.clips : [];
+    const shown = track && !track.hidden ? track.clips : [];
+    const clips = bareRef.current ? shown.map(bareClip) : shown;
     // Load what is about to be needed.
     for (const clip of clipsAt(clips, at + LOOKAHEAD_US / 2).concat(clipsAt(clips, at + LOOKAHEAD_US))) {
       const asset = p.assets[clip.asset_id ?? ""] as MediaAsset | undefined;
@@ -244,6 +266,15 @@ function Player({ inline, vertical }: { inline: boolean; vertical: boolean }) {
   useEffect(
     () =>
       onBordersChange(() => {
+        if (!usePlayhead.getState().playing) draw(clock.current);
+      }),
+    [draw],
+  );
+
+  // So do the pictures of graphics clips (ADR 0110).
+  useEffect(
+    () =>
+      onPicturesChange(() => {
         if (!usePlayhead.getState().playing) draw(clock.current);
       }),
     [draw],
@@ -328,6 +359,14 @@ function Player({ inline, vertical }: { inline: boolean; vertical: boolean }) {
     const startNow = performance.now();
     const tick = (now: number) => {
       const at = sound ? sound.now(startAt + (now - startNow) * 1000) : startAt + (now - startNow) * 1000;
+      const scene = sceneRef.current;
+      if (scene && at >= scene.end) {
+        sceneRef.current = null;
+        clock.current = scene.anchor;
+        seek(scene.anchor);
+        setPlaying(false);
+        return;
+      }
       if (at >= duration) {
         clock.current = duration;
         seek(duration);
@@ -368,6 +407,33 @@ function Player({ inline, vertical }: { inline: boolean; vertical: boolean }) {
     [],
   );
 
+  useEffect(() => {
+    bareRef.current = bare;
+    if (!usePlayhead.getState().playing) draw(clock.current);
+  }, [bare, draw]);
+
+  // The backslash key holds "before" too, as in photo editors.
+  useEffect(() => {
+    if (inline) return;
+    const typing = (e: KeyboardEvent) =>
+      e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));
+    const down = (e: KeyboardEvent) => {
+      if (e.key === "\\" && !e.repeat && !typing(e)) setBare(true);
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.key === "\\") setBare(false);
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    const blur = () => setBare(false);
+    window.addEventListener("blur", blur);
+    return () => {
+      window.removeEventListener("blur", blur);
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+    };
+  }, [inline]);
+
   const empty = !main?.clips.length;
   const lastEnd = main?.clips.length ? clipEnd(main.clips[main.clips.length - 1]!) : 0;
 
@@ -378,6 +444,9 @@ function Player({ inline, vertical }: { inline: boolean; vertical: boolean }) {
           <canvas ref={canvasRef} width={PREVIEW_W} height={PREVIEW_H} className="player-canvas" />
           <canvas ref={subsRef} width={SUBS_W} height={SUBS_H} className="player-subtitles" />
           {!inline && <TransformFrame w={PREVIEW_W} h={PREVIEW_H} />}
+          {!inline && <FocusPicker w={PREVIEW_W} h={PREVIEW_H} />}
+          {!inline && <FramesEditor w={PREVIEW_W} h={PREVIEW_H} />}
+          {!inline && <AreaEditor w={PREVIEW_W} h={PREVIEW_H} />}
           {hasMedia && (
             <MediaStateOverlay
               time={time}
@@ -388,6 +457,7 @@ function Player({ inline, vertical }: { inline: boolean; vertical: boolean }) {
             />
           )}
         </div>
+        {bare && <div className="player-before muted small">{t("player.before")}</div>}
         {empty && <div className="player-empty muted small">{t("player.empty")}</div>}
         {!empty && !hasMedia && <div className="player-empty muted small">{t("player.noMedia")}</div>}
       </div>
@@ -399,7 +469,10 @@ function Player({ inline, vertical }: { inline: boolean; vertical: boolean }) {
           className="btn icon"
           title={playing ? t("player.pause") : t("player.play")}
           disabled={duration <= 0}
-          onClick={() => setPlaying(!playing)}
+          onClick={() => {
+            sceneRef.current = null;
+            setPlaying(!playing);
+          }}
         >
           {playing ? <Pause size={16} /> : <Play size={16} />}
         </button>
@@ -418,6 +491,22 @@ function Player({ inline, vertical }: { inline: boolean; vertical: boolean }) {
         <span className="timecode">
           {formatTimecode(time, fps)} / {formatTimecode(duration, fps)}
         </span>
+        {!inline && !empty && (
+          <button className="btn ghost icon" title={t("player.sceneOnly")} disabled={duration <= 0} onClick={playScene}>
+            <Focus size={15} />
+          </button>
+        )}
+        {!inline && !empty && (
+          <button
+            className={`btn ghost icon${bare ? " active" : ""}`}
+            title={t("player.beforeAfter")}
+            onPointerDown={() => setBare(true)}
+            onPointerUp={() => setBare(false)}
+            onPointerLeave={() => setBare(false)}
+          >
+            <SplitSquareHorizontal size={15} />
+          </button>
+        )}
         {!inline && !empty && <ExactPreview fps={fps} />}
       </div>
     </div>

@@ -42,6 +42,9 @@ from .geometry import (
     normalize_transform,
     source_time,
 )
+from .gpu import decode_args as gpu_decode_args
+from .gpu import scale_filter as gpu_scale_filter
+from .gpu_compose import GpuCompositor
 from .graphics import GraphicsRenderer
 from .subtitles import SubtitleRenderer
 from .transitions import from_clip_type, mask_shape, mix_weights, slide_offsets
@@ -118,7 +121,11 @@ def load_picture(
 
 
 class VideoReader:
-    """Frames of a video clip from timeline time `start_us` on, one per output frame."""
+    """Frames of a video clip from timeline time `start_us` on, one per output frame.
+
+    With `gpu` the clip is decoded and scaled on the GPU (ADR 0121); when that process gives
+    no frame at all (a codec NVDEC cannot read, say), the clip is read again on the CPU.
+    """
 
     def __init__(
         self,
@@ -129,36 +136,65 @@ class VideoReader:
         fps: int,
         size: tuple[int, int],
         log_file: Path | None = None,
+        gpu: bool = False,
     ) -> None:
         self.start_us = start_us
         self.fps = fps
         self.size = size
+        self.gpu = gpu
         self._frame_bytes = size[0] * size[1] * 3
         self._index = -1
         self._last: bytes | None = None
-        seek = max(0.0, source_time(clip, start_us) / 1e6)
-        vf = (
-            f"setpts=(PTS-STARTPTS)/{clip.speed},fps={fps},"
-            f"scale={size[0]}:{size[1]}:flags=bicubic,format=rgb24"
-        )
-        cmd = [str(ffmpeg), "-v", "error", "-nostdin", "-ss", f"{seek:.6f}", "-i", str(path)]
-        cmd += ["-an", "-vf", vf, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
-        self._proc = subprocess.Popen(
-            cmd,
+        self._ffmpeg = ffmpeg
+        self._path = path
+        self._clip = clip
+        self._proc = self._start(gpu)
+
+    def command(self, gpu: bool) -> list[str]:
+        seek = max(0.0, source_time(self._clip, self.start_us) / 1e6)
+        w, h = self.size
+        timing = f"setpts=(PTS-STARTPTS)/{self._clip.speed},fps={self.fps}"
+        cmd = [str(self._ffmpeg), "-v", "error", "-nostdin"]
+        if gpu:
+            cmd += gpu_decode_args()
+            vf = f"{timing},{gpu_scale_filter(w, h)},format=rgb24"
+        else:
+            vf = f"{timing},scale={w}:{h}:flags=bicubic,format=rgb24"
+        cmd += ["-ss", f"{seek:.6f}", "-i", str(self._path)]
+        return [*cmd, "-an", "-vf", vf, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
+
+    def _start(self, gpu: bool) -> subprocess.Popen[bytes]:
+        return subprocess.Popen(
+            self.command(gpu),
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             stdin=subprocess.DEVNULL,
             creationflags=NO_WINDOW,
         )
 
+    def _read(self) -> bytes | None:
+        if self._proc.stdout is None:
+            return None
+        data = self._proc.stdout.read(self._frame_bytes)
+        if len(data) == self._frame_bytes:
+            return data
+        if self.gpu and self._index < 0:
+            # Not one frame from the GPU: the same clip on the CPU.
+            log.info("GPU decoding gave no frames for %s; decoding it on the CPU", self._path.name)
+            self.close()
+            self.gpu = False
+            self._proc = self._start(False)
+            return self._read()
+        self._proc.stdout.close()
+        self._proc.stdout = None
+        return None
+
     def frame_at(self, t_us: int) -> bytes | None:
         """The frame shown at `t_us`; the last frame is held when the source ends."""
         want = round((t_us - self.start_us) * self.fps / 1_000_000)
-        while self._index < want and self._proc.stdout is not None:
-            data = self._proc.stdout.read(self._frame_bytes)
-            if len(data) < self._frame_bytes:
-                self._proc.stdout.close()
-                self._proc.stdout = None
+        while self._index < want:
+            data = self._read()
+            if data is None:
                 break
             self._last = data
             self._index += 1
@@ -216,8 +252,14 @@ class MainTrackRenderer:
         workers: int | None = None,
         subtitles: SubtitleRenderer | None = None,
         graphics: GraphicsRenderer | None = None,
+        gpu: bool = False,
+        compositor: GpuCompositor | None = None,
     ) -> None:
         self.folder = folder
+        # Frames sampled, faded and mixed on the GPU (ADR 0122).
+        self.compositor = compositor
+        # Video clips decoded and scaled on the GPU (ADR 0121).
+        self.gpu = gpu
         self.subtitles = subtitles
         self.graphics = graphics
         self.clips = sorted(clips, key=lambda c: c.start_us)
@@ -287,7 +329,7 @@ class MainTrackRenderer:
             aspect = FIT_ASPECT if is_blur_fit(clip) else self.w / self.h
             scale = self.w * zoom / _cover_width(src_w * kept[0], src_h * kept[1], aspect)
             size = (max(2, round(src_w * scale / 2) * 2), max(2, round(src_h * scale / 2) * 2))
-            reader = VideoReader(self.ffmpeg, path, clip, t, self.fps, size)
+            reader = VideoReader(self.ffmpeg, path, clip, t, self.fps, size, gpu=self.gpu)
             self._videos[clip.id] = reader
         data = reader.frame_at(t)
         if data is None:
@@ -427,8 +469,47 @@ class MainTrackRenderer:
             mask = np.round((1 - weight_a) * 255).astype(np.uint8)
         return Image.composite(b, a, Image.fromarray(mask, "L"))
 
+    def _simple(self, layer: _Layer) -> bool:
+        """A layer the GPU draws whole: a window of a picture or video frame with a fade."""
+        clip = layer.clip
+        return (
+            layer.image is not None
+            and not is_blur_fit(clip)
+            and not layer.placement.placed
+            and look_of(clip.filters).identity
+        )
+
+    def _gpu_layer(self, gpu: GpuCompositor, layer: _Layer) -> object:
+        if not self._simple(layer):
+            return gpu.frame(self._draw(layer))
+        image = layer.image
+        assert image is not None
+        asset = self.assets.get(layer.clip.asset_id or "")
+        still = asset is not None and asset.kind == "image"
+        texture = gpu.upload(image) if still else gpu.frame(image)
+        rect = clip_window(layer.clip, layer.t, image.width, image.height, self.w / self.h)
+        return gpu.window(texture, rect, fade_at(layer.clip, layer.t))
+
+    def _gpu_frame(
+        self, gpu: GpuCompositor, layers: list[_Layer], kind: str | None, progress: float
+    ) -> Image.Image | None:
+        """The frame composed on the GPU, or None when no layer gains from it."""
+        if not any(self._simple(layer) for layer in layers):
+            return None
+        if len(layers) == 1 or kind is None:
+            return gpu.download(self._gpu_layer(gpu, layers[-1]))
+        a, b = (self._gpu_layer(gpu, layer) for layer in layers[:2])
+        return gpu.download(gpu.mix(kind, progress, a, b))
+
     def _compose(self, layers: list[_Layer], kind: str | None, progress: float, t: int) -> bytes:
-        if not layers:
+        gpu_frame = (
+            self._gpu_frame(self.compositor, layers, kind, progress)
+            if self.compositor is not None and layers
+            else None
+        )
+        if gpu_frame is not None:
+            frame = gpu_frame
+        elif not layers:
             frame = self._black
         elif len(layers) == 1 or kind is None:
             frame = self._draw(layers[-1])

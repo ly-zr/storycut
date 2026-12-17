@@ -27,10 +27,25 @@ interface EditorState {
   /** The "Project licenses" dialog (ADR 0068). */
   licensesOpen: boolean;
   setLicensesOpen: (open: boolean) => void;
+  /** A click on the preview sets the focus point of the selected picture (roadmap 2026-12-16). */
+  pickingFocus: boolean;
+  setPickingFocus: (on: boolean) => void;
+  /** The start and end windows of the selected picture's motion shown on the preview. */
+  editingFrames: boolean;
+  setEditingFrames: (on: boolean) => void;
+  /** An area of the selected picture is outlined on the preview (ADR 0115). */
+  editingArea: boolean;
+  setEditingArea: (on: boolean) => void;
 }
 
 export const useEditor = create<EditorState>((set) => ({
   selected: new Set(),
+  pickingFocus: false,
+  setPickingFocus: (on) => set(on ? { pickingFocus: true, editingFrames: false, editingArea: false } : { pickingFocus: false }),
+  editingFrames: false,
+  setEditingFrames: (on) => set(on ? { editingFrames: true, pickingFocus: false, editingArea: false } : { editingFrames: false }),
+  editingArea: false,
+  setEditingArea: (on) => set(on ? { editingArea: true, pickingFocus: false, editingFrames: false } : { editingArea: false }),
   clipboard: [],
   shuttle: 0,
   select: (ids, mode = "set") =>

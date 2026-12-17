@@ -270,7 +270,7 @@ export interface SystemInfo {
   ram_available_mb: number;
   gpus: GpuInfo[];
   vram_budget_mb: number;
-  ffmpeg: { found: boolean; path?: string; version?: string; nvenc_encoders?: string[] };
+  ffmpeg: { found: boolean; path?: string; version?: string; nvenc_encoders?: string[]; gpu_decode?: boolean; gpu_decode_note?: string; gpu_compose?: boolean; gpu_compose_note?: string };
   models: { vram_budget_mb: number; vram_used_mb: number; loaded: { id: string }[] };
   data_dir: string;
   /** Only from the browser engine (web version). */
@@ -435,6 +435,10 @@ export interface Concept {
   hook?: string;
   /** What the viewer finally learns or feels at the end. */
   payoff?: string;
+  /** Script craft (docs/script-craft.md): what is at risk, the open loop, the ring image. */
+  stakes?: string;
+  question?: string;
+  ring?: string;
   chapters: ConceptChapter[];
 }
 

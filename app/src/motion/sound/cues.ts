@@ -7,6 +7,7 @@
 
 import type { Key, Prop } from "../keys";
 import type { CueKind, Layer, Scene } from "../scene";
+import { LASTING } from "./props";
 
 export interface Cue {
   /** Template time, seconds. */
@@ -19,8 +20,22 @@ export interface Cue {
 }
 
 /** How loud each moment is against the others: the blows carry, the exits whisper. */
-export const CUE_GAIN: Record<CueKind, number> = { appear: 0.55, draw: 0.45, hit: 0.8, swell: 0.6, out: 0.35 };
-const PRIORITY: Record<CueKind, number> = { hit: 5, swell: 4, draw: 3, appear: 2, out: 1 };
+export const CUE_GAIN: Record<CueKind, number> = {
+  appear: 0.55,
+  draw: 0.45,
+  hit: 0.8,
+  swell: 0.6,
+  out: 0.35,
+  // Props (ADR 0112): real objects, quiet.
+  paper: 0.5,
+  pen: 0.4,
+  stamp: 0.8,
+  tick: 0.35,
+  type: 0.4,
+  page: 0.45,
+  pour: 0.4,
+};
+const PRIORITY: Record<CueKind, number> = { hit: 5, stamp: 5, swell: 4, paper: 4, draw: 3, pen: 3, tick: 3, type: 3, page: 3, pour: 3, appear: 2, out: 1 };
 
 /** A grow shorter than this sounds as an appearance, not as a line being drawn. */
 const DRAW_MIN = 0.6;
@@ -82,6 +97,17 @@ export function layerCue(layer: Layer, fullFrame: boolean): Cue | null {
   const drawing = grow && grow.t1 - grow.t0 >= DRAW_MIN ? grow : null;
   let kind: CueKind = layer.sound ?? (drawing ? "draw" : backdrop ? (fullFrame ? "swell" : "appear") : "appear");
   if (kind === "swell" && !fullFrame && !layer.sound) kind = "appear";
+  if (LASTING.has(kind)) {
+    // A lasting prop sound follows the longest motion of the layer (the ink, the counter run).
+    let span: Span | null = null;
+    for (const [name, prop] of Object.entries(props)) {
+      const rise = name === "opacity" ? null : riseOf(prop);
+      if (rise && (!span || rise.t1 - rise.t0 > span.t1 - span.t0)) span = rise;
+    }
+    const t = layer.soundFor ? start : (span?.t0 ?? start);
+    const dur = Math.min(MAX_DRAW, layer.soundFor ?? (span ? span.t1 - span.t0 : 1));
+    return { t, kind, dur, gain: CUE_GAIN[kind] };
+  }
   const t = kind === "draw" && drawing ? drawing.t0 : start;
   const dur = kind === "draw" ? Math.min(MAX_DRAW, drawing ? drawing.t1 - drawing.t0 : 1) : 0;
   return { t, kind, dur, gain: CUE_GAIN[kind] };

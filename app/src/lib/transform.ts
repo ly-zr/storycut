@@ -12,7 +12,7 @@
 // Placement is an affine map; drawing goes through its inverse (output pixel → clip frame).
 
 import type { Clip, Transform } from "../engine/types";
-import { isKenBurns, motionRect, viewRect, type Rect } from "./kenBurns";
+import { handheldRect, isKenBurns, motionRect, viewRect, type Rect } from "./kenBurns";
 
 export const IDENTITY_TRANSFORM: Transform = { scale: 1, x: 0, y: 0, rotation: 0, crop: [0, 0, 0, 0] };
 
@@ -76,9 +76,9 @@ export function clipWindow(clip: Clip, t: number, source: { width: number; heigh
   const region = cropRegion(normalizeTransform(clip.transform), source.width, source.height);
   const length = Math.round((clip.out_us - clip.in_us) / clip.speed); // clipLength (compositor.ts)
   const u = (t - clip.start_us) / Math.max(1, length);
-  const r = isKenBurns(clip.motion)
-    ? motionRect(clip.motion, u, region.w, region.h, aspect)
-    : viewRect({ zoom: 1, cx: 0.5, cy: 0.5 }, region.w, region.h, aspect);
+  const motion = isKenBurns(clip.motion) ? clip.motion : null;
+  const moved = motion ? motionRect(motion, u, region.w, region.h, aspect) : viewRect({ zoom: 1, cx: 0.5, cy: 0.5 }, region.w, region.h, aspect);
+  const r = motion?.handheld ? handheldRect(moved, region.w, region.h, (t - clip.start_us) / 1e6, motion.handheld) : moved;
   return { x: region.x + r.x, y: region.y + r.y, w: r.w, h: r.h };
 }
 

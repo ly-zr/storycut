@@ -3,6 +3,7 @@ import type { Language, Project, SnapshotRequest, Timeline, VideoFormat } from "
 import { asShort } from "../lib/shorts";
 import { requireClient } from "./engineStore";
 import { applyPreset, type SeriesPreset } from "../lib/seriesPreset";
+import { syncSubtitles } from "../lib/subtitles";
 
 export type SaveState = "saved" | "dirty" | "saving" | "error";
 
@@ -109,22 +110,32 @@ export const useProject = create<ProjectState>((set, get) => ({
   update: (change) => {
     const { project } = get();
     if (!project) return;
-    const next = change(project);
-    // Steps recorded against another timeline could not be undone exactly.
-    const keep = next.timeline === project.timeline;
+    const changed = change(project);
+    // Subtitles follow their voice (ADR 0123): new word timings or a re-voiced fragment.
+    const synced = syncSubtitles(changed, changed.timeline);
+    const next = synced === changed.timeline ? changed : { ...changed, timeline: synced };
+    // Steps recorded against another timeline could not be undone exactly; subtitles that
+    // only followed the voice are one more undoable step.
+    const keep = changed.timeline === project.timeline;
+    const followed = keep && synced !== changed.timeline;
     set((state) => ({
       project: next,
       saveState: "dirty",
       revision: state.revision + 1,
-      ...(keep ? {} : { past: [], future: [], gestureBase: null }),
+      ...(followed
+        ? { past: [...state.past.slice(-(HISTORY_DEPTH - 1)), { label: "history.subtitlesFollow", before: project.timeline, after: synced }], future: [] }
+        : keep
+          ? {}
+          : { past: [], future: [], gestureBase: null }),
     }));
   },
 
   edit: (label, change) => {
     const { project, gestureBase } = get();
     if (!project || gestureBase) return false;
-    const after = change(project.timeline);
-    if (!after || after === project.timeline) return false;
+    const changed = change(project.timeline);
+    if (!changed || changed === project.timeline) return false;
+    const after = syncSubtitles(project, changed);
     set((state) => ({
       project: { ...project, timeline: after },
       saveState: "dirty",
@@ -143,8 +154,9 @@ export const useProject = create<ProjectState>((set, get) => ({
   gesture: (change) => {
     const { project, gestureBase } = get();
     if (!project || !gestureBase) return;
-    const next = change(gestureBase);
-    if (!next || next === project.timeline) return;
+    const changed = change(gestureBase);
+    if (!changed || changed === project.timeline) return;
+    const next = syncSubtitles(project, changed);
     set((state) => ({ project: { ...project, timeline: next }, saveState: "dirty", revision: state.revision + 1 }));
   },
 

@@ -182,7 +182,7 @@ def test_chapter_prompt_context() -> None:
     final, _ = writing.chapter_prompt({**params, "chapter_index": 3})
     assert "Payoff of the video: An empire ends" in final and "The next chapter" not in final
     first, _ = writing.chapter_prompt({**params, "chapter_index": 0})
-    assert "Hook of the video: The chain" in first and "Already told" not in first
+    assert "Hook of the video (cold open): The chain" in first and "Already told" not in first
 
 
 def test_strict_concepts_reject_too_few_chapters() -> None:

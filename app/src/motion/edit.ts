@@ -5,7 +5,7 @@
 import type { Clip, Timeline } from "../engine/types";
 import { clipEnd } from "../lib/compositor";
 import { finish } from "../lib/edit";
-import { graphicsTrack, TEMPLATES, THEMES } from "./graphics";
+import { atmosphereTrackOf, graphicsTrack, TEMPLATES, THEMES, withAtmosphereTrack } from "./graphics";
 import { freeSoundTrack, MAX_SOUND_DB, MIN_SOUND_DB, soundClipFor, type SoundSettings } from "./sound/sound";
 import type { ThemeId } from "./types";
 
@@ -34,6 +34,8 @@ export function insertGraphic(
   extra: Record<string, unknown> = {},
 ): { timeline: Timeline; clipId: string } | null {
   const tpl = TEMPLATES[templateId];
+  // An atmosphere layer has its own track and no sound.
+  if (tpl?.atmosphere) return insertAtmosphere(timeline, templateId, atUs, params, id);
   const track = graphicsTrack(timeline);
   if (!tpl || !track || track.locked) return null;
   const clip: Clip = {
@@ -61,6 +63,57 @@ export function insertGraphic(
     timeline.tracks.map((t) =>
       t === track ? { ...t, clips: [...t.clips, clip] } : t === soundTrack ? { ...t, clips: [...t.clips, sound] } : t,
     ),
+  );
+  return next && { timeline: next, clipId: id };
+}
+
+/** Fades of a new atmosphere layer: it comes and goes softly. */
+export const ATMOSPHERE_FADE_US = 1_000_000;
+
+/**
+ * A new atmosphere layer (ADR 0103) on the atmosphere track (made when missing): over the
+ * picture clip under `atUs` (the scene), or the template's length from `atUs` when there is
+ * none; in the next free place of the track. Atmosphere is silent: no graphics sound.
+ */
+export function insertAtmosphere(
+  timeline: Timeline,
+  templateId: string,
+  atUs: number,
+  params: Record<string, string>,
+  id: string,
+): { timeline: Timeline; clipId: string } | null {
+  const tpl = TEMPLATES[templateId];
+  if (!tpl?.atmosphere) return null;
+  const withTrack = withAtmosphereTrack(timeline);
+  const track = atmosphereTrackOf(withTrack)!;
+  if (track.locked) return null;
+  const main = withTrack.tracks.find((t) => t.kind === "main_video");
+  const under = main?.clips.find((c) => c.start_us <= atUs && clipEnd(c) > atUs);
+  const from = under ? under.start_us : atUs;
+  const length = Math.max(2_000_000, under ? clipEnd(under) - under.start_us : tpl.durationUs);
+  const start = freeSlot(track.clips, from, length);
+  const fade = Math.min(ATMOSPHERE_FADE_US, Math.floor(length / 4));
+  const clip: Clip = {
+    id,
+    asset_id: null,
+    template_id: tpl.id,
+    start_us: start,
+    in_us: 0,
+    out_us: length,
+    speed: 1,
+    transform: { scale: 1, x: 0, y: 0, rotation: 0, crop: [0, 0, 0, 0] },
+    motion: null,
+    opacity: 1,
+    fade_in_us: fade,
+    fade_out_us: fade,
+    filters: [],
+    transition_in: null,
+    audio: null,
+    params: Object.fromEntries(tpl.params.map((p) => [p.key, (params[p.key] ?? "").slice(0, p.max)])),
+  };
+  const next = finish(
+    withTrack,
+    withTrack.tracks.map((t) => (t === track ? { ...t, clips: [...t.clips, clip] } : t)),
   );
   return next && { timeline: next, clipId: id };
 }

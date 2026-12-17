@@ -28,6 +28,8 @@ const SLIDERS: [SliderType, string][] = [
   ["color", "tint"],
   ["vignette", "amount"],
   ["vignette", "size"],
+  ["vignette", "x"],
+  ["vignette", "y"],
   ["grain", "amount"],
   ["blur", "amount"],
 ];

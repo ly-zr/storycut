@@ -30,6 +30,8 @@ interface Props {
   ) => Promise<Job>;
   /** Puts the job on the chapter, so its result is written in like any other answer. */
   onAnswerJob: (index: number, job: Job) => void;
+  /** Switches to the whole script in one request. */
+  onWhole?: () => void;
   onClose: () => void;
 }
 
@@ -42,6 +44,7 @@ export function ManualScriptDialog({
   startIndex,
   chapterJob,
   onAnswerJob,
+  onWhole,
   onClose,
 }: Props) {
   const { t } = useTranslation();
@@ -129,6 +132,13 @@ export function ManualScriptDialog({
     <Modal title={t("manualScript.title")} onClose={onClose} wide>
       <div className="column">
         <p className="small">{t("manualScript.hint")}</p>
+        {onWhole && (
+          <div className="row">
+            <button className="btn small" onClick={onWhole} title={t("manualScript.wholeButtonHint")}>
+              {t("manualScript.wholeButton")}
+            </button>
+          </div>
+        )}
         <div className="row">
           <select
             className="input grow"

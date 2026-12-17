@@ -69,6 +69,20 @@ export function systemItems(info: SystemInfo): CheckItem[] {
           ? { id: "nvenc", group: "system", name: "nvenc", nameKey: true, level: "ok", reason: "found", detail: nvenc.join(", ") }
           : { id: "nvenc", group: "system", name: "nvenc", nameKey: true, level: "warn", reason: "noNvenc" },
       );
+      // Decoding video on the GPU (ADR 0121); only checked where NVENC is found.
+      if (info.ffmpeg.gpu_decode !== undefined)
+        items.push(
+          info.ffmpeg.gpu_decode
+            ? { id: "gpuDecode", group: "system", name: "gpuDecode", nameKey: true, level: "ok", reason: "ok" }
+            : { id: "gpuDecode", group: "system", name: "gpuDecode", nameKey: true, level: "warn", reason: "noGpuDecode", values: { note: info.ffmpeg.gpu_decode_note ?? "" } },
+        );
+      // Composing frames on the GPU (ADR 0122).
+      if (info.ffmpeg.gpu_compose !== undefined)
+        items.push(
+          info.ffmpeg.gpu_compose
+            ? { id: "gpuCompose", group: "system", name: "gpuCompose", nameKey: true, level: "ok", reason: "ok" }
+            : { id: "gpuCompose", group: "system", name: "gpuCompose", nameKey: true, level: "warn", reason: "noGpuCompose", values: { note: info.ffmpeg.gpu_compose_note ?? "" } },
+        );
     }
   }
   if (info.ram_total_mb > 0) {

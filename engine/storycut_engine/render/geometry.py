@@ -48,10 +48,12 @@ def view_rect(view: Viewpoint, src_w: float, src_h: float, out_aspect: float) ->
 class KenBurns:
     start: Viewpoint
     end: Viewpoint
+    easing: str = "linear"
+    handheld: float = 0.0
 
     @property
     def max_zoom(self) -> float:
-        return max(1.0, self.start.zoom, self.end.zoom)
+        return max(1.0, self.start.zoom, self.end.zoom) * (1 + 0.02 * self.handheld)
 
 
 def ken_burns_of(motion: dict[str, Any] | None) -> KenBurns | None:
@@ -63,14 +65,37 @@ def ken_burns_of(motion: dict[str, Any] | None) -> KenBurns | None:
         return KenBurns(
             Viewpoint(float(a["zoom"]), float(a.get("cx", 0.5)), float(a.get("cy", 0.5))),
             Viewpoint(float(b["zoom"]), float(b.get("cx", 0.5)), float(b.get("cy", 0.5))),
+            "ease" if motion.get("easing") == "ease" else "linear",
+            _clamp(float(motion.get("handheld") or 0.0), 0.0, 1.0),
         )
     except (KeyError, TypeError, ValueError):
         return None
 
 
-def motion_rect(motion: KenBurns, t: float, src_w: float, src_h: float, out_aspect: float) -> Rect:
-    """The window at `t` (0..1 of the clip). Zoom and centre move linearly."""
+def eased(easing: str, t: float) -> float:
+    """Share of the motion done at t (0..1): even, or smoothstep (eased in TypeScript)."""
     k = _clamp(t, 0, 1)
+    return k * k * (3 - 2 * k) if easing == "ease" else k
+
+
+def handheld_rect(r: Rect, src_w: float, src_h: float, seconds: float, amount: float) -> Rect:
+    """A light handheld sway on top of the motion (handheldRect in TypeScript)."""
+    a = _clamp(amount, 0, 1)
+    if a <= 0:
+        return r
+    w = r.w / (1 + 0.02 * a)
+    h = r.h / (1 + 0.02 * a)
+    tau = 2 * math.pi * seconds
+    dx = a * w * (0.005 * math.sin(0.31 * tau) + 0.003 * math.sin(0.73 * tau + 1.3))
+    dy = a * h * (0.005 * math.sin(0.27 * tau + 0.7) + 0.003 * math.sin(0.61 * tau + 2.1))
+    x = _clamp(r.x + (r.w - w) / 2 + dx, 0, src_w - w)
+    y = _clamp(r.y + (r.h - h) / 2 + dy, 0, src_h - h)
+    return Rect(x, y, w, h)
+
+
+def motion_rect(motion: KenBurns, t: float, src_w: float, src_h: float, out_aspect: float) -> Rect:
+    """The window at `t` (0..1 of the clip). Zoom and centre move along the easing."""
+    k = eased(motion.easing, t)
 
     def lerp(a: float, b: float) -> float:
         return a + (b - a) * k
@@ -192,6 +217,8 @@ def clip_window(clip: Clip, t: int, src_w: float, src_h: float, out_aspect: floa
     motion = ken_burns_of(clip.motion)
     if motion is not None:
         r = motion_rect(motion, u, region.w, region.h, out_aspect)
+        if motion.handheld > 0:
+            r = handheld_rect(r, region.w, region.h, (t - clip.start_us) / 1e6, motion.handheld)
     else:
         r = view_rect(Viewpoint(1.0, 0.5, 0.5), region.w, region.h, out_aspect)
     return Rect(region.x + r.x, region.y + r.y, r.w, r.h)

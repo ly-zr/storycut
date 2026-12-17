@@ -54,6 +54,8 @@ export interface EngineCapabilities {
   exactPreview: boolean;
   /** 2.5D parallax of a picture clip: image.parallax jobs (ADR 0053). */
   parallax?: boolean;
+  /** Clouds, water or fire of a picture moving by a colour mask: image.cinemagraph jobs (ADR 0105). */
+  cinemagraph?: boolean;
   /** Real-ESRGAN upscale of a small picture: image.upscale jobs (ADR 0054). */
   upscale?: boolean;
   /** DDColor colorization of a black-and-white picture: image.colorize jobs (ADR 0055). */

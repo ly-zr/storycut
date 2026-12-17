@@ -100,6 +100,9 @@ export function toConcept(value: unknown): Concept {
     angle: str(value.angle),
     hook: str(value.hook),
     payoff: str(value.payoff),
+    stakes: str(value.stakes),
+    question: str(value.question),
+    ring: str(value.ring),
     chapters: chapters.map(toChapter),
   };
 }
@@ -137,6 +140,18 @@ function extendChapterAnswer(v: unknown): ExtendChapter {
   if (!title) throw new Error("title: required");
   const beats = Array.isArray(o.beats) ? o.beats.map((b) => str(b).trim()).filter(Boolean).slice(0, 6) : [];
   return { title, beats, paragraphs };
+}
+interface ShowableRewrite {
+  index: number;
+  text: string;
+}
+function showableAnswer(v: unknown): { n: number; text: string }[] {
+  const items = isObj(v) && Array.isArray(v.rewrites) ? v.rewrites : isObj(v) ? [] : null;
+  if (!items) throw new Error("rewrites: expected an object");
+  return items.filter(isObj).map((r) => ({ n: Math.trunc(Number(r.n)), text: str(r.text).trim() }));
+}
+function fullScriptAnswer(v: unknown): string[][] {
+  return list(isObj(v) ? v.chapters : undefined, "chapters").map((c) => chapterAnswer(c));
 }
 function rewriteAnswer(v: unknown): string {
   const text = str(isObj(v) ? v.text : undefined).trim();
@@ -277,11 +292,16 @@ export function mergePrompt(params: Params): string {
 const outlineText = (concept: Concept): string =>
   concept.chapters.map((c, i) => `${i + 1}. ${c.title}: ${c.beats.join("; ")}`).join("\n");
 
-/** The concept's hook for the opening and its payoff for the ending (older ones have none). */
+/** The concept's hook, stakes, open question and ring for the chapters that use them (older ones have none). */
 function hookPayoff(concept: Concept, index: number, total: number): string {
+  const first = index === 0;
+  const last = index === total - 1;
   const lines: string[] = [];
-  if (concept.hook && index === 0) lines.push(`Hook of the video: ${concept.hook}`);
-  if (concept.payoff && (index === total - 1 || index === 0)) lines.push(`Payoff of the video: ${concept.payoff}`);
+  if (concept.hook && first) lines.push(`Hook of the video (cold open): ${concept.hook}`);
+  if (concept.stakes && first) lines.push(`Stakes (say them within the first 30 seconds): ${concept.stakes}`);
+  if (concept.question && (first || last)) lines.push(`Open question (asked at the start, answered at the end): ${concept.question}`);
+  if (concept.payoff && (first || last)) lines.push(`Payoff of the video: ${concept.payoff}`);
+  if (concept.ring && (first || last)) lines.push(`Ring image (shown in the opening, returns in the final scene): ${concept.ring}`);
   return lines.length ? `${lines.join("\n")}\n` : "";
 }
 
@@ -316,12 +336,14 @@ export function chapterPrompt(params: Params): [string, number] {
   const position = isShort(narration)
     ? SHORT_POSITION
     : index === 0
-      ? "This is the opening: hook the viewer in the first 2-3 sentences (within 30 seconds) " +
-        "with the most intriguing question or moment, then promise what the video will reveal."
+      ? "This is the opening: start cold with a concrete scene in the middle of events (no " +
+        'greeting, no "in this video"), hook the viewer within 30 seconds, say what is at ' +
+        "stake, ask the open question the video will answer, then step back to how it began."
       : index === total - 1
-        ? "This is the final chapter: resolve the open questions, give the payoff and a short " +
+        ? "This is the final chapter: answer the open question, give the payoff and close the " +
+          "ring: return to the image of the opening, now with a new meaning, in a short " +
           "memorable ending."
-        : "End the chapter with a mini-climax or an open question that leads to the next one.";
+        : "End the chapter with a turn or an open question that leads to the next one.";
   const previous = str(params.previous_ending).trim();
   const asked = Math.floor((target * OVERSHOOT_PERCENT) / 100);
   const prompt = render("chapter", {
@@ -420,6 +442,68 @@ export function rewritePrompt(params: Params): string {
   });
 }
 
+/** The concept's craft fields at once: the whole script is one answer (mirrors full_hook_payoff). */
+function fullHookPayoff(concept: Concept): string {
+  const pairs: [string, string | undefined][] = [
+    ["Hook of the video (cold open)", concept.hook],
+    ["Stakes", concept.stakes],
+    ["Open question (asked at the start, answered at the end)", concept.question],
+    ["Payoff of the video", concept.payoff],
+    ["Ring image (shown in the opening, returns in the final scene)", concept.ring],
+  ];
+  const lines = pairs.filter(([, value]) => value).map(([label, value]) => `${label}: ${value}`);
+  return lines.length ? `${lines.join("\n")}\n` : "";
+}
+
+/** The whole script in one request (mirrors full_prompt). */
+export function fullPrompt(params: Params): [string, number] {
+  const { narration, values } = common(params);
+  const concept = toConcept(params.concept);
+  const total = concept.chapters.length;
+  const words = targetWords(narration);
+  const asked = Math.floor((words * OVERSHOOT_PERCENT) / 100);
+  const prompt = render("full_script", {
+    topic: values.topic,
+    narration: values.narration,
+    title: concept.title,
+    logline: concept.logline,
+    angle: concept.angle,
+    hook_payoff: fullHookPayoff(concept),
+    outline: concept.chapters
+      .map((c, i) => `${i + 1}. ${c.title}\n` + (c.beats.map((b) => `   - ${b}`).join("\n") || "   - (free)"))
+      .join("\n"),
+    total,
+    target_words: asked,
+    chapter_words: Math.max(80, Math.floor(asked / total)),
+    wpm: wordsPerMinute(narration),
+    language_name: languageName(str(params.language || "en")),
+  });
+  return [prompt, words];
+}
+
+/** "Make paragraphs showable" (mirrors showable_prompt). */
+export function showablePrompt(params: Params): [string, string[]] {
+  const paragraphs = (Array.isArray(params.paragraphs) ? params.paragraphs : []).map((p) => str(p).trim()).filter(Boolean);
+  if (!paragraphs.length) throw new Error("paragraphs are empty");
+  const context = str(params.context).trim();
+  const prompt = render("showable", {
+    context: context ? `Video: ${context}\n` : "",
+    paragraphs: paragraphs.map((p, i) => `${i + 1}. ${p}`).join("\n\n"),
+    language_name: languageName(str(params.language || "en")),
+  });
+  return [prompt, paragraphs];
+}
+
+/** Valid rewrites by 0-based index; numbers out of range and unchanged texts are dropped. */
+export function showableRewrites(answer: { n: number; text: string }[], paragraphs: string[]): ShowableRewrite[] {
+  const out = new Map<number, string>();
+  for (const item of answer) {
+    const index = item.n - 1;
+    if (index >= 0 && index < paragraphs.length && item.text && item.text !== paragraphs[index]) out.set(index, item.text);
+  }
+  return [...out.keys()].sort((a, b) => a - b).map((index) => ({ index, text: out.get(index)! }));
+}
+
 // -- manual mode (ADR 0070) ------------------------------------------------------------------
 const HEADING = /^\s*(#+\s|\*\*[^*]+\*\*\s*$)/;
 
@@ -439,6 +523,28 @@ export function plainParagraphs(text: string): { paragraphs: string[] } {
   return { paragraphs };
 }
 const plainText = (text: string) => ({ text: text.trim() });
+
+const CHAPTER_HEADING = /^\s*(#+\s+.*|\*\*[^*]+\*\*\s*|(chapter|глава|capítulo|capitulo|kapitel)\s+\d+.*)$/i;
+
+/** A whole script pasted as text: chapters under heading lines, paragraphs by blank lines. */
+export function plainChapters(text: string): { chapters: { title: string; paragraphs: string[] }[] } {
+  const chapters: { title: string; paragraphs: string[] }[] = [];
+  let block: string[] = [];
+  let title = "";
+  const flush = () => {
+    const { paragraphs } = plainParagraphs(block.join("\n"));
+    if (paragraphs.length) chapters.push({ title, paragraphs });
+  };
+  for (const line of text.trim().split("\n")) {
+    if (CHAPTER_HEADING.test(line)) {
+      flush();
+      block = [];
+      title = line.trim().replace(/^[#*]+|[#*]+$/g, "").trim();
+    } else block.push(line);
+  }
+  flush();
+  return { chapters };
+}
 
 /** manual="prompt": the job only returns the text to paste into a web chat. */
 function manualRequest(ctx: JobContext, msgs: Message[]): { manual_prompt: string } | null {
@@ -545,6 +651,38 @@ export function writingHandlers(chain: LlmChain): Record<string, JobHandler> {
       }
       const [paragraphs, provider] = await ask(chain, ctx, msgs, chapterAnswer, options, plainParagraphs);
       return { mode: "paragraphs", paragraphs, words: countWords(paragraphs), provider };
+    },
+    "script.full": async (ctx) => {
+      const [prompt, target] = fullPrompt(ctx.params);
+      const msgs = messages(lang(ctx), prompt);
+      const manual = manualRequest(ctx, msgs);
+      if (manual) return manual;
+      ctx.progress(0.05, `writing ~${target} words`);
+      const [chapters, provider] = await ask(
+        chain,
+        ctx,
+        msgs,
+        fullScriptAnswer,
+        { temperature: 0.85, maxTokens: Math.max(8192, target * 4) },
+        plainChapters,
+      );
+      const expected = toConcept(ctx.params.concept).chapters.length;
+      if (chapters.length !== expected)
+        throw new Error(`the answer has ${chapters.length} chapters, the script has ${expected}: ask the chat to keep the chapters of the plan`);
+      return {
+        chapters: chapters.map((paragraphs) => ({ paragraphs, words: countWords(paragraphs) })),
+        words: chapters.reduce((sum, p) => sum + countWords(p), 0),
+        provider,
+      };
+    },
+    "script.showable": async (ctx) => {
+      const [prompt, paragraphs] = showablePrompt(ctx.params);
+      const msgs = messages(lang(ctx), prompt);
+      const manual = manualRequest(ctx, msgs);
+      if (manual) return manual;
+      ctx.progress(0.05, "looking for paragraphs with nothing to show");
+      const [answer, provider] = await ask(chain, ctx, msgs, showableAnswer, { temperature: 0.6, maxTokens: 8000 });
+      return { rewrites: showableRewrites(answer, paragraphs), provider };
     },
     "script.rewrite": async (ctx) => {
       const msgs = messages(lang(ctx), rewritePrompt(ctx.params));

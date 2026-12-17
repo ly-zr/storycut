@@ -9,12 +9,18 @@ import { loadMapData, mapData } from "./map/data";
 import { forgetFailedBorders, onBordersChange, settleBorders } from "./map/history";
 import { DESIGN_H, DESIGN_W, drawScene, TALL_DESIGN, withDesign, type Ctx2D, type Scene } from "./scene";
 import { armyCompare } from "./templates/armies";
+import { atmosphereTemplates, drawAtmosphere } from "./templates/atmosphere";
 import { battleScheme } from "./templates/battle";
 import { detailOutline, documentFrame, magnifier, pointer } from "./templates/accents";
 import { barChart, lineChart, numberCompare, pieChart, statCounter } from "./templates/data";
 import { timelineEvents, yearCounter, yearsLater } from "./templates/dates";
 import { bulletList, versus } from "./templates/lists";
 import { mapBorders, mapPlaces, mapRegion, mapRoute, mapZoom } from "./templates/maps";
+import { insertTemplates } from "./templates/inserts";
+import { insertTemplates2 } from "./templates/inserts2";
+import { insertTemplates3 } from "./templates/inserts3";
+import { insertTemplates4 } from "./templates/inserts4";
+import { settlePictures } from "./pictures";
 import { causeEffect, familyTree, hierarchy } from "./templates/schemes";
 import { bigDate, chapterTitle, keyTerm, lowerThird, placeCaption, quote } from "./templates/text";
 import { analytic } from "./themes/analytic";
@@ -57,6 +63,11 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
     mapBorders,
     mapRoute,
     battleScheme,
+    ...insertTemplates,
+    ...insertTemplates2,
+    ...insertTemplates3,
+    ...insertTemplates4,
+    ...atmosphereTemplates,
   ].map((tpl) => [tpl.id, tpl]),
 );
 export const TEMPLATE_IDS = Object.keys(TEMPLATES);
@@ -65,7 +76,23 @@ export const THEMES: Record<ThemeId, Theme> = { cinematic, staff, analytic, noir
 export const THEME_IDS = Object.keys(THEMES) as ThemeId[];
 export const DEFAULT_THEME: ThemeId = "cinematic";
 
-export const graphicsTrack = (timeline: Timeline): Track | undefined => timeline.tracks.find((t) => t.kind === "graphics");
+/** The graphics track of atmosphere layers (ADR 0103): `params.atmosphere` is true. */
+export const isAtmosphereTrack = (track: Pick<Track, "kind" | "params">): boolean => track.kind === "graphics" && track.params?.atmosphere === true;
+
+/** The graphics track of templates (texts, maps, charts): the first one that is not atmosphere. */
+export const graphicsTrack = (timeline: Timeline): Track | undefined => timeline.tracks.find((t) => t.kind === "graphics" && !isAtmosphereTrack(t));
+
+export const atmosphereTrackOf = (timeline: Timeline): Track | undefined => timeline.tracks.find(isAtmosphereTrack);
+
+/** The timeline with an atmosphere track: a new one goes right under the graphics track. */
+export function withAtmosphereTrack(timeline: Timeline): Timeline {
+  if (atmosphereTrackOf(timeline)) return timeline;
+  const track: Track = { id: "track_atmosphere", kind: "graphics", name: "", muted: false, locked: false, hidden: false, volume_db: 0, params: { atmosphere: true }, clips: [] };
+  const tracks = [...timeline.tracks];
+  const graphics = graphicsTrack(timeline);
+  tracks.splice(graphics ? tracks.indexOf(graphics) + 1 : 0, 0, track);
+  return { ...timeline, tracks };
+}
 
 /** The theme of the project: kept in the graphics track's params (like the subtitle style). */
 export function themeOf(timeline: Timeline): Theme {
@@ -246,6 +273,10 @@ export function drawTemplateFrame(
   thumbnail = false,
 ): void {
   const tpl = TEMPLATES[clip.template_id ?? ""];
+  if (tpl?.atmosphere) {
+    drawAtmosphere(ctx, tpl.atmosphere, paramsOf(clip), frame, fps, W, H);
+    return;
+  }
   const tall = tallIn(tpl, W, H);
   const scene = sceneOf(clip, theme, lang, ctx, thumbnail, tall);
   if (!scene || !tpl) return;
@@ -315,20 +346,31 @@ export function drawGraphic(ctx: Ctx2D, clip: Clip, theme: Theme, lang: string, 
   ctx.restore();
 }
 
-/** The visible graphics clips of a timeline. */
-export function graphicClips(timeline: Timeline): Clip[] {
-  const track = graphicsTrack(timeline);
-  return track && !track.hidden ? track.clips.filter(isGraphic) : [];
+/**
+ * The visible graphics clips of a timeline, by layer from the bottom: atmosphere under the
+ * templates. Each layer is in start order.
+ */
+export function graphicLayers(timeline: Timeline): Clip[][] {
+  const layers: Clip[][] = [];
+  for (const track of [atmosphereTrackOf(timeline), graphicsTrack(timeline)]) {
+    if (!track || track.hidden) continue;
+    const clips = track.clips.filter(isGraphic).sort((a, b) => a.start_us - b.start_us);
+    if (clips.length) layers.push(clips);
+  }
+  return layers;
 }
+
+/** The visible graphics clips of a timeline (atmosphere first). */
+export const graphicClips = (timeline: Timeline): Clip[] => graphicLayers(timeline).flat();
 
 export const hasGraphics = (timeline: Timeline): boolean => graphicClips(timeline).length > 0;
 
 /** All graphics at timeline time `t` over a W×H context, in track order. */
 export function drawGraphics(ctx: Ctx2D, timeline: Timeline, lang: string, t: number, fps: number, W: number, H: number): void {
-  const clips = graphicClips(timeline);
-  if (!clips.length) return;
+  const layers = graphicLayers(timeline);
+  if (!layers.length) return;
   const theme = themeOf(timeline);
-  for (const clip of clipsAt(clips, t)) drawGraphic(ctx, clip, theme, lang, t, fps, W, H);
+  for (const clips of layers) for (const clip of clipsAt(clips, t)) drawGraphic(ctx, clip, theme, lang, t, fps, W, H);
 }
 
 // -- fonts --------------------------------------------------------------------------------------
@@ -356,6 +398,18 @@ export function loadThemeFonts(theme: Theme): Promise<void> {
   return loading;
 }
 
+/** Library pictures the clips' templates draw (ADR 0110). */
+export function picturesOf(clips: readonly Clip[]): string[] {
+  const out: string[] = [];
+  for (const clip of clips) {
+    const tpl = TEMPLATES[clip.template_id ?? ""];
+    if (!tpl) continue;
+    const values = paramsOf(clip);
+    for (const spec of tpl.params) if (spec.kind === "picture" && values[spec.key]?.trim()) out.push(values[spec.key]!.trim());
+  }
+  return out;
+}
+
 /** Clips whose template draws a map (they need the map data). */
 export const usesMaps = (clips: readonly Clip[]): boolean => clips.some((c) => TEMPLATES[c.template_id ?? ""]?.category === "maps");
 
@@ -376,7 +430,8 @@ export function loadMaps(): Promise<void> {
  */
 export async function loadGraphicsAssets(theme: Theme, clips: readonly Clip[], lang: string): Promise<void> {
   const maps = usesMaps(clips);
-  await Promise.all([loadThemeFonts(theme), maps ? loadMaps() : null]);
+  const [, , failedPictures] = await Promise.all([loadThemeFonts(theme), maps ? loadMaps() : null, settlePictures(picturesOf(clips))]);
+  if (failedPictures.length) throw new Error(`A picture of a graphics clip did not load: ${failedPictures[0]}`);
   if (maps && !mapData()) throw new Error("The map data did not load");
   if (!maps) return;
   // Maps with a date need their historical borders: the scenes ask for them (again, after a

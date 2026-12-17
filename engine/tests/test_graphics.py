@@ -175,3 +175,35 @@ def test_the_api_takes_frames_from_the_interface(client: TestClient, tmp_path: P
         "/api/projects/graphics/missing", json={"directory": str(tmp_path), "keys": [KEY]}
     )
     assert elsewhere.status_code == 404
+
+
+def test_an_atmosphere_loop_repeats_under_the_graphics(tmp_path: Path) -> None:
+    # ADR 0103: an atmosphere layer is a loop of frames on its own track, drawn under graphics.
+    loop_key = "abcdef0123456789abcdef01"
+    save_picture(tmp_path, loop_key, 0, png((8, 6), (0, 255, 0, 255)))
+    save_picture(tmp_path, loop_key, 1, png((8, 6), (255, 255, 0, 255)))
+    loop = manifest(frames=[0, 1], pictures=[(0, 0, 8, 6), (0, 0, 8, 6)], loop=2)
+    commit(tmp_path, loop_key, loop)
+    with pytest.raises(ValueError, match="loop"):
+        manifest(loop=2)
+    bake(tmp_path)
+    project = project_with(graphic())
+    atmosphere = project.timeline.tracks[0].model_copy(
+        update={"id": "track_atmosphere", "params": {"atmosphere": True}, "clips": []}
+    )
+    # Listed before the graphics track, it is still drawn under it.
+    project.timeline.tracks.insert(0, atmosphere)
+    atmosphere.clips.append(
+        graphic(id="a1", template_id="atmo_dust", start_us=0, out_us=10_000_000, params={})
+    )
+    renderer = GraphicsRenderer.of(project, tmp_path, (8, 6), {"g1": KEY, "a1": loop_key})
+    assert renderer is not None
+    black = Image.new("RGB", (8, 6))
+    assert renderer.draw(black, 0).getpixel((0, 0)) == (0, 255, 0)
+    assert renderer.draw(black, 33_334).getpixel((0, 0)) == (255, 255, 0)
+    # Frame 61 of the clip is frame 1 of the loop.
+    assert renderer.draw(black, 61 * 33_334).getpixel((0, 0)) == (255, 255, 0)
+    # The red patch of the graphic lies over the loop.
+    over = renderer.draw(black, 1_000_000 + 33_334)
+    assert over.getpixel((2, 1)) == (255, 0, 0)
+    assert over.getpixel((7, 5)) == (255, 255, 0)

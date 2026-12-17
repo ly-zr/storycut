@@ -124,7 +124,8 @@ describe("cues", () => {
         return anyCtx();
       }
     });
-    for (const id of TEMPLATE_IDS) {
+    // Atmosphere layers are silent (ADR 0103).
+    for (const id of TEMPLATE_IDS.filter((i) => !TEMPLATES[i]!.atmosphere)) {
       const tpl = TEMPLATES[id]!;
       const graphic: Clip = { ...insertGraphic(timeline(), id, 0, defaultParams(id, "en"), "g")!.timeline.tracks[0]!.clips[0]! };
       for (const theme of THEME_IDS) {

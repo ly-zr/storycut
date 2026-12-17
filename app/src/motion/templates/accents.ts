@@ -69,7 +69,7 @@ interface Callout {
  * A label of one or two lines (its main text in the theme's `label` style, a note under it in
  * `caption`) on the theme's plate. `place` gets the size of the block and returns its top-left.
  */
-function callout(env: BuildEnv, main: string, note: string, place: (w: number, h: number) => { x: number; y: number }): Callout | null {
+export function callout(env: BuildEnv, main: string, note: string, place: (w: number, h: number) => { x: number; y: number }): Callout | null {
   const { theme, lang, ctx } = env;
   if (!main && !note) return null;
   const fitMain: FittedText | null = main ? fitText(ctx, main, theme.text.label, lang, 640, 2, 34, 22) : null;
@@ -114,7 +114,7 @@ function callout(env: BuildEnv, main: string, note: string, place: (w: number, h
 }
 
 /** A block w×h under `box` (or over it, when there is no room below), centred on it. */
-function besideBox(box: Box, gap: number): (w: number, h: number) => { x: number; y: number } {
+export function besideBox(box: Box, gap: number): (w: number, h: number) => { x: number; y: number } {
   return (w, h) => {
     const x = clampTo(box.x + box.w / 2 - w / 2, MARGIN, DESIGN_W - MARGIN - w);
     const below = box.y + box.h + gap;

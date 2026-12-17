@@ -728,7 +728,7 @@ export function Timeline({
         <div className="tl-heads-scroll">
           <div ref={headsRef}>
             {tracks.map((track) => (
-              <TrackHead key={track.id} track={track} label={t(track.params?.ambience === true ? "editor.tracks.ambience" : track.params?.spots === true ? "editor.tracks.spots" : `editor.tracks.${track.kind}`)} onToggle={toggle} onVolume={setVolume} />
+              <TrackHead key={track.id} track={track} label={t(track.params?.ambience === true ? "editor.tracks.ambience" : track.params?.atmosphere === true ? "editor.tracks.atmosphere" : track.params?.spots === true ? "editor.tracks.spots" : `editor.tracks.${track.kind}`)} onToggle={toggle} onVolume={setVolume} />
             ))}
           </div>
         </div>

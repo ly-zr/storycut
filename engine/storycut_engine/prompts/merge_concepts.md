@@ -15,5 +15,5 @@ best, the stronger hook and payoff, and the most interesting beats from both. Us
 chapter is about {{chapter_minutes}} minutes and has 3–6 concrete beats.
 
 Answer in JSON:
-{"concept": {"title": "...", "logline": "...", "angle": "...", "hook": "...", "payoff": "...",
+{"concept": {"title": "...", "logline": "...", "angle": "...", "hook": "...", "payoff": "...", "stakes": "...", "question": "...", "ring": "...",
              "chapters": [{"title": "...", "beats": ["..."]}]}}

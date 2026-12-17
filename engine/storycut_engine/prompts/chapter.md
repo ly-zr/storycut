@@ -20,8 +20,21 @@ Requirements:
 - {{position}}
 - Spoken language for a voice-over: clear sentences, no headings, lists, stage
   directions or emojis. Write numbers and dates the way they are read.
-- Rhythm: mix short punchy sentences with longer ones. Every minute or so give the viewer
-  something new: a surprising fact, a turn, a vivid detail, a human moment.
+- Rhythm: mix short punchy sentences with longer ones. Every 1–2 minutes give the viewer a
+  turn: a surprising fact, a reveal, a change of fortune.
+- Every paragraph must contain at least one thing that can be shown on screen: a number
+  compared with something familiar ("as many people as live in Lyon today"), a place,
+  route, distance or time span, a date, a family tie or alliance, a short quotation,
+  a "then and now" contrast, or a concrete detail of a picture, object or document. No
+  paragraph made only of abstractions such as "an era of change" or "the world held its
+  breath".
+- Give scale through comparisons, not bare numbers, and do not stack numbers: one or two
+  per paragraph at most.
+- Geography is part of the story: say where things happen and how places, rivers,
+  mountains and distances shaped what happened.
+- Where it fits naturally (not required): tell the story through one or two people;
+  quote contemporaries in short lines; after several heavy paragraphs give a human,
+  everyday or ironic detail.
 - Address the viewer directly only now and then, never in every paragraph.
 - No clichés and filler, such as "let's dive in", "in this video we will learn",
   "but that's not all", "little did they know", "buckle up", or their equivalents in

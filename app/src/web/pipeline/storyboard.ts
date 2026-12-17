@@ -82,6 +82,27 @@ export interface SceneVisual {
   image_prompt: string;
   shot_type: string;
   motion: string;
+  camera: SceneCamera | null;
+}
+
+/** Camera directions of the AI director (ADR 0119), given only where the words point at a detail. */
+export interface SceneCamera {
+  move?: string;
+  focus?: string;
+  highlight?: boolean;
+}
+const CAMERA_MOVES = ["zoom_in", "zoom_out", "pan_left", "pan_right", "pan_up", "pan_down", "diagonal", "pan_zoom"];
+const CAMERA_FOCUS = ["center", "left", "right", "top", "bottom", "top_left", "top_right", "bottom_left", "bottom_right"];
+
+export function cleanCamera(value: unknown): SceneCamera | null {
+  if (!isObj(value)) return null;
+  const move = normalizedWord(value.move);
+  const focus = normalizedWord(value.focus);
+  const out: SceneCamera = {};
+  if (CAMERA_MOVES.includes(move)) out.move = move;
+  if (CAMERA_FOCUS.includes(focus)) out.focus = focus;
+  if (value.highlight === true && out.focus) out.highlight = true;
+  return Object.keys(out).length ? out : null;
 }
 
 const normalizedWord = (v: unknown) => clean(v).toLowerCase().replace(/[ -]/g, "_");
@@ -110,6 +131,7 @@ export function toSceneVisual(value: unknown): SceneVisual {
     image_prompt: clean(v.image_prompt),
     shot_type: SHOT_TYPES.includes(shot) ? shot : "archive_photo",
     motion: MOTIONS.includes(motion) ? motion : "ken_burns",
+    camera: cleanCamera(v.camera),
   };
 }
 

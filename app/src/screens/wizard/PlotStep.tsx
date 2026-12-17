@@ -1,8 +1,9 @@
-import { Check, Combine, Plus, Sparkles, Trash2, Wand2 } from "lucide-react";
+import { Check, Combine, MessageSquareText, Plus, Sparkles, Trash2, Wand2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Concept } from "../../engine/types";
-import { submitProjectJob, useJob } from "../../lib/jobs";
+import { submitProjectJob, useJob, waitForJob } from "../../lib/jobs";
+import { ManualPromptDialog } from "../../components/ManualPromptDialog";
 import { briefOf, narrationOf, withBrief } from "../../lib/wizard";
 import { snapshotBefore, useProject } from "../../state/projectStore";
 import { JobLine } from "./JobLine";
@@ -18,6 +19,7 @@ export function PlotStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => voi
   const [marked, setMarked] = useState<number[]>([]);
   const [instruction, setInstruction] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [manual, setManual] = useState(false);
   const conceptsJob = useJob(brief.jobs?.concepts);
   const conceptJob = useJob(brief.jobs?.concept);
   const concepts = brief.concepts ?? [];
@@ -50,6 +52,15 @@ export function PlotStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => voi
     }
   };
 
+  // Manual mode: the concepts prompt goes to the user's own web chat, the answer is pasted back.
+  const insertManual = async (answer: string) => {
+    if (concepts.length) await snapshotBefore("concepts");
+    const job = await submitProjectJob("script.concepts", { ...base(), count: 5, manual_answer: answer });
+    update((p) => withBrief(p, (b) => ({ ...b, jobs: { ...b.jobs, concepts: job.id }, errors: { ...b.errors, concepts: undefined } })));
+    const done = await waitForJob(job.id);
+    if (done.status !== "done") throw new Error(done.error ?? done.status);
+  };
+
   const choose = (concept: Concept) => update((p) => withBrief(p, (b) => ({ ...b, concept: structuredClone(concept) })));
   const toggleMark = (i: number) =>
     setMarked((m) => (m.includes(i) ? m.filter((x) => x !== i) : [...m, i].slice(-2)));
@@ -63,6 +74,10 @@ export function PlotStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => voi
         <button className="btn primary" disabled={!!brief.jobs?.concepts} onClick={() => void run("concepts", "script.concepts", { count: 5 })}>
           <Sparkles size={15} />
           {concepts.length ? t("plot.regenerate") : t("plot.generate")}
+        </button>
+        <button className="btn" disabled={!!brief.jobs?.concepts} onClick={() => setManual(true)} title={t("plot.manualHint")}>
+          <MessageSquareText size={15} />
+          {t("manualScript.button")}
         </button>
         {marked.length === 2 && (
           <button
@@ -84,6 +99,15 @@ export function PlotStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => voi
         )}
       </div>
       <JobLine job={conceptsJob} error={error ?? brief.errors?.concepts} onOpenSettings={onOpenSettings} />
+      {manual && (
+        <ManualPromptDialog
+          title={t("plot.manualTitle")}
+          hint={t("plot.manualDialogHint")}
+          promptJob={() => submitProjectJob("script.concepts", { ...base(), count: 5, manual: "prompt" })}
+          insert={insertManual}
+          onClose={() => setManual(false)}
+        />
+      )}
 
       <div className="concept-list">
         {concepts.map((concept, i) => {

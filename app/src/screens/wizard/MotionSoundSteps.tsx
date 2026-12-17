@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { AnimateScenesDialog } from "../../components/AnimateScenesDialog";
 import { AutoAmbience } from "../../components/AutoAmbience";
 import { AutoGraphics } from "../../components/AutoGraphics";
+import { AutoParallax } from "../../components/AutoParallax";
 import { AutoMusic } from "../../components/AutoMusic";
 import { AutoSpots } from "../../components/AutoSpots";
 import { BookendsDialog } from "../../components/BookendsDialog";
@@ -80,6 +81,7 @@ export function MotionStep({ onGoTo, onOpenEditor }: { onGoTo: GoTo; onOpenEdito
         <div className="card">
           <AutoGraphics />
         </div>
+        <AutoParallax />
         <div className="card">
           <strong>{t("wizard.motionMore.title")}</strong>
           <p className="faint small">{t("wizard.motionMore.hint")}</p>

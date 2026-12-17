@@ -6,15 +6,15 @@
 // what this file computes into a fixture the engine's tests check.
 //
 // Order is fixed, whatever the order of `clip.filters`: blur (on the scaled picture), LUT,
-// eq, colour balance, vignette, grain, then the clip's fade.
+// eq, colour balance, vignette, area highlight, grain, then the clip's fade.
 
 import type { Clip } from "../engine/types";
 
 export type Filter = Clip["filters"][number];
-export type FilterType = "blur" | "lut" | "eq" | "color" | "vignette" | "grain";
+export type FilterType = "blur" | "lut" | "eq" | "color" | "vignette" | "area" | "grain";
 
 /** Every type once, in the order it is applied. */
-export const FILTER_TYPES: FilterType[] = ["blur", "lut", "eq", "color", "vignette", "grain"];
+export const FILTER_TYPES: FilterType[] = ["blur", "lut", "eq", "color", "vignette", "area", "grain"];
 
 interface ParamSpec {
   min: number;
@@ -40,6 +40,21 @@ export const FILTER_PARAMS = {
   vignette: {
     amount: { min: 0, max: 1, step: 0.01, default: 0 },
     size: { min: 0, max: 0.95, step: 0.01, default: 0.5 },
+    /** Centre of the light, 0..1 of the frame: off-centre it focuses a detail (ADR 0102). */
+    x: { min: 0, max: 1, step: 0.01, default: 0.5 },
+    y: { min: 0, max: 1, step: 0.01, default: 0.5 },
+  },
+  /**
+   * Area highlight (ADR 0115): a rectangle centred at x, y, w by h shares of the frame, stays
+   * as it is; the rest darkens by `amount`, with a soft edge `soft` shares of the frame height.
+   */
+  area: {
+    amount: { min: 0, max: 1, step: 0.01, default: 0 },
+    x: { min: 0, max: 1, step: 0.01, default: 0.5 },
+    y: { min: 0, max: 1, step: 0.01, default: 0.5 },
+    w: { min: 0.02, max: 1, step: 0.01, default: 0.4 },
+    h: { min: 0.02, max: 1, step: 0.01, default: 0.4 },
+    soft: { min: 0.005, max: 0.3, step: 0.005, default: 0.06 },
   },
   grain: { amount: { min: 0, max: 1, step: 0.01, default: 0 } },
 } satisfies Record<FilterType, Record<string, ParamSpec>>;
@@ -61,7 +76,8 @@ export interface Look {
   lut: { path: string; intensity: number } | null;
   eq: { brightness: number; contrast: number; saturation: number; gamma: number };
   color: { temperature: number; tint: number };
-  vignette: { amount: number; size: number };
+  vignette: { amount: number; size: number; x: number; y: number };
+  area: { amount: number; x: number; y: number; w: number; h: number; soft: number };
   grain: number;
 }
 
@@ -88,7 +104,20 @@ export function lookOf(filters: readonly Filter[] | undefined): Look {
       gamma: num(p("eq").gamma, P.eq.gamma),
     },
     color: { temperature: num(p("color").temperature, P.color.temperature), tint: num(p("color").tint, P.color.tint) },
-    vignette: { amount: num(p("vignette").amount, P.vignette.amount), size: num(p("vignette").size, P.vignette.size) },
+    vignette: {
+      amount: num(p("vignette").amount, P.vignette.amount),
+      size: num(p("vignette").size, P.vignette.size),
+      x: num(p("vignette").x, P.vignette.x),
+      y: num(p("vignette").y, P.vignette.y),
+    },
+    area: {
+      amount: num(p("area").amount, P.area.amount),
+      x: num(p("area").x, P.area.x),
+      y: num(p("area").y, P.area.y),
+      w: num(p("area").w, P.area.w),
+      h: num(p("area").h, P.area.h),
+      soft: num(p("area").soft, P.area.soft),
+    },
     grain: num(p("grain").amount, P.grain.amount),
   };
 }
@@ -105,6 +134,7 @@ export function isPointwiseIdentity(look: Look): boolean {
     color.temperature === 0 &&
     color.tint === 0 &&
     look.vignette.amount === 0 &&
+    look.area.amount === 0 &&
     look.grain === 0
   );
 }
@@ -308,6 +338,16 @@ const smoothstep = (e0: number, e1: number, x: number) => {
 };
 
 /**
+ * Gain of the area highlight at pixel (x, y) of a w×h frame: 1 inside the rectangle, falling
+ * to 1 - amount over `soft` (shares of the frame height) outside it.
+ */
+export function areaGain(area: Look["area"], x: number, y: number, w: number, h: number): number {
+  const dx = Math.max(Math.abs(x - area.x * w) - (area.w * w) / 2, 0) / h;
+  const dy = Math.max(Math.abs(y - area.y * h) - (area.h * h) / 2, 0) / h;
+  return 1 - area.amount * smoothstep(0, area.soft, Math.hypot(dx, dy));
+}
+
+/**
  * One pixel through the pointwise filters: (x, y) counts from the top-left of a w×h frame,
  * values are 0..1. The reference for the shader and the Python render.
  */
@@ -347,8 +387,14 @@ export function applyPixel(
   g = clamp01(g * (1 - COLOR_GAIN * tint));
   b = clamp01(b * (1 - COLOR_GAIN * temperature));
   if (look.vignette.amount > 0) {
-    const d = Math.hypot(x - w / 2, y - h / 2) / Math.hypot(w / 2, h / 2);
+    const d = Math.hypot(x - look.vignette.x * w, y - look.vignette.y * h) / Math.hypot(w / 2, h / 2);
     const f = 1 - look.vignette.amount * smoothstep(look.vignette.size, 1, d);
+    r *= f;
+    g *= f;
+    b *= f;
+  }
+  if (look.area.amount > 0) {
+    const f = areaGain(look.area, x, y, w, h);
     r *= f;
     g *= f;
     b *= f;

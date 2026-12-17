@@ -3,6 +3,8 @@
   "structure": "question and answer: each chapter answers one sub-question, from simple to complex, with analogies and everyday examples",
   "opening": "open with a surprising question or a common misconception that the video will answer",
   "ending": "sum up the answer in a few clear sentences and connect it to the viewer's life",
+  "hook": "a paradox or misconception the viewer probably holds, with why it matters to them",
+  "turns": "a new 'aha' every 60–90 seconds: each step changes how the previous one looks",
   "music": "light, unobtrusive music: calm and light moods, electronic or orchestral style; avoid epic and dark moods",
   "theme": "analytic",
   "transitions": {

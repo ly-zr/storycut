@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ChainEntry, CustomLlm, HealthStatus, ProviderSettings, ProvidersState, ProviderStatus } from "../../engine/types";
 import { openUrl } from "../../lib/platform";
+import { healthHint } from "../../lib/healthHint";
 import { requireClient } from "../../state/engineStore";
 
 /** Settings → AI providers: the text-model chain, API keys and connection tests. */
@@ -225,6 +226,7 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
   const [serverDir, setServerDir] = useState(entry.server_dir ?? "");
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [testing, setTesting] = useState(false);
+  const hint = health && !health.ok ? healthHint(health.message, info.id, info.mode) : null;
 
   useEffect(() => setModel(entry.model), [entry.model]);
   useEffect(() => setBaseUrl(entry.base_url), [entry.base_url]);
@@ -276,6 +278,7 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
           <span>{health.ok ? t("providers.works", { model: health.message }) : health.message}</span>
         </div>
       )}
+      {health && !health.ok && hint && <p className="note warn small">{t(`providers.hint.${hint}`)}</p>}
       {health?.ok && health.warning === "cpu" && <p className="note warn small pre">{t("providers.cpuWarning")}</p>}
       {open && (
         <div className="provider-details">

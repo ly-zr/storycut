@@ -261,6 +261,8 @@ Track {
                                 // у дорожки графики: { "theme": "cinematic" } — или staff,
                                 // analytic, noir, science, legend (ADR 0018, 0019);
                                 // дорожка эффектов «Атмосфера»: { "ambience": true } (ADR 0036);
+                                // графическая «Атмосфера кадра» (слои пыли, тумана…):
+                                // { "atmosphere": true } (ADR 0103);
                                 // дорожка «Эффекты» (точечные звуки): { "spots": true } (ADR 0037);
                                 // у основного видео: { "scene_times": { "<scene_id>": [start_us,
                                 // end_us] } } — время сцен (от начала речи), под которое лежат
@@ -302,12 +304,16 @@ Clip {
                                 // клип-видео из картинки помнит её: parallax { source, motion,
                                 // pattern, strength } (ADR 0053) или animate { source, motion,
                                 // prompt, seed, model, size, boomerang? } (ADR 0061, 0062)
+                                // или cinemagraph { source, motion, kind, strength } (ADR 0105)
 }
 MotionKenBurns {
-  "type": "ken_burns", "pattern": "zoom_in|zoom_out|pan_left|pan_right|pan_up|pan_down|drift",
+  "type": "ken_burns",
+  "pattern": "zoom_in|zoom_out|pan_left|pan_right|pan_up|pan_down|diagonal|pan_zoom|drift|custom",
   "from": { "zoom": 1.0, "cx": 0.5, "cy": 0.5 },   // окно 16:9; zoom 1 = cover, центр в долях картинки
   "to":   { "zoom": 1.18, "cx": 0.38, "cy": 0.4 },
-  "easing": "linear"
+  "easing": "linear|ease",                         // ease — плавный разгон и торможение (ADR 0102)
+  "strength"?: 1.5, "focus"?: { "cx": 0.3, "cy": 0.6 }  // заданы вручную в инспекторе
+  "handheld"?: 0.5                                 // покачивание «с рук», 0..1
 }
 ```
 

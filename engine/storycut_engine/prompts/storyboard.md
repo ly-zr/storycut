@@ -25,7 +25,27 @@ For every scene give:
   photography existed prefer painting (paintings, engravings, manuscripts); use footage for
   modern events, nature and cities; use map when the narration is about places, routes,
   borders or battles.
-- "motion": "ken_burns" for photos and paintings, "static" for maps and graphics.
+- "motion": "parallax" for photos, paintings and generated pictures with a clear near subject
+  in front of a distant background (a figure before buildings, a street, a landscape with a
+  foreground, a battle scene) — about one scene in three; "ken_burns" for other photos and
+  paintings (flat documents, portraits on a plain backdrop); "static" for maps and graphics.
+- "camera": ONLY when the narration points at one particular detail of the picture (a face,
+  a signature, a part of a map, one figure in a crowd) or the story clearly calls for a
+  direction (moving forward, looking up at something tall) — at most one scene in five; in
+  every other scene leave it out, the motion is then chosen automatically. Give
+  {"move": one of zoom_in, zoom_out, pan_left, pan_right, pan_up, pan_down, diagonal,
+  pan_zoom; "focus": where the detail is likely to be in such a picture — center, left,
+  right, top, bottom, top_left, top_right, bottom_left, bottom_right; "highlight": true only
+  when the rest of the frame should darken to point at the detail (rare)}.
+
+Take the visual from what the narration itself gives, instead of guessing:
+- a route, march, voyage or distance → shot_type "map";
+- a place named for the first time → the place itself or a map of it;
+- a number compared with something familiar → show the familiar thing at that scale;
+- a date or era → a picture typical of that moment;
+- a quotation → the person quoted (portrait) or the document;
+- a detail of a picture, object or document → that picture, with "camera" pointing at it;
+- "then and now" → the same place or thing in the era being told.
 
 Vary the shots: alternate wide views, people, objects and documents, and do not repeat the
 same picture in neighbouring scenes. Show things of the right era, without anachronisms.
@@ -33,4 +53,5 @@ same picture in neighbouring scenes. Show things of the right era, without anach
 Answer in JSON with exactly {{count}} scenes, in the same order:
 {"scenes": [{"n": 1, "visual_description": "...", "search_queries": ["...", "..."],
              "entities": ["..."], "image_prompt": "...", "shot_type": "painting",
-             "motion": "ken_burns"}]}
+             "motion": "ken_burns"}, {"n": 2, "...": "...",
+             "camera": {"move": "zoom_in", "focus": "top_left"}}]}

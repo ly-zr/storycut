@@ -58,7 +58,9 @@ uniform vec3 u_lutMin;
 uniform vec3 u_lutMax;
 uniform vec4 u_eq;
 uniform vec2 u_color;
-uniform vec2 u_vignette;
+uniform vec4 u_vignette;
+uniform vec2 u_areaA;
+uniform vec4 u_areaR;
 uniform float u_grain;
 uniform uint u_frame;
 uniform bool u_placed;
@@ -127,8 +129,12 @@ void main() {
     if (u_eq.w != 1.0) c = pow(c, vec3(1.0 / u_eq.w));
     c = clamp(c * vec3(1.0 + ${COLOR_GAIN.toFixed(4)} * u_color.x, 1.0 - ${COLOR_GAIN.toFixed(4)} * u_color.y, 1.0 - ${COLOR_GAIN.toFixed(4)} * u_color.x), 0.0, 1.0);
     if (u_vignette.x > 0.0) {
-      float d = length(px - u_out / 2.0) / length(u_out / 2.0);
+      float d = length(px - u_vignette.zw * u_out) / length(u_out / 2.0);
       c *= 1.0 - u_vignette.x * smoothstep(u_vignette.y, 1.0, d);
+    }
+    if (u_areaA.x > 0.0) {
+      vec2 e = max(abs(px - u_areaR.xy * u_out) - u_areaR.zw * u_out / 2.0, 0.0) / u_out.y;
+      c *= 1.0 - u_areaA.x * smoothstep(0.0, u_areaA.y, length(e));
     }
     if (u_grain > 0.0) {
       vec2 g = max(floor(px + 0.5), 0.0);
@@ -348,7 +354,7 @@ export class GlCompositor implements PictureCompositor {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     this.clipProgram = this.program(CLIP_FRAGMENT, [
       ...["u_tex", "u_lut", "u_rect", "u_src", "u_out", "u_alpha", "u_filtered", "u_blur"],
-      ...["u_lutMix", "u_lutSize", "u_lutMin", "u_lutMax", "u_eq", "u_color", "u_vignette", "u_grain", "u_frame"],
+      ...["u_lutMix", "u_lutSize", "u_lutMin", "u_lutMax", "u_eq", "u_color", "u_vignette", "u_areaA", "u_areaR", "u_grain", "u_frame"],
       ...["u_placed", "u_place", "u_placeT"],
     ]);
     this.mixProgram = this.program(MIX_FRAGMENT, ["u_a", "u_b", "u_type", "u_t", "u_out"]);
@@ -568,7 +574,9 @@ export class GlCompositor implements PictureCompositor {
     }
     gl.uniform4f(uniforms.u_eq!, look.eq.brightness, look.eq.contrast, look.eq.saturation, look.eq.gamma);
     gl.uniform2f(uniforms.u_color!, look.color.temperature, look.color.tint);
-    gl.uniform2f(uniforms.u_vignette!, look.vignette.amount, look.vignette.size);
+    gl.uniform4f(uniforms.u_vignette!, look.vignette.amount, look.vignette.size, look.vignette.x, look.vignette.y);
+    gl.uniform2f(uniforms.u_areaA!, look.area.amount, look.area.soft);
+    gl.uniform4f(uniforms.u_areaR!, look.area.x, look.area.y, look.area.w, look.area.h);
     gl.uniform1f(uniforms.u_grain!, look.grain);
     gl.uniform1ui(uniforms.u_frame!, grainFrame(t) >>> 0);
     const tr = normalizeTransform(clip.transform);
