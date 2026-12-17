@@ -23,6 +23,8 @@ import {
   spokenWords,
   styleOf,
   subtitleTrack,
+  syncSubtitles,
+  linkOf,
   toSrt,
   type Measure,
   type SubtitleStyle,
@@ -283,5 +285,57 @@ describe("parity with the render", () => {
     const data = JSON.parse(JSON.stringify(build()));
     if (process.env.UPDATE_SUBTITLE_PARITY) writeFileSync(FIXTURE, `${JSON.stringify(data, null, 1)}\n`);
     expect(JSON.parse(readFileSync(FIXTURE, "utf-8"))).toEqual(data);
+  });
+});
+
+describe("subtitles follow the voice (ADR 0123)", () => {
+  const voiceTrack = (p: Project) => p.timeline.tracks.find((t) => t.kind === "voice")!;
+  const cues = (tl: Timeline) => subtitleTrack(tl)!.clips;
+  const withVoice = (p: Project, change: (c: Clip) => Clip): Timeline => ({
+    ...p.timeline,
+    tracks: p.timeline.tracks.map((t) => (t.kind === "voice" ? { ...t, clips: t.clips.map((c) => (c.id === "v1" ? change(c) : c)) } : t)),
+  });
+  const made = () => {
+    const p = project([audioClip("v1", "a1", 1_000_000, 0, 3_000_000), audioClip("v2", "a2", 5_000_000, 0, 2_000_000)]);
+    return { ...p, timeline: generateSubtitles(p)!.timeline };
+  };
+
+  it("binds each cue to its voice clip", () => {
+    const p = made();
+    expect(cues(p.timeline).every((c) => linkOf(c))).toBe(true);
+    expect(syncSubtitles(p, p.timeline)).toBe(p.timeline);
+  });
+
+  it("moves cues with their voice clip", () => {
+    const p = made();
+    const before = cues(p.timeline).filter((c) => linkOf(c)!.clip === "v1");
+    const moved = syncSubtitles(p, withVoice(p, (c) => ({ ...c, start_us: c.start_us + 500_000 })));
+    const after = cues(moved).filter((c) => linkOf(c)!.clip === "v1");
+    expect(after.map((c) => c.start_us)).toEqual(before.map((c) => c.start_us + 500_000));
+  });
+
+  it("remakes cues from the new words after re-voicing", () => {
+    const p = made();
+    const script = structuredClone(p.script) as { chapters: { paragraphs: { audio: { segments: { asset_id: string; text: string; words: unknown }[] } }[] }[] };
+    const seg = script.chapters[0]!.paragraphs[0]!.audio.segments[0]!;
+    seg.asset_id = "a9";
+    seg.text = "Новый текст.";
+    seg.words = timed("Новый текст.", 0, 1_000_000);
+    const next = { ...p, script } as unknown as Project;
+    const tl = syncSubtitles(next, withVoice(next, (c) => ({ ...c, asset_id: "a9", out_us: 2_000_000 })));
+    const own = cues(tl).filter((c) => linkOf(c)!.clip === "v1");
+    expect(own.map((c) => subtitleParams(c).text.replace("\n", " "))).toEqual(["Новый текст."]);
+    expect(own[0]!.start_us).toBe(1_000_000);
+  });
+
+  it("drops cues of a removed voice clip and follows speed", () => {
+    const p = made();
+    const gone = { ...p.timeline, tracks: p.timeline.tracks.map((t) => (t.kind === "voice" ? { ...t, clips: t.clips.filter((c) => c.id !== "v1") } : t)) };
+    expect(cues(syncSubtitles(p, gone)).some((c) => linkOf(c)?.clip === "v1")).toBe(false);
+    const fast = syncSubtitles(p, withVoice(p, (c) => ({ ...c, speed: 2 })));
+    const last = cues(fast).filter((c) => linkOf(c)!.clip === "v1").at(-1)!;
+    expect(last.start_us).toBeLessThan(1_000_000 + 1_500_000);
+    expect(linkOf(last)!.key).toContain("|2|");
+    expect(voiceTrack(p).clips.length).toBe(2);
   });
 });

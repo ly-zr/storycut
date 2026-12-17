@@ -273,6 +273,7 @@
     "preflightCpu": "Chatterbox runs on the processor (CPU), not on the graphics card: voice-over will be 10–30 times slower.\n\nHow to switch it to the GPU: Settings → AI providers → Chatterbox → Check.\n\nStart the voice-over anyway?"
   },
   "history": {
+    "subtitlesFollow": "Subtitles follow the voice",
     "motion": "Picture motion",
     "applyToTrack": "Apply to the whole track",
     "beatCuts": "Cuts on the beat",

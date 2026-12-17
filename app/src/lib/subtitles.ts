@@ -195,31 +195,42 @@ export interface SpokenWords {
   estimated: number;
 }
 
-/** The words of the voice-over clips, on the timeline (in order). */
-export function spokenWords(project: Project, voiceClips: Clip[]): SpokenWords {
+/** Voice fragments of the script by their audio asset. */
+function segmentsByAsset(project: Project): Map<string, VoiceSegment> {
   const segments = new Map<string, VoiceSegment>();
   for (const chapter of (project.script as Partial<Script>).chapters ?? []) {
     for (const paragraph of chapter.paragraphs ?? []) {
       for (const segment of paragraph.audio?.segments ?? []) if (segment.asset_id) segments.set(segment.asset_id, segment);
     }
   }
+  return segments;
+}
+
+/** The words of one voice clip on the timeline; null when the clip plays no voiced fragment. */
+function clipWords(clip: Clip, segments: Map<string, VoiceSegment>): { words: SubtitleWord[]; estimated: boolean } | null {
+  const segment = clip.asset_id ? segments.get(clip.asset_id) : undefined;
+  if (!segment) return null;
+  const timings = segment.words?.length ? segment.words : spreadWords(wordsOf(segment.text), 0, segment.duration_us);
+  const end = clipEnd(clip);
+  const at = (us: number) => clip.start_us + Math.round((us - clip.in_us) / clip.speed);
+  const words: SubtitleWord[] = [];
+  for (const w of timings) {
+    if (w.start_us < clip.in_us || w.start_us >= clip.out_us) continue;
+    words.push({ text: w.text, start_us: at(w.start_us), end_us: Math.min(end, Math.max(at(w.start_us), at(w.end_us))) });
+  }
+  return { words, estimated: !segment.words?.length };
+}
+
+/** The words of the voice-over clips, on the timeline (in order). */
+export function spokenWords(project: Project, voiceClips: Clip[]): SpokenWords {
+  const segments = segmentsByAsset(project);
   const words: SubtitleWord[] = [];
   let estimated = 0;
   for (const clip of [...voiceClips].sort((a, b) => a.start_us - b.start_us)) {
-    const segment = clip.asset_id ? segments.get(clip.asset_id) : undefined;
-    if (!segment) continue;
-    const own = wordsOf(segment.text);
-    let timings = segment.words?.length ? segment.words : null;
-    if (!timings) {
-      estimated++;
-      timings = spreadWords(own, 0, segment.duration_us);
-    }
-    const end = clipEnd(clip);
-    for (const w of timings) {
-      if (w.start_us < clip.in_us || w.start_us >= clip.out_us) continue;
-      const at = (us: number) => clip.start_us + Math.round((us - clip.in_us) / clip.speed);
-      words.push({ text: w.text, start_us: at(w.start_us), end_us: Math.min(end, Math.max(at(w.start_us), at(w.end_us))) });
-    }
+    const found = clipWords(clip, segments);
+    if (!found) continue;
+    if (found.estimated) estimated++;
+    words.push(...found.words);
   }
   return { words, estimated };
 }
@@ -249,11 +260,107 @@ export function cueClip(id: string, cue: Cue): Clip {
   };
 }
 
+// -- binding to the voice (ADR 0123) ------------------------------------------------------------
+
+/** What a cue remembers of the voice clip it was made from. */
+export interface VoiceLink {
+  /** Id of the voice clip. */
+  clip: string;
+  /** The clip's audio, window, speed and word timings when the cue was made. */
+  key: string;
+  /** The voice clip's start then: a move of the clip moves its cues by the difference. */
+  start_us: number;
+}
+
+/** Everything about a voice clip that changes its words, except where it starts. */
+function voiceKey(clip: Clip, segments: Map<string, VoiceSegment>): string {
+  const words = (clip.asset_id && segments.get(clip.asset_id)?.words) || [];
+  const last = words[words.length - 1];
+  return [clip.asset_id ?? "", clip.in_us, clip.out_us, clip.speed, words.length, words[0]?.start_us ?? 0, last?.end_us ?? 0].join("|");
+}
+
+export function linkOf(clip: Clip): VoiceLink | null {
+  const v = clip.params?.voice as Partial<VoiceLink> | undefined;
+  return v && typeof v.clip === "string" && typeof v.key === "string" && typeof v.start_us === "number" ? (v as VoiceLink) : null;
+}
+
+/** Cues of one voice clip, bound to it; ids `subtitle_<voice clip>_<n>`, or from `id`. */
+function boundCues(clip: Clip, segments: Map<string, VoiceSegment>, maxChars: number, id?: (i: number) => string): { clips: Clip[]; estimated: boolean } {
+  const found = clipWords(clip, segments);
+  if (!found) return { clips: [], estimated: false };
+  const voice: VoiceLink = { clip: clip.id, key: voiceKey(clip, segments), start_us: clip.start_us };
+  const clips = buildCues(found.words, maxChars).map((cue, i) => {
+    const c = cueClip(id ? id(i) : `subtitle_${clip.id}_${i + 1}`, cue);
+    return { ...c, params: { ...c.params, voice } };
+  });
+  return { clips, estimated: found.estimated };
+}
+
+/** A cue never runs into the next one (cues of two voice clips are built apart). */
+function clampEnds(clips: Clip[]): Clip[] {
+  const sorted = [...clips].sort((a, b) => a.start_us - b.start_us);
+  return sorted.map((c, i) => {
+    const next = sorted[i + 1];
+    const room = next ? next.start_us - c.start_us : Infinity;
+    const length = c.out_us - c.in_us;
+    return room < length && room >= 1 ? { ...c, out_us: c.in_us + room } : c;
+  });
+}
+
 /** Subtitle clips for the voice-over clips: what "Make subtitles" and the assembly put on the track. */
 export function subtitleClips(project: Project, voiceClips: Clip[], maxChars: number): { clips: Clip[]; estimated: number } {
-  const spoken = spokenWords(project, voiceClips);
-  const clips = buildCues(spoken.words, maxChars).map((cue, i) => cueClip(`subtitle_${i + 1}`, cue));
-  return { clips, estimated: spoken.estimated };
+  const segments = segmentsByAsset(project);
+  const clips: Clip[] = [];
+  let estimated = 0;
+  for (const voice of [...voiceClips].sort((a, b) => a.start_us - b.start_us)) {
+    const made = boundCues(voice, segments, maxChars, (i) => `subtitle_${clips.length + i + 1}`);
+    if (made.estimated && made.clips.length) estimated++;
+    clips.push(...made.clips);
+  }
+  return { clips: clampEnds(clips), estimated };
+}
+
+/**
+ * Keeps the subtitles on their voice (ADR 0123): when a voice clip moves, its cues move with
+ * it; when it is voiced again, trimmed, sped up or gets word timings, its cues are made anew
+ * from the new words; cues of a removed voice clip go. Cues without a link (older projects,
+ * added by hand) stay as they are. Returns the same timeline when nothing changes.
+ */
+export function syncSubtitles(project: Project, timeline: Timeline): Timeline {
+  if (!timeline?.tracks) return timeline;
+  const track = subtitleTrack(timeline);
+  if (!track || track.locked || !track.clips.some((c) => linkOf(c))) return timeline;
+  const voice = new Map(timeline.tracks.filter((t) => t.kind === "voice").flatMap((t) => t.clips.map((c) => [c.id, c] as const)));
+  const segments = segmentsByAsset(project);
+  const maxChars = styleOf(track).max_chars;
+  const groups = new Map<string, Clip[]>();
+  const kept: Clip[] = [];
+  for (const cue of track.clips) {
+    const link = linkOf(cue);
+    if (!link) kept.push(cue);
+    else groups.set(link.clip, [...(groups.get(link.clip) ?? []), cue]);
+  }
+  let changed = false;
+  for (const [id, cues] of groups) {
+    const clip = voice.get(id);
+    if (!clip) {
+      changed = true;
+      continue;
+    }
+    const link = linkOf(cues[0]!)!;
+    if (link.key !== voiceKey(clip, segments)) {
+      kept.push(...boundCues(clip, segments, maxChars).clips);
+      changed = true;
+    } else if (link.start_us !== clip.start_us) {
+      const shift = clip.start_us - link.start_us;
+      const moved: VoiceLink = { ...link, start_us: clip.start_us };
+      kept.push(...cues.map((c) => ({ ...c, start_us: Math.max(0, c.start_us + shift), params: { ...c.params, voice: moved } })));
+      changed = true;
+    } else kept.push(...cues);
+  }
+  if (!changed) return timeline;
+  const clips = clampEnds(kept);
+  return finish(timeline, timeline.tracks.map((t) => (t === track ? { ...t, clips } : t))) ?? timeline;
 }
 
 export interface SubtitleReport {
