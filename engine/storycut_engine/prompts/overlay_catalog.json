@@ -1,5 +1,5 @@
 {
-  "kinds": ["date", "quote", "number", "comparison", "list", "term", "person", "place", "route", "kinship", "cause", "steps", "versus", "chapter"],
+  "kinds": ["date", "quote", "number", "comparison", "list", "term", "person", "place", "route", "kinship", "cause", "steps", "versus", "chapter", "document", "headline", "dossier", "artifact", "phrase", "countdown"],
   "templates": [
     {"id": "big_date", "kind": "date", "use": "an important date of an event", "params": {"date": "the date as said (29 May 1453, 1812)", "caption": "what happened, up to 8 words"}},
     {"id": "years_later", "kind": "date", "use": "a jump in time (years later, a century before)", "params": {"text": "the jump as said, e.g. Twenty years later", "caption": "the year it leads to, if known"}},
@@ -10,6 +10,12 @@
     {"id": "army_compare", "kind": "comparison", "use": "the strengths of two to four armies or fleets", "params": {"title": "the battle or war and year", "forces": "one side a line: \"side — strength\" (80,000; 120 ships)"}},
     {"id": "bar_chart", "kind": "list", "use": "three to eight things with numbers to rank", "params": {"title": "a short title", "items": "one a line: \"label — number\"", "unit": "what the numbers count"}},
     {"id": "pie_chart", "kind": "list", "use": "shares of a whole (per cent)", "params": {"title": "a short title", "items": "one a line: \"label — share\""}},
+    {"id": "old_letter", "kind": "document", "use": "a letter, decree, treaty or order whose words the narrator reads out", "params": {"heading": "what the document is (Edict of the Emperor), up to 5 words", "body": "its words, up to 35 words", "signature": "who signed it, if known"}},
+    {"id": "newspaper", "kind": "headline", "use": "news that shook the world, as a newspaper would print it (modern times, after 1700)", "params": {"name": "a plausible newspaper name", "headline": "the headline, up to 6 words", "date": "the date of the news"}},
+    {"id": "dossier", "kind": "dossier", "use": "a key person introduced with a few facts about them", "params": {"name": "the full name", "years": "years of life", "role": "who they are, up to 5 words", "facts": "two to four facts, one a line, up to 8 words each"}},
+    {"id": "artifact_card", "kind": "artifact", "use": "a real object (artefact, weapon, painting, relic) the narrator describes", "params": {"name": "the object", "date": "its century or year", "material": "what it is made of", "location": "the museum or place it is kept now"}},
+    {"id": "key_phrase", "kind": "phrase", "use": "the key sentence of the chapter, a turning point said in few words", "params": {"phrase": "the sentence, up to 9 words", "accent": "its one main word, as written in the phrase"}},
+    {"id": "countdown", "kind": "countdown", "use": "a tense moment with time running out (days left, hours before)", "params": {"from": "the number counted down, a whole number", "unit": "what it counts (days, hours)", "caption": "until what, up to 8 words"}},
     {"id": "key_term", "kind": "term", "use": "a term or a foreign word the viewer may not know", "params": {"term": "the term", "definition": "one short sentence"}},
     {"id": "lower_third", "kind": "person", "use": "a person named for the first time", "params": {"name": "the full name", "role": "who they are, up to 8 words"}},
     {"id": "place_caption", "kind": "place", "use": "a place where the action now happens", "params": {"place": "the place name", "year": "the year, if known"}},

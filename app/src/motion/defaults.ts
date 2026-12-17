@@ -6,6 +6,12 @@ import { TEMPLATES } from "./graphics";
 
 const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
   en: {
+    old_letter: {heading: "Edict of the Emperor", body: "Let it be known to all that the gates of the city shall stay closed until the enemy has left our lands.", signature: "Constantine"},
+    newspaper: {name: "The Daily Herald", headline: "War declared!", date: "4 August 1914"},
+    dossier: {name: "Mehmed II", years: "1432–1481", role: "Ottoman sultan", facts: "Took the throne at 19\nSpoke six languages\nBuilt the Rumeli fortress in four months"},
+    artifact_card: {name: "Helmet of a Janissary", date: "15th century", material: "Steel, gold", location: "Topkapı Palace Museum, Istanbul"},
+    key_phrase: {phrase: "The city would never be the same again.", accent: "never"},
+    countdown: {from: "10", unit: "days", caption: "until the walls fell"},
     // Atmosphere layers have no texts, only an amount; other languages take these.
     atmo_dust: { amount: "60" },
     atmo_embers: { amount: "60" },
@@ -73,6 +79,12 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     },
   },
   ru: {
+    old_letter: {heading: "Указ императора", body: "Да будет ведомо всем, что ворота города останутся закрыты, пока враг не покинет наши земли.", signature: "Константин"},
+    newspaper: {name: "Утренние вести", headline: "Объявлена война!", date: "4 августа 1914"},
+    dossier: {name: "Мехмед II", years: "1432–1481", role: "Османский султан", facts: "Взошёл на престол в 19 лет\nГоворил на шести языках\nПостроил крепость Румелихисар за четыре месяца"},
+    artifact_card: {name: "Шлем янычара", date: "XV век", material: "Сталь, золото", location: "Музей Топкапы, Стамбул"},
+    key_phrase: {phrase: "Город уже никогда не станет прежним.", accent: "никогда"},
+    countdown: {from: "10", unit: "дней", caption: "до падения стен"},
     chapter_title: { kicker: "Глава 1", title: "Падение города" },
     big_date: { date: "29 мая 1453", caption: "Последний день Константинополя" },
     place_caption: { place: "Константинополь", year: "1453" },
@@ -133,6 +145,12 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     },
   },
   es: {
+    old_letter: {heading: "Edicto del emperador", body: "Sepan todos que las puertas de la ciudad permanecerán cerradas hasta que el enemigo abandone nuestras tierras.", signature: "Constantino"},
+    newspaper: {name: "El Heraldo", headline: "¡Guerra declarada!", date: "4 de agosto de 1914"},
+    dossier: {name: "Mehmed II", years: "1432–1481", role: "Sultán otomano", facts: "Subió al trono a los 19 años\nHablaba seis idiomas\nConstruyó la fortaleza de Rumeli en cuatro meses"},
+    artifact_card: {name: "Casco de jenízaro", date: "Siglo XV", material: "Acero, oro", location: "Museo del Palacio de Topkapı, Estambul"},
+    key_phrase: {phrase: "La ciudad nunca volvería a ser la misma.", accent: "nunca"},
+    countdown: {from: "10", unit: "días", caption: "hasta la caída de las murallas"},
     chapter_title: { kicker: "Capítulo 1", title: "La caída de la ciudad" },
     big_date: { date: "29 de mayo de 1453", caption: "El último día de Constantinopla" },
     place_caption: { place: "Constantinopla", year: "1453" },
@@ -193,6 +211,12 @@ const TEXTS: Record<Language, Record<string, Record<string, string>>> = {
     },
   },
   de: {
+    old_letter: {heading: "Erlass des Kaisers", body: "Allen sei kundgetan, dass die Tore der Stadt geschlossen bleiben, bis der Feind unser Land verlassen hat.", signature: "Konstantin"},
+    newspaper: {name: "Der Tagesbote", headline: "Krieg erklärt!", date: "4. August 1914"},
+    dossier: {name: "Mehmed II.", years: "1432–1481", role: "Osmanischer Sultan", facts: "Bestieg mit 19 den Thron\nSprach sechs Sprachen\nBaute die Festung Rumeli in vier Monaten"},
+    artifact_card: {name: "Helm eines Janitscharen", date: "15. Jahrhundert", material: "Stahl, Gold", location: "Topkapı-Palast-Museum, Istanbul"},
+    key_phrase: {phrase: "Die Stadt würde nie wieder dieselbe sein.", accent: "nie"},
+    countdown: {from: "10", unit: "Tage", caption: "bis die Mauern fielen"},
     chapter_title: { kicker: "Kapitel 1", title: "Der Fall der Stadt" },
     big_date: { date: "29. Mai 1453", caption: "Der letzte Tag von Konstantinopel" },
     place_caption: { place: "Konstantinopel", year: "1453" },
