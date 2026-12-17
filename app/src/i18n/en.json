@@ -883,6 +883,7 @@
     "toStart": "To start",
     "beforeAfter": "Hold to see the frame without effects (or hold \\)",
     "before": "Before",
+    "sceneOnly": "Play only this scene: about 5 s around the playhead",
     "empty": "Assemble the video in the “Final edit” step to see the preview here.",
     "noMedia": "The web version has no project pictures yet: the preview shows only the edit layout."
   },

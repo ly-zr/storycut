@@ -1,4 +1,4 @@
-import { Pause, Play, SkipBack, SplitSquareHorizontal } from "lucide-react";
+import { Pause, Play, SkipBack, SplitSquareHorizontal, Focus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { EngineApi } from "../engine/api";
@@ -10,6 +10,7 @@ import { stopPlayback } from "../lib/audioPlayer";
 import { clipEnd, clipsAt, Compositor, sourceTime, type FrameSource } from "../lib/compositor";
 import { LutCache } from "../lib/filters";
 import { bareClip } from "../lib/bareClip";
+import { sceneWindow } from "../lib/sceneWindow";
 import { GlCompositor, type PictureCompositor } from "../lib/glCompositor";
 import { drawSubtitles, hasSubtitles, loadSubtitleFonts } from "../lib/subtitles";
 import { onPicturesChange } from "../motion/pictures";
@@ -203,6 +204,17 @@ function Player({ inline, vertical }: { inline: boolean; vertical: boolean }) {
   // "Before and after" (ADR 0117): while held, the picture is drawn without its effects.
   const [bare, setBare] = useState(false);
   const bareRef = useRef(false);
+  // "This scene only" (ADR 0118): plays ~5 s around the playhead, then returns to it.
+  const sceneRef = useRef<{ anchor: number; end: number } | null>(null);
+  const playScene = () => {
+    const at = clock.current;
+    const { start, end } = sceneWindow(at, duration);
+    setPlaying(false);
+    sceneRef.current = { anchor: at, end };
+    clock.current = start;
+    seek(start);
+    requestAnimationFrame(() => setPlaying(true));
+  };
 
   const draw = useCallback((at: number) => {
     const p = projectRef.current;
@@ -347,6 +359,14 @@ function Player({ inline, vertical }: { inline: boolean; vertical: boolean }) {
     const startNow = performance.now();
     const tick = (now: number) => {
       const at = sound ? sound.now(startAt + (now - startNow) * 1000) : startAt + (now - startNow) * 1000;
+      const scene = sceneRef.current;
+      if (scene && at >= scene.end) {
+        sceneRef.current = null;
+        clock.current = scene.anchor;
+        seek(scene.anchor);
+        setPlaying(false);
+        return;
+      }
       if (at >= duration) {
         clock.current = duration;
         seek(duration);
@@ -449,7 +469,10 @@ function Player({ inline, vertical }: { inline: boolean; vertical: boolean }) {
           className="btn icon"
           title={playing ? t("player.pause") : t("player.play")}
           disabled={duration <= 0}
-          onClick={() => setPlaying(!playing)}
+          onClick={() => {
+            sceneRef.current = null;
+            setPlaying(!playing);
+          }}
         >
           {playing ? <Pause size={16} /> : <Play size={16} />}
         </button>
@@ -468,6 +491,11 @@ function Player({ inline, vertical }: { inline: boolean; vertical: boolean }) {
         <span className="timecode">
           {formatTimecode(time, fps)} / {formatTimecode(duration, fps)}
         </span>
+        {!inline && !empty && (
+          <button className="btn ghost icon" title={t("player.sceneOnly")} disabled={duration <= 0} onClick={playScene}>
+            <Focus size={15} />
+          </button>
+        )}
         {!inline && !empty && (
           <button
             className={`btn ghost icon${bare ? " active" : ""}`}
