@@ -1,9 +1,10 @@
-import { Focus, Shuffle } from "lucide-react";
+import { Crosshair, Focus, Shuffle } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Clip, Track } from "../engine/types";
 import { isShortProject } from "../lib/frame";
 import { EASINGS, HANDHELD_LEVELS, MOTION_STRENGTHS, PICKABLE_PATTERNS, type Easing, type KenBurnsPattern, type Viewpoint } from "../lib/kenBurns";
 import { focusDetail, hasEditableMotion, motionOf, reshuffleMotion, setMotion, setMotionFrames, shared, type MotionChange } from "../lib/motionEdit";
+import { useEditor } from "../state/editor";
 import { useProject } from "../state/projectStore";
 import { NumberField } from "./NumberField";
 
@@ -14,6 +15,8 @@ export function MotionFields({ clips, locked }: { clips: { clip: Clip; track: Tr
   const { t } = useTranslation();
   const project = useProject((s) => s.project)!;
   const edit = useProject((s) => s.edit);
+  const picking = useEditor((s) => s.pickingFocus);
+  const setPicking = useEditor((s) => s.setPickingFocus);
   const pictures = clips.filter((c) => hasEditableMotion(c.clip, c.track, project.assets));
   if (!pictures.length) return null;
   const ids = new Set(pictures.map((c) => c.clip.id));
@@ -123,6 +126,17 @@ export function MotionFields({ clips, locked }: { clips: { clip: Clip; track: Tr
               onCommit={(v) => change({ focus: { cx: focus?.cx ?? 0.5, cy: v / 100 } })}
             />
           </div>
+          {pictures.length === 1 && (
+            <button
+              className={`btn small${picking ? " active" : ""}`}
+              disabled={locked}
+              title={t("kenBurns.pickHint")}
+              onClick={() => setPicking(!picking)}
+            >
+              <Crosshair size={13} />
+              {t(picking ? "kenBurns.pickCancel" : "kenBurns.pick")}
+            </button>
+          )}
           {focus ? (
             <button className="btn link small" disabled={locked} onClick={() => change({ focus: null })}>
               {t("kenBurns.focusAuto")}

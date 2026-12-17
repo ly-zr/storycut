@@ -79,6 +79,32 @@ function mapPictures(
 
 const size = (asset: MediaAsset, [w, h]: [number, number]): [number, number] => [asset.width || w, asset.height || h];
 
+/** The pixel size of a clip's picture, or null when it has none whose motion can be edited. */
+export function pictureSize(clip: Clip, track: Track, assets: Project["assets"], resolution: [number, number]): [number, number] | null {
+  const asset = pictureOf(clip, track, assets);
+  return asset ? size(asset, resolution) : null;
+}
+
+/**
+ * The point of the picture under a spot of the frame: `u`, `v` (0..1 of the frame) seen through
+ * the motion's window at `t` (0..1 of the clip). Without a motion the whole picture is shown.
+ * Returns 0..1 of the picture, clamped.
+ */
+export function pointOnPicture(
+  motion: KenBurnsMotion | null,
+  t: number,
+  srcW: number,
+  srcH: number,
+  outAspect: number,
+  u: number,
+  v: number,
+): { cx: number; cy: number } {
+  const clamp = (x: number) => Math.min(1, Math.max(0, x));
+  const rect = motion ? motionRect(motion, clamp(t), srcW, srcH, outAspect) : { x: 0, y: 0, w: srcW, h: srcH };
+  const round = (x: number) => Math.round(clamp(x) * 1000) / 1000;
+  return { cx: round((rect.x + u * rect.w) / srcW), cy: round((rect.y + v * rect.h) / srcH) };
+}
+
 /** Sets the pattern, strength, focus or easing of the selected pictures. */
 export function setMotion(
   timeline: Timeline,

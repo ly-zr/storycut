@@ -111,3 +111,15 @@ describe("focusDetail", () => {
     expect(clipA.filters.filter((f) => f.type === "vignette")).toHaveLength(1);
   });
 });
+
+describe("pointOnPicture", () => {
+  it("maps the frame centre to the window centre and clamps", async () => {
+    const { pointOnPicture } = await import("./motionEdit");
+    expect(pointOnPicture(null, 0, 1600, 900, 16 / 9, 0.25, 0.5)).toEqual({ cx: 0.25, cy: 0.5 });
+    const motion = { type: "ken_burns", from: { zoom: 2, cx: 0.25, cy: 0.25 }, to: { zoom: 2, cx: 0.25, cy: 0.25 } } as never;
+    const p = pointOnPicture(motion, 0, 1600, 900, 16 / 9, 0.5, 0.5);
+    expect(p.cx).toBeCloseTo(0.25, 2);
+    expect(p.cy).toBeCloseTo(0.25, 2);
+    expect(pointOnPicture(null, 0, 1600, 900, 16 / 9, 2, -1)).toEqual({ cx: 1, cy: 0 });
+  });
+});

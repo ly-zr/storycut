@@ -19,6 +19,7 @@ import { useEngine } from "../state/engineStore";
 import { usePlayhead } from "../state/playhead";
 import { useProject } from "../state/projectStore";
 import { ExactPreview } from "./ExactPreview";
+import { FocusPicker } from "./FocusPicker";
 import { TransformFrame } from "./TransformFrame";
 import { isVertical, oriented } from "../lib/frame";
 import { isSoundPath, soundFile } from "../motion/sound/sound";
@@ -388,6 +389,7 @@ function Player({ inline, vertical }: { inline: boolean; vertical: boolean }) {
           <canvas ref={canvasRef} width={PREVIEW_W} height={PREVIEW_H} className="player-canvas" />
           <canvas ref={subsRef} width={SUBS_W} height={SUBS_H} className="player-subtitles" />
           {!inline && <TransformFrame w={PREVIEW_W} h={PREVIEW_H} />}
+          {!inline && <FocusPicker w={PREVIEW_W} h={PREVIEW_H} />}
           {hasMedia && (
             <MediaStateOverlay
               time={time}
