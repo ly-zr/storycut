@@ -38,7 +38,9 @@ class LlmChain:
         self._secrets = secrets
 
     def key_for(self, provider_id: str) -> str | None:
-        return self._secrets.get(f"{provider_id}.api_key")
+        provider = self.providers.get(provider_id)
+        name = (provider.info.key_name if provider else None) or provider_id
+        return self._secrets.get(f"{name}.api_key")
 
     async def generate(
         self,
@@ -62,6 +64,8 @@ class LlmChain:
                 errors.append(remembered)
                 continue
             options: LlmOptions = {"model": entry.model, "base_url": entry.base_url}
+            if entry.id == "workers_ai" and not entry.base_url:
+                options["base_url"] = worker_url(self._settings())
             try:
                 text = await provider.generate(
                     messages,
@@ -82,3 +86,10 @@ class LlmChain:
             )
             return text, entry.id
         raise NoProviderError(errors)
+
+
+def worker_url(settings: ProviderSettings) -> str:
+    """The StoryCut Worker address of the Cloudflare picture provider (ADR 0125): Workers AI
+    text goes through the same Worker unless its own entry names another one."""
+    entry = next((e for e in settings.image if e.id == "cloudflare"), None)
+    return entry.base_url if entry else ""

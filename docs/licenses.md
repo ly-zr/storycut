@@ -14,6 +14,8 @@
 | Groq API (бесплатный тариф) | Условия Groq | Лимиты запросов и токенов в минуту/день |
 | Mistral API (бесплатный тариф Experiment) | Условия Mistral AI | Бесплатный тариф: запросы могут использоваться для обучения; низкие лимиты в минуту |
 | Cerebras API (бесплатный тариф) | Условия Cerebras + лицензия модели | Лимиты токенов в минуту/день; Llama — Llama Community License |
+| NVIDIA NIM API (build.nvidia.com) | Условия NVIDIA API Catalog + лицензия модели | Бесплатный доступ предназначен для пробы и разработки; перед коммерческим использованием пользователь проверяет условия NVIDIA. Llama — Llama Community License ([ADR 0125](decisions/0125-nvidia-workers-ai-text.md)) |
+| Cloudflare Workers AI (текст) | Условия Cloudflare + лицензия модели | 10 000 «нейронов» в день бесплатно, общая квота с FLUX; gpt-oss — Apache 2.0, Mistral Small 3.1 — Apache 2.0, Qwen3 — Apache 2.0, Llama 3.3 — Llama Community License |
 | OpenRouter (бесплатные модели `:free`) | Условия OpenRouter + лицензия модели | Дневной лимит запросов; Llama — Llama Community License |
 | Anthropic API (Claude) | Условия Anthropic (коммерческие) | Платно, ключ пользователя, выключен по умолчанию ([ADR 0081](decisions/0081-anthropic-api.md)); текст ответов принадлежит пользователю по условиям Anthropic |
 | Свои сервисы текста (OpenAI-совместимые) | Условия выбранного сервиса | Добавляет пользователь ([ADR 0082](decisions/0082-custom-providers.md)); условия и права на текст проверяет он сам |

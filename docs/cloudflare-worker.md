@@ -65,6 +65,19 @@ npx wrangler secret put STORYCUT_TOKEN
 
 В десктопе kie.ai работает напрямую по ключу kie.ai, Worker ему не нужен.
 
+## Текстовые модели через тот же Worker (бесплатно)
+
+С версии 3 Worker отвечает и на запросы текста в формате OpenAI (`/v1/chat/completions`,
+`/v1/models`, [ADR 0125](decisions/0125-nvidia-workers-ai-text.md)): провайдер
+**Cloudflare Workers AI** в разделе «Текстовые ИИ» пишет сценарии моделями gpt-oss-120b,
+Llama 3.3 70B, Mistral Small 3.1 и Qwen3. Квота общая с картинками: 10 000 «нейронов» в день.
+
+1. Обновите код Worker до версии 3 (вставьте новый `storycut-worker.js` или `npx wrangler deploy`).
+2. В StoryCut включите **Текстовые ИИ → Cloudflare Workers AI** и нажмите «Проверить». Адрес и
+   ключ берутся из настроек Cloudflare FLUX.
+
+В десктопе Worker не обязателен: ключ `ACCOUNT_ID:TOKEN` работает напрямую с API Cloudflare.
+
 ## Проверка вручную
 
 ```powershell

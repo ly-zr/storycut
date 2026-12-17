@@ -49,7 +49,9 @@ import {
   defaultProviderSettings,
   CUSTOM_ID,
   customLlm,
+  keyIdOf,
   LlmChain,
+  llmOptions,
   normalizeSettings,
   probe as probeLlm,
   ProviderError,
@@ -669,7 +671,7 @@ export class BrowserEngine implements EngineApi {
         ...TTS_SETTINGS.map((id) => this.tts.get(id)!),
       ].map((p) => ({
         ...p.info,
-        has_key: this.keys.has(p.info.id) || (p.info.id === "kie_image" && this.keys.has("cloudflare")),
+        has_key: this.keys.has(p.info.key_name ?? p.info.id) || (p.info.id === "kie_image" && this.keys.has("cloudflare")),
       })),
       keys_persistent: true,
     };
@@ -683,6 +685,8 @@ export class BrowserEngine implements EngineApi {
 
   async setProviderKey(providerId: string, key: string | null): Promise<ProvidersState> {
     if (!this.llm.providers.has(providerId) && !this.media.has(providerId) && !this.images.has(providerId)) throw new Error("no such provider");
+    // Workers AI text shares the Cloudflare key (ADR 0125).
+    providerId = keyIdOf(this.llm.providers.get(providerId), providerId);
     const value = (key ?? "").trim();
     if (value) {
       this.keys.set(providerId, value);
@@ -794,8 +798,8 @@ export class BrowserEngine implements EngineApi {
     const provider = this.llm.providers.get(providerId);
     if (!provider) throw new Error("no such provider");
     const entry = this.providerSettings.llm.find((e) => e.id === providerId);
-    const key = this.keys.get(providerId) ?? null;
-    const options = { model: entry?.model, base_url: entry?.base_url };
+    const key = this.keys.get(keyIdOf(provider, providerId)) ?? null;
+    const options = llmOptions(entry, this.providerSettings);
     let status: HealthStatus;
     try {
       status = await provider.health(key, options);

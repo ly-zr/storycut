@@ -12,6 +12,7 @@ from ..providers.base import HealthStatus, ProviderError, ProviderInfo
 from ..providers.image import secret_name
 from ..providers.limits import LIMITS
 from ..providers.llm.base import probe as probe_llm
+from ..providers.llm.chain import worker_url
 from ..providers.settings import ProviderSettings
 from ..providers.tts import ChatterboxProvider, KokoroProvider
 from .app_deps import Ctx
@@ -158,7 +159,9 @@ async def _test(provider_id: str, ctx: EngineContext) -> HealthStatus:
     if provider is None:
         raise HTTPException(404, "no such provider")
     entry = next((e for e in ctx.provider_settings().llm if e.id == provider_id), None)
-    options = {"model": entry.model, "base_url": entry.base_url} if entry else {}
+    options: dict[str, str] = {"model": entry.model, "base_url": entry.base_url} if entry else {}
+    if provider_id == "workers_ai" and not options.get("base_url"):
+        options["base_url"] = worker_url(ctx.provider_settings())
     key = ctx.llm.key_for(provider_id)
     try:
         status = await provider.health(key=key, options=options)  # type: ignore[arg-type]

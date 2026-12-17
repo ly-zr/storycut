@@ -32,6 +32,8 @@ class Provider(Protocol):
 | Groq (бесплатный тариф) | free_api | Очень быстро; open-модели |
 | Mistral (бесплатный тариф Experiment) | free_api | Хорошо пишет по-русски; большой контекст |
 | Cerebras (бесплатный тариф) | free_api | Очень быстро; gpt-oss, Qwen, Llama |
+| NVIDIA NIM (build.nvidia.com) | free_api | Бесплатный ключ; DeepSeek, Qwen, Llama, gpt-oss, Nemotron; только десктоп (нет CORS) ([ADR 0125](decisions/0125-nvidia-workers-ai-text.md)) |
+| Cloudflare Workers AI | free_api | Квота 10 000 «нейронов»/день, общая с FLUX; ключ общий с Cloudflare FLUX; в вебе через StoryCut Worker ([ADR 0125](decisions/0125-nvidia-workers-ai-text.md)) |
 | OpenRouter (бесплатные модели) | free_api | Резерв |
 | Claude (Anthropic API) | user_key | Платно, свой ключ, выключен по умолчанию; Opus 5.5 / Sonnet 5.5 / Haiku 5.5 ([ADR 0081](decisions/0081-anthropic-api.md)) |
 | Свои сервисы (OpenAI, DeepSeek, xAI, LM Studio…) | user_key / local | Любой OpenAI-совместимый API: адрес + ключ + модель ([ADR 0082](decisions/0082-custom-providers.md)) |
