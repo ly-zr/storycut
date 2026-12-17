@@ -327,7 +327,9 @@
     "colorize": "Colorize picture",
     "restoreOff": "Back to the original picture",
     "closeSilence": "Shorten a pause",
-    "solo": "Track solo"
+    "solo": "Track solo",
+    "cinemagraph": "Animated photo",
+    "cinemagraphOff": "Remove photo animation"
   },
   "settings": {
     "title": "Settings",
@@ -2365,5 +2367,31 @@
     "progress": "Done {{done}} of {{total}}",
     "stop": "Stop",
     "report": "Done: {{done}}, failed: {{failed}}"
+  },
+  "cinemagraph": {
+    "title": "Animated photo",
+    "make": "Animate by mask",
+    "making": "Making the animation…",
+    "hint": "Finds clouds, water or fire in the picture by colour and position and moves them in a seamless loop; the rest stays still while the camera slowly pushes in. Makes a video of the same length.",
+    "made": "Animation: {{kind}}, {{strength}}",
+    "remove": "Back to the picture",
+    "changed": "The clip changed while the animation was being made — try again",
+    "kinds": {
+      "clouds": "drifting clouds",
+      "water": "rippling water",
+      "fire": "flickering fire"
+    },
+    "areas": {
+      "auto": "wherever found",
+      "top": "top only",
+      "bottom": "bottom only",
+      "left": "left half only",
+      "right": "right half only"
+    },
+    "strengths": {
+      "low": "low",
+      "medium": "medium",
+      "high": "high"
+    }
   }
 }

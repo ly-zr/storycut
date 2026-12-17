@@ -304,6 +304,7 @@ Clip {
                                 // клип-видео из картинки помнит её: parallax { source, motion,
                                 // pattern, strength } (ADR 0053) или animate { source, motion,
                                 // prompt, seed, model, size, boomerang? } (ADR 0061, 0062)
+                                // или cinemagraph { source, motion, kind, strength } (ADR 0105)
 }
 MotionKenBurns {
   "type": "ken_burns",
