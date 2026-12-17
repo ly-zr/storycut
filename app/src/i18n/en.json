@@ -2301,7 +2301,8 @@
       "ram": "Memory",
       "storage": "Browser storage",
       "text": "Text model",
-      "gpuDecode": "Video decoding on the graphics card"
+      "gpuDecode": "Video decoding on the graphics card",
+      "gpuCompose": "Composing frames on the graphics card"
     },
     "reason": {
       "ok": "works",
@@ -2321,7 +2322,8 @@
       "starting": "the server is still starting.",
       "failed": "error.",
       "noText": "none answers. Add a free key (Gemini, Groq) or write the script in Claude by hand.",
-      "noGpuDecode": "no: export reads video on the CPU, which is slower. Cause: {{note}}"
+      "noGpuDecode": "no: export reads video on the CPU, which is slower. Cause: {{note}}",
+      "noGpuCompose": "no: export composes frames on the CPU, which is slower. Cause: {{note}}"
     }
   },
   "trim": {

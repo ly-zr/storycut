@@ -56,4 +56,11 @@ def ffmpeg_info(ffmpeg_dir: Path | None) -> dict[str, object]:
         info["gpu_decode"] = note is None
         if note:
             info["gpu_decode_note"] = note
+        # Frames composed on the GPU through PyTorch (ADR 0122).
+        from .render.gpu_compose import gpu_compose_problem
+
+        compose = gpu_compose_problem()
+        info["gpu_compose"] = compose is None
+        if compose:
+            info["gpu_compose_note"] = compose
     return info

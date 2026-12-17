@@ -51,6 +51,7 @@ from .encode import (
 from .filters import look_of
 from .geometry import clip_end
 from .gpu import gpu_decode_problem
+from .gpu_compose import gpu_compose_problem, gpu_compositor
 from .graphics import GraphicsError, GraphicsRenderer, keep_only
 from .subtitles import SubtitleRenderer, to_srt
 
@@ -373,9 +374,11 @@ def export(
     videos = _has_video(clips, project.assets)
     decode_note = gpu_decode_problem(ffmpeg) if videos else None
     gpu = videos and decode_note is None
+    # Frames are sampled, faded and mixed on the GPU where PyTorch sees CUDA (ADR 0122).
+    compositor = gpu_compositor(size)
     renderer = MainTrackRenderer(
         folder, clips, project.assets, size, fps, ffmpeg, ffprobe,
-        subtitles=subtitles, graphics=graphics, gpu=gpu,
+        subtitles=subtitles, graphics=graphics, gpu=gpu, compositor=compositor,
     )  # fmt: skip
     renderer.check_sources()
 
@@ -495,6 +498,8 @@ def export(
         "encoder_note": encoder_note,
         "decode": "gpu" if gpu else "cpu",
         "decode_note": decode_note,
+        "compose": "gpu" if compositor is not None else "cpu",
+        "compose_note": gpu_compose_problem(),
         "duration_us": duration,
         "size_bytes": out.stat().st_size,
         "parts": len(parts),

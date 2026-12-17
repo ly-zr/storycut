@@ -44,6 +44,7 @@ from .geometry import (
 )
 from .gpu import decode_args as gpu_decode_args
 from .gpu import scale_filter as gpu_scale_filter
+from .gpu_compose import GpuCompositor
 from .graphics import GraphicsRenderer
 from .subtitles import SubtitleRenderer
 from .transitions import from_clip_type, mask_shape, mix_weights, slide_offsets
@@ -252,8 +253,11 @@ class MainTrackRenderer:
         subtitles: SubtitleRenderer | None = None,
         graphics: GraphicsRenderer | None = None,
         gpu: bool = False,
+        compositor: GpuCompositor | None = None,
     ) -> None:
         self.folder = folder
+        # Frames sampled, faded and mixed on the GPU (ADR 0122).
+        self.compositor = compositor
         # Video clips decoded and scaled on the GPU (ADR 0121).
         self.gpu = gpu
         self.subtitles = subtitles
@@ -465,8 +469,47 @@ class MainTrackRenderer:
             mask = np.round((1 - weight_a) * 255).astype(np.uint8)
         return Image.composite(b, a, Image.fromarray(mask, "L"))
 
+    def _simple(self, layer: _Layer) -> bool:
+        """A layer the GPU draws whole: a window of a picture or video frame with a fade."""
+        clip = layer.clip
+        return (
+            layer.image is not None
+            and not is_blur_fit(clip)
+            and not layer.placement.placed
+            and look_of(clip.filters).identity
+        )
+
+    def _gpu_layer(self, gpu: GpuCompositor, layer: _Layer) -> object:
+        if not self._simple(layer):
+            return gpu.frame(self._draw(layer))
+        image = layer.image
+        assert image is not None
+        asset = self.assets.get(layer.clip.asset_id or "")
+        still = asset is not None and asset.kind == "image"
+        texture = gpu.upload(image) if still else gpu.frame(image)
+        rect = clip_window(layer.clip, layer.t, image.width, image.height, self.w / self.h)
+        return gpu.window(texture, rect, fade_at(layer.clip, layer.t))
+
+    def _gpu_frame(
+        self, gpu: GpuCompositor, layers: list[_Layer], kind: str | None, progress: float
+    ) -> Image.Image | None:
+        """The frame composed on the GPU, or None when no layer gains from it."""
+        if not any(self._simple(layer) for layer in layers):
+            return None
+        if len(layers) == 1 or kind is None:
+            return gpu.download(self._gpu_layer(gpu, layers[-1]))
+        a, b = (self._gpu_layer(gpu, layer) for layer in layers[:2])
+        return gpu.download(gpu.mix(kind, progress, a, b))
+
     def _compose(self, layers: list[_Layer], kind: str | None, progress: float, t: int) -> bytes:
-        if not layers:
+        gpu_frame = (
+            self._gpu_frame(self.compositor, layers, kind, progress)
+            if self.compositor is not None and layers
+            else None
+        )
+        if gpu_frame is not None:
+            frame = gpu_frame
+        elif not layers:
             frame = self._black
         elif len(layers) == 1 or kind is None:
             frame = self._draw(layers[-1])
