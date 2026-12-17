@@ -254,6 +254,7 @@ body.resizing { user-select: none; cursor: grabbing; }
 .exact-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--bg-1); border-bottom: 1px solid var(--border); }
 .exact-video { flex: 1; min-height: 0; width: 100%; object-fit: contain; background: #000; }
 .player-empty { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; pointer-events: none; }
+.player-before { position: absolute; top: 10px; left: 10px; padding: 2px 8px; border-radius: 4px; background: rgba(0, 0, 0, 0.6); color: #fff; pointer-events: none; }
 .player-controls { height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-top: 1px solid var(--border); flex: none; }
 .player.inline .player-controls { border-top: none; padding: 8px 0 0; }
 .player-seek { min-width: 0; accent-color: var(--accent); }
