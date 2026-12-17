@@ -94,7 +94,14 @@ def audio_items(
     (ADR 0030); one without a key is silent (its graphic is gone), as in the preview.
     """
     items: list[AudioItem] = []
-    graphics_track = next((t for t in project.timeline.tracks if t.kind == "graphics"), None)
+    graphics_track = next(
+        (
+            t
+            for t in project.timeline.tracks
+            if t.kind == "graphics" and t.params.get("atmosphere") is not True
+        ),
+        None,
+    )
     sounds_on, sound_db = graphic_sounds.settings(graphics_track.params if graphics_track else {})
     solo = any(t.solo for t in project.timeline.tracks)
     for track in project.timeline.tracks:

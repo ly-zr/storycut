@@ -52,6 +52,8 @@ class GraphicsManifest(BaseModel):
     first: int = Field(ge=0)
     frames: list[int] = Field(max_length=200_000)
     pictures: list[tuple[int, int, int, int]] = Field(max_length=MAX_PICTURES)
+    # A seamless loop (atmosphere, ADR 0103): template frame n shows frames[n % loop].
+    loop: int | None = Field(default=None, ge=1, le=200_000)
 
     @model_validator(mode="after")
     def _check(self) -> GraphicsManifest:
@@ -60,6 +62,8 @@ class GraphicsManifest(BaseModel):
             raise ValueError("bad frame size")
         if not self.frames:
             raise ValueError("no frames")
+        if self.loop is not None and (self.first != 0 or len(self.frames) != self.loop):
+            raise ValueError("a loop starts at frame 0 and lists every frame of it")
         for index in self.frames:
             if index < -1 or index >= len(self.pictures):
                 raise ValueError("a frame refers to a missing picture")
@@ -153,15 +157,37 @@ def template_frame(clip: Clip, t: int, fps: int) -> int:
     return min(last, max(first, n))
 
 
+def is_atmosphere_track(track: Track) -> bool:
+    """The graphics track of atmosphere layers (ADR 0103)."""
+    return track.kind == "graphics" and track.params.get("atmosphere") is True
+
+
 def graphics_track(project: Project) -> Track | None:
-    return next((t for t in project.timeline.tracks if t.kind == "graphics"), None)
+    """The graphics track of templates: the first graphics track that is not atmosphere."""
+    return next(
+        (t for t in project.timeline.tracks if t.kind == "graphics" and not is_atmosphere_track(t)),
+        None,
+    )
+
+
+def atmosphere_track(project: Project) -> Track | None:
+    return next((t for t in project.timeline.tracks if is_atmosphere_track(t)), None)
+
+
+def graphic_layers(project: Project) -> list[list[Clip]]:
+    """Visible graphics clips by layer from the bottom (atmosphere first), each in start order."""
+    layers: list[list[Clip]] = []
+    for track in (atmosphere_track(project), graphics_track(project)):
+        if track is None or track.hidden:
+            continue
+        clips = sorted((c for c in track.clips if c.template_id), key=lambda c: c.start_us)
+        if clips:
+            layers.append(clips)
+    return layers
 
 
 def graphic_clips(project: Project) -> list[Clip]:
-    track = graphics_track(project)
-    if track is None or track.hidden:
-        return []
-    return sorted((c for c in track.clips if c.template_id), key=lambda c: c.start_us)
+    return [c for layer in graphic_layers(project) for c in layer]
 
 
 class GraphicsRenderer:
@@ -170,13 +196,14 @@ class GraphicsRenderer:
     def __init__(
         self,
         folder: Path,
-        clips: list[Clip],
+        layers: list[list[Clip]],
         keys: dict[str, str],
         manifests: dict[str, GraphicsManifest],
         fps: int,
     ) -> None:
         self.folder = folder
-        self.clips = clips
+        self.layers = layers
+        self.clips = [c for layer in layers for c in layer]
         self.keys = keys
         self.manifests = manifests
         self.fps = fps
@@ -196,9 +223,14 @@ class GraphicsRenderer:
 
         Fails when a clip's frames were not drawn.
         """
-        clips = graphic_clips(project)
+        layers = graphic_layers(project)
         if window is not None:
-            clips = [c for c in clips if c.start_us < window[1] and clip_end(c) > window[0]]
+            layers = [
+                [c for c in layer if c.start_us < window[1] and clip_end(c) > window[0]]
+                for layer in layers
+            ]
+        layers = [layer for layer in layers if layer]
+        clips = [c for layer in layers for c in layer]
         if not clips:
             return None
         fps = project.settings.fps
@@ -211,7 +243,7 @@ class GraphicsRenderer:
                     f"graphics clip {clip.id} was not prepared: start the render from the editor"
                 )
             manifests[clip.id] = manifest
-        return cls(folder, clips, keys, manifests, fps)
+        return cls(folder, layers, keys, manifests, fps)
 
     def key(self, t0: int, t1: int) -> list[Any] | None:
         """What frames t0..t1 show of the graphics: for the cache key of a render part."""
@@ -235,12 +267,14 @@ class GraphicsRenderer:
     def draw(self, frame: Image.Image, t: int) -> Image.Image:
         """The frame with the graphics at `t` (a new image when there are any)."""
         out = frame
-        for clip in clips_at(self.clips, t):
+        shown = [c for layer in self.layers for c in clips_at(layer, t)]
+        for clip in shown:
             alpha = fade_at(clip, t) * clip.opacity
             if alpha <= 0:
                 continue
             manifest = self.manifests[clip.id]
-            n = template_frame(clip, t, self.fps) - manifest.first
+            n = template_frame(clip, t, self.fps)
+            n = n % manifest.loop if manifest.loop else n - manifest.first
             if not 0 <= n < len(manifest.frames):
                 continue
             index = manifest.frames[n]

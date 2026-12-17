@@ -7,6 +7,7 @@
 import type { EngineApi } from "../engine/api";
 import type { Clip, Project } from "../engine/types";
 import { drawTemplateFrame, frameRange, graphicClips, loadGraphicsAssets, paramsOf, tallIn, TEMPLATES, themeOf } from "./graphics";
+import { loopFrames } from "./templates/atmosphere";
 import type { Ctx2D } from "./scene";
 
 /** Bump when baking itself changes (manifest, cropping). */
@@ -22,6 +23,11 @@ export interface GraphicsManifest {
   frames: number[];
   /** Where each picture lies in the frame: x, y, width, height. */
   pictures: [number, number, number, number][];
+  /**
+   * A seamless loop of this many frames (atmosphere, ADR 0103): template frame n shows
+   * `frames[n % loop]`, whatever the clip's length.
+   */
+  loop?: number;
 }
 
 /** Clip id → cache key of its frames; the render job reads the frames by these keys. */
@@ -32,11 +38,23 @@ async function sha(text: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 24);
 }
 
+/** Template frames a clip's bake draws: its own range, or one loop of an atmosphere layer. */
+export function bakeRange(clip: Clip, fps: number): { first: number; last: number; loop?: number } {
+  if (TEMPLATES[clip.template_id ?? ""]?.atmosphere) {
+    const loop = loopFrames(fps);
+    return { first: 0, last: loop - 1, loop };
+  }
+  return frameRange(clip, fps);
+}
+
 /** What the frames of a clip depend on. */
 export function bakeDescription(clip: Clip, project: Project, size: [number, number]): unknown {
   const tpl = TEMPLATES[clip.template_id ?? ""]!;
   const theme = themeOf(project.timeline);
   const fps = project.settings.fps;
+  // An atmosphere loop depends on neither the clip's length, the theme nor the language: one
+  // bake serves every clip of the same kind and amount.
+  if (tpl.atmosphere) return { bake: BAKE_VERSION, template: [tpl.id, tpl.version], params: paramsOf(clip), loop: loopFrames(fps), fps, size };
   return {
     bake: BAKE_VERSION,
     template: [tpl.id, tpl.version],
@@ -133,7 +151,7 @@ export async function bakeGraphics(
   const missing = new Set(await api.graphicsMissing(directory, [...byKey.keys()]));
   const todo = [...byKey].filter(([key]) => missing.has(key));
   const fps = project.settings.fps;
-  const total = todo.reduce((n, [, c]) => n + frameRange(c, fps).last - frameRange(c, fps).first + 1, 0);
+  const total = todo.reduce((n, [, c]) => n + bakeRange(c, fps).last - bakeRange(c, fps).first + 1, 0);
   let done = 0;
   onProgress({ done, total });
   if (!todo.length) return keys;
@@ -148,8 +166,8 @@ export async function bakeGraphics(
   const canvas = canvasOf(W, H);
   const ctx = canvas.getContext("2d", { willReadFrequently: true }) as Ctx2D;
   for (const [key, clip] of todo) {
-    const { first, last } = frameRange(clip, fps);
-    const manifest: GraphicsManifest = { version: BAKE_VERSION, size, fps, first, frames: [], pictures: [] };
+    const { first, last, loop } = bakeRange(clip, fps);
+    const manifest: GraphicsManifest = { version: BAKE_VERSION, size, fps, first, frames: [], pictures: [], ...(loop ? { loop } : {}) };
     const seen = new Map<string, number>();
     const uploads: Promise<void>[] = [];
     for (let n = first; n <= last; n++) {

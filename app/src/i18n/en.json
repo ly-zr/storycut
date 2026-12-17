@@ -147,7 +147,8 @@
       "sfx": "Sound effects",
       "subtitles": "Subtitles",
       "ambience": "Ambience",
-      "spots": "Effects"
+      "spots": "Effects",
+      "atmosphere": "Atmosphere (picture)"
     },
     "mute": "Mute",
     "hide": "Hide",
@@ -969,7 +970,11 @@
     "strength": "Strength",
     "easing": "Pace",
     "handheld": "Handheld sway",
-    "handhelds": {"0": "None", "0_5": "Light", "1": "Noticeable"},
+    "handhelds": {
+      "0": "None",
+      "0_5": "Light",
+      "1": "Noticeable"
+    },
     "mixed": "— mixed —",
     "none": "— none —",
     "strengths": {
@@ -1460,7 +1465,13 @@
       "map_route": "Route",
       "battle_scheme": "Battle scheme",
       "bullet_list": "List / steps",
-      "versus": "A versus B"
+      "versus": "A versus B",
+      "atmo_dust": "Dust in the light",
+      "atmo_embers": "Embers and sparks",
+      "atmo_smoke": "Smoke",
+      "atmo_glints": "Light leaks",
+      "atmo_fog": "Fog",
+      "atmo_snow": "Snow"
     },
     "params": {
       "kicker": "Line above the title",
@@ -1514,7 +1525,8 @@
       "points_b": "Points of B",
       "view": "Map view",
       "highlight": "Highlight",
-      "tilt": "Tilt"
+      "tilt": "Tilt",
+      "amount": "Amount"
     },
     "addHint": "Add to the \"Text and graphics\" track at the playhead",
     "libraryHint": "Click a template to put it at the playhead. Edit its texts in the inspector; length and fades work as for any clip.",
@@ -1526,7 +1538,8 @@
       "maps": "Maps",
       "data": "Data",
       "schemes": "Schemes",
-      "accents": "Accents"
+      "accents": "Accents",
+      "atmosphere": "Atmosphere"
     },
     "paramHints": {
       "events": "One event per line: \"date — event\", up to six.",
@@ -1556,7 +1569,8 @@
       "points_a": "One point a line",
       "points_b": "One point a line",
       "tilt": "0 is seen from above, 50 the usual tilt, 100 steep.",
-      "highlight": "Outline is for a country, region, state or island; a place without an outline gets a circle."
+      "highlight": "Outline is for a country, region, state or island; a place without an outline gets a circle.",
+      "amount": "How thick the layer is: 10 — barely there, 100 — dense."
     },
     "position": {
       "x": "Left, %",
@@ -1663,7 +1677,9 @@
       "suggested_other": "{{count}} graphics suggested",
       "acceptOne": "Accept",
       "deleteOne": "Delete"
-    }
+    },
+    "atmosphereHint": "Drawn over the picture by StoryCut itself, as a seamless loop. A card adds the layer over the scene under the playhead on the “Atmosphere (picture)” track, under the other graphics; stretch or move it like any clip.",
+    "atmosphereAddHint": "Add over the scene at the playhead, on the \"Atmosphere (picture)\" track"
   },
   "ambience": {
     "title": "Ambience",

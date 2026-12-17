@@ -180,7 +180,8 @@ function silences(timeline: Timeline, spoken: Spoken[]): PaceIssue[] {
 function chaptersWithoutAccents(timeline: Timeline): PaceIssue[] {
   const chapters = timeline.markers.filter((m) => m.kind === "chapter").sort((a, b) => a.at_us - b.at_us);
   const accents = timeline.tracks
-    .filter((t) => (t.kind === "graphics" || t.kind === "overlay_video") && !t.hidden)
+    // Atmosphere layers (ADR 0103) are no accents: they only tint the picture.
+    .filter((t) => (t.kind === "graphics" || t.kind === "overlay_video") && !t.hidden && t.params?.atmosphere !== true)
     .flatMap((t) => t.clips.map((c): [number, number] => [c.start_us, clipEnd(c)]));
   return chapters.flatMap((marker, i) => {
     const start = marker.at_us;

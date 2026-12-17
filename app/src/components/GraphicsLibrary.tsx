@@ -9,12 +9,12 @@ import { useProject } from "../state/projectStore";
 import { AutoGraphics } from "./AutoGraphics";
 import { NumberField } from "./NumberField";
 import { defaultParams } from "../motion/defaults";
-import { insertGraphic, setSoundSettings, setTheme } from "../motion/edit";
+import { insertAtmosphere, insertGraphic, setSoundSettings, setTheme } from "../motion/edit";
 import { MAX_SOUND_DB, MIN_SOUND_DB, soundSettings } from "../motion/sound/sound";
 import { drawTemplateFrame, loadMaps, loadThemeFonts, TEMPLATE_IDS, TEMPLATES, THEME_IDS, themeOf } from "../motion/graphics";
 import type { TemplateCategory, Theme, ThemeId } from "../motion/types";
 
-const CATEGORIES: TemplateCategory[] = ["text", "dates", "maps", "data", "schemes", "accents"];
+const CATEGORIES: TemplateCategory[] = ["text", "dates", "maps", "data", "schemes", "accents", "atmosphere"];
 
 const THUMB_W = 320;
 const THUMB_H = 180;
@@ -79,7 +79,11 @@ export function GraphicsLibrary() {
   const add = (templateId: string) => {
     let created = "";
     const ok = edit("history.insert", (tl) => {
-      const result = insertGraphic(tl, templateId, usePlayhead.getState().time_us, defaultParams(templateId, lang), newId("clip"), newId("clip"));
+      const at = usePlayhead.getState().time_us;
+      const params = defaultParams(templateId, lang);
+      const result = TEMPLATES[templateId]?.atmosphere
+        ? insertAtmosphere(tl, templateId, at, params, newId("clip"))
+        : insertGraphic(tl, templateId, at, params, newId("clip"), newId("clip"));
       created = result?.clipId ?? "";
       return result?.timeline ?? null;
     });
@@ -124,9 +128,10 @@ export function GraphicsLibrary() {
         return (
           <section key={category} className="graphics-category">
             <h4 className="faint small">{t(`motion.categories.${category}`)}</h4>
+            {category === "atmosphere" && <p className="faint small">{t("motion.atmosphereHint")}</p>}
             <div className="graphics-grid">
               {ids.map((id) => (
-                <button key={id} className="graphics-card" title={t("motion.addHint")} onClick={() => add(id)}>
+                <button key={id} className="graphics-card" title={t(category === "atmosphere" ? "motion.atmosphereAddHint" : "motion.addHint")} onClick={() => add(id)}>
                   <TemplateThumb templateId={id} theme={theme} lang={lang} />
                   <span className="graphics-card-name small">
                     <Plus size={12} />

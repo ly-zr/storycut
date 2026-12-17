@@ -186,6 +186,12 @@ describe("graphics clips", () => {
       "map_borders",
       "map_route",
       "battle_scheme",
+      "atmo_dust",
+      "atmo_embers",
+      "atmo_smoke",
+      "atmo_glints",
+      "atmo_fog",
+      "atmo_snow",
     ]);
     for (const id of TEMPLATE_IDS) {
       for (const dict of [en, ru]) {
