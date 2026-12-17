@@ -1,13 +1,19 @@
-import { Crosshair, Focus, Frame, Shuffle } from "lucide-react";
+import { Crosshair, Focus, Frame, ScanEye, Shuffle } from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { Clip, Track } from "../engine/types";
+import type { Clip, MediaAsset, Track } from "../engine/types";
 import { isShortProject } from "../lib/frame";
 import { EASINGS, HANDHELD_LEVELS, MOTION_STRENGTHS, PICKABLE_PATTERNS, type Easing, type KenBurnsPattern, type Viewpoint } from "../lib/kenBurns";
 import { focusDetail, hasEditableMotion, motionOf, reshuffleMotion, setMotion, setMotionFrames, shared, type MotionChange } from "../lib/motionEdit";
+import { findMainPointOf } from "../lib/smartPoint";
 import { useEditor } from "../state/editor";
+import { useEngine } from "../state/engineStore";
 import { useProject } from "../state/projectStore";
 import { AreaFields } from "./AreaFields";
 import { NumberField } from "./NumberField";
+
+/** Height of the copy of a picture the smart point looks at. */
+const SMART_THUMB = 160;
 
 const percent = (v: number) => Math.round(v * 1000) / 10;
 
@@ -20,6 +26,10 @@ export function MotionFields({ clips, locked }: { clips: { clip: Clip; track: Tr
   const setPicking = useEditor((s) => s.setPickingFocus);
   const framing = useEditor((s) => s.editingFrames);
   const setFraming = useEditor((s) => s.setEditingFrames);
+  const client = useEngine((s) => s.client);
+  const directory = useProject((s) => s.directory);
+  const [finding, setFinding] = useState(false);
+  const [findFailed, setFindFailed] = useState(false);
   const pictures = clips.filter((c) => hasEditableMotion(c.clip, c.track, project.assets));
   if (!pictures.length) return null;
   const ids = new Set(pictures.map((c) => c.clip.id));
@@ -36,6 +46,31 @@ export function MotionFields({ clips, locked }: { clips: { clip: Clip; track: Tr
   const change = (c: MotionChange) => edit("history.motion", (tl) => setMotion(tl, ids, c, project.assets, options));
   const frames = (from: Viewpoint, to: Viewpoint) =>
     edit("history.motion", (tl) => setMotionFrames(tl, pictures[0]!.clip.id, from, to, project.assets));
+
+  // "Smart point": the main thing of each picture becomes its focus, the camera moves in to it.
+  const findMain = async () => {
+    if (!client?.thumbnail || !directory) return;
+    setFinding(true);
+    setFindFailed(false);
+    try {
+      const found = await Promise.all(
+        pictures.map(async ({ clip }) => {
+          const asset = project.assets[clip.asset_id!] as MediaAsset;
+          const blob = await client.thumbnail!(directory, asset.proxy_path ?? asset.path, "image", 0, SMART_THUMB);
+          return [clip.id, await findMainPointOf(blob)] as const;
+        }),
+      );
+      edit("history.motion", (tl) => {
+        let out = tl;
+        for (const [id, focus] of found) out = setMotion(out, new Set([id]), { pattern: "zoom_in", focus }, project.assets, options) ?? out;
+        return out === tl ? null : out;
+      });
+    } catch {
+      setFindFailed(true);
+    } finally {
+      setFinding(false);
+    }
+  };
 
   return (
     <div className="inspector-field motion-fields">
@@ -140,6 +175,13 @@ export function MotionFields({ clips, locked }: { clips: { clip: Clip; track: Tr
               {t(picking ? "kenBurns.pickCancel" : "kenBurns.pick")}
             </button>
           )}
+          {client?.thumbnail && (
+            <button className="btn small" disabled={locked || finding} title={t("kenBurns.smartHint")} onClick={() => void findMain()}>
+              <ScanEye size={13} />
+              {t(finding ? "kenBurns.smartBusy" : "kenBurns.smart")}
+            </button>
+          )}
+          {findFailed && <span className="error small">{t("kenBurns.smartFailed")}</span>}
           {focus ? (
             <button className="btn link small" disabled={locked} onClick={() => change({ focus: null })}>
               {t("kenBurns.focusAuto")}

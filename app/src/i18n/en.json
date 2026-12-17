@@ -1009,7 +1009,11 @@
     "framesOnPreview": "Frames on the preview",
     "framesOnPreviewDone": "Done with frames",
     "framesOnPreviewHint": "The whole picture with the start and end frames: drag a frame, or its corner to resize",
-    "framesDragHint": "Drag to move; the corner resizes"
+    "framesDragHint": "Drag to move; the corner resizes",
+    "smart": "Find the main thing",
+    "smartBusy": "Looking…",
+    "smartHint": "Find a face or the main object of the picture and move in to it",
+    "smartFailed": "Could not read the picture"
   },
   "inspector": {
     "applyToTrack": "Apply to the whole track",
