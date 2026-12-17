@@ -4,6 +4,8 @@
 // same project again gives the same timeline (ADR 0007).
 
 import type { Clip, Marker, MediaAsset, Project, Scene, Timeline, Track, TrackKind } from "../engine/types";
+import { normalizeFilters } from "./filters";
+import { directorArea, directorCamera, directorMotion } from "./director";
 import { chooseMotion, continueMotion, ensureMoving, isKenBurns, MATCH_CUT_SHARE, seededRandom, type KenBurnsMotion, type MotionContext } from "./kenBurns";
 import { hasVisual, narrationLayout, retimeScenes, type NarrationLayout } from "./storyboard";
 import { pickTransitions, SHORT_POOLS, toClipType } from "./transitions";
@@ -143,8 +145,13 @@ function mainClips(project: Project, scenes: Scene[], slots: Slot[], bookends: B
         previousMotion && sameChapter && plainJoint && scene?.motion.type !== "static" && matchRandom() < MATCH_CUT_SHARE
           ? continueMotion(previousMotion, end - start, asset.width || outW, asset.height || outH, aspect, matchRandom, short)
           : null;
+      const camera = directorCamera(scene);
+      const directed = camera
+        ? directorMotion(camera, end - start, asset.width || outW, asset.height || outH, aspect, seededRandom(`director:${scene?.id ?? clip.id}`), short)
+        : null;
       const motion =
         sceneMotion(scene) ??
+        directed ??
         match ??
         chooseMotion(
           `motion:${scene?.id ?? clip.id}`,
@@ -168,6 +175,8 @@ function mainClips(project: Project, scenes: Scene[], slots: Slot[], bookends: B
     // No fade from or to black at the ends: that is an export option now (ADR 0091).
     if (i === 0 && bookends.intro) clip.transition_in = { type: toClipType("fade"), duration_us: BOOKEND_JOINT_US };
     if (look.length) clip.filters = JSON.parse(JSON.stringify(look)) as Clip["filters"];
+    const area = asset?.kind === "image" ? directorArea(directorCamera(scene) ?? {}) : null;
+    if (area) clip.filters = normalizeFilters([...clip.filters, area]);
     clip.params = { scene_ids: slot.sceneIds };
     return clip;
   });

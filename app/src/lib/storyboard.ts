@@ -405,6 +405,8 @@ interface DescribedScene {
   image_prompt: string;
   shot_type: string;
   motion: string;
+  /** The AI director's camera (ADR 0119), only where the words point at a detail. */
+  camera?: Record<string, unknown> | null;
 }
 
 const failure = (job: Job) => (job.status === "cancelled" ? "cancelled" : (job.error ?? "failed"));
@@ -431,7 +433,7 @@ export function applyDescribeJob(project: Project, job: Job): Project | null {
         entities: r.entities ?? [],
         image_prompt: r.image_prompt,
         shot_type: asShot(r.shot_type),
-        motion: { type: asMotion(r.motion), params: {} },
+        motion: { type: asMotion(r.motion), params: r.camera ? { director: r.camera } : {} },
         describe_job_id: null,
         describe_error: null,
       };

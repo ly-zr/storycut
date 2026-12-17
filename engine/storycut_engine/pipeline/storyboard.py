@@ -22,6 +22,46 @@ from .writing import Topic, language_name, messages, topic_block
 
 SHOT_TYPES = ("archive_photo", "painting", "footage", "map", "generated", "graphic")
 MOTIONS = ("ken_burns", "parallax", "static")
+# Camera directions of the AI director (ADR 0119), given only where the words point at a detail.
+CAMERA_MOVES = (
+    "zoom_in",
+    "zoom_out",
+    "pan_left",
+    "pan_right",
+    "pan_up",
+    "pan_down",
+    "diagonal",
+    "pan_zoom",
+)
+CAMERA_FOCUS = (
+    "center",
+    "left",
+    "right",
+    "top",
+    "bottom",
+    "top_left",
+    "top_right",
+    "bottom_left",
+    "bottom_right",
+)
+
+
+def clean_camera(value: Any) -> dict[str, Any] | None:
+    """The director's camera for a scene, or None when it gave none (the usual automatic motion)."""
+    if not isinstance(value, dict):
+        return None
+    word = lambda v: _clean_text(v).lower().replace(" ", "_").replace("-", "_")  # noqa: E731
+    move, focus = word(value.get("move")), word(value.get("focus"))
+    out: dict[str, Any] = {}
+    if move in CAMERA_MOVES:
+        out["move"] = move
+    if focus in CAMERA_FOCUS:
+        out["focus"] = focus
+    if value.get("highlight") is True and "focus" in out:
+        out["highlight"] = True
+    return out or None
+
+
 MAX_SCENES_PER_JOB = 40
 MAX_QUERIES = 4
 MAX_ENTITIES = 3
@@ -63,6 +103,12 @@ class SceneVisual(BaseModel):
     image_prompt: str = ""
     shot_type: str = "archive_photo"
     motion: str = "ken_burns"
+    camera: dict[str, Any] | None = None
+
+    @field_validator("camera", mode="before")
+    @classmethod
+    def _camera(cls, value: Any) -> dict[str, Any] | None:
+        return clean_camera(value)
 
     @field_validator("visual_description", "image_prompt", mode="before")
     @classmethod

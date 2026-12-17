@@ -12,6 +12,7 @@ describe("storyboard answer", () => {
         motion: "zoom",
       }),
     ).toEqual({
+      camera: null,
       visual_description: "Стены города",
       search_queries: ["Walls", "a", "b", "c"],
       entities: ["Julius Caesar", "Rome", "Senate"],

@@ -29,6 +29,14 @@ For every scene give:
   in front of a distant background (a figure before buildings, a street, a landscape with a
   foreground, a battle scene) — about one scene in three; "ken_burns" for other photos and
   paintings (flat documents, portraits on a plain backdrop); "static" for maps and graphics.
+- "camera": ONLY when the narration points at one particular detail of the picture (a face,
+  a signature, a part of a map, one figure in a crowd) or the story clearly calls for a
+  direction (moving forward, looking up at something tall) — at most one scene in five; in
+  every other scene leave it out, the motion is then chosen automatically. Give
+  {"move": one of zoom_in, zoom_out, pan_left, pan_right, pan_up, pan_down, diagonal,
+  pan_zoom; "focus": where the detail is likely to be in such a picture — center, left,
+  right, top, bottom, top_left, top_right, bottom_left, bottom_right; "highlight": true only
+  when the rest of the frame should darken to point at the detail (rare)}.
 
 Vary the shots: alternate wide views, people, objects and documents, and do not repeat the
 same picture in neighbouring scenes. Show things of the right era, without anachronisms.
@@ -36,4 +44,5 @@ same picture in neighbouring scenes. Show things of the right era, without anach
 Answer in JSON with exactly {{count}} scenes, in the same order:
 {"scenes": [{"n": 1, "visual_description": "...", "search_queries": ["...", "..."],
              "entities": ["..."], "image_prompt": "...", "shot_type": "painting",
-             "motion": "ken_burns"}]}
+             "motion": "ken_burns"}, {"n": 2, "...": "...",
+             "camera": {"move": "zoom_in", "focus": "top_left"}}]}
