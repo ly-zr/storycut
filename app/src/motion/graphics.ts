@@ -17,6 +17,7 @@ import { timelineEvents, yearCounter, yearsLater } from "./templates/dates";
 import { bulletList, versus } from "./templates/lists";
 import { mapBorders, mapPlaces, mapRegion, mapRoute, mapZoom } from "./templates/maps";
 import { insertTemplates } from "./templates/inserts";
+import { insertTemplates2 } from "./templates/inserts2";
 import { causeEffect, familyTree, hierarchy } from "./templates/schemes";
 import { bigDate, chapterTitle, keyTerm, lowerThird, placeCaption, quote } from "./templates/text";
 import { analytic } from "./themes/analytic";
@@ -60,6 +61,7 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
     mapRoute,
     battleScheme,
     ...insertTemplates,
+    ...insertTemplates2,
     ...atmosphereTemplates,
   ].map((tpl) => [tpl.id, tpl]),
 );
