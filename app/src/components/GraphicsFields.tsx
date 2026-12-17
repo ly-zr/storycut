@@ -3,6 +3,9 @@ import { useTranslation } from "react-i18next";
 import type { Clip, MediaAsset } from "../engine/types";
 import { clipsAt } from "../lib/compositor";
 import { setGraphicParams } from "../motion/edit";
+import { nextVariant, replaceGraphic, replacementsFor } from "../motion/replace";
+import { remove } from "../lib/edit";
+import type { Language, Timeline } from "../engine/types";
 import { loadMaps, paramsOf, sceneOf, TEMPLATES, themeOf } from "../motion/graphics";
 import { mapData, unknownLines } from "../motion/map/data";
 import { unknownStops } from "../motion/map/route";
@@ -299,6 +302,7 @@ export function GraphicsFields({ clip, locked }: { clip: Clip; locked: boolean }
   return (
     <>
       <div className="small">{t(`motion.templates.${tpl.id}`)}</div>
+      {!tpl.atmosphere && <InsertReplace clip={clip} locked={locked} />}
       {tpl.params.map((spec) =>
         spec.kind === "point" || spec.kind === "area" ? (
           <PositionField key={`${clip.id}:${spec.key}`} clip={clip} spec={spec} value={values[spec.key] ?? ""} locked={locked} />
@@ -316,5 +320,98 @@ export function GraphicsFields({ clip, locked }: { clip: Clip; locked: boolean }
       {historic && <BordersState clip={clip} />}
       {tpl.category === "maps" && <span className="faint small">{t(historic ? "motion.mapHintHistoric" : "motion.mapHint")}</span>}
     </>
+  );
+}
+
+/** The clip's kind and values as they were before the first replacement tried here. */
+interface Origin {
+  clipId: string;
+  templateId: string;
+  params: Clip["params"];
+}
+
+/** Restores a graphics clip to the kind and values it had. */
+function restore(timeline: Timeline, origin: Origin): Timeline | null {
+  let found = false;
+  const tracks = timeline.tracks.map((tr) =>
+    tr.locked || tr.kind !== "graphics"
+      ? tr
+      : {
+          ...tr,
+          clips: tr.clips.map((c) => {
+            if (c.id !== origin.clipId) return c;
+            found = true;
+            return { ...c, template_id: origin.templateId, params: origin.params };
+          }),
+        },
+  );
+  return found ? { ...timeline, tracks } : null;
+}
+
+/**
+ * Replacing an insert (ADR 0120): another kind that fits this place (its texts carry over),
+ * another variant of the same kind, back to what it was, or remove. Each choice is one undo
+ * step and shows at once in the preview.
+ */
+function InsertReplace({ clip, locked }: { clip: Clip; locked: boolean }) {
+  const { t } = useTranslation();
+  const edit = useProject((s) => s.edit);
+  const lang = (useProject((s) => s.project?.language) ?? "en") as Language;
+  const [origin, setOrigin] = useState<Origin | null>(null);
+  const kept = origin?.clipId === clip.id ? origin : null;
+  const values = clip.params ?? {};
+  const options = replacementsFor(clip.template_id ?? "", values, lang);
+  const variant = nextVariant(clip.template_id ?? "", values, lang);
+  const remember = () => {
+    if (!kept) setOrigin({ clipId: clip.id, templateId: clip.template_id ?? "", params: clip.params });
+  };
+  const replace = (id: string) => {
+    if (!id) return;
+    remember();
+    edit("history.graphicReplace", (tl) => replaceGraphic(tl, clip.id, id, lang));
+  };
+  const other = () => {
+    if (!variant) return;
+    remember();
+    if ("patch" in variant) edit("history.graphicVariant", (tl) => setGraphicParams(tl, clip.id, variant.patch));
+    else edit("history.graphicVariant", (tl) => replaceGraphic(tl, clip.id, variant.templateId, lang));
+  };
+  const changed = !!kept && (kept.templateId !== clip.template_id || kept.params !== clip.params);
+  return (
+    <div className="inspector-field">
+      <label className="inspector-field">
+        <span className="faint small">{t("motion.replace.label")}</span>
+        <select className="select small" value="" disabled={locked || !options.length} onChange={(e) => replace(e.currentTarget.value)}>
+          <option value="">{t("motion.replace.choose")}</option>
+          {options.map((o) => (
+            <option key={o.id} value={o.id}>
+              {t(`motion.templates.${o.id}`)}
+              {o.carried ? ` · ${t("motion.replace.carried", { count: o.carried })}` : ""}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="row" style={{ flexWrap: "wrap" }}>
+        <button type="button" className="btn small" disabled={locked || !variant} onClick={other} title={t("motion.replace.variantHint")}>
+          {t("motion.replace.variant")}
+        </button>
+        {changed && (
+          <button
+            type="button"
+            className="btn small"
+            disabled={locked}
+            onClick={() => {
+              if (edit("history.graphicReplace", (tl) => restore(tl, kept!))) setOrigin(null);
+            }}
+          >
+            {t("motion.replace.back", { name: t(`motion.templates.${kept!.templateId}`) })}
+          </button>
+        )}
+        <button type="button" className="btn small" disabled={locked} onClick={() => edit("history.graphicRemove", (tl) => remove(tl, new Set([clip.id]), false))}>
+          {t("motion.replace.remove")}
+        </button>
+      </div>
+      <span className="faint small">{t("motion.replace.hint")}</span>
+    </div>
   );
 }

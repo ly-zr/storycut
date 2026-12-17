@@ -331,7 +331,10 @@
     "solo": "Track solo",
     "cinemagraph": "Animated photo",
     "cinemagraphOff": "Remove photo animation",
-    "area": "Area"
+    "area": "Area",
+    "graphicReplace": "Replace insert",
+    "graphicVariant": "Another insert variant",
+    "graphicRemove": "Remove insert"
   },
   "settings": {
     "title": "Settings",
@@ -1746,7 +1749,18 @@
     "atmosphereAddHint": "Add over the scene at the playhead, on the \"Atmosphere (picture)\" track",
     "pictureNone": "— no picture —",
     "pictureFromClip": "Take from the clip under it",
-    "pictureMissing": "The picture is not in the project any more"
+    "pictureMissing": "The picture is not in the project any more",
+    "replace": {
+      "label": "Replace with…",
+      "choose": "Choose an insert",
+      "carried_one": "{{count}} value carries over",
+      "carried_other": "{{count}} values carry over",
+      "variant": "Another variant",
+      "variantHint": "The same kind of insert in another style or animation",
+      "back": "Back to: {{name}}",
+      "remove": "Remove insert",
+      "hint": "Texts and data move into the new insert; the change shows in the preview at once, Ctrl+Z undoes it."
+    }
   },
   "ambience": {
     "title": "Ambience",
