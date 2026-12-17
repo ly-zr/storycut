@@ -1484,7 +1484,10 @@
       "atmo_smoke": "Smoke",
       "atmo_glints": "Light leaks",
       "atmo_fog": "Fog",
-      "atmo_snow": "Snow"
+      "atmo_snow": "Snow",
+      "globe_place": "Globe and place",
+      "portrait_quote": "Quote with portrait",
+      "battle_front": "Battle front"
     },
     "params": {
       "heading": "Heading",
@@ -1553,7 +1556,11 @@
       "view": "Map view",
       "highlight": "Highlight",
       "tilt": "Tilt",
-      "amount": "Amount"
+      "amount": "Amount",
+      "coords": "Coordinates (lat lon)",
+      "side_a": "First side",
+      "side_b": "Second side",
+      "winner": "Who wins"
     },
     "addHint": "Add to the \"Text and graphics\" track at the playhead",
     "libraryHint": "Click a template to put it at the playhead. Edit its texts in the inspector; length and fades work as for any clip.",

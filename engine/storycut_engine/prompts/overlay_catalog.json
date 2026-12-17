@@ -1,5 +1,5 @@
 {
-  "kinds": ["date", "quote", "number", "comparison", "list", "term", "person", "place", "route", "kinship", "cause", "steps", "versus", "chapter", "document", "headline", "dossier", "artifact", "phrase", "countdown", "era", "share"],
+  "kinds": ["date", "quote", "number", "comparison", "list", "term", "person", "place", "route", "kinship", "cause", "steps", "versus", "chapter", "document", "headline", "dossier", "artifact", "phrase", "countdown", "era", "share", "battle"],
   "templates": [
     {"id": "big_date", "kind": "date", "use": "an important date of an event", "params": {"date": "the date as said (29 May 1453, 1812)", "caption": "what happened, up to 8 words"}},
     {"id": "years_later", "kind": "date", "use": "a jump in time (years later, a century before)", "params": {"text": "the jump as said, e.g. Twenty years later", "caption": "the year it leads to, if known"}},
@@ -21,6 +21,9 @@
     {"id": "people_field", "kind": "share", "use": "how many people out of a group (survivors, soldiers, citizens), as a field of figures", "params": {"title": "a short title", "total": "the group size, scaled to at most 100", "part": "how many of them stand out, on the same scale", "caption": "what it means, up to 12 words"}},
     {"id": "chronicle", "kind": "list", "use": "the narrator lists several events in a row quickly", "params": {"events": "two to six events in order, one a line: \"date — event in up to 6 words\""}},
     {"id": "fill_vessel", "kind": "share", "use": "a share or a per cent of something (grain, gold, land, population)", "params": {"value": "the share (70%, 3 of 4)", "caption": "a share of what, up to 10 words"}},
+    {"id": "globe_place", "kind": "place", "use": "the story moves to a faraway place; the globe turns to it and its name is typed", "params": {"place": "the place as said", "date": "the time of the events, if known", "coords": "latitude and longitude of the place, \"41.9 12.5\""}},
+    {"id": "portrait_quote", "kind": "quote", "use": "famous words of a well-known person, shown with a portrait medallion", "params": {"quote": "the quotation, up to 25 words", "author": "who said it", "years": "years of life, if known"}},
+    {"id": "battle_front", "kind": "battle", "use": "a battle between two sides told as it unfolds", "params": {"title": "the battle and year", "side_a": "the first side", "side_b": "the second side", "winner": "the side that wins, as written, or empty if not said"}},
     {"id": "key_term", "kind": "term", "use": "a term or a foreign word the viewer may not know", "params": {"term": "the term", "definition": "one short sentence"}},
     {"id": "lower_third", "kind": "person", "use": "a person named for the first time", "params": {"name": "the full name", "role": "who they are, up to 8 words"}},
     {"id": "place_caption", "kind": "place", "use": "a place where the action now happens", "params": {"place": "the place name", "year": "the year, if known"}},
