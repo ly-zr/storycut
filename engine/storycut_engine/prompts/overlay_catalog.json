@@ -1,5 +1,5 @@
 {
-  "kinds": ["date", "quote", "number", "comparison", "list", "term", "person", "place", "route", "kinship", "cause", "steps", "versus", "chapter", "document", "headline", "dossier", "artifact", "phrase", "countdown", "era", "share", "battle"],
+  "kinds": ["date", "quote", "number", "comparison", "list", "term", "person", "place", "route", "kinship", "cause", "steps", "versus", "chapter", "document", "headline", "dossier", "artifact", "phrase", "countdown", "era", "share", "battle", "detail", "change"],
   "templates": [
     {"id": "big_date", "kind": "date", "use": "an important date of an event", "params": {"date": "the date as said (29 May 1453, 1812)", "caption": "what happened, up to 8 words"}},
     {"id": "years_later", "kind": "date", "use": "a jump in time (years later, a century before)", "params": {"text": "the jump as said, e.g. Twenty years later", "caption": "the year it leads to, if known"}},
@@ -24,6 +24,9 @@
     {"id": "globe_place", "kind": "place", "use": "the story moves to a faraway place; the globe turns to it and its name is typed", "params": {"place": "the place as said", "date": "the time of the events, if known", "coords": "latitude and longitude of the place, \"41.9 12.5\""}},
     {"id": "portrait_quote", "kind": "quote", "use": "famous words of a well-known person, shown with a portrait medallion", "params": {"quote": "the quotation, up to 25 words", "author": "who said it", "years": "years of life, if known"}},
     {"id": "battle_front", "kind": "battle", "use": "a battle between two sides told as it unfolds", "params": {"title": "the battle and year", "side_a": "the first side", "side_b": "the second side", "winner": "the side that wins, as written, or empty if not said"}},
+    {"id": "picture_magnifier", "kind": "detail", "use": "the narrator points to a small detail of the picture on screen (a seal, a signature, a face in the crowd)", "params": {"point": "where the detail is on the picture, \"x y\" in per cent of the frame, or \"50 50\" if unknown", "label": "what the detail is, up to 6 words", "power": "how much to enlarge, 2 to 5"}},
+    {"id": "then_now", "kind": "change", "use": "a place then and now: how it looked before and today", "params": {"then_label": "when the old picture is from (1900)", "now_label": "the second time, e.g. Today"}},
+    {"id": "portrait_alive", "kind": "person", "use": "a key person of the story is named for the first time and their portrait is on screen", "params": {"author": "the person's full name", "years": "years of life, if known"}},
     {"id": "key_term", "kind": "term", "use": "a term or a foreign word the viewer may not know", "params": {"term": "the term", "definition": "one short sentence"}},
     {"id": "lower_third", "kind": "person", "use": "a person named for the first time", "params": {"name": "the full name", "role": "who they are, up to 8 words"}},
     {"id": "place_caption", "kind": "place", "use": "a place where the action now happens", "params": {"place": "the place name", "year": "the year, if known"}},

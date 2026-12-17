@@ -11,6 +11,7 @@ import { clipEnd, clipsAt, Compositor, sourceTime, type FrameSource } from "../l
 import { LutCache } from "../lib/filters";
 import { GlCompositor, type PictureCompositor } from "../lib/glCompositor";
 import { drawSubtitles, hasSubtitles, loadSubtitleFonts } from "../lib/subtitles";
+import { onPicturesChange } from "../motion/pictures";
 import { drawGraphics, graphicClips, hasGraphics, loadMaps, loadThemeFonts, themeOf, usesMaps } from "../motion/graphics";
 import { onBordersChange } from "../motion/map/history";
 import { formatTimecode } from "../lib/time";
@@ -244,6 +245,15 @@ function Player({ inline, vertical }: { inline: boolean; vertical: boolean }) {
   useEffect(
     () =>
       onBordersChange(() => {
+        if (!usePlayhead.getState().playing) draw(clock.current);
+      }),
+    [draw],
+  );
+
+  // So do the pictures of graphics clips (ADR 0110).
+  useEffect(
+    () =>
+      onPicturesChange(() => {
         if (!usePlayhead.getState().playing) draw(clock.current);
       }),
     [draw],

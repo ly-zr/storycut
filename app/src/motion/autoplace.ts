@@ -6,7 +6,7 @@
 // dates go first. Items of a list, and places and routes of a map, appear when the narrator names them. A placed suggestion stays marked until the user accepts it
 // (or edits its texts); placing again replaces only the suggestions not accepted.
 
-import type { Clip, Project, Scene, Timeline } from "../engine/types";
+import type { Clip, MediaAsset, Project, Scene, Timeline } from "../engine/types";
 import { narrationStartUs } from "../lib/assembly";
 import { clipEnd } from "../lib/compositor";
 import { finish, remove } from "../lib/edit";
@@ -255,6 +255,35 @@ export interface Placement {
 }
 
 /**
+ * Pictures of the main video under an insert placed at `from` (ADR 0110): the image of the clip
+ * there, then the images of the clips that follow within the insert.
+ */
+export function picturesUnder(project: Project, timeline: Timeline, from: number, to: number): string[] {
+  const main = timeline.tracks.find((t) => t.kind === "main_video");
+  if (!main) return [];
+  const out: string[] = [];
+  for (const clip of main.clips) {
+    if (clipEnd(clip) <= from || clip.start_us >= to) continue;
+    const asset = project.assets[clip.asset_id ?? ""] as MediaAsset | undefined;
+    if (asset?.kind === "image" && asset.path && !out.includes(asset.path)) out.push(asset.path);
+  }
+  return out;
+}
+
+/** Fills the empty picture parameters from the pictures under the insert; false when it lacks one. */
+export function fillPictures(templateId: string, params: Record<string, string>, pictures: readonly string[]): boolean {
+  const keys = (TEMPLATES[templateId]?.params ?? []).filter((p) => p.kind === "picture").map((p) => p.key);
+  let i = 0;
+  for (const key of keys) {
+    if (params[key]?.trim()) continue;
+    const next = pictures[i++];
+    if (!next) return false;
+    params[key] = next;
+  }
+  return true;
+}
+
+/**
  * Lays the scenes' suggestions on the graphics track; the earlier suggestions not accepted
  * are replaced. Null when the track is missing or locked.
  */
@@ -290,6 +319,11 @@ export function placeSuggestions(project: Project, timeline: Timeline, newId: ()
       continue;
     }
     const params = found;
+    // An insert drawn over a picture takes the scene's own picture; without one it is left out.
+    if (!fillPictures(tpl.id, params, picturesUnder(project, current, from, to))) {
+      skipped++;
+      continue;
+    }
     if (TIMED_LIST_TEMPLATES.has(tpl.id) && !params.times) params.times = listTimes(params.items ?? "", c.words, from);
     if (TIMED_MAP_TEMPLATES.has(tpl.id) && !params.times) params.times = namedTimes(mapNames(tpl.id, params), c.words, from);
     if (TILTABLE_MAPS.has(tpl.id) && !c.suggestion.params.view) params.view = nextMapView(graphicsTrack(current)!.clips, from);

@@ -19,6 +19,8 @@ import { mapBorders, mapPlaces, mapRegion, mapRoute, mapZoom } from "./templates
 import { insertTemplates } from "./templates/inserts";
 import { insertTemplates2 } from "./templates/inserts2";
 import { insertTemplates3 } from "./templates/inserts3";
+import { insertTemplates4 } from "./templates/inserts4";
+import { settlePictures } from "./pictures";
 import { causeEffect, familyTree, hierarchy } from "./templates/schemes";
 import { bigDate, chapterTitle, keyTerm, lowerThird, placeCaption, quote } from "./templates/text";
 import { analytic } from "./themes/analytic";
@@ -64,6 +66,7 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
     ...insertTemplates,
     ...insertTemplates2,
     ...insertTemplates3,
+    ...insertTemplates4,
     ...atmosphereTemplates,
   ].map((tpl) => [tpl.id, tpl]),
 );
@@ -395,6 +398,18 @@ export function loadThemeFonts(theme: Theme): Promise<void> {
   return loading;
 }
 
+/** Library pictures the clips' templates draw (ADR 0110). */
+export function picturesOf(clips: readonly Clip[]): string[] {
+  const out: string[] = [];
+  for (const clip of clips) {
+    const tpl = TEMPLATES[clip.template_id ?? ""];
+    if (!tpl) continue;
+    const values = paramsOf(clip);
+    for (const spec of tpl.params) if (spec.kind === "picture" && values[spec.key]?.trim()) out.push(values[spec.key]!.trim());
+  }
+  return out;
+}
+
 /** Clips whose template draws a map (they need the map data). */
 export const usesMaps = (clips: readonly Clip[]): boolean => clips.some((c) => TEMPLATES[c.template_id ?? ""]?.category === "maps");
 
@@ -415,7 +430,8 @@ export function loadMaps(): Promise<void> {
  */
 export async function loadGraphicsAssets(theme: Theme, clips: readonly Clip[], lang: string): Promise<void> {
   const maps = usesMaps(clips);
-  await Promise.all([loadThemeFonts(theme), maps ? loadMaps() : null]);
+  const [, , failedPictures] = await Promise.all([loadThemeFonts(theme), maps ? loadMaps() : null, settlePictures(picturesOf(clips))]);
+  if (failedPictures.length) throw new Error(`A picture of a graphics clip did not load: ${failedPictures[0]}`);
   if (maps && !mapData()) throw new Error("The map data did not load");
   if (!maps) return;
   // Maps with a date need their historical borders: the scenes ask for them (again, after a

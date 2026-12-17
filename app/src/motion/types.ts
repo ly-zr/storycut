@@ -283,7 +283,7 @@ export type TemplateCategory = "dates" | "text" | "maps" | "data" | "schemes" | 
  * ADR 0029); choice one of `options` (the first is the default); range a number in `range` (a
  * slider, ADR 0091).
  */
-export type ParamKind = "text" | "multiline" | "point" | "area" | "place" | "places" | "regions" | "routes" | "battle" | "choice" | "range";
+export type ParamKind = "text" | "multiline" | "point" | "area" | "place" | "places" | "regions" | "routes" | "battle" | "choice" | "range" | "picture";
 
 export interface ParamSpec {
   key: string;

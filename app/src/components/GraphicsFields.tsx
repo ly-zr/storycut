@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import type { Clip } from "../engine/types";
+import type { Clip, MediaAsset } from "../engine/types";
+import { clipsAt } from "../lib/compositor";
 import { setGraphicParams } from "../motion/edit";
 import { loadMaps, paramsOf, sceneOf, TEMPLATES, themeOf } from "../motion/graphics";
 import { mapData, unknownLines } from "../motion/map/data";
@@ -195,6 +196,50 @@ function RangeField({ clip, spec, value, locked }: { clip: Clip; spec: ParamSpec
   );
 }
 
+/** Image assets of the project, for a picture parameter (ADR 0110). */
+function imageAssets(assets: Record<string, unknown>): MediaAsset[] {
+  return Object.values(assets).filter((a): a is MediaAsset => (a as MediaAsset | null)?.kind === "image" && !!(a as MediaAsset).path);
+}
+
+const fileName = (path: string): string => path.split(/[\\/]/).pop() ?? path;
+
+/** A picture of the media library; also "take it from the clip under the insert". */
+function PictureField({ clip, spec, value, locked }: { clip: Clip; spec: ParamSpec; value: string; locked: boolean }) {
+  const { t } = useTranslation();
+  const edit = useProject((s) => s.edit);
+  const assets = useProject((s) => s.project?.assets);
+  const tracks = useProject((s) => s.project?.timeline.tracks);
+  const images = imageAssets(assets ?? {});
+  const set = (next: string) => {
+    if (next !== value) edit("history.graphicText", (tl) => setGraphicParams(tl, clip.id, { [spec.key]: next }));
+  };
+  const main = tracks?.find((tr) => tr.kind === "main_video");
+  const under = main ? clipsAt(main.clips, clip.start_us + 1).map((c) => (assets ?? {})[c.asset_id ?? ""] as MediaAsset | undefined).find((a) => a?.kind === "image") : undefined;
+  const missing = !!value && !images.some((a) => a.path === value);
+  const hint = t(`motion.paramHints.${spec.key}`, { defaultValue: "" });
+  return (
+    <label className="inspector-field">
+      <span className="faint small">{t(`motion.params.${spec.key}`)}</span>
+      {hint && <span className="faint small">{hint}</span>}
+      <select className="select small" value={value} disabled={locked} onChange={(e) => set(e.currentTarget.value)}>
+        <option value="">{t("motion.pictureNone")}</option>
+        {missing && <option value={value}>{fileName(value)}</option>}
+        {images.map((a) => (
+          <option key={a.id} value={a.path}>
+            {fileName(a.path)}
+          </option>
+        ))}
+      </select>
+      {under && under.path !== value && (
+        <button type="button" className="btn small" disabled={locked} onClick={() => set(under.path)}>
+          {t("motion.pictureFromClip")}
+        </button>
+      )}
+      {missing && <span className="faint small">{t("motion.pictureMissing")}</span>}
+    </label>
+  );
+}
+
 const POSITION_KEYS = ["x", "y", "w", "h"] as const;
 
 /**
@@ -259,6 +304,8 @@ export function GraphicsFields({ clip, locked }: { clip: Clip; locked: boolean }
           <PositionField key={`${clip.id}:${spec.key}`} clip={clip} spec={spec} value={values[spec.key] ?? ""} locked={locked} />
         ) : spec.kind === "range" ? (
           <RangeField key={`${clip.id}:${spec.key}`} clip={clip} spec={spec} value={values[spec.key] ?? ""} locked={locked} />
+        ) : spec.kind === "picture" ? (
+          <PictureField key={`${clip.id}:${spec.key}`} clip={clip} spec={spec} value={values[spec.key] ?? ""} locked={locked} />
         ) : spec.kind === "choice" ? (
           <ChoiceField key={`${clip.id}:${spec.key}`} clip={clip} spec={spec} value={values[spec.key] ?? ""} locked={locked} />
         ) : (

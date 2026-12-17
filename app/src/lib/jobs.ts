@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import type { AutoStress, Job } from "../engine/types";
 import { setBordersSource, type BordersSnapshot } from "../motion/map/history";
+import { setPictureSource } from "../motion/pictures";
 import { requireClient, useEngine } from "../state/engineStore";
 import { useProject } from "../state/projectStore";
 import { autoStressOn, uncheckedWords, withStressAnswer } from "./stress";
@@ -71,9 +72,12 @@ export function useBordersSource(): void {
   useEffect(() => {
     if (!client?.readMedia || !directory) {
       setBordersSource(null);
+      setPictureSource(null);
       return;
     }
     const readMedia = client.readMedia.bind(client);
+    // Pictures inside graphics clips (ADR 0110) come from the same project files.
+    setPictureSource((path) => readMedia(directory, path));
     const read = async (path: string): Promise<BordersSnapshot> => JSON.parse(await (await readMedia(directory, path)).text()) as BordersSnapshot;
     setBordersSource(async (req) => {
       try {

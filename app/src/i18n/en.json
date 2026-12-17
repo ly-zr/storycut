@@ -1487,7 +1487,10 @@
       "atmo_snow": "Snow",
       "globe_place": "Globe and place",
       "portrait_quote": "Quote with portrait",
-      "battle_front": "Battle front"
+      "battle_front": "Battle front",
+      "picture_magnifier": "Magnifier on a picture",
+      "then_now": "Then and now",
+      "portrait_alive": "Portrait comes alive"
     },
     "params": {
       "heading": "Heading",
@@ -1560,7 +1563,12 @@
       "coords": "Coordinates (lat lon)",
       "side_a": "First side",
       "side_b": "Second side",
-      "winner": "Who wins"
+      "winner": "Who wins",
+      "picture": "Picture",
+      "picture_now": "Picture today",
+      "then_label": "Caption: then",
+      "now_label": "Caption: now",
+      "power": "Magnification"
     },
     "addHint": "Add to the \"Text and graphics\" track at the playhead",
     "libraryHint": "Click a template to put it at the playhead. Edit its texts in the inspector; length and fades work as for any clip.",
@@ -1604,7 +1612,8 @@
       "points_b": "One point a line",
       "tilt": "0 is seen from above, 50 the usual tilt, 100 steep.",
       "highlight": "Outline is for a country, region, state or island; a place without an outline gets a circle.",
-      "amount": "How thick the layer is: 10 — barely there, 100 — dense."
+      "amount": "How thick the layer is: 10 — barely there, 100 — dense.",
+      "picture": "A picture from the project's media library. Empty: a toned placeholder."
     },
     "position": {
       "x": "Left, %",
@@ -1713,7 +1722,10 @@
       "deleteOne": "Delete"
     },
     "atmosphereHint": "Drawn over the picture by StoryCut itself, as a seamless loop. A card adds the layer over the scene under the playhead on the “Atmosphere (picture)” track, under the other graphics; stretch or move it like any clip.",
-    "atmosphereAddHint": "Add over the scene at the playhead, on the \"Atmosphere (picture)\" track"
+    "atmosphereAddHint": "Add over the scene at the playhead, on the \"Atmosphere (picture)\" track",
+    "pictureNone": "— no picture —",
+    "pictureFromClip": "Take from the clip under it",
+    "pictureMissing": "The picture is not in the project any more"
   },
   "ambience": {
     "title": "Ambience",
