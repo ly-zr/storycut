@@ -85,6 +85,17 @@ export function pictureSize(clip: Clip, track: Track, assets: Project["assets"],
   return asset ? size(asset, resolution) : null;
 }
 
+/** The viewpoint whose window is `rect` (picture pixels): the inverse of `viewRect`. */
+export function rectToView(rect: { x: number; y: number; w: number }, srcW: number, srcH: number, outAspect: number): Viewpoint {
+  const coverW = srcW / srcH > outAspect ? srcH * outAspect : srcW;
+  const w = Math.min(coverW, Math.max(1, rect.w));
+  const h = w / outAspect;
+  const x = Math.min(srcW - w, Math.max(0, rect.x));
+  const y = Math.min(srcH - h, Math.max(0, rect.y));
+  const round = (v: number) => Math.round(v * 1000) / 1000;
+  return { zoom: round(Math.min(4, coverW / w)), cx: round((x + w / 2) / srcW), cy: round((y + h / 2) / srcH) };
+}
+
 /**
  * The point of the picture under a spot of the frame: `u`, `v` (0..1 of the frame) seen through
  * the motion's window at `t` (0..1 of the clip). Without a motion the whole picture is shown.

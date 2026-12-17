@@ -123,3 +123,15 @@ describe("pointOnPicture", () => {
     expect(pointOnPicture(null, 0, 1600, 900, 16 / 9, 2, -1)).toEqual({ cx: 1, cy: 0 });
   });
 });
+
+describe("rectToView", () => {
+  it("is the inverse of viewRect", async () => {
+    const { rectToView } = await import("./motionEdit");
+    const { viewRect } = await import("./kenBurns");
+    const view = { zoom: 1.5, cx: 0.4, cy: 0.6 };
+    const back = rectToView(viewRect(view, 2000, 1500, 16 / 9), 2000, 1500, 16 / 9);
+    expect(back.zoom).toBeCloseTo(1.5, 2);
+    expect(back.cx).toBeCloseTo(0.4, 2);
+    expect(back.cy).toBeCloseTo(0.6, 2);
+  });
+});

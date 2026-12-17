@@ -1,4 +1,4 @@
-import { Crosshair, Focus, Shuffle } from "lucide-react";
+import { Crosshair, Focus, Frame, Shuffle } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Clip, Track } from "../engine/types";
 import { isShortProject } from "../lib/frame";
@@ -17,6 +17,8 @@ export function MotionFields({ clips, locked }: { clips: { clip: Clip; track: Tr
   const edit = useProject((s) => s.edit);
   const picking = useEditor((s) => s.pickingFocus);
   const setPicking = useEditor((s) => s.setPickingFocus);
+  const framing = useEditor((s) => s.editingFrames);
+  const setFraming = useEditor((s) => s.setEditingFrames);
   const pictures = clips.filter((c) => hasEditableMotion(c.clip, c.track, project.assets));
   if (!pictures.length) return null;
   const ids = new Set(pictures.map((c) => c.clip.id));
@@ -167,6 +169,10 @@ export function MotionFields({ clips, locked }: { clips: { clip: Clip; track: Tr
       {single && (
         <details className="motion-frames">
           <summary className="small">{t("kenBurns.frames")}</summary>
+          <button className={`btn small${framing ? " active" : ""}`} disabled={locked} title={t("kenBurns.framesOnPreviewHint")} onClick={() => setFraming(!framing)}>
+            <Frame size={13} />
+            {t(framing ? "kenBurns.framesOnPreviewDone" : "kenBurns.framesOnPreview")}
+          </button>
           {(["from", "to"] as const).map((end) => {
             const view = single[end];
             const set = (patch: Partial<Viewpoint>) => {

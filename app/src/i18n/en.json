@@ -1004,7 +1004,11 @@
     "frames": "Start and end frames",
     "from": "Start: zoom, X, Y",
     "to": "End: zoom, X, Y",
-    "framesHint": "Zoom 100% shows the whole picture; X and Y are the centre of the frame on the picture."
+    "framesHint": "Zoom 100% shows the whole picture; X and Y are the centre of the frame on the picture.",
+    "framesOnPreview": "Frames on the preview",
+    "framesOnPreviewDone": "Done with frames",
+    "framesOnPreviewHint": "The whole picture with the start and end frames: drag a frame, or its corner to resize",
+    "framesDragHint": "Drag to move; the corner resizes"
   },
   "inspector": {
     "applyToTrack": "Apply to the whole track",

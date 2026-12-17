@@ -30,12 +30,17 @@ interface EditorState {
   /** A click on the preview sets the focus point of the selected picture (roadmap 2026-12-16). */
   pickingFocus: boolean;
   setPickingFocus: (on: boolean) => void;
+  /** The start and end windows of the selected picture's motion shown on the preview. */
+  editingFrames: boolean;
+  setEditingFrames: (on: boolean) => void;
 }
 
 export const useEditor = create<EditorState>((set) => ({
   selected: new Set(),
   pickingFocus: false,
-  setPickingFocus: (on) => set({ pickingFocus: on }),
+  setPickingFocus: (on) => set(on ? { pickingFocus: true, editingFrames: false } : { pickingFocus: false }),
+  editingFrames: false,
+  setEditingFrames: (on) => set(on ? { editingFrames: true, pickingFocus: false } : { editingFrames: false }),
   clipboard: [],
   shuttle: 0,
   select: (ids, mode = "set") =>

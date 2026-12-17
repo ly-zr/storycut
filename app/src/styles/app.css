@@ -236,6 +236,15 @@ body.resizing { user-select: none; cursor: grabbing; }
 .transform-handle.scale { cursor: nwse-resize; }
 .transform-handle.rotate { cursor: grab; }
 .focus-picker { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; outline: 2px dashed var(--accent); outline-offset: -2px; z-index: 1; }
+.frames-editor { position: absolute; inset: 0; background: #000; z-index: 1; }
+.frames-picture { position: absolute; opacity: 0.85; }
+.frames-picture .thumb, .frames-picture img { display: block; width: 100%; height: 100%; object-fit: fill; }
+.frames-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.frames-body { fill: transparent; stroke-width: 2; vector-effect: non-scaling-stroke; cursor: move; }
+.frames-window.from .frames-body, .frames-window.from .frames-handle { stroke: #4ade80; }
+.frames-window.to .frames-body, .frames-window.to .frames-handle { stroke: var(--accent); }
+.frames-handle { fill: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; cursor: nwse-resize; }
+.frames-label { fill: #fff; font-size: 14px; pointer-events: none; paint-order: stroke; stroke: #000; stroke-width: 3px; }
 .focus-dot { fill: none; stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; }
 .exact-preview { position: absolute; inset: 0 0 40px 0; display: flex; flex-direction: column; background: #000; z-index: 2; }
 .exact-preview.collapsed { inset: 0 0 auto 0; background: transparent; }
