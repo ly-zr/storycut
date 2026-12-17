@@ -2356,5 +2356,14 @@
     "notLoaded": "File not loaded",
     "replace": "Replace",
     "retry": "Try again"
+  },
+  "autoParallax": {
+    "title": "2.5D parallax for suitable shots",
+    "hint": "Picks photos and paintings with a clear foreground (the storyboard marks them) and every third other suitable shot. Near layers move more than far ones. Runs on the CPU, one clip at a time; undo it in the clip inspector.",
+    "button_one": "Make parallax ({{count}} clip)",
+    "button_other": "Make parallax ({{count}} clips)",
+    "progress": "Done {{done}} of {{total}}",
+    "stop": "Stop",
+    "report": "Done: {{done}}, failed: {{failed}}"
   }
 }

@@ -4,7 +4,7 @@
 
 import type { Clip, MediaAsset, Project, Timeline } from "../engine/types";
 import { isKenBurns, type KenBurnsMotion, type KenBurnsPattern } from "./kenBurns";
-import { replaceClipAsset } from "./library";
+import { clipScenes, replaceClipAsset } from "./library";
 
 export const PARALLAX_STRENGTHS = ["low", "medium", "high"] as const;
 export type ParallaxStrength = (typeof PARALLAX_STRENGTHS)[number];
@@ -147,4 +147,38 @@ function withClip(timeline: Timeline, clipId: string, change: (clip: Clip) => Cl
       t.clips.some((c) => c.id === clipId) ? { ...t, clips: t.clips.map((c) => (c.id === clipId ? change(c) : c)) } : t,
     ),
   };
+}
+
+/** Shot types a parallax suits: pictures with depth, not maps, graphics or footage. */
+const DEPTH_SHOTS = new Set(["archive_photo", "painting", "generated"]);
+/** Shorter clips hardly show the layers moving. */
+export const AUTO_PARALLAX_MIN_US = 3_000_000;
+/** Of the suitable pictures the storyboard did not mark, every n-th gets a parallax too. */
+export const AUTO_PARALLAX_EVERY = 3;
+
+/**
+ * Picture clips the automatic parallax turns into 2.5D videos, in timeline order: on unlocked
+ * main tracks, long enough, not a parallax or animation yet, showing a photo, painting or
+ * generated picture. Scenes the storyboard marked "parallax" always go; of the rest, every
+ * AUTO_PARALLAX_EVERY-th, so the video is not all layers.
+ */
+export function autoParallaxTargets(project: Project): Clip[] {
+  const out: Clip[] = [];
+  let unmarked = 0;
+  for (const track of project.timeline.tracks) {
+    if (track.kind !== "main_video" || track.locked) continue;
+    for (const clip of [...track.clips].sort((a, b) => a.start_us - b.start_us)) {
+      const asset = clip.asset_id ? (project.assets[clip.asset_id] as MediaAsset | undefined) : undefined;
+      if (asset?.kind !== "image" || parallaxOf(clip) || clip.params?.animate) continue;
+      if ((clip.out_us - clip.in_us) / clip.speed < AUTO_PARALLAX_MIN_US) continue;
+      const scenes = clipScenes(project, clip);
+      if (scenes.some((s) => s.motion?.type === "parallax")) {
+        out.push(clip);
+        continue;
+      }
+      if (!scenes.some((s) => DEPTH_SHOTS.has(s.shot_type))) continue;
+      if (unmarked++ % AUTO_PARALLAX_EVERY === 0) out.push(clip);
+    }
+  }
+  return out;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Clip, MediaAsset, Project, Timeline } from "../engine/types";
-import { applyParallax, parallaxAsset, parallaxOf, parallaxParams, removeParallax } from "./parallax";
+import { applyParallax, autoParallaxTargets, parallaxAsset, parallaxOf, parallaxParams, removeParallax } from "./parallax";
 
 const S = 1_000_000;
 const RES: [number, number] = [1920, 1080];
@@ -122,5 +122,36 @@ describe("parallax", () => {
     const on = applyParallax(timeline(clip()), "c1", video, RES, "low")!;
     expect(removeParallax(on, "c1", { v1: video }, RES)).toBeNull();
     expect(removeParallax(timeline(clip()), "c1", { pic: picture }, RES)).toBeNull();
+  });
+});
+
+describe("autoParallaxTargets", () => {
+  const scene = (id: string, shot: string, motion = "ken_burns") => ({ id, shot_type: shot, motion: { type: motion, params: {} } });
+  const many = (): Project => {
+    const clips = ["a", "b", "c", "d", "e", "f"].map((id, i) => clip({ id, start_us: i * 6 * S, params: { scene_ids: [id] } }));
+    const p = project(clips[0]!);
+    p.timeline.tracks[0]!.clips = clips;
+    (p as unknown as { scenes: unknown[] }).scenes = [
+      scene("a", "painting"),
+      scene("b", "map", "static"),
+      scene("c", "archive_photo"),
+      scene("d", "archive_photo", "parallax"),
+      scene("e", "painting"),
+      scene("f", "graphic"),
+    ];
+    return p;
+  };
+
+  it("takes marked scenes and every third other picture, never maps or graphics", () => {
+    expect(autoParallaxTargets(many()).map((c) => c.id)).toEqual(["a", "d"]);
+  });
+
+  it("skips short clips, locked tracks and clips already made", () => {
+    const p = many();
+    p.timeline.tracks[0]!.clips[3]!.out_us = 2 * S;
+    p.timeline.tracks[0]!.clips[0]!.params = { scene_ids: ["a"], parallax: { source: "pic" } };
+    expect(autoParallaxTargets(p).map((c) => c.id)).toEqual(["c"]);
+    p.timeline.tracks[0]!.locked = true;
+    expect(autoParallaxTargets(p)).toEqual([]);
   });
 });

@@ -25,7 +25,10 @@ For every scene give:
   photography existed prefer painting (paintings, engravings, manuscripts); use footage for
   modern events, nature and cities; use map when the narration is about places, routes,
   borders or battles.
-- "motion": "ken_burns" for photos and paintings, "static" for maps and graphics.
+- "motion": "parallax" for photos, paintings and generated pictures with a clear near subject
+  in front of a distant background (a figure before buildings, a street, a landscape with a
+  foreground, a battle scene) — about one scene in three; "ken_burns" for other photos and
+  paintings (flat documents, portraits on a plain backdrop); "static" for maps and graphics.
 
 Vary the shots: alternate wide views, people, objects and documents, and do not repeat the
 same picture in neighbouring scenes. Show things of the right era, without anachronisms.

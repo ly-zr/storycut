@@ -45,7 +45,7 @@ from .voice import project_folder
 log = logging.getLogger(__name__)
 
 # Bump when the frames change, so clips are made again.
-PARALLAX_VERSION = 1
+PARALLAX_VERSION = 2
 DEPTH_DIR = "cache/depth"
 Pattern = Literal["zoom_in", "zoom_out", "pan_left", "pan_right", "pan_up", "pan_down", "drift"]
 Strength = Literal["low", "medium", "high"]
@@ -120,16 +120,16 @@ def layer_motion(
     s = strength
     if pattern in ("zoom_in", "zoom_out"):
         e = t if pattern == "zoom_in" else 1.0 - t
-        return 1.0 + e * s * (0.03 + 0.05 * nearness), 0.0, 0.0
+        return 1.0 + e * s * (0.03 + 0.08 * nearness), 0.0, 0.0
     if pattern in ("pan_left", "pan_right"):
         # The view travels left: the picture moves right, near things faster.
         sign = 1.0 if pattern == "pan_left" else -1.0
-        return 1.0, sign * (t - 0.5) * s * (0.02 + 0.04 * nearness) * width, 0.0
+        return 1.0, sign * (t - 0.5) * s * (0.02 + 0.06 * nearness) * width, 0.0
     if pattern in ("pan_up", "pan_down"):
         sign = 1.0 if pattern == "pan_up" else -1.0
-        return 1.0, 0.0, sign * (t - 0.5) * s * (0.02 + 0.04 * nearness) * height
+        return 1.0, 0.0, sign * (t - 0.5) * s * (0.02 + 0.06 * nearness) * height
     # drift: a slow push-in, the quietest movement.
-    return 1.0 + t * s * (0.01 + 0.02 * nearness), 0.0, 0.0
+    return 1.0 + t * s * (0.01 + 0.035 * nearness), 0.0, 0.0
 
 
 def source_box(
