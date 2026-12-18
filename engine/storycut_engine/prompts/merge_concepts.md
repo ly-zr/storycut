@@ -10,9 +10,10 @@ Concept B:
 {{concept_b}}
 
 Combine the two concepts into one stronger concept: take the angle and structure that work
-best and the most interesting beats from both. Keep between {{min_chapters}} and
-{{max_chapters}} chapters with 2–5 beats each.
+best, the stronger hook and payoff, and the most interesting beats from both. Use
+{{target_chapters}} chapters (at least {{min_chapters}}, at most {{max_chapters}}); each
+chapter is about {{chapter_minutes}} minutes and has 3–6 concrete beats.
 
 Answer in JSON:
-{"concept": {"title": "...", "logline": "...", "angle": "...",
+{"concept": {"title": "...", "logline": "...", "angle": "...", "hook": "...", "payoff": "...", "stakes": "...", "question": "...", "ring": "...",
              "chapters": [{"title": "...", "beats": ["..."]}]}}

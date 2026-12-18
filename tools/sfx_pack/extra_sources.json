@@ -1,0 +1,4 @@
+{
+  "_comment": "CC0 archives added to the pack besides Freesound (ADR 0091). Each source: url of a zip, source name, page, licence (only CC0 is taken) and files: a glob inside the zip and the kind of sound it gives. Example: Kenney's audio packs (kenney.nl, CC0) — put the current download link of a pack here.",
+  "sources": []
+}

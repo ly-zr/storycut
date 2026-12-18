@@ -4,12 +4,17 @@ import { useTranslation } from "react-i18next";
 import type { Topic } from "../../engine/types";
 import { submitProjectJob, useJob } from "../../lib/jobs";
 import { briefOf, withBrief } from "../../lib/wizard";
-import { useProject } from "../../state/projectStore";
+import { snapshotBefore, useProject } from "../../state/projectStore";
 import { JobLine } from "./JobLine";
+import { readerLanguage, readerTranslation, translateMissing, useReader } from "../../lib/readerTranslation";
 
 export function DirectionStep({ onOpenSettings }: { onOpenSettings: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const project = useProject((s) => s.project)!;
+  // Topics in another language than the interface: their translation shows on hover.
+  const target = readerLanguage(i18n.language);
+  const translateTopics = project.language !== target;
+  const translatingTopics = useReader((s) => !!s.busy["topics"]);
   const update = useProject((s) => s.update);
   const brief = briefOf(project);
   const [query, setQuery] = useState(brief.query ?? "");
@@ -24,6 +29,7 @@ export function DirectionStep({ onOpenSettings }: { onOpenSettings: () => void }
     const q = query.trim() || similar?.title || "";
     if (!q) return;
     try {
+      if (mode === "new" && topics.length) await snapshotBefore("topics");
       const submitted = await submitProjectJob("script.topics", {
         language: project.language,
         query: q,
@@ -77,8 +83,27 @@ export function DirectionStep({ onOpenSettings }: { onOpenSettings: () => void }
           <div className="topic-grid">
             {topics.map((topic, i) => {
               const selected = brief.topic?.title === topic.title;
+              const texts = [topic.title, topic.summary, topic.hook].filter((x) => x.trim());
+              const translated = translateTopics ? texts.map((x) => readerTranslation(project, x, target)) : [];
+              const tooltip = !translateTopics
+                ? undefined
+                : translated.every(Boolean)
+                  ? translated.join("\n\n")
+                  : translatingTopics
+                    ? t("direction.translating")
+                    : undefined;
               return (
-                <div key={`${i}-${topic.title}`} className={`topic-card ${selected ? "selected" : ""}`} onClick={() => choose(topic)}>
+                <div
+                  key={`${i}-${topic.title}`}
+                  className={`topic-card ${selected ? "selected" : ""}`}
+                  title={tooltip}
+                  onMouseEnter={() => {
+                    if (translateTopics && !translated.every(Boolean)) {
+                      void translateMissing("topics", topics.flatMap((x) => [x.title, x.summary, x.hook]), project.language, target);
+                    }
+                  }}
+                  onClick={() => choose(topic)}
+                >
                   <div className="row">
                     <strong className="grow">{topic.title}</strong>
                     {selected && <Check size={16} className="accent" />}

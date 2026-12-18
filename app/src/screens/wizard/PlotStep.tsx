@@ -1,11 +1,15 @@
-import { Check, Combine, Plus, Sparkles, Trash2, Wand2 } from "lucide-react";
+import { Check, Combine, MessageSquareText, Plus, Sparkles, Trash2, Wand2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Concept } from "../../engine/types";
-import { submitProjectJob, useJob } from "../../lib/jobs";
+import { submitProjectJob, useJob, waitForJob } from "../../lib/jobs";
+import { ManualPromptDialog } from "../../components/ManualPromptDialog";
 import { briefOf, narrationOf, withBrief } from "../../lib/wizard";
-import { useProject } from "../../state/projectStore";
+import { snapshotBefore, useProject } from "../../state/projectStore";
 import { JobLine } from "./JobLine";
+import { ReaderButton, ReaderText } from "../../components/ReaderTranslation";
+
+const outlineText = (c: Concept["chapters"][number]) => (c.beats.length ? `${c.title} — ${c.beats.join("; ")}` : c.title);
 
 export function PlotStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => void; onGoTo: (step: "direction") => void }) {
   const { t } = useTranslation();
@@ -15,6 +19,7 @@ export function PlotStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => voi
   const [marked, setMarked] = useState<number[]>([]);
   const [instruction, setInstruction] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [manual, setManual] = useState(false);
   const conceptsJob = useJob(brief.jobs?.concepts);
   const conceptJob = useJob(brief.jobs?.concept);
   const concepts = brief.concepts ?? [];
@@ -37,6 +42,7 @@ export function PlotStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => voi
   const run = async (purpose: "concepts" | "concept", kind: string, params: Record<string, unknown>) => {
     setError(null);
     try {
+      if (purpose === "concepts" && concepts.length) await snapshotBefore("concepts");
       const job = await submitProjectJob(kind, { ...base(), ...params });
       update((p) =>
         withBrief(p, (b) => ({ ...b, jobs: { ...b.jobs, [purpose]: job.id }, errors: { ...b.errors, [purpose]: undefined } })),
@@ -44,6 +50,15 @@ export function PlotStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => voi
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
+  };
+
+  // Manual mode: the concepts prompt goes to the user's own web chat, the answer is pasted back.
+  const insertManual = async (answer: string) => {
+    if (concepts.length) await snapshotBefore("concepts");
+    const job = await submitProjectJob("script.concepts", { ...base(), count: 5, manual_answer: answer });
+    update((p) => withBrief(p, (b) => ({ ...b, jobs: { ...b.jobs, concepts: job.id }, errors: { ...b.errors, concepts: undefined } })));
+    const done = await waitForJob(job.id);
+    if (done.status !== "done") throw new Error(done.error ?? done.status);
   };
 
   const choose = (concept: Concept) => update((p) => withBrief(p, (b) => ({ ...b, concept: structuredClone(concept) })));
@@ -60,6 +75,10 @@ export function PlotStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => voi
           <Sparkles size={15} />
           {concepts.length ? t("plot.regenerate") : t("plot.generate")}
         </button>
+        <button className="btn" disabled={!!brief.jobs?.concepts} onClick={() => setManual(true)} title={t("plot.manualHint")}>
+          <MessageSquareText size={15} />
+          {t("manualScript.button")}
+        </button>
         {marked.length === 2 && (
           <button
             className="btn"
@@ -71,8 +90,24 @@ export function PlotStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => voi
           </button>
         )}
         {concepts.length > 1 && <span className="faint small">{t("plot.mergeHint")}</span>}
+        {concepts.length > 0 && (
+          <ReaderButton
+            section="plot"
+            source={project.language}
+            texts={() => concepts.flatMap((c) => [c.title, c.logline, c.angle, ...c.chapters.map(outlineText)])}
+          />
+        )}
       </div>
       <JobLine job={conceptsJob} error={error ?? brief.errors?.concepts} onOpenSettings={onOpenSettings} />
+      {manual && (
+        <ManualPromptDialog
+          title={t("plot.manualTitle")}
+          hint={t("plot.manualDialogHint")}
+          promptJob={() => submitProjectJob("script.concepts", { ...base(), count: 5, manual: "prompt" })}
+          insert={insertManual}
+          onClose={() => setManual(false)}
+        />
+      )}
 
       <div className="concept-list">
         {concepts.map((concept, i) => {
@@ -87,13 +122,17 @@ export function PlotStep({ onOpenSettings, onGoTo }: { onOpenSettings: () => voi
                   {selected ? t("plot.chosen") : t("plot.choose")}
                 </button>
               </div>
+              <ReaderText section="plot" text={concept.title} />
               <p>{concept.logline}</p>
+              <ReaderText section="plot" text={concept.logline} />
               {concept.angle && <p className="muted">{concept.angle}</p>}
+              {concept.angle && <ReaderText section="plot" text={concept.angle} />}
               <ol className="chapter-outline">
                 {concept.chapters.map((c, j) => (
                   <li key={j}>
                     <span>{c.title}</span>
                     {c.beats.length > 0 && <span className="faint"> — {c.beats.join("; ")}</span>}
+                    <ReaderText section="plot" text={outlineText(c)} />
                   </li>
                 ))}
               </ol>

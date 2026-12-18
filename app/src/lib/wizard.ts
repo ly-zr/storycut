@@ -13,6 +13,17 @@ import type {
   ScriptChapter,
   Topic,
 } from "../engine/types";
+import { applyRenderJob, renderJobIds } from "./exportVideo";
+import { applyYoutubeJob, youtubeJobIds } from "./youtube";
+import { applyAmbienceJob, ambienceJobIds } from "./ambience";
+import { applyFactsJob, factsJobIds } from "./facts";
+import { applyTranslateJob, translationJobIds } from "./languages";
+import { applySpotsJob, spotJobIds } from "./spots";
+import { applyMusicJob, musicJobIds } from "./music";
+import { applyOverlaysJob, overlayJobIds } from "./overlays";
+import { applySceneJob, sceneJobIds } from "./storyboard";
+import { applyVoiceJob, voiceJobIds } from "./voice";
+import { applyVoiceImportJob } from "./voiceImport";
 
 export const DEFAULT_NARRATION: Narration = {
   genre: "documentary",
@@ -21,6 +32,8 @@ export const DEFAULT_NARRATION: Narration = {
   pace: "medium",
   audience: "general",
   duration_min: 20,
+  shot_length: "short",
+  media: "video",
 };
 
 export const NARRATION_OPTIONS = {
@@ -29,16 +42,40 @@ export const NARRATION_OPTIONS = {
   mood: ["epic", "tense", "nostalgic", "inspiring"],
   pace: ["slow", "medium", "fast"],
   audience: ["general", "teens", "enthusiasts"],
+  shot_length: ["short", "medium", "long"],
+  media: ["video", "mixed", "photo"],
 } as const;
 
 export const WORDS_PER_MINUTE = { slow: 120, medium: 145, fast: 165 } as const;
+
+/** Words per minute the script is counted at: the voice's measured rate (lib/voiceRate.ts), else the pace's. */
+export const narrationRate = (n: Narration): number => n.words_per_minute || WORDS_PER_MINUTE[n.pace] || WORDS_PER_MINUTE.medium;
+
+/** A Short's narration (ADR 0087): 45 s, scenes of 1.5–3 s. */
+export const SHORT_NARRATION: Partial<Narration> = { format: "short", duration_s: 45, shot_length: "flash", pace: "fast" };
+export const SHORT_SECONDS = { min: 20, max: 60, step: 5 } as const;
+/** Genres made for Shorts (ADR 0088): offered first when the project is a Short. */
+export const SHORT_GENRES = ["fact_of_day", "did_you_know", "myth_or_truth", "top_3"] as const;
+/** Scene lengths offered in a Short. */
+export const SHORT_SHOT_LENGTHS = ["flash", "short"] as const;
+
+export const isShort = (n: Narration): boolean => n.format === "short";
+
+/** How many words the script aims at (same numbers as the engines' `target_words`). */
+export const narrationWords = (n: Narration): number =>
+  isShort(n) ? Math.floor(((n.duration_s ?? 45) * narrationRate(n)) / 60) : n.duration_min * narrationRate(n);
 
 export const newId = (): string => crypto.randomUUID().replace(/-/g, "");
 
 export const briefOf = (project: Project): Brief => project.brief as Brief;
 export const scriptOf = (project: Project): Script => {
   const script = project.script as Partial<Script>;
-  return { chapters: Array.isArray(script.chapters) ? script.chapters : [] };
+  const chapters = Array.isArray(script.chapters) ? script.chapters : [];
+  const out: Script = { chapters };
+  if (script.ambience && typeof script.ambience === "object") out.ambience = script.ambience;
+  if (script.spot_sounds && typeof script.spot_sounds === "object") out.spot_sounds = script.spot_sounds;
+  if (typeof script.sfx_density === "string") out.sfx_density = script.sfx_density;
+  return out;
 };
 export const narrationOf = (project: Project): Narration => ({
   ...DEFAULT_NARRATION,
@@ -50,10 +87,11 @@ export const withBrief = (project: Project, change: (brief: Brief) => Brief): Pr
   brief: change(briefOf(project)) as Record<string, unknown>,
 });
 
-export const withScript = (project: Project, change: (script: Script) => Script): Project => ({
-  ...project,
-  script: change(scriptOf(project)) as unknown as Record<string, unknown>,
-});
+/** The script changed by `change`; parts it leaves out (the ambience recordings) are kept. */
+export const withScript = (project: Project, change: (script: Script) => Script): Project => {
+  const before = scriptOf(project);
+  return { ...project, script: { ...before, ...change(before) } as unknown as Record<string, unknown> };
+};
 
 export const countWords = (text: string): number => text.split(/\s+/).filter(Boolean).length;
 
@@ -66,7 +104,7 @@ export function scriptWords(script: Script): number {
 
 /** Spoken duration of `words` at the narration pace, in seconds. */
 export const spokenSeconds = (words: number, narration: Narration): number =>
-  Math.round((words / WORDS_PER_MINUTE[narration.pace]) * 60);
+  Math.round((words / narrationRate(narration)) * 60);
 
 export const paragraphsFrom = (texts: string[]): Paragraph[] =>
   texts.map((text) => ({ id: newId(), text, stale: false }));
@@ -99,7 +137,7 @@ export function pendingJobIds(project: Project): string[] {
     if (chapter.job_id) ids.push(chapter.job_id);
     for (const p of chapter.paragraphs) if (p.pending) ids.push(p.pending.job_id);
   }
-  return ids;
+  return [...ids, ...translationJobIds(project), ...factsJobIds(project), ...voiceJobIds(project), ...sceneJobIds(project), ...overlayJobIds(project), ...musicJobIds(project), ...ambienceJobIds(project), ...spotJobIds(project), ...renderJobIds(project), ...youtubeJobIds(project)];
 }
 
 const FINISHED = new Set<Job["status"]>(["done", "failed", "cancelled"]);
@@ -142,6 +180,10 @@ export function applyJob(project: Project, job: Job): Project | null {
     });
   }
 
+  // A translated version's chapters are written by script.translate (ADR 0063).
+  const translated = applyTranslateJob(project, job);
+  if (translated) return translated;
+
   const script = scriptOf(project);
   for (const chapter of script.chapters) {
     if (chapter.job_id === job.id) {
@@ -180,7 +222,17 @@ export function applyJob(project: Project, job: Job): Project | null {
       }));
     }
   }
-  return null;
+  return (
+    applyVoiceImportJob(project, job) ??
+    applyFactsJob(project, job) ??
+    applyVoiceJob(project, job) ??
+    applySceneJob(project, job) ??
+    applyOverlaysJob(project, job) ??
+    (job.kind.startsWith("music.") ? applyMusicJob(project, job) : null) ??
+    (job.kind.startsWith("sfx.") ? (applyAmbienceJob(project, job) ?? applySpotsJob(project, job)) : null) ??
+    applyRenderJob(project, job) ??
+    applyYoutubeJob(project, job)
+  );
 }
 
 /** Applies every finished job; ids the engine no longer knows are reported as lost. */

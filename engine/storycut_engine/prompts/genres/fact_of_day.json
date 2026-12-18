@@ -1,0 +1,14 @@
+{
+  "format": "short",
+  "narration": { "style": "conversational", "mood": "inspiring", "pace": "fast", "audience": "general" },
+  "structure": "one fact of the day: name the fact at once, then two or three details that make it vivid and surprising, then why it matters",
+  "opening": "state the fact itself in the very first sentence, as a surprise",
+  "ending": "end on the most surprising detail, phrased so it leads back to the first sentence",
+  "music": "light, curious, upbeat music",
+  "theme": "science",
+  "transitions": {
+    "soft": { "cut": 6, "smoothleft": 2, "smoothright": 2, "fadewhite": 1 },
+    "chapter": { "circleopen": 2, "slideleft": 2, "slideright": 2, "wipeleft": 1, "wiperight": 1 }
+  },
+  "long_shot_s": 3
+}

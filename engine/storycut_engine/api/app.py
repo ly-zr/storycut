@@ -12,7 +12,14 @@ from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSock
 from fastapi.middleware.cors import CORSMiddleware
 
 from .. import __version__
-from . import routes_jobs, routes_projects, routes_providers, routes_system
+from . import (
+    routes_jobs,
+    routes_presets,
+    routes_projects,
+    routes_providers,
+    routes_system,
+    routes_tts,
+)
 from .context import EngineContext
 
 log = logging.getLogger(__name__)
@@ -31,8 +38,13 @@ def create_app(ctx: EngineContext) -> FastAPI:
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         await ctx.jobs.start()
         try:
+            await ctx.sync_local_servers()
+        except Exception:  # a broken setting must not stop the engine
+            log.exception("Could not start the local servers")
+        try:
             yield
         finally:
+            ctx.stop_local_servers()
             await ctx.jobs.stop()
             await ctx.models.unload_all()
             await ctx.http.aclose()
@@ -54,7 +66,9 @@ def create_app(ctx: EngineContext) -> FastAPI:
     app.include_router(routes_system.router, prefix="/api", dependencies=protected)
     app.include_router(routes_jobs.router, prefix="/api", dependencies=protected)
     app.include_router(routes_projects.router, prefix="/api", dependencies=protected)
+    app.include_router(routes_presets.router, prefix="/api", dependencies=protected)
     app.include_router(routes_providers.router, prefix="/api", dependencies=protected)
+    app.include_router(routes_tts.router, prefix="/api", dependencies=protected)
 
     @app.websocket("/api/ws")
     async def events(websocket: WebSocket) -> None:

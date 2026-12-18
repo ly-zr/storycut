@@ -109,14 +109,48 @@ fn resolve_plan(app: &AppHandle) -> Result<LaunchPlan, String> {
 
     let resources = app.path().resource_dir().map_err(|e| e.to_string())?;
     let resources = dunce::simplified(&resources).to_path_buf();
-    let ffmpeg_dir = resources.join("ffmpeg");
+    // FFmpeg is not bundled (ADR 0097): the installer puts it into the data folder once, so
+    // updates do not ship it again. Installs from before 0.10.2 still have it in resources.
+    let ffmpeg_exe = if cfg!(windows) {
+        "ffmpeg.exe"
+    } else {
+        "ffmpeg"
+    };
+    let ffmpeg_dir = [data_dir.join("ffmpeg"), resources.join("ffmpeg")]
+        .into_iter()
+        .find(|dir| dir.join(ffmpeg_exe).is_file());
     Ok(LaunchPlan {
         uv: bundled_uv,
         engine_dir: resources.join("engine"),
         data_dir,
-        ffmpeg_dir: ffmpeg_dir.is_dir().then_some(ffmpeg_dir),
+        ffmpeg_dir,
         release: true,
     })
+}
+
+/// The python.org Python 3.12 install (signed by the PSF), if present. `STORYCUT_PYTHON`
+/// overrides the search.
+fn signed_system_python() -> Option<PathBuf> {
+    if let Some(custom) = std::env::var_os("STORYCUT_PYTHON") {
+        let path = PathBuf::from(custom);
+        return path.is_file().then_some(path);
+    }
+    if !cfg!(windows) {
+        return None;
+    }
+    let roots = ["LOCALAPPDATA", "ProgramFiles"]
+        .iter()
+        .filter_map(std::env::var_os)
+        .map(PathBuf::from);
+    roots
+        .flat_map(|root| {
+            [
+                root.join("Programs").join("Python").join("Python312"),
+                root.join("Python312"),
+            ]
+        })
+        .map(|dir| dir.join("python.exe"))
+        .find(|exe| exe.is_file())
 }
 
 fn build_command(plan: &LaunchPlan, token: &str) -> Command {
@@ -128,8 +162,19 @@ fn build_command(plan: &LaunchPlan, token: &str) -> Command {
         cmd.env("UV_PROJECT_ENVIRONMENT", plan.data_dir.join("venv"))
             .env("UV_PYTHON_INSTALL_DIR", plan.data_dir.join("python"))
             .env("UV_CACHE_DIR", plan.data_dir.join("uv-cache"))
-            .env("UV_PYTHON_PREFERENCE", "only-managed")
             .env("UV_NO_CONFIG", "1");
+        // Windows Smart App Control blocks the unsigned Python builds uv downloads, so prefer
+        // the signed python.org interpreter when it is installed.
+        match signed_system_python() {
+            Some(python) => {
+                eprintln!("engine: using system Python {}", python.display());
+                cmd.env("UV_PYTHON", python)
+                    .env("UV_PYTHON_PREFERENCE", "system");
+            }
+            None => {
+                cmd.env("UV_PYTHON_PREFERENCE", "only-managed");
+            }
+        }
     }
     cmd.args(["python", "-m", "storycut_engine", "--watch-stdin"])
         .current_dir(&plan.engine_dir)
