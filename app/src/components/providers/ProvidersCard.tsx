@@ -1,10 +1,26 @@
-import { ArrowDown, ArrowUp, CheckCircle2, ExternalLink, KeyRound, Plus, Trash2, XCircle } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { ArrowDown, ArrowUp, CheckCircle2, ExternalLink, GripVertical, KeyRound, Plus, RefreshCw, Trash2, XCircle } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ChainEntry, CustomLlm, HealthStatus, ProviderSettings, ProvidersState, ProviderStatus } from "../../engine/types";
 import { openUrl } from "../../lib/platform";
 import { healthHint } from "../../lib/healthHint";
 import { requireClient } from "../../state/engineStore";
+
+/** The event "Check everything" sends to open a provider's card: detail = `${chain}:${id}`. */
+export const OPEN_PROVIDER_EVENT = "storycut:open-provider";
+
+export function openProviderCard(chain: string, id: string): void {
+  window.dispatchEvent(new CustomEvent(OPEN_PROVIDER_EVENT, { detail: `${chain}:${id}` }));
+}
+
+/** Moves an item of a list from one place to another (the drag-and-drop of the chains). */
+export function moveItem<T>(list: T[], from: number, to: number): T[] {
+  if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) return list;
+  const next = [...list];
+  const [item] = next.splice(from, 1);
+  next.splice(to, 0, item!);
+  return next;
+}
 
 /** Settings → AI providers: the text-model chain, API keys and connection tests. */
 export function ProvidersCard() {
@@ -39,11 +55,9 @@ export function ProvidersCard() {
     const chain = state.settings[field] ?? [];
     const save = (entries: ChainEntry[]) =>
       run(() => requireClient().saveProviderSettings({ ...state.settings, [field]: entries }));
-    const move = (index: number, delta: number) => {
-      const next = [...chain];
-      const [entry] = next.splice(index, 1);
-      next.splice(index + delta, 0, entry!);
-      void save(next);
+    const move = (from: number, to: number) => {
+      const next = moveItem(chain, from, to);
+      if (next !== chain) void save(next);
     };
     const patch = (id: string, change: Partial<ChainEntry>) =>
       void save(chain.map((e) => (e.id === id ? { ...e, ...change } : e)));
@@ -55,12 +69,15 @@ export function ProvidersCard() {
           return (
             <ProviderRow
               key={entry.id}
+              chain={field}
+              index={index}
               entry={entry}
               info={info}
               web={web}
               first={index === 0}
               last={index === chain.length - 1}
-              onMove={(delta) => move(index, delta)}
+              onMove={(to) => move(index, to)}
+              onDropFrom={(from) => move(from, index)}
               onPatch={(change) => patch(entry.id, change)}
               onKey={(key) => run(() => requireClient().setProviderKey(entry.id, key))}
             />
@@ -207,19 +224,33 @@ function ServerSetup({ setup, web }: { setup: ServerSetupInfo; web: boolean }) {
 }
 
 interface RowProps {
+  chain: string;
+  index: number;
   entry: ChainEntry;
   info: ProviderStatus;
   web: boolean;
   first: boolean;
   last: boolean;
-  onMove: (delta: number) => void;
+  /** Moves the row to the given place in the chain. */
+  onMove: (to: number) => void;
+  /** Another row of this chain was dropped onto this one. */
+  onDropFrom: (from: number) => void;
   onPatch: (change: Partial<ChainEntry>) => void;
   onKey: (key: string | null) => Promise<void>;
 }
 
-function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: RowProps) {
+/** Categories whose providers have a model to choose. */
+const MODEL_CATEGORIES = new Set(["llm", "music", "image", "video", "tts"]);
+
+/** The drag payload type: the chain and the index of the dragged row. */
+const DRAG_TYPE = "application/x-storycut-provider";
+
+function ProviderRow({ chain, index, entry, info, web, first, last, onMove, onDropFrom, onPatch, onKey }: RowProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  const [dropTarget, setDropTarget] = useState(false);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const fetchedModels = useRef(false);
   const [key, setKey] = useState("");
   const [model, setModel] = useState(entry.model);
   const [baseUrl, setBaseUrl] = useState(entry.base_url);
@@ -231,6 +262,16 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
   useEffect(() => setModel(entry.model), [entry.model]);
   useEffect(() => setBaseUrl(entry.base_url), [entry.base_url]);
   useEffect(() => setServerDir(entry.server_dir ?? ""), [entry.server_dir]);
+
+  useEffect(() => {
+    const onOpen = (event: Event) => {
+      if ((event as CustomEvent<string>).detail !== `${chain}:${info.id}`) return;
+      setOpen(true);
+      rowRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    };
+    window.addEventListener(OPEN_PROVIDER_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_PROVIDER_EVENT, onOpen);
+  }, [chain, info.id]);
 
   const test = async () => {
     setTesting(true);
@@ -245,14 +286,54 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
   };
 
   const ready = info.needs_key ? info.has_key : true;
+  const hasModel = MODEL_CATEGORIES.has(info.category) && (info.category !== "tts" || (health?.models.length ?? 0) > 0 || !!entry.model);
+
+  // Opening the settings loads the live model list once (the check lists the models).
+  useEffect(() => {
+    if (!open || fetchedModels.current || health || testing || !ready || !MODEL_CATEGORIES.has(info.category)) return;
+    fetchedModels.current = true;
+    void test();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const models = health?.models ?? [];
+  const quota = health?.quota ? Object.entries(health.quota) : [];
   return (
-    <div className={`provider ${entry.enabled ? "" : "disabled"}`}>
+    <div
+      ref={rowRef}
+      id={`provider-${chain}-${info.id}`}
+      className={`provider ${entry.enabled ? "" : "disabled"} ${dropTarget ? "drop-target" : ""}`}
+      draggable={!open}
+      onDragStart={(e) => {
+        e.dataTransfer.setData(DRAG_TYPE, `${chain}:${index}`);
+        e.dataTransfer.effectAllowed = "move";
+      }}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        setDropTarget(true);
+      }}
+      onDragLeave={() => setDropTarget(false)}
+      onDrop={(e) => {
+        setDropTarget(false);
+        const [fromChain, from] = e.dataTransfer.getData(DRAG_TYPE).split(":");
+        if (fromChain !== chain || from === undefined) return;
+        e.preventDefault();
+        onDropFrom(Number(from));
+      }}
+    >
       <div className="provider-top">
+        {!open && (
+          <span className="provider-grip faint" title={t("providers.drag")}>
+            <GripVertical size={14} />
+          </span>
+        )}
         <div className="provider-order">
-          <button className="btn ghost icon small" disabled={first} onClick={() => onMove(-1)} title={t("providers.up")}>
+          <button className="btn ghost icon small" disabled={first} onClick={() => onMove(index - 1)} title={t("providers.up")}>
             <ArrowUp size={13} />
           </button>
-          <button className="btn ghost icon small" disabled={last} onClick={() => onMove(1)} title={t("providers.down")}>
+          <button className="btn ghost icon small" disabled={last} onClick={() => onMove(index + 1)} title={t("providers.down")}>
             <ArrowDown size={13} />
           </button>
         </div>
@@ -272,6 +353,15 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
           {open ? t("providers.less") : t("providers.more")}
         </button>
       </div>
+      <p className="faint small provider-limits">
+        {t("providers.limitsLabel")}: {t(`providers.limits.${info.id}`, { defaultValue: t("providers.limitsUnknown") })}
+      </p>
+      {quota.length > 0 && (
+        <p className="small provider-quota">
+          {t("providers.quota.title")}:{" "}
+          {quota.map(([name, value]) => t(`providers.quota.${name}`, { value: Math.round(value * 100) / 100, defaultValue: `${name}: ${value}` })).join(" · ")}
+        </p>
+      )}
       {health && (
         <div className={`provider-health ${health.ok ? "ok" : "bad"}`}>
           {health.ok ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
@@ -313,21 +403,53 @@ function ProviderRow({ entry, info, web, first, last, onMove, onPatch, onKey }: 
               {info.needs_key ? t("providers.getKey") : info.mode === "local" ? t("providers.install") : t("providers.site")}
             </button>
           )}
-          {(info.category === "llm" || info.category === "music" || info.category === "image" || info.category === "video") && (
-          <label className="field">
-            <span>{t("providers.model")}</span>
-            <input
-              className="input"
-              list={`models-${info.id}`}
-              placeholder={info.default_model ?? ""}
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-              onBlur={() => model !== entry.model && onPatch({ model: model.trim() })}
-            />
-            <datalist id={`models-${info.id}`}>
-              {health?.models.map((m) => <option key={m} value={m} />)}
-            </datalist>
-          </label>
+          {hasModel && (
+            <div className="field">
+              <span>{t("providers.model")}</span>
+              {models.length > 0 && (
+                <div className="row">
+                  <select
+                    className="select grow"
+                    value={model === "" ? "" : models.includes(model) ? model : "__other"}
+                    onChange={(e) => {
+                      if (e.target.value === "__other") return setModel(model || " ");
+                      setModel(e.target.value);
+                      if (e.target.value !== entry.model) onPatch({ model: e.target.value });
+                    }}
+                  >
+                    <option value="">
+                      {t("providers.modelDefault")}
+                      {info.default_model ? ` (${info.default_model})` : ""}
+                    </option>
+                    {models.map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                    <option value="__other">{t("providers.modelOther")}</option>
+                  </select>
+                  <button className="btn ghost icon small" disabled={testing} title={t("providers.modelsReload")} onClick={() => void test()}>
+                    <RefreshCw size={13} />
+                  </button>
+                </div>
+              )}
+              {testing && models.length === 0 && <span className="faint small">{t("providers.modelsLoading")}</span>}
+              {(models.length === 0 || (model !== "" && !models.includes(model))) && (
+                <input
+                  className="input"
+                  list={`models-${chain}-${info.id}`}
+                  placeholder={info.default_model ?? ""}
+                  value={model.trim() === "" && model !== "" ? "" : model}
+                  onChange={(e) => setModel(e.target.value)}
+                  onBlur={() => model.trim() !== entry.model && onPatch({ model: model.trim() })}
+                />
+              )}
+              <datalist id={`models-${chain}-${info.id}`}>
+                {models.map((m) => (
+                  <option key={m} value={m} />
+                ))}
+              </datalist>
+            </div>
           )}
           {(info.id === "cloudflare" || info.id === "workers_ai") && (
             <label className="field">

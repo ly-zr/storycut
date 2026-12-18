@@ -103,6 +103,26 @@ class OpenAiCompatibleProvider:
         return self._auto.health(options, api_key, await self._models(api_key))
 
 
+async def openrouter_credits(http: httpx.AsyncClient, key: str) -> dict[str, float]:
+    """OpenRouter's own report on a key: free requests left today, credits left (if any)."""
+    try:
+        response = await http.get(
+            "https://openrouter.ai/api/v1/key",
+            headers={"Authorization": f"Bearer {key}"},
+            timeout=15.0,
+        )
+        data = response.json().get("data") or {}
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return {}
+    quota: dict[str, float] = {}
+    remaining = data.get("limit_remaining")
+    if isinstance(remaining, int | float):
+        quota["credits"] = float(remaining)
+    # Free models: 50 requests a day, 1000 once the account bought 10 credits (2025 rules).
+    quota["requests_day_limit"] = 50.0 if data.get("is_free_tier", True) else 1000.0
+    return quota
+
+
 def extract_text(provider: str, data: dict[str, Any]) -> str:
     choices = data.get("choices") or []
     if not choices:

@@ -25,7 +25,14 @@ from .geometry import clip_end, clips_at, fade_at, source_time
 
 SUBTITLE_TEMPLATE = "subtitle"
 FONT_DIR = Path(__file__).parent / "fonts"
-FONT_FILES = {"sans": "PTSans-Bold.ttf", "serif": "PTSerif-Bold.ttf"}
+FONT_FILES = {
+    "sans": "PTSans-Bold.ttf",
+    "serif": "PTSerif-Bold.ttf",
+    "roboto": "Roboto-Bold.ttf",
+    "montserrat": "Montserrat-Bold.ttf",
+    "noto": "NotoSans-Bold.ttf",
+    "opensans": "OpenSans-Bold.ttf",
+}
 
 SAFE_WIDTH = 0.9
 LINE_HEIGHT = 1.25
@@ -98,7 +105,7 @@ def normalize_style(raw: Any) -> SubtitleStyle:
     return SubtitleStyle(
         preset=preset if isinstance(preset, str) and (preset in PRESETS or preset == "custom")
         else DEFAULT_STYLE.preset,
-        font="serif" if o.get("font") == "serif" else "sans",
+        font=str(o.get("font")) if o.get("font") in FONT_FILES else "sans",
         size=num("size"),
         color=color("color"),
         outline=num("outline"),

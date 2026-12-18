@@ -163,6 +163,14 @@ def test_align_job(tmp_path: Path) -> None:
             }
         ]
 
+        # No script text: the recognized words come back as heard (subtitles, ADR 0126).
+        plain = {**params, "items": [{"id": "t0", "path": "generated/voice/a.wav", "text": ""}]}
+        job = client.post("/api/jobs", json={"kind": "voice.align", "params": plain}).json()
+        done = wait_job(client, job["id"])
+        assert done["status"] == "done", done
+        assert done["result"]["items"][0]["words"][0]["start_us"] == 0
+        assert done["result"]["items"][0]["match"] == 1.0
+
         escape = {**params, "items": [{"id": "s1", "path": "../d/jobs.db", "text": "x"}]}
         job = client.post("/api/jobs", json={"kind": "voice.align", "params": escape}).json()
         assert "outside the project" in wait_job(client, job["id"])["error"]

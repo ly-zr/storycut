@@ -51,6 +51,9 @@ class HealthStatus(BaseModel):
     # A code the interface explains, for a provider that works but badly: "cpu" — a local
     # model runs on the processor, 10-30 times slower than on the GPU.
     warning: str = ""
+    # Real remaining free quota the service reported (rate-limit headers, OpenRouter /key):
+    # keys like requests_day, requests_minute, tokens_minute, credits; the UI names them.
+    quota: dict[str, float] = {}
 
 
 class ProviderError(Exception):

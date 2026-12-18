@@ -11,8 +11,10 @@ from pydantic import BaseModel
 from ..providers.base import HealthStatus, ProviderError, ProviderInfo
 from ..providers.image import secret_name
 from ..providers.limits import LIMITS
+from ..providers.llm.base import LAST_QUOTA
 from ..providers.llm.base import probe as probe_llm
 from ..providers.llm.chain import worker_url
+from ..providers.llm.openai_compat import openrouter_credits
 from ..providers.settings import ProviderSettings
 from ..providers.tts import ChatterboxProvider, KokoroProvider
 from .app_deps import Ctx
@@ -167,7 +169,11 @@ async def _test(provider_id: str, ctx: EngineContext) -> HealthStatus:
         status = await provider.health(key=key, options=options)  # type: ignore[arg-type]
     except ProviderError as exc:
         return HealthStatus(ok=False, message=f"{exc.kind}: {exc.message}")
-    return await probe_llm(provider, key, options, status)  # type: ignore[arg-type]
+    status = await probe_llm(provider, key, options, status)  # type: ignore[arg-type]
+    quota = dict(LAST_QUOTA.get(provider_id, {}))
+    if provider_id == "openrouter" and key:
+        quota.update(await openrouter_credits(ctx.http, key))
+    return status.model_copy(update={"quota": quota}) if quota else status
 
 
 class Preflight(BaseModel):

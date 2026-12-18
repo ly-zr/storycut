@@ -375,6 +375,8 @@ export interface HealthStatus {
   models: string[];
   /** A provider that works, but badly: "cpu" — a local model runs on the processor. */
   warning?: string;
+  /** Real remaining free quota the service reported (ADR 0126): requests_day, tokens_minute… */
+  quota?: Record<string, number>;
 }
 
 // -- Wizard steps 1–4: project.brief and project.script (docs/project-format.md) -----------

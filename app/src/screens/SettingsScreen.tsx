@@ -76,6 +76,13 @@ export function SettingsScreen() {
           </label>
         </section>
 
+        {isTauri() && (
+          <section className="card">
+            <h3>{t("update.title")}</h3>
+            <UpdateSettings version={appVersion} />
+          </section>
+        )}
+
         <FavoriteVoicesCard />
 
         <SfxPackCard />
@@ -165,13 +172,6 @@ export function SettingsScreen() {
             </>
           )}
         </section>
-
-        {isTauri() && (
-          <section className="card">
-            <h3>{t("update.title")}</h3>
-            <UpdateSettings version={appVersion} />
-          </section>
-        )}
 
         <section className="card">
           <h3>{t("settings.diagnostics")}</h3>

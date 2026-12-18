@@ -59,6 +59,34 @@ RETRY_DELAYS: list[float] = [3.0, 8.0]
 _TRANSIENT_STATUS = {500, 502, 503, 504}
 
 
+# The last rate-limit headers each provider answered with (ADR 0126): Settings shows them.
+LAST_QUOTA: dict[str, dict[str, float]] = {}
+
+# Header -> quota key. Groq and Cerebras send these on every chat answer.
+_QUOTA_HEADERS = {
+    "x-ratelimit-remaining-requests": "requests_day",
+    "x-ratelimit-remaining-requests-day": "requests_day",
+    "x-ratelimit-remaining-tokens": "tokens_minute",
+    "x-ratelimit-remaining-tokens-minute": "tokens_minute",
+    "x-ratelimit-remaining-requests-minute": "requests_minute",
+}
+
+
+def record_quota(provider: str, headers: httpx.Headers) -> None:
+    """Keeps the remaining quota a service reported in its rate-limit headers."""
+    found: dict[str, float] = {}
+    for header, name in _QUOTA_HEADERS.items():
+        value = headers.get(header)
+        if value is None:
+            continue
+        try:
+            found[name] = float(value)
+        except ValueError:
+            continue
+    if found:
+        LAST_QUOTA[provider] = found
+
+
 async def post_json(
     http: httpx.AsyncClient,
     provider: str,
@@ -76,6 +104,7 @@ async def post_json(
         last = attempt == len(RETRY_DELAYS)
         try:
             response = await http.post(url, json=body, headers=headers, timeout=timeout)
+            record_quota(provider, response.headers)
         except httpx.ConnectError as exc:
             if last:
                 raise ProviderError(

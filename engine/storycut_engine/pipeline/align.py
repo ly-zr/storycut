@@ -98,7 +98,9 @@ class AlignItem(BaseModel):
 
     id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
     path: str = Field(min_length=1)
-    text: str = Field(min_length=1, max_length=5000)
+    # Empty: plain transcription (subtitles of a voice clip without script text, ADR 0126):
+    # the recognized words come back as they were heard.
+    text: str = Field(default="", max_length=5000)
 
 
 class AlignParams(BaseModel):
@@ -138,10 +140,18 @@ def make_align_handler(stt: SttProvider) -> Any:
 
             progress(0.0, "")
             recognized = await stt.transcribe(
-                path, params.language, prompt=item.text, progress=progress
+                path, params.language, prompt=item.text or None, progress=progress
             )
             ctx.check_cancelled()
-            words, match = align_words(item.text, recognized)
+            if item.text.strip():
+                words, match = align_words(item.text, recognized)
+            else:
+                words = [
+                    {"text": w.text, "start_us": w.start_us, "end_us": w.end_us}
+                    for w in recognized
+                    if w.text.strip()
+                ]
+                match = 1.0
             done[item.id] = {"id": item.id, "words": words, "match": round(match, 3)}
             ctx.save_checkpoint({"done": done})
         ctx.progress(1.0, f"{total} fragment(s)")

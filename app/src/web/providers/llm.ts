@@ -67,6 +67,42 @@ function pause(seconds: number, signal?: AbortSignal | null): Promise<void> {
   });
 }
 
+/** The last rate-limit headers each provider answered with (ADR 0126): Settings shows them. */
+export const LAST_QUOTA = new Map<string, Record<string, number>>();
+
+const QUOTA_HEADERS: Record<string, string> = {
+  "x-ratelimit-remaining-requests": "requests_day",
+  "x-ratelimit-remaining-requests-day": "requests_day",
+  "x-ratelimit-remaining-tokens": "tokens_minute",
+  "x-ratelimit-remaining-tokens-minute": "tokens_minute",
+  "x-ratelimit-remaining-requests-minute": "requests_minute",
+};
+
+/** Keeps the remaining quota a service reported in its rate-limit headers. */
+export function recordQuota(provider: string, headers: Headers | undefined): void {
+  if (!headers) return;
+  const found: Record<string, number> = {};
+  for (const [header, name] of Object.entries(QUOTA_HEADERS)) {
+    const value = headers.get(header);
+    if (value !== null && value !== "" && Number.isFinite(Number(value))) found[name] = Number(value);
+  }
+  if (Object.keys(found).length) LAST_QUOTA.set(provider, found);
+}
+
+/** OpenRouter's own report on a key: credits left and the daily free-request limit. */
+export async function openrouterCredits(fetchFn: FetchFn, key: string): Promise<Record<string, number>> {
+  try {
+    const response = await fetchFn("https://openrouter.ai/api/v1/key", { headers: { Authorization: `Bearer ${key}` } });
+    const data = ((await response.json()) as { data?: { limit_remaining?: unknown; is_free_tier?: unknown } }).data ?? {};
+    const quota: Record<string, number> = {};
+    if (typeof data.limit_remaining === "number") quota.credits = data.limit_remaining;
+    quota.requests_day_limit = data.is_free_tier === false ? 1000 : 50;
+    return quota;
+  } catch {
+    return {};
+  }
+}
+
 /** Fetches JSON; a busy service (HTTP 500/502/503/504) is asked again after a short pause. */
 async function call(
   fetchFn: FetchFn,
@@ -87,6 +123,7 @@ async function call(
     console.warn(`${provider}: HTTP ${response.status}, retrying`);
     await pause(RETRY_DELAYS_S[attempt]!, init.signal);
   }
+  if (init.method === "POST") recordQuota(provider, response.headers);
   if (!response.ok) {
     const text = (await response.text().catch(() => "")).slice(0, 300).replace(/\n/g, " ");
     throw new ProviderError(provider, classify(response.status), `HTTP ${response.status}: ${text}`);
