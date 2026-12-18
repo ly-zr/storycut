@@ -16,6 +16,16 @@
 !define STORYCUT_FFMPEG_URL "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-gpl-8.1.zip"
 !define STORYCUT_FFMPEG_DIR "$LOCALAPPDATA\StoryCut\ffmpeg"
 
+; An update runs while the engine of the closing app may still be stopping: uv.exe (and the
+; Python it started) keep files of $INSTDIR open, and copying fails with "cannot open the file
+; for writing". Every process started from the install folder is stopped first, with its
+; children (taskkill /T), then the installer waits for the files to be released.
+!macro NSIS_HOOK_PREINSTALL
+  DetailPrint "Stopping StoryCut engine processes..."
+  nsExec::ExecToLog `powershell -NoProfile -ExecutionPolicy Bypass -Command "$$dir=[IO.Path]::GetFullPath('$INSTDIR').TrimEnd('\') + '\'; $$procs=Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$dir, [StringComparison]::OrdinalIgnoreCase) -and $$_.ProcessId -ne $$PID }; foreach ($$p in $$procs) { taskkill /F /T /PID $$p.ProcessId 2>$$null | Out-Null }; $$deadline=(Get-Date).AddSeconds(10); while ((Get-Date) -lt $$deadline) { if (-not (Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$dir, [StringComparison]::OrdinalIgnoreCase) })) { break }; Start-Sleep -Milliseconds 300 }"`
+  Pop $0
+!macroend
+
 !macro NSIS_HOOK_POSTINSTALL
   IfFileExists "${STORYCUT_FFMPEG_DIR}\ffmpeg.exe" storycut_ff_done 0
   CreateDirectory "${STORYCUT_FFMPEG_DIR}"
