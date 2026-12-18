@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ProvidersCard } from "../components/providers/ProvidersCard";
+import { IpAdapterCard } from "../components/IpAdapterCard";
 import { SfxPackCard } from "../components/SfxPackCard";
 import { SystemCheckCard } from "../components/SystemCheck";
 import { UpdateSettings } from "../components/UpdateBanner";
@@ -83,13 +84,15 @@ export function SettingsScreen() {
           </section>
         )}
 
+        <SystemCheckCard />
+
+        <ProvidersCard />
+
         <FavoriteVoicesCard />
 
         <SfxPackCard />
 
-        <SystemCheckCard />
-
-        <ProvidersCard />
+        <IpAdapterCard />
 
         <section className="card">
           <div className="row">

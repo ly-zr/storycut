@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import httpx
 
+from ..comfy_addons import register_comfy_addons
 from ..config import Settings
 from ..events import EventBus
 from ..jobs import JobQueue, JobStore
@@ -185,6 +187,24 @@ class EngineContext:
             except Exception:  # one broken server must not stop the others
                 log.exception("Could not start or stop %s", pid)
 
+    def comfyui_folder(self) -> Path | None:
+        """The ComfyUI install the provider uses: its set folder or one found on the disks."""
+        entry = next((e for e in self.provider_settings().image if e.id == "comfyui"), None)
+        server = self.local_servers.get("comfyui")
+        if entry is not None and entry.server_dir.strip():
+            folder = Path(entry.server_dir.strip().strip('"'))
+            script = server.resolve(entry.server_dir) if server else None
+            return script.parent if script else folder
+        script = server.resolve("") if server else None
+        return script.parent if script else None
+
+    async def restart_comfyui(self) -> None:
+        """Restarts ComfyUI if StoryCut runs it (it reads custom nodes only at start)."""
+        server = self.local_servers.get("comfyui")
+        if server is not None and server.running:
+            server.stop()
+            await self.sync_local_servers()
+
     def stop_local_servers(self) -> None:
         for server in self.local_servers.values():
             server.stop()
@@ -249,6 +269,7 @@ class EngineContext:
             ctx.sfxpack,
         )
         register_sfxpack(queue, ctx.sfxpack, ctx.http)
+        register_comfy_addons(queue, ctx.http, ctx.comfyui_folder, ctx.restart_comfyui)
         register_images(queue, ctx.images, ctx.http, ctx.models)
         cache = settings.data_dir / "cache"
         register_parallax(queue, build_depth(ctx.http, cache))

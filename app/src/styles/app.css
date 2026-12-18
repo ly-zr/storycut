@@ -355,7 +355,11 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
 .trim-video { width: 100%; max-height: 50vh; background: #000; border-radius: 6px; }
 .provider { background: var(--bg-2); border-radius: var(--radius); padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; }
 .provider.disabled strong { color: var(--text-3); }
-.provider-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.provider-top { display: flex; align-items: flex-start; gap: 10px; }
+/* A long provider name wraps; the buttons stay side by side on the right. */
+.provider-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex: 1 1 auto; min-width: 0; }
+.provider-title strong { overflow-wrap: anywhere; }
+.provider-actions { display: flex; gap: 8px; flex: 0 0 auto; }
 .provider[draggable="true"] { cursor: grab; }
 .provider.drop-target { outline: 2px dashed var(--accent); outline-offset: 2px; }
 .provider-grip { display: inline-flex; cursor: grab; }

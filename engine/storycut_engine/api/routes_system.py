@@ -75,3 +75,12 @@ async def sfxpack_remove(category: str, ctx: Ctx) -> dict[str, Any]:
     except ValueError as exc:
         raise HTTPException(404, str(exc)) from exc
     return {"installed": ctx.sfxpack.installed()}
+
+
+# -- IP-Adapter in the user's ComfyUI (ADR 0127) ------------------------------------------------
+@router.get("/comfyui/ipadapter")
+async def comfyui_ipadapter_status(ctx: Ctx) -> dict[str, Any]:
+    from ..comfy_addons import comfy_root, status
+
+    folder = await asyncio.to_thread(ctx.comfyui_folder)
+    return status(comfy_root(folder) if folder else None)
