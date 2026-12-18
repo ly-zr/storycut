@@ -6,6 +6,10 @@
 import type { Clip, Project, Script, Timeline, Track, VoiceSegment } from "../engine/types";
 import sansUrl from "../assets/fonts/PTSans-Bold.ttf?url";
 import serifUrl from "../assets/fonts/PTSerif-Bold.ttf?url";
+import robotoUrl from "../assets/fonts/Roboto-Bold.ttf?url";
+import montserratUrl from "../assets/fonts/Montserrat-Bold.ttf?url";
+import notoUrl from "../assets/fonts/NotoSans-Bold.ttf?url";
+import openSansUrl from "../assets/fonts/OpenSans-Bold.ttf?url";
 import { clipEnd, clipsAt, fadeAt, sourceTime } from "./compositor";
 import { finish } from "./edit";
 import {
@@ -22,7 +26,17 @@ import {
 
 // -- style ------------------------------------------------------------------------------------
 
-export type SubtitleFont = "sans" | "serif";
+export type SubtitleFont = "sans" | "serif" | "roboto" | "montserrat" | "noto" | "opensans";
+
+/** Fonts of the subtitles, with the name the font picker shows (all cover en, ru, es, de). */
+export const SUBTITLE_FONTS: { id: SubtitleFont; name: string }[] = [
+  { id: "sans", name: "PT Sans" },
+  { id: "serif", name: "PT Serif" },
+  { id: "roboto", name: "Roboto" },
+  { id: "montserrat", name: "Montserrat" },
+  { id: "noto", name: "Noto Sans" },
+  { id: "opensans", name: "Open Sans" },
+];
 export type SubtitlePosition = "bottom" | "middle" | "top";
 
 export interface SubtitleStyle {
@@ -106,7 +120,7 @@ export function normalizeStyle(raw: unknown): SubtitleStyle {
   const flag = (key: "box" | "highlight" | "uppercase"): boolean => (typeof o[key] === "boolean" ? (o[key] as boolean) : DEFAULT_STYLE[key]);
   return {
     preset: typeof o.preset === "string" && (o.preset in SUBTITLE_PRESETS || o.preset === "custom") ? o.preset : DEFAULT_STYLE.preset,
-    font: o.font === "serif" ? "serif" : "sans",
+    font: SUBTITLE_FONTS.some((f) => f.id === o.font) ? (o.font as SubtitleFont) : "sans",
     size: num("size"),
     color: color("color"),
     outline: num("outline"),
@@ -196,8 +210,25 @@ export interface SpokenWords {
 }
 
 /** Voice fragments of the script by their audio asset. */
-function segmentsByAsset(project: Project): Map<string, VoiceSegment> {
+/** Words recognized in a voice clip's audio that has no script text (ADR 0126). */
+export interface Transcript {
+  text: string;
+  duration_us: number;
+  words: { text: string; start_us: number; end_us: number }[];
+}
+
+/** Transcripts kept on the subtitles track: params.transcripts[asset_id]. */
+export function transcriptsOf(timeline: Timeline | undefined): Record<string, Transcript> {
+  const found = timeline?.tracks ? subtitleTrack(timeline)?.params?.transcripts : undefined;
+  return found && typeof found === "object" ? (found as Record<string, Transcript>) : {};
+}
+
+function segmentsByAsset(project: Project, timeline: Timeline = project.timeline): Map<string, VoiceSegment> {
   const segments = new Map<string, VoiceSegment>();
+  // Recognized speech first: a voiced script fragment of the same asset wins below.
+  for (const [asset, tr] of Object.entries(transcriptsOf(timeline))) {
+    segments.set(asset, { id: `transcript_${asset}`, text: tr.text, asset_id: asset, duration_us: tr.duration_us, pause_after_us: 0, words: tr.words } as VoiceSegment);
+  }
   for (const chapter of (project.script as Partial<Script>).chapters ?? []) {
     for (const paragraph of chapter.paragraphs ?? []) {
       for (const segment of paragraph.audio?.segments ?? []) if (segment.asset_id) segments.set(segment.asset_id, segment);
@@ -308,8 +339,8 @@ function clampEnds(clips: Clip[]): Clip[] {
 }
 
 /** Subtitle clips for the voice-over clips: what "Make subtitles" and the assembly put on the track. */
-export function subtitleClips(project: Project, voiceClips: Clip[], maxChars: number): { clips: Clip[]; estimated: number } {
-  const segments = segmentsByAsset(project);
+export function subtitleClips(project: Project, voiceClips: Clip[], maxChars: number, timeline: Timeline = project.timeline): { clips: Clip[]; estimated: number } {
+  const segments = segmentsByAsset(project, timeline);
   const clips: Clip[] = [];
   let estimated = 0;
   for (const voice of [...voiceClips].sort((a, b) => a.start_us - b.start_us)) {
@@ -331,7 +362,7 @@ export function syncSubtitles(project: Project, timeline: Timeline): Timeline {
   const track = subtitleTrack(timeline);
   if (!track || track.locked || !track.clips.some((c) => linkOf(c))) return timeline;
   const voice = new Map(timeline.tracks.filter((t) => t.kind === "voice").flatMap((t) => t.clips.map((c) => [c.id, c] as const)));
-  const segments = segmentsByAsset(project);
+  const segments = segmentsByAsset(project, timeline);
   const maxChars = styleOf(track).max_chars;
   const groups = new Map<string, Clip[]>();
   const kept: Clip[] = [];
@@ -376,13 +407,56 @@ export function generateSubtitles(project: Project, timeline = project.timeline)
   const track = subtitleTrack(timeline);
   if (!track || track.locked) return null;
   const voice = timeline.tracks.filter((t) => t.kind === "voice").flatMap((t) => t.clips);
-  const { clips, estimated } = subtitleClips(project, voice, styleOf(track).max_chars);
+  const { clips, estimated } = subtitleClips(project, voice, styleOf(track).max_chars, timeline);
   if (!clips.length) return null;
   const next = finish(
     timeline,
     timeline.tracks.map((t) => (t === track ? { ...t, clips } : t)),
   );
   return next && { timeline: next, report: { cues: clips.length, estimated } };
+}
+
+/** Why "Make subtitles" can make nothing, or what it needs first (ADR 0126). */
+export type SubtitleProblem =
+  | { kind: "noTrack" }
+  | { kind: "locked" }
+  | { kind: "noVoice" }
+  | { kind: "silent" }
+  | { kind: "transcribe"; items: { asset_id: string; path: string }[] };
+
+/** Voice clips that have audio, but neither script words nor a transcript. */
+export function untimedVoice(project: Project, timeline = project.timeline): { asset_id: string; path: string }[] {
+  const segments = segmentsByAsset(project, timeline);
+  const found = new Map<string, string>();
+  for (const track of timeline.tracks) {
+    if (track.kind !== "voice") continue;
+    for (const clip of track.clips) {
+      if (!clip.asset_id || segments.has(clip.asset_id) || found.has(clip.asset_id)) continue;
+      const asset = project.assets?.[clip.asset_id] as { path?: unknown } | undefined;
+      if (typeof asset?.path === "string" && asset.path) found.set(clip.asset_id, asset.path);
+    }
+  }
+  return [...found].map(([asset_id, path]) => ({ asset_id, path }));
+}
+
+export function subtitleProblem(project: Project, timeline = project.timeline): SubtitleProblem | null {
+  const track = subtitleTrack(timeline);
+  if (!track) return { kind: "noTrack" };
+  if (track.locked) return { kind: "locked" };
+  const voice = timeline.tracks.filter((t) => t.kind === "voice").flatMap((t) => t.clips);
+  if (!voice.length) return { kind: "noVoice" };
+  const items = untimedVoice(project, timeline);
+  if (items.length) return { kind: "transcribe", items };
+  if (!subtitleClips(project, voice, styleOf(track).max_chars, timeline).clips.length) return { kind: "silent" };
+  return null;
+}
+
+/** Keeps recognized words of voice clips on the subtitles track (one undo step with the cues). */
+export function withTranscripts(timeline: Timeline, add: Record<string, Transcript>): Timeline {
+  const track = subtitleTrack(timeline);
+  if (!track) return timeline;
+  const transcripts = { ...transcriptsOf(timeline), ...add };
+  return { ...timeline, tracks: timeline.tracks.map((t) => (t === track ? { ...t, params: { ...t.params, transcripts } } : t)) };
 }
 
 // -- editing ----------------------------------------------------------------------------------
@@ -504,8 +578,22 @@ export function spokenIndex(clip: Clip, sourceUs: number): number {
 
 // -- drawing ----------------------------------------------------------------------------------
 
-export const FONT_FAMILIES: Record<SubtitleFont, string> = { sans: "StoryCut Sans", serif: "StoryCut Serif" };
-const FONT_URLS: Record<SubtitleFont, string> = { sans: sansUrl, serif: serifUrl };
+export const FONT_FAMILIES: Record<SubtitleFont, string> = {
+  sans: "StoryCut Sans",
+  serif: "StoryCut Serif",
+  roboto: "StoryCut Roboto",
+  montserrat: "StoryCut Montserrat",
+  noto: "StoryCut Noto Sans",
+  opensans: "StoryCut Open Sans",
+};
+const FONT_URLS: Record<SubtitleFont, string> = {
+  sans: sansUrl,
+  serif: serifUrl,
+  roboto: robotoUrl,
+  montserrat: montserratUrl,
+  noto: notoUrl,
+  opensans: openSansUrl,
+};
 
 let fontsLoading: Promise<void> | null = null;
 

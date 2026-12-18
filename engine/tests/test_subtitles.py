@@ -189,3 +189,10 @@ def test_export_writes_srt(tmp_path: Path) -> None:
     assert result["subtitles_path"] == "renders/Render test/Render test_draft.srt"
     srt = (tmp_path / result["subtitles_path"]).read_bytes().decode("utf-8")
     assert srt.startswith("1\n00:00:00,200 --> 00:00:01,500\nПервая реплика\n\n2\n")
+
+
+def test_every_subtitle_font_is_shipped() -> None:
+    from storycut_engine.render.subtitles import FONT_DIR, FONT_FILES
+
+    for name in FONT_FILES.values():
+        assert (FONT_DIR / name).is_file(), name

@@ -283,10 +283,13 @@ export function alignHandler(
       const audio = await store.get<Blob>("media", mediaKey(projectId, path));
       if (!audio) throw new Error(`audio file not found: ${path}`);
       ctx.progress(index / total, `${index + 1}/${total} · Groq ${STT_MODEL}`);
-      const text = String(item.text);
+      const text = String(item.text ?? "");
       const recognized = await groqTranscribe(fetchFn, key, audio, path.split("/").pop()!, language, text, ctx.signal);
       rethrowIfCancelled(ctx.signal);
-      const [words, match] = alignWords(text, recognized);
+      // Empty text: plain transcription (subtitles of a voice clip without script text, ADR 0126).
+      const [words, match] = text.trim()
+        ? alignWords(text, recognized)
+        : [recognized.filter((w) => w.text.trim()).map((w) => ({ text: w.text, start_us: w.start_us, end_us: w.end_us })), 1];
       done[id] = { id, words, match: Math.round(match * 1000) / 1000 };
       await ctx.saveCheckpoint({ done });
     }

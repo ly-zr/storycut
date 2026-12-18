@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { problems, runSystemCheck, useSystemCheck, type CheckItem } from "../lib/systemCheck";
 import { requireClient } from "../state/engineStore";
+import { openProviderCard } from "./providers/ProvidersCard";
 
 /** Launch check delay: the engine, local servers and the project start first. */
 const LAUNCH_DELAY_MS = 15000;
@@ -51,7 +52,14 @@ export function SystemCheckCard() {
                   <Mark item={item} />
                   <div className="grow">
                     <div>
-                      <strong>{itemName(item, t)}</strong> — {t(`check.reason.${item.reason}`, item.values ?? {})}
+                      {item.group !== "system" && !item.nameKey ? (
+                        <button className="check-link" onClick={() => openProviderCard(item.group, item.id)}>
+                          {itemName(item, t)}
+                        </button>
+                      ) : (
+                        <strong>{itemName(item, t)}</strong>
+                      )}{" "}
+                      — {t(`check.reason.${item.reason}`, item.values ?? {})}
                     </div>
                     {item.detail && <div className="faint small mono check-detail">{item.detail}</div>}
                   </div>

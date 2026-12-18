@@ -22,8 +22,10 @@ import {
   spokenIndex,
   spokenWords,
   styleOf,
+  subtitleProblem,
   subtitleTrack,
   syncSubtitles,
+  withTranscripts,
   linkOf,
   toSrt,
   type Measure,
@@ -164,6 +166,22 @@ describe("cues", () => {
     const locked = { ...p.timeline, tracks: p.timeline.tracks.map((t) => (t.kind === "subtitles" ? { ...t, locked: true } : t)) };
     expect(generateSubtitles(p, locked)).toBeNull();
     expect(generateSubtitles(project([]))).toBeNull();
+  });
+
+  it("name the cause, and use recognized words for voice clips without script text", () => {
+    const foreign = audioClip("v9", "imported", 0, 0, 2_000_000);
+    const p0 = project([foreign]);
+    const p = { ...p0, assets: { imported: { id: "imported", kind: "audio", path: "voice/imported.wav", duration_us: 2_000_000 } } } as unknown as Project;
+    expect(subtitleProblem(p)).toEqual({ kind: "transcribe", items: [{ asset_id: "imported", path: "voice/imported.wav" }] });
+    expect(subtitleProblem(project([]))).toEqual({ kind: "noVoice" });
+    const locked = { ...p.timeline, tracks: p.timeline.tracks.map((t) => (t.kind === "subtitles" ? { ...t, locked: true } : t)) };
+    expect(subtitleProblem(p, locked)).toEqual({ kind: "locked" });
+    const heard = withTranscripts(p.timeline, { imported: { text: "Привет мир.", duration_us: 2_000_000, words: timed("Привет мир.") } });
+    expect(subtitleProblem(p, heard)).toBeNull();
+    const made = generateSubtitles(p, heard)!;
+    expect(subtitleParams(subtitleTrack(made.timeline)!.clips[0]!).text).toBe("Привет мир.");
+    // The sync keeps those cues: the transcript stays on the track.
+    expect(syncSubtitles(p, made.timeline)).toBe(made.timeline);
   });
 
   it("are made by the assembly only for an empty track", () => {

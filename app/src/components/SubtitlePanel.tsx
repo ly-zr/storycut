@@ -9,12 +9,20 @@ import {
   setSubtitleText,
   STYLE_LIMITS,
   styleOf,
+  SUBTITLE_FONTS,
+  subtitleProblem,
   subtitleTrack,
+  withTranscripts,
+  type SubtitleProblem,
   type SubtitleReport,
+  type Transcript,
   type SubtitleStyle,
 } from "../lib/subtitles";
 import { subtitleParams } from "../lib/subtitleText";
 import { useEditor } from "../state/editor";
+import type { Job } from "../engine/types";
+import { submitProjectJob } from "../lib/jobs";
+import { requireClient, useEngine } from "../state/engineStore";
 import { snapshotBefore, useProject } from "../state/projectStore";
 import { Modal } from "./Modal";
 
@@ -102,8 +110,11 @@ export function SubtitleStylePanel() {
       <label className="inspector-field">
         <span className="faint small">{t("subtitles.style.font")}</span>
         <select className="select small" value={style.font} disabled={locked} onChange={(e) => set({ font: e.target.value as SubtitleStyle["font"] })}>
-          <option value="sans">PT Sans</option>
-          <option value="serif">PT Serif</option>
+          {SUBTITLE_FONTS.map((f) => (
+            <option key={f.id} value={f.id}>
+              {f.name}
+            </option>
+          ))}
         </select>
       </label>
       <label className="inspector-field">
@@ -148,6 +159,47 @@ export function SubtitleStylePanel() {
   );
 }
 
+/** Resolves when the job ends (done, failed or cancelled). */
+function finished(id: string): Promise<Job> {
+  return new Promise((resolve) => {
+    const check = (job: Job | undefined) => {
+      if (job && (job.status === "done" || job.status === "failed" || job.status === "cancelled")) {
+        unsubscribe();
+        resolve(job);
+        return true;
+      }
+      return false;
+    };
+    const unsubscribe = useEngine.subscribe((state) => void check(state.jobs[id]));
+    check(useEngine.getState().jobs[id]);
+  });
+}
+
+/** Recognizes the speech of voice clips without script words (ADR 0126). */
+async function transcribe(items: { asset_id: string; path: string }[], onProgress: (message: string) => void): Promise<Record<string, Transcript>> {
+  const { project, directory } = useProject.getState();
+  if (!project || !directory) throw new Error("no project");
+  const job = await submitProjectJob("voice.align", {
+    directory,
+    language: project.language,
+    items: items.map((i, n) => ({ id: `t${n}`, path: i.path, text: "", asset_id: i.asset_id })),
+  });
+  const unsubscribe = useEngine.subscribe((state) => {
+    const j = state.jobs[job.id];
+    if (j?.status === "running") onProgress(`${Math.round(j.progress * 100)}% ${j.message}`);
+  });
+  const done = await finished(job.id).finally(unsubscribe);
+  if (done.status !== "done" || !done.result) throw new Error(done.error || done.status);
+  const result = (done.result.items as { id: string; words: Transcript["words"] }[] | undefined) ?? [];
+  const out: Record<string, Transcript> = {};
+  items.forEach((item, n) => {
+    const words = result.find((r) => r.id === `t${n}`)?.words ?? [];
+    const asset = project.assets?.[item.asset_id] as { duration_us?: number } | undefined;
+    out[item.asset_id] = { text: words.map((w) => w.text).join(" "), words, duration_us: asset?.duration_us ?? words[words.length - 1]?.end_us ?? 0 };
+  });
+  return out;
+}
+
 /** "Subtitles" dialog: making the cues from the voice-over, and their style. */
 export function SubtitlesDialog() {
   const { t } = useTranslation();
@@ -157,22 +209,42 @@ export function SubtitlesDialog() {
   const style = styleOf(track);
   const [maxChars, setMaxChars] = useState(style.max_chars);
   const [report, setReport] = useState<SubtitleReport | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
   const close = () => useEditor.getState().setSubtitlesOpen(false);
   const existing = track?.clips.length ?? 0;
 
   const make = async () => {
     if (existing && !window.confirm(t("subtitles.replaceConfirm", { count: existing }))) return;
+    setFailed(null);
+    setReport(null);
+    const explain = (problem: SubtitleProblem, detail = "") =>
+      t(`subtitles.problems.${problem.kind}`, { count: problem.kind === "transcribe" ? problem.items.length : 0, detail });
+    let transcripts: Record<string, Transcript> = {};
+    const problem = subtitleProblem(project);
+    if (problem?.kind === "transcribe") {
+      if (!requireClient().capabilities.wordTimings) return setFailed(t("subtitles.problems.noStt", { count: problem.items.length }));
+      setBusy(t("subtitles.transcribing", { count: problem.items.length }));
+      try {
+        transcripts = await transcribe(problem.items, (m) => setBusy(`${t("subtitles.transcribing", { count: problem.items.length })} ${m}`));
+      } catch (e) {
+        setBusy(null);
+        return setFailed(t("subtitles.problems.sttFailed", { detail: e instanceof Error ? e.message : String(e) }));
+      }
+      setBusy(null);
+    } else if (problem) return setFailed(explain(problem));
     if (existing) await snapshotBefore("subtitles");
     const made: { report: SubtitleReport | null } = { report: null };
+    const fresh = useProject.getState().project ?? project;
     const ok = edit("history.subtitles", (tl) => {
-      const styled = maxChars !== style.max_chars ? setSubtitleStyle(tl, { max_chars: maxChars, preset: style.preset }) : tl;
-      const result = styled && generateSubtitles(project, styled);
+      const heard = Object.keys(transcripts).length ? withTranscripts(tl, transcripts) : tl;
+      const styled = maxChars !== style.max_chars ? setSubtitleStyle(heard, { max_chars: maxChars, preset: style.preset }) : heard;
+      const result = styled && generateSubtitles(fresh, styled);
       made.report = result?.report ?? null;
       return result?.timeline ?? null;
     });
     setReport(ok ? made.report : null);
-    setFailed(!ok);
+    if (!ok) setFailed(explain(subtitleProblem(fresh, useProject.getState().project?.timeline) ?? { kind: "silent" }));
   };
 
   return (
@@ -191,7 +263,7 @@ export function SubtitlesDialog() {
               onChange={(e) => setMaxChars(Math.round(Number(e.target.value)) || style.max_chars)}
             />
           </label>
-          <button className="btn primary" disabled={!track || track.locked} onClick={() => void make()}>
+          <button className="btn primary" disabled={!track || track.locked || busy !== null} onClick={() => void make()}>
             {existing ? t("subtitles.remake") : t("subtitles.make")}
           </button>
         </div>
@@ -201,7 +273,8 @@ export function SubtitlesDialog() {
             {report.estimated > 0 && ` ${t("subtitles.estimated", { count: report.estimated })}`}
           </p>
         )}
-        {failed && <p className="small error-text">{t("subtitles.nothing")}</p>}
+        {busy && <p className="small faint">{busy}</p>}
+        {failed && <p className="small error-text">{failed}</p>}
         <SubtitleStylePanel />
       </div>
     </Modal>

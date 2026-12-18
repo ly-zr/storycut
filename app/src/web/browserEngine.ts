@@ -54,6 +54,8 @@ import {
   llmOptions,
   normalizeSettings,
   probe as probeLlm,
+  LAST_QUOTA,
+  openrouterCredits,
   ProviderError,
   validCustomLlm,
 } from "./providers/llm";
@@ -807,7 +809,10 @@ export class BrowserEngine implements EngineApi {
       if (error instanceof ProviderError) return { ok: false, message: `${error.kind}: ${error.detail}`, models: [] };
       throw error;
     }
-    return probeLlm(provider, key, options, status);
+    status = await probeLlm(provider, key, options, status);
+    const quota = { ...(LAST_QUOTA.get(providerId) ?? {}) };
+    if (providerId === "openrouter" && key) Object.assign(quota, await openrouterCredits((...args) => this.env.fetch(...args), key));
+    return Object.keys(quota).length ? { ...status, quota } : status;
   }
 
   // -- diagnostics ------------------------------------------------------------------------
