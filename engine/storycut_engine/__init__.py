@@ -1,3 +1,3 @@
 """StoryCut engine: local AI and media processing service for the StoryCut app."""
 
-__version__ = "0.14.1"
+__version__ = "0.15.0"

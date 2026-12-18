@@ -324,6 +324,7 @@ function ProviderRow({ chain, index, entry, info, web, first, last, onMove, onDr
       }}
     >
       <div className="provider-top">
+        <div className="provider-title">
         {!open && (
           <span className="provider-grip faint" title={t("providers.drag")}>
             <GripVertical size={14} />
@@ -345,13 +346,15 @@ function ProviderRow({ chain, index, entry, info, web, first, last, onMove, onDr
         <span className={`provider-key ${ready ? "ok" : ""}`}>
           {info.needs_key ? (info.has_key ? t("providers.keySet") : t("providers.noKey")) : t("providers.noKeyNeeded")}
         </span>
-        <span className="grow" />
+        </div>
+        <div className="provider-actions">
         <button className="btn" disabled={testing} onClick={() => void test()}>
           {testing ? t("providers.testing") : t("providers.test")}
         </button>
         <button className="btn ghost" onClick={() => setOpen((o) => !o)}>
           {open ? t("providers.less") : t("providers.more")}
         </button>
+        </div>
       </div>
       <p className="faint small provider-limits">
         {t("providers.limitsLabel")}: {t(`providers.limits.${info.id}`, { defaultValue: t("providers.limitsUnknown") })}

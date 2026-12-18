@@ -550,7 +550,8 @@
     "own": "Your own topic",
     "ownTitle": "Video topic",
     "ownSummary": "What the video is about (optional)",
-    "useOwn": "Use this topic"
+    "useOwn": "Use this topic",
+    "translating": "Translating…"
   },
   "narration": {
     "genre": "Genre template",
@@ -2571,5 +2572,16 @@
     "captionPlaceholder": "What is shown here",
     "addCaption": "Add callout",
     "addCaptionHint": "An outline and a caption beside the area on the graphics track"
+  },
+  "ipAdapter": {
+    "title": "IP-Adapter for ComfyUI",
+    "hint": "Needed for “Generate similar”: the same character, costume or place. The ComfyUI_IPAdapter_plus node and two models (~3.4 GB) are downloaded from official sources into the ComfyUI folder.",
+    "folder": "ComfyUI folder: {{folder}}",
+    "noFolder": "ComfyUI is not found. Set its folder in the ComfyUI provider above.",
+    "node": "Node",
+    "ready": "Installed",
+    "missing": "missing",
+    "install": "Install (~3.4 GB)",
+    "done": "Done. If StoryCut did not start ComfyUI, restart it."
   }
 }
