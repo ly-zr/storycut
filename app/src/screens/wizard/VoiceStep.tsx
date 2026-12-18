@@ -55,6 +55,17 @@ const NEEDS_VOICE: VoiceStatus[] = ["none", "stale", "error"];
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+// Voice catalogs per engine client and language: returning to the step shows the last list at
+// once and refreshes it in the background (a Chatterbox server can take ~20 s to answer).
+const catalogCache = new WeakMap<object, Map<string, VoiceCatalog>>();
+const cachedCatalog = (client: object | null | undefined, language: string) =>
+  (client && catalogCache.get(client)?.get(language)) || null;
+const storeCatalog = (client: object, language: string, catalog: VoiceCatalog) => {
+  const map = catalogCache.get(client) ?? new Map<string, VoiceCatalog>();
+  map.set(language, catalog);
+  catalogCache.set(client, map);
+};
+
 export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
   const { t } = useTranslation();
   const client = useEngine((s) => s.client);
@@ -62,7 +73,7 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
   const directory = useProject((s) => s.directory)!;
   const update = useProject((s) => s.update);
   const settings = useMemo(() => voiceSettingsOf(project), [project.voices]);
-  const [catalog, setCatalog] = useState<VoiceCatalog | null>(null);
+  const [catalog, setCatalog] = useState<VoiceCatalog | null>(() => cachedCatalog(client, project.language));
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
@@ -72,8 +83,13 @@ export function VoiceStep({ onGoTo }: { onGoTo: (step: "script") => void }) {
     if (!client?.capabilities.voice || !client.ttsVoices) return;
     let alive = true;
     setCatalogError(null);
+    const cached = cachedCatalog(client, project.language);
+    if (cached) setCatalog(cached);
     client.ttsVoices(project.language).then(
-      (c) => alive && setCatalog(c),
+      (c) => {
+        storeCatalog(client, project.language, c);
+        if (alive) setCatalog(c);
+      },
       (e: unknown) => alive && setCatalogError(message(e)),
     );
     return () => {
@@ -415,6 +431,14 @@ function VoiceSettingsCard({
         <label className="field">
           <span>{t("voice.provider")}</span>
           <select className="select" value={settings.provider} onChange={(e) => pickProvider(e.target.value as VoiceSettings["provider"])}>
+            {/* While the list loads, keep showing the saved engine rather than an empty select. */}
+            {!catalog?.providers.some((p) => p.id === settings.provider) && (
+              <option value={settings.provider}>
+                {settings.provider
+                  ? `${t(`voice.providers.${settings.provider}`, { defaultValue: settings.provider })}${catalog ? "" : ` · ${t("common.loading")}`}`
+                  : t("common.loading")}
+              </option>
+            )}
             {(catalog?.providers ?? [])
               // Kokoro speaks only en/es (ADR 0075): other languages use another provider.
               .filter((p) => !p.languages || p.languages.includes(project.language) || p.id === settings.provider)
@@ -440,6 +464,13 @@ function VoiceSettingsCard({
             ))}
           </select>
         </label>
+        {!catalog && settings.voice && (
+          // Reserve the gender slot while loading so the fields below do not jump.
+          <label className="field" aria-hidden style={{ visibility: "hidden" }}>
+            <span>{t("voice.genderLabel")}</span>
+            <select className="select" disabled />
+          </label>
+        )}
         {voice && (voice.cloned || !voice.gender || voice.gender_set_by_user) && requireClient().setVoiceGender && (
           <label className="field">
             <span>{t("voice.genderLabel")}</span>
