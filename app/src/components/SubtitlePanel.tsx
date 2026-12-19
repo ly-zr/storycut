@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { Clip, Timeline } from "../engine/types";
+import type { Clip } from "../engine/types";
 import {
   generateSubtitles,
   PRESET_NAMES,
@@ -33,21 +33,25 @@ const percent = (v: number) => `${Math.round(v * 1000) / 10}%`;
 
 /**
  * Style of the subtitles track (docs/timeline.md#субтитры): a preset and its fields. The
- * whole track shares one style; a slider drag is one undo step.
+ * whole track shares one style; changes are applied with a button, as one undo step.
  */
 export function SubtitleStylePanel() {
   const { t } = useTranslation();
   const track = useProject((s) => (s.project ? subtitleTrack(s.project.timeline) : undefined));
-  const { edit, beginGesture, gesture, endGesture } = useProject.getState();
-  const dragging = useRef(false);
+  const { edit } = useProject.getState();
+  // Edits stay a draft until "Apply": one undo step, nothing re-rendered on every tweak.
+  const [draft, setDraft] = useState<Partial<SubtitleStyle>>({});
   if (!track) return null;
-  const style = styleOf(track);
+  const saved = styleOf(track);
+  const style: SubtitleStyle = { ...saved, ...draft };
   const locked = track.locked;
+  const dirty = (Object.keys(draft) as (keyof SubtitleStyle)[]).some((k) => draft[k] !== saved[k]);
 
-  const set = (patch: Partial<SubtitleStyle>) => {
-    const apply = (tl: Timeline) => setSubtitleStyle(tl, patch);
-    if (dragging.current) gesture(apply);
-    else edit("history.subtitleStyle", apply);
+  const set = (patch: Partial<SubtitleStyle>) => setDraft((d) => ({ ...d, preset: "custom", ...patch }));
+  const apply = () => {
+    const patch = draft;
+    edit("history.subtitleStyle", (tl) => setSubtitleStyle(tl, patch));
+    setDraft({});
   };
 
   const color = (key: "color" | "outline_color" | "box_color" | "highlight_color") => (
@@ -69,15 +73,6 @@ export function SubtitleStylePanel() {
           step={STEP[key]}
           value={style[key]}
           disabled={locked}
-          onPointerDown={() => {
-            dragging.current = true;
-            beginGesture();
-          }}
-          onPointerUp={() => {
-            if (!dragging.current) return;
-            dragging.current = false;
-            endGesture("history.subtitleStyle");
-          }}
           onChange={(e) => set({ [key]: Number(e.target.value) })}
         />
       </label>
@@ -96,7 +91,7 @@ export function SubtitleStylePanel() {
           disabled={locked}
           onChange={(e) => {
             const name = e.target.value;
-            if (name !== "custom") edit("history.subtitleStyle", (tl) => setSubtitleStyle(tl, presetStyle(name)));
+            if (name !== "custom") setDraft(presetStyle(name));
           }}
         >
           {PRESET_NAMES.map((name) => (
@@ -155,6 +150,15 @@ export function SubtitleStylePanel() {
         <input type="checkbox" checked={style.uppercase} disabled={locked} onChange={(e) => set({ uppercase: e.target.checked })} />
         {t("subtitles.style.uppercase")}
       </label>
+      <div className="row">
+        <button className="btn primary small" disabled={locked || !dirty} onClick={apply}>
+          {t("subtitles.style.apply")}
+        </button>
+        <button className="btn small" disabled={!dirty} onClick={() => setDraft({})}>
+          {t("subtitles.style.discard")}
+        </button>
+        {dirty && <span className="faint small">{t("subtitles.style.unsaved")}</span>}
+      </div>
     </div>
   );
 }
