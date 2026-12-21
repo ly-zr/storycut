@@ -1,0 +1,14 @@
+{
+  "format": "short",
+  "narration": { "style": "conversational", "mood": "inspiring", "pace": "fast", "audience": "general" },
+  "structure": "a \"did you know\" piece: ask whether the viewer knew a little-known fact, reveal it, explain it in a few short steps",
+  "opening": "open with \"Did you know…\" (in the video's language) and the fact in the same sentence",
+  "ending": "end with an unexpected consequence that makes the viewer want to watch again",
+  "music": "light, curious, playful music",
+  "theme": "analytic",
+  "transitions": {
+    "soft": { "cut": 6, "smoothleft": 2, "smoothright": 2, "fadewhite": 1 },
+    "chapter": { "circleopen": 2, "slideleft": 2, "slideright": 2, "wipeleft": 1, "wiperight": 1 }
+  },
+  "long_shot_s": 3
+}

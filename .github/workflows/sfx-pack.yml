@@ -1,0 +1,34 @@
+name: SFX pack
+
+# Builds StoryCut's CC0 sound effects pack (ADR 0091) and publishes it as the pre-release
+# sfx-pack-v1 (a pre-release, so "latest" stays the app's own release for the updater).
+# Needs the repository secret FREESOUND_API_KEY.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Build the pack
+        env:
+          FREESOUND_API_KEY: ${{ secrets.FREESOUND_API_KEY }}
+        run: uv run --project engine python tools/sfx_pack/build.py --out dist-sfx
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(python3 -c "import json;print(json.load(open('engine/storycut_engine/prompts/sfx_pack.json'))['tag'])")
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist-sfx/*.zip dist-sfx/manifest.json --clobber
+          else
+            gh release create "$TAG" dist-sfx/*.zip dist-sfx/manifest.json --prerelease --latest=false \
+              --title "Sound effects pack ($TAG)" \
+              --notes "CC0 sound effects for StoryCut, downloaded by category from Settings. Sources and authors: index.json and SOURCES.txt inside each archive."
+          fi

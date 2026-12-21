@@ -4,11 +4,17 @@ import {
   Film,
   FolderOpen,
   History,
+  Languages,
+  Library,
   ListChecks,
   Settings,
+  Smartphone,
   Sparkles,
+  Videotape,
+  Wand2,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { isShortOpen, shortsOf } from "../lib/shortCuts";
 import { requireClient, useEngine } from "../state/engineStore";
 import { useProject } from "../state/projectStore";
 
@@ -19,14 +25,21 @@ interface Props {
   onNavigate: (screen: Screen) => void;
   onToggleJobs: () => void;
   onOpenHistory: () => void;
+  onOpenSeries: () => void;
+  onOpenBookends: () => void;
+  onOpenAnimate: () => void;
+  onOpenVersions: () => void;
+  onOpenShorts: () => void;
 }
 
-export function TopBar({ screen, onNavigate, onToggleJobs, onOpenHistory }: Props) {
+export function TopBar({ screen, onNavigate, onToggleJobs, onOpenHistory, onOpenSeries, onOpenBookends, onOpenAnimate, onOpenVersions, onOpenShorts }: Props) {
   const { t } = useTranslation();
   const project = useProject((s) => s.project);
   const saveState = useProject((s) => s.saveState);
   const saveError = useProject((s) => s.saveError);
   const canExport = useEngine((s) => s.client?.exportProject !== undefined);
+  const canSaveSeries = useEngine((s) => s.client?.saveSeriesPreset !== undefined);
+  const canAnimate = useEngine((s) => !!s.client?.capabilities.animate);
   const activeJobs = useEngine(
     (s) => Object.values(s.jobs).filter((j) => j.status === "queued" || j.status === "running").length,
   );
@@ -78,9 +91,43 @@ export function TopBar({ screen, onNavigate, onToggleJobs, onOpenHistory }: Prop
           </>
         )}
       </div>
+      {project && (
+        <button
+          className="btn ghost"
+          title={isShortOpen(project) ? t("shortCuts.languageBlocked") : t("langVersions.title")}
+          disabled={isShortOpen(project)}
+          onClick={onOpenVersions}
+        >
+          <Languages size={16} />
+          {project.language.toUpperCase()}
+          {Object.keys(project.variants ?? {}).length > 0 && <span className="badge">{Object.keys(project.variants).length + 1}</span>}
+        </button>
+      )}
+      {project && (
+        <button className={`btn ghost${isShortOpen(project) ? " active" : ""}`} title={t("shortCuts.title")} onClick={onOpenShorts}>
+          <Smartphone size={16} />
+          {t("shortCuts.button")}
+          {shortsOf(project).items.length > 0 && <span className="badge">{shortsOf(project).items.length}</span>}
+        </button>
+      )}
       {project && canExport && (
         <button className="btn ghost icon" title={t("web.export")} onClick={() => void exportProject()}>
           <Download size={16} />
+        </button>
+      )}
+      {project && !isShortOpen(project) && (
+        <button className="btn ghost icon" title={t("bookends.title")} onClick={onOpenBookends}>
+          <Videotape size={16} />
+        </button>
+      )}
+      {project && canAnimate && (
+        <button className="btn ghost icon" title={t("animateScenes.title")} onClick={onOpenAnimate}>
+          <Wand2 size={16} />
+        </button>
+      )}
+      {project && canSaveSeries && (
+        <button className="btn ghost icon" title={t("series.saveTitle")} onClick={onOpenSeries}>
+          <Library size={16} />
         </button>
       )}
       {project && (

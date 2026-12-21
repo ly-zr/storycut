@@ -56,17 +56,43 @@ describe("browser engine projects", () => {
   it("keeps snapshots and restores them reversibly", async () => {
     const engine = await makeEngine().engine;
     const { directory, project } = await engine.createProject("", "V1", "de");
-    await engine.saveProject(directory, project, true);
-    await engine.saveProject(directory, { ...project, title: "V2" }, true);
+    await engine.saveProject(directory, project, { kind: "manual" });
+    await engine.saveProject(directory, { ...project, title: "V2" }, { kind: "ai", reason: "script" });
 
     const snapshots = await engine.snapshots(directory);
-    expect(snapshots).toHaveLength(2);
+    expect(snapshots.map((s) => [s.kind, s.reason, s.kept, s.summary.title])).toEqual([
+      ["ai", "script", false, "V2"],
+      ["manual", null, true, "V1"],
+    ]);
     const oldest = snapshots[snapshots.length - 1]!;
+    expect((await engine.snapshotProject(directory, oldest.name)).title).toBe("V1");
+    await engine.saveProject(directory, { ...project, title: "V3" });
     const restored = await engine.restoreSnapshot(directory, oldest.name);
     expect(restored.project.title).toBe("V1");
     // The state before the restore became a snapshot too.
-    expect(await engine.snapshots(directory)).toHaveLength(3);
+    const after = await engine.snapshots(directory);
+    expect(after.map((s) => [s.kind, s.summary.title])[0]).toEqual(["restore", "V3"]);
     await expect(engine.restoreSnapshot(directory, "nope.json")).rejects.toThrow();
+  });
+
+  it("skips identical snapshots, names and deletes them", async () => {
+    const engine = await makeEngine().engine;
+    const { directory, project } = await engine.createProject("", "Same", "en");
+    await engine.saveProject(directory, project, { kind: "auto" });
+    await engine.saveProject(directory, project, { kind: "auto" });
+    let list = await engine.snapshots(directory);
+    expect(list).toHaveLength(1);
+    expect(list[0]!.kept).toBe(false);
+    // Saving the same state by hand marks the snapshot as the user's.
+    await engine.saveProject(directory, project, { kind: "manual", label: "  Draft  " });
+    list = await engine.snapshots(directory);
+    expect(list.map((s) => [s.kind, s.label, s.kept])).toEqual([["manual", "Draft", true]]);
+
+    const renamed = await engine.labelSnapshot(directory, list[0]!.name, "Final cut");
+    expect(renamed.label).toBe("Final cut");
+    await engine.deleteSnapshot(directory, list[0]!.name);
+    expect(await engine.snapshots(directory)).toEqual([]);
+    await expect(engine.deleteSnapshot(directory, list[0]!.name)).rejects.toThrow();
   });
 
   it("exports and imports project files", async () => {
@@ -93,7 +119,7 @@ describe("browser engine projects", () => {
     const { engine: pending, store } = makeEngine();
     const engine = await pending;
     const { directory, project } = await engine.createProject("", "Doomed", "ru");
-    await engine.saveProject(directory, project, true);
+    await engine.saveProject(directory, project, { kind: "manual" });
     await engine.forgetRecent(directory);
     expect(await engine.recentProjects()).toEqual([]);
     expect(await store.entries("snapshots")).toEqual([]);
@@ -137,5 +163,34 @@ describe("browser engine jobs", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("browser engine series presets", () => {
+  it("keeps a preset with its files and copies them into a new project", async () => {
+    const { engine: pending, store } = makeEngine();
+    const engine = await pending;
+    const first = await engine.createProject("", "First", "ru");
+    const lut = "LUT_3D_SIZE 2\n" + "0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n";
+    const { path } = await engine.addLut(first.directory, "Film.cube", lut);
+    const saved = await engine.saveSeriesPreset(first.directory, {
+      id: "imp",
+      name: "  Империи ",
+      files: [path, "media/lost.png", "../x", path],
+    });
+    expect(saved).toMatchObject({ id: "imp", name: "Империи", files: [path] });
+    expect((await engine.seriesPresets()).map((p) => p.id)).toEqual(["imp"]);
+
+    const second = await engine.createProject("", "Second", "ru");
+    expect(await engine.copySeriesPresetFiles(second.directory, "imp")).toEqual({ files: [path] });
+    expect(await (await engine.readMedia(second.directory, path)).text()).toBe(lut);
+
+    await expect(engine.saveSeriesPreset(first.directory, { id: "../x", name: "a" })).rejects.toThrow(/bad preset id/);
+    await expect(engine.saveSeriesPreset(first.directory, { id: "b", name: " " })).rejects.toThrow(/needs a name/);
+
+    await engine.deleteSeriesPreset("imp");
+    expect(await engine.seriesPresets()).toEqual([]);
+    expect(await store.keys("presets")).toEqual([]);
+    await expect(engine.copySeriesPresetFiles(second.directory, "imp")).rejects.toThrow(/no such preset/);
   });
 });

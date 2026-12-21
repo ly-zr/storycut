@@ -44,3 +44,43 @@ async def make_report(body: ReportRequest, ctx: Ctx) -> dict[str, str]:
         {"recent_jobs": jobs, "models": ctx.models.status()},
     )
     return {"path": str(path)}
+
+
+# -- the sound effects pack (ADR 0091) ---------------------------------------------------------
+@router.get("/sfxpack")
+async def sfxpack_status(ctx: Ctx) -> dict[str, Any]:
+    """Installed categories and, when GitHub answers, the categories of the published pack."""
+    from ..providers.base import ProviderError
+    from ..sfxpack import categories
+
+    out: dict[str, Any] = {
+        "categories": [{"id": c, "kinds": kinds} for c, kinds in categories().items()],
+        "installed": ctx.sfxpack.installed(),
+        "manifest": None,
+        "error": None,
+    }
+    try:
+        out["manifest"] = (await ctx.sfxpack.manifest(ctx.http)).model_dump()
+    except ProviderError as exc:
+        out["error"] = f"{exc.kind}: {exc.message}"
+    return out
+
+
+@router.delete("/sfxpack/{category}")
+async def sfxpack_remove(category: str, ctx: Ctx) -> dict[str, Any]:
+    from fastapi import HTTPException
+
+    try:
+        ctx.sfxpack.remove(category)
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    return {"installed": ctx.sfxpack.installed()}
+
+
+# -- IP-Adapter in the user's ComfyUI (ADR 0127) ------------------------------------------------
+@router.get("/comfyui/ipadapter")
+async def comfyui_ipadapter_status(ctx: Ctx) -> dict[str, Any]:
+    from ..comfy_addons import comfy_root, status
+
+    folder = await asyncio.to_thread(ctx.comfyui_folder)
+    return status(comfy_root(folder) if folder else None)

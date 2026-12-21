@@ -59,11 +59,20 @@ class Transition(_Model):
     duration_us: int = Field(ge=0)
 
 
+class EnvelopePoint(_Model):
+    """A key point of a clip's gain, in the time of its source file (ADR 0034)."""
+
+    at_us: int
+    # At -60 dB or below the clip is silent.
+    gain_db: float = Field(0.0, ge=-60, le=12)
+
+
 class ClipAudio(_Model):
     volume_db: float = 0.0
     fade_in_us: int = Field(0, ge=0)
     fade_out_us: int = Field(0, ge=0)
     ducking: bool = False
+    envelope: list[EnvelopePoint] = Field(default_factory=list, max_length=2000)
 
 
 class Clip(_Model):
@@ -102,9 +111,13 @@ class Track(_Model):
     kind: TrackKind
     name: str = ""
     muted: bool = False
+    # Solo (ADR 0091): when any track is solo, only solo tracks are heard.
+    solo: bool = False
     locked: bool = False
     hidden: bool = False
     volume_db: float = 0.0
+    # Settings of the whole track: the subtitles track keeps its `style` here (ADR 0016).
+    params: dict[str, Any] = Field(default_factory=dict)
     clips: list[Clip] = Field(default_factory=list)
 
 
@@ -135,6 +148,8 @@ class AssetOrigin(_Model):
     prompt: str | None = None
     seed: int | None = None
     model: str | None = None
+    # Made by a paid service (ADR 0071): what it cost, in USD.
+    cost_usd: float | None = None
 
 
 class Asset(_Model):
@@ -161,9 +176,18 @@ class Project(_Model):
     script: dict[str, Any] = Field(default_factory=lambda: {"chapters": []})
     facts: list[dict[str, Any]] = Field(default_factory=list)
     pronunciation: dict[str, dict[str, str]] = Field(default_factory=dict)
+    # Automatic stress marks by language: words of the script looked up (ADR 0041).
+    stress: dict[str, dict[str, Any]] = Field(default_factory=dict)
     voices: dict[str, dict[str, Any]] = Field(default_factory=dict)
     scenes: list[dict[str, Any]] = Field(default_factory=list)
     assets: dict[str, Asset] = Field(default_factory=dict)
     timeline: Timeline = Field(default_factory=Timeline)
+    # Other language versions of the video, and how the open one was translated (ADR 0063).
     variants: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    translation: dict[str, Any] | None = None
     publish: dict[str, Any] = Field(default_factory=dict)
+    # Shorts cut from the long video and the open one (ADR 0088).
+    shorts: dict[str, Any] = Field(default_factory=dict)
+    # "Show translation": texts of the project translated into the interface language for the
+    # author, by a hash of the text, then by language (ADR 0091).
+    reader_translations: dict[str, dict[str, str]] = Field(default_factory=dict)

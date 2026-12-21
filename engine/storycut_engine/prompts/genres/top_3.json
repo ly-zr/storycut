@@ -1,0 +1,14 @@
+{
+  "format": "short",
+  "narration": { "style": "conversational", "mood": "epic", "pace": "fast", "audience": "general" },
+  "structure": "a top 3 countdown: number three, number two, number one, one or two sentences each, every item starts with its number",
+  "opening": "promise the list in a few words and go straight to number three",
+  "ending": "make number one the strongest and end right after it, leading back to the promise",
+  "music": "energetic, driving music",
+  "theme": "cinematic",
+  "transitions": {
+    "soft": { "cut": 5, "smoothleft": 2, "smoothright": 2, "wipeleft": 1, "wiperight": 1 },
+    "chapter": { "circleopen": 2, "slideleft": 2, "slideright": 2, "wipeleft": 1, "fadewhite": 1 }
+  },
+  "long_shot_s": 3
+}
