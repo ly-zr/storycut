@@ -68,9 +68,32 @@ def _load(variant: WhisperVariant, root: Path) -> Any:
     )
 
 
+def _decode_audio(path: Path) -> Any:
+    """Decode to 16 kHz mono float32 ourselves.
+
+    faster-whisper's own decoder passes ``metadata_errors`` to ``av.open``, which PyAV 19
+    removed, so handing it a file path fails with a TypeError.
+    """
+    import av  # type: ignore[import-not-found]
+    import numpy as np
+
+    resampler = av.AudioResampler(format="s16", layout="mono", rate=16000)
+    chunks: list[Any] = []
+    with av.open(str(path), mode="r") as container:
+        stream = container.streams.audio[0]
+        for frame in container.decode(stream):
+            for out in resampler.resample(frame):
+                chunks.append(out.to_ndarray().reshape(-1))
+        for out in resampler.resample(None):
+            chunks.append(out.to_ndarray().reshape(-1))
+    if not chunks:
+        return np.zeros(0, dtype=np.float32)
+    return np.concatenate(chunks).astype(np.float32) / 32768.0
+
+
 def _transcribe(model: Any, path: Path, language: str, prompt: str | None) -> list[RecognizedWord]:
     segments, _info = model.transcribe(
-        str(path),
+        _decode_audio(path),
         language=language,
         word_timestamps=True,
         initial_prompt=prompt,

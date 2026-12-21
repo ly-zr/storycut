@@ -1428,7 +1428,10 @@
       "box": "Plate",
       "box_opacity": "Plate opacity",
       "highlight": "Highlight the spoken word",
-      "uppercase": "Capital letters"
+      "uppercase": "Capital letters",
+      "apply": "Apply",
+      "discard": "Discard changes",
+      "unsaved": "Unapplied changes"
     },
     "transcribing": "Recognizing speech in {{count}} voice-over audio files…",
     "problems": {
